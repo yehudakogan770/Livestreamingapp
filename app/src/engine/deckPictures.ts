@@ -1,5 +1,6 @@
 // Small pictures of the inputs for control surfaces (the Stream Deck's input
-// keys show what each input shows). The unified engine draws its own; with
+// keys show what each input shows), and each screen's on-air picture for the
+// phone remote. The unified engine draws its own; with
 // the Standard engine this window draws the ones a control surface asked for
 // lately — once a second, small, only while asked — and hands them to the
 // remote server (src-tauri/src/remote.rs, `/api/picture`).
@@ -13,6 +14,14 @@ import { unifiedOn } from './unified';
 /** The pictures' size: a Stream Deck key is 144 × 144, the picture fills its width. */
 export const PICTURE_W = 240;
 export const PICTURE_H = 135;
+/** A screen's on-air picture (the phone remote shows it): `program/live`, `program/back`. */
+export const SCREEN_W = 480;
+export const SCREEN_H = 270;
+export type PictureScreen = 'live' | 'back';
+/** The screen a picture address names (`program/live`), or null for an input. */
+export function pictureScreen(id: string): PictureScreen | null {
+  return id === 'program/live' ? 'live' : id === 'program/back' ? 'back' : null;
+}
 /** How often the pictures are drawn. */
 export const PICTURE_MS = 1000;
 /** The drawing canvas is let go after this long with nothing asked for. */
@@ -25,31 +34,50 @@ export interface PictureDrawer {
   dispose(): void;
 }
 
+/** Draws one screen's on-air picture. */
+export interface ScreenDrawer {
+  setShow(show: Show): void;
+  draw(now: number): void;
+  readonly canvas: HTMLCanvasElement;
+  dispose(): void;
+}
+
+function sendJpeg(client: EngineClient, id: string, canvas: HTMLCanvasElement, quality: number): Promise<void> {
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    .then((jpeg) => (jpeg ? client.putPicture(id, jpeg) : undefined))
+    .catch(() => {});
+}
+
 /** One round: draw what is wanted (or nothing) and hand it in. Returns whether anything was wanted. */
 export async function drawWanted(
   client: EngineClient,
   show: Show | null,
   drawer: () => PictureDrawer,
-  opts: { skipCameras: boolean; now?: number },
+  opts: { skipCameras: boolean; now?: number; screen?: (s: PictureScreen) => ScreenDrawer },
 ): Promise<boolean> {
   const wanted = await client.picturesWanted();
   if (!wanted.length || !show) return wanted.length > 0;
+  const now = opts.now ?? Date.now();
+  const shots: Promise<void>[] = [];
+  for (const id of wanted) {
+    const s = pictureScreen(id);
+    // The unified engine draws the screens itself (and this window opens no camera then).
+    if (!s || !opts.screen || opts.skipCameras) continue;
+    const d = opts.screen(s);
+    d.setShow(show);
+    d.draw(now);
+    shots.push(sendJpeg(client, id, d.canvas, 0.75));
+  }
   // With the unified engine running, cameras come from the engine: this window never opens one.
   const ids = wanted.filter((id) => {
     const src = show.sources.find((s) => s.id === id);
     return !!src && !(opts.skipCameras && src.kind.type === 'camera');
   });
-  if (!ids.length) return true;
-  const d = drawer();
-  d.setShow(show);
-  const shots: Promise<void>[] = [];
-  d.drawInputs(ids, opts.now ?? Date.now(), (id) => {
-    shots.push(
-      new Promise<Blob | null>((resolve) => d.canvas.toBlob(resolve, 'image/jpeg', 0.72))
-        .then((jpeg) => (jpeg ? client.putPicture(id, jpeg) : undefined))
-        .catch(() => {}),
-    );
-  });
+  if (ids.length) {
+    const d = drawer();
+    d.setShow(show);
+    d.drawInputs(ids, now, (id) => shots.push(sendJpeg(client, id, d.canvas, 0.72)));
+  }
   await Promise.all(shots);
   return true;
 }
@@ -61,27 +89,36 @@ export function useDeckPictures(show: Show | null, client: EngineClient): void {
   useEffect(() => {
     if (!client.live) return;
     let drawer: ProgramCompositor | null = null;
+    const screens = new Map<PictureScreen, ProgramCompositor>();
     let lastWanted = 0;
     let busy = false;
     const make = () => (drawer ??= new ProgramCompositor(client, PICTURE_W, PICTURE_H));
+    const screen = (s: PictureScreen) => {
+      let d = screens.get(s);
+      if (!d) screens.set(s, (d = new ProgramCompositor(client, SCREEN_W, SCREEN_H, s)));
+      return d;
+    };
+    const letGo = () => {
+      drawer?.dispose();
+      drawer = null;
+      for (const d of screens.values()) d.dispose();
+      screens.clear();
+    };
     const id = setInterval(() => {
       if (busy) return;
       busy = true;
-      void drawWanted(client, showRef.current, make, { skipCameras: unifiedOn() })
+      void drawWanted(client, showRef.current, make, { skipCameras: unifiedOn(), screen })
         .then((any) => {
           const now = Date.now();
           if (any) lastWanted = now;
-          else if (drawer && now - lastWanted > IDLE_MS) {
-            drawer.dispose();
-            drawer = null;
-          }
+          else if (now - lastWanted > IDLE_MS) letGo();
         })
         .catch(() => {})
         .finally(() => (busy = false));
     }, PICTURE_MS);
     return () => {
       clearInterval(id);
-      drawer?.dispose();
+      letGo();
     };
   }, [client]);
 }

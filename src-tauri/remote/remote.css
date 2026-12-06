@@ -328,6 +328,34 @@ main {
 #follows {
   margin-top: 10px;
 }
+/* ---- the screen's on-air picture ---- */
+.air {
+  position: relative;
+  margin-top: 12px;
+  border: 2px solid var(--program);
+  border-radius: var(--radius);
+  background: #000;
+  overflow: hidden;
+}
+.air__pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  /* Unseen until its first picture has come (no broken-picture mark). */
+  opacity: 0;
+}
+.air__pic.is-ready {
+  opacity: 1;
+}
+.air__wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+  pointer-events: none;
+}
 .monitors {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DemoClient } from './client';
-import { drawWanted, type PictureDrawer } from './deckPictures';
+import { drawWanted, type PictureDrawer, type PictureScreen, type ScreenDrawer } from './deckPictures';
 import type { Show } from './types/Show';
 
 function fakeDrawer() {
@@ -49,5 +49,24 @@ describe('pictures for the Stream Deck', () => {
     const { d, drawn } = fakeDrawer();
     await drawWanted(client, await show(), () => d, { skipCameras: true });
     expect(drawn).toEqual([['clip']]);
+  });
+
+  it("draws a screen's on-air picture for the phone remote, but not under the unified engine", async () => {
+    const client = new DemoClient();
+    const put = vi.spyOn(client, 'putPicture');
+    vi.spyOn(client, 'picturesWanted').mockResolvedValue(['program/back', 'clip']);
+    const { d, drawn } = fakeDrawer();
+    const asked: PictureScreen[] = [];
+    const screen = (s: PictureScreen): ScreenDrawer => {
+      asked.push(s);
+      return { canvas: d.canvas, setShow: vi.fn(), draw: vi.fn(), dispose: vi.fn() };
+    };
+    await drawWanted(client, await show(), () => d, { skipCameras: false, screen });
+    expect(asked).toEqual(['back']);
+    expect(drawn).toEqual([['clip']]);
+    expect(put.mock.calls.map((c) => (c as unknown[])[0]).sort()).toEqual(['clip', 'program/back']);
+    asked.length = 0;
+    await drawWanted(client, await show(), () => d, { skipCameras: true, screen });
+    expect(asked).toEqual([]);
   });
 });

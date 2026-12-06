@@ -380,7 +380,7 @@ The Monitor is for the people on stage. There are no controls on it: everything 
 
 ## Remote control: phone, Stream Deck, clicker, MIDI
 
-- Settings → Phone remote…: control Lumora from a phone (with a PIN).
+- Settings → Phone remote…: control Lumora from a phone (with a PIN), with a live picture of the screen it controls.
 
 - Stream Deck / Companion: buttons for takes, overlays, slides, the teleprompter, the backup lineup and more. Input keys show what each input shows (framed red on air, green in Next), and PTZ keys recall a camera’s saved shots or move it while held.
 

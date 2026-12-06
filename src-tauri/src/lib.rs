@@ -1300,7 +1300,12 @@ impl remote::Backend for RemoteBackend {
     }
 
     fn engine_picture(&self, id: &str) -> Option<Vec<u8>> {
-        self.0.try_state::<live::Live>()?.source_picture(id)
+        let live = self.0.try_state::<live::Live>()?;
+        // A screen's on-air picture (the phone remote's): `program/live`, `program/back`.
+        if matches!(id, "program/live" | "program/back") {
+            return live.preview_jpeg(id);
+        }
+        live.source_picture(id)
     }
 }
 

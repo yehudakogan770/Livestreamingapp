@@ -271,6 +271,7 @@
     $('panic').hidden = show.panic;
     $('panic-banner').hidden = !show.panic;
     renderScreens(show);
+    refreshAirPicture();
     renderTimer();
     renderStage(show);
   }
@@ -404,6 +405,7 @@
 
   /** The parts of the remote a phone can leave out (Customize). */
   const PARTS = /** @type {const} */ ([
+    ['pic', 'Picture of the screen'],
     ['switch', 'TAKE, CUT and BLANK'],
     ['inputs', 'Inputs'],
     ['presets', 'Presets and their buttons'],
@@ -439,6 +441,23 @@
       /** @type {HTMLInputElement} */ (box).checked = !off.has(/** @type {HTMLElement} */ (box).dataset.pick ?? '');
     const open = document.querySelector('.tabs__btn--on');
     if (open?.classList.contains('is-off')) /** @type {HTMLElement | null} */ (document.querySelector('[data-tab="screens"]'))?.click();
+  }
+
+  /** The screen whose picture shows now, and whether a picture is on its way. */
+  let airShown = '';
+  let airLoading = false;
+  /** Keep the controlled screen's on-air picture fresh (about once a second) while it can be seen. */
+  function refreshAirPicture() {
+    const pic = /** @type {HTMLImageElement} */ ($('air-pic'));
+    if (airShown !== screen) {
+      airShown = screen;
+      pic.classList.remove('is-ready');
+      $('air-wait').hidden = false;
+    }
+    const seen = !document.hidden && !$('app').hidden && !$('tab-screens').hidden && !$('air-box').classList.contains('is-off');
+    if (!seen || airLoading || !pin) return;
+    airLoading = true;
+    pic.src = `/api/picture?id=${encodeURIComponent(`program/${screen}`)}&pin=${encodeURIComponent(pin)}&t=${Date.now()}`;
   }
 
   /** The web page input on air (or else in Next) on the screen controlled here. */
@@ -670,6 +689,19 @@
     on('web-back', () => void pageCommand({ command: 'pageNav', how: 'back' }));
     on('web-reload', () => void pageCommand({ command: 'pageNav', how: 'reload' }));
     document.addEventListener('visibilitychange', refreshWebPicture);
+    {
+      const pic = /** @type {HTMLImageElement} */ ($('air-pic'));
+      pic.addEventListener('load', () => {
+        airLoading = false;
+        if (!pic.src.includes(encodeURIComponent(`program/${airShown}`))) return;
+        pic.classList.add('is-ready');
+        $('air-wait').hidden = true;
+      });
+      // No picture yet (the computer is still drawing it) or the connection dropped: the last one stays.
+      pic.addEventListener('error', () => (airLoading = false));
+      setInterval(refreshAirPicture, 1000);
+      document.addEventListener('visibilitychange', refreshAirPicture);
+    }
     const sliId = () => {
       const sc = show?.screens[screen];
       if (!sc) return null;
