@@ -98,7 +98,7 @@ pub fn reopen(app: &AppHandle, running: &Running) {
 /// Ask Windows to start Lumora again if it crashes or stops responding (after
 /// it has run a minute), but not after Windows restarts for an update.
 #[cfg(windows)]
-#[allow(unsafe_code, reason = "one plain Windows call with a constant string")]
+#[allow(unsafe_code, reason = "plain Windows calls with a constant string")]
 pub fn restart_after_crash() {
     use windows_sys::Win32::System::Recovery::{
         RegisterApplicationRestart, RESTART_NO_PATCH, RESTART_NO_REBOOT,
@@ -107,6 +107,9 @@ pub fn restart_after_crash() {
     // SAFETY: the string is ours, ends in a zero and outlives the call (Windows copies it).
     unsafe {
         RegisterApplicationRestart(args.as_ptr(), RESTART_NO_PATCH | RESTART_NO_REBOOT);
+        // A window busy for a moment is never swapped for Windows' "not
+        // responding" one, whose close button ends Lumora in the middle of a show.
+        windows_sys::Win32::UI::WindowsAndMessaging::DisableProcessWindowsGhosting();
     }
 }
 

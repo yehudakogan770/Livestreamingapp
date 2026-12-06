@@ -49,7 +49,7 @@ windows-capture = "2"
 # Connected YouTube and Facebook accounts keep their token in Windows Credential Manager.
 keyring = { version = "3", features = ["windows-native"] }
 # Keeping the computer awake while recording or streaming (awake.rs).
-windows-sys = { version = "0.61", features = ["Win32_System_Power", "Win32_System_Recovery"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Power", "Win32_System_Recovery", "Win32_UI_WindowsAndMessaging"] }
 # Taking back a camera or microphone "Block" (devices.rs): the same WebView2
 # bindings as Tauri.
 webview2-com = "0.39"

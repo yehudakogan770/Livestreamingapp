@@ -123,11 +123,12 @@ mod win {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
-        PeekMessageW, RegisterClassExW, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        TranslateMessage, GWL_STYLE, HWND_TOP, MSG, PM_REMOVE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-        SWP_SHOWWINDOW, SW_SHOWNOACTIVATE, WM_CLOSE, WM_ERASEBKGND, WNDCLASSEXW, WS_EX_NOACTIVATE,
-        WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DisableProcessWindowsGhosting,
+        DispatchMessageW, GetClientRect, GetWindowLongPtrW, PeekMessageW, RegisterClassExW,
+        SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, GWL_STYLE, HWND_TOP, MSG,
+        PM_REMOVE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
+        WM_CLOSE, WM_ERASEBKGND, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_POPUP,
+        WS_VISIBLE,
     };
 
     use super::Placement;
@@ -145,9 +146,18 @@ mod win {
         match msg {
             // The GPU paints every pixel: no flash of white.
             WM_ERASEBKGND => 1,
-            // An audience screen never closes by accident (Alt+F4 on the projector).
+            // An audience screen on its own display never closes by accident
+            // (Alt+F4 on the projector). A screen in a window (its title bar's
+            // X) is hidden; opening it again from Lumora shows it.
             WM_CLOSE => {
                 CLOSE_ASKED.store(true, Ordering::SeqCst);
+                // SAFETY: the window Windows is asking about; plain value calls.
+                unsafe {
+                    let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+                    if style & WS_POPUP == 0 {
+                        ShowWindow(hwnd, SW_HIDE);
+                    }
+                }
                 0
             }
             // SAFETY: forwarding the message Windows gave us, unchanged.
@@ -185,6 +195,10 @@ mod win {
             unsafe {
                 let instance = GetModuleHandleW(std::ptr::null());
                 REGISTER.call_once(|| {
+                    // A screen busy for a moment is never replaced by Windows'
+                    // "not responding" window, whose close button would end
+                    // all of Lumora in the middle of a show.
+                    DisableProcessWindowsGhosting();
                     let wc = WNDCLASSEXW {
                         cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                         style: 0,
