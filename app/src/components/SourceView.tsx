@@ -24,7 +24,7 @@ import { onAir } from '../engine/timing';
 import type { Countdown } from '../engine/types/Countdown';
 import { CountdownView } from './CountdownOverlay';
 import { ChromaKeyer, defaultAdjust, defaultAutoFrame, defaultBackground, needsProcessing, type Smarts } from '../engine/chroma';
-import { InputVision, shotToView, usesVision } from '../engine/vision';
+import { sharedVision, shotToView, usesVision } from '../engine/vision';
 import { currentSet } from '../visuals/sets';
 import type { Adjust } from '../engine/types/Adjust';
 import type { AutoFrame } from '../engine/types/AutoFrame';
@@ -125,6 +125,7 @@ function SourceBody({ source, client, thumb = false, reportDuration = false, aud
     // Green screen and adjustments: the picture is drawn through the processor.
     return (
       <Keyed
+        visionKey={source.id}
         keyCfg={source.key}
         adjust={source.adjust}
         background={source.background}
@@ -451,6 +452,7 @@ function Logo3dInput({ logo, thumb, audience }: { logo: Logo3d; thumb: boolean; 
  * Without WebGL the picture shows as it is (and the operator is told).
  */
 function Keyed({
+  visionKey,
   keyCfg,
   adjust,
   background,
@@ -460,6 +462,8 @@ function Keyed({
   audience,
   children,
 }: {
+  /** The input whose picture smarts this view shares (see sharedVision). */
+  visionKey: string;
   keyCfg: ChromaKey;
   adjust: Adjust;
   background?: Background;
@@ -496,7 +500,7 @@ function Keyed({
       return;
     }
     let id = 0;
-    const vision = new InputVision();
+    const { vision, release } = sharedVision(visionKey);
     let picture: HTMLImageElement | null = null;
     const frame = () => {
       const el = box.current?.querySelector('video, img');
@@ -529,8 +533,11 @@ function Keyed({
       id = requestAnimationFrame(frame);
     };
     id = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(id);
-  }, []);
+    return () => {
+      cancelAnimationFrame(id);
+      release();
+    };
+  }, [visionKey]);
   return (
     <div ref={box} className={works ? 'keyed' : undefined} style={fill}>
       {children}

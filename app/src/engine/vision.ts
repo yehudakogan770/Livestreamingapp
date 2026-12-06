@@ -279,12 +279,14 @@ export class InputVision {
     const still = moving === undefined ? !(el instanceof HTMLVideoElement) : !moving;
     try {
       // The mask, up to 30 times a second (a still picture: once); half as often while the computer is very busy.
-      if (bg.mode !== 'keep' && m.segmenter && (still ? !this.stillDone : now - this.lastMask >= (isLean() ? 66 : 33))) {
+      // The mask 15 times a second (a still picture: once; half as often while
+      // the computer is very busy): blended with the last one, the edge moves
+      // smoothly, and every view of the input shares it (sharedVision).
+      if (bg.mode !== 'keep' && m.segmenter && (still ? !this.stillDone : now - this.lastMask >= (isLean() ? 133 : 66))) {
         this.lastMask = now;
         this.stillDone = still;
         const t0 = performance.now();
         const r = m.segmenter.segmentForVideo(el, stamp());
-        if (!still) noteCost(performance.now() - t0, now);
         const conf = r.confidenceMasks?.[0];
         if (conf) {
           const f = conf.getAsFloat32Array();
@@ -298,6 +300,9 @@ export class InputVision {
           this.mask = { data, w: conf.width, h: conf.height };
         }
         r.close();
+        // The whole cost: reading the mask back from the graphics card is
+        // most of it, and the safety net must see it.
+        if (!still) noteCost(performance.now() - t0, now);
       }
       if (bg.mode === 'keep') this.mask = null;
       // Auto-framing: look for people 5 times a second; move smoothly every frame.
@@ -336,6 +341,33 @@ export class InputVision {
       this.shot = WIDE;
     }
   }
+}
+
+/**
+ * One InputVision per input in this window, shared by every view that shows
+ * it (its tile, Preview, Program, the multiview and the recording's picture):
+ * the models then run once per frame for that input, not once per view.
+ * `users` counts the views holding it; the last one to let go removes it.
+ */
+const shared = new Map<string, { v: InputVision; users: number }>();
+export function sharedVision(key: string): { vision: InputVision; release: () => void } {
+  let e = shared.get(key);
+  if (!e) {
+    e = { v: new InputVision(), users: 0 };
+    shared.set(key, e);
+  }
+  e.users++;
+  const entry = e;
+  let done = false;
+  return {
+    vision: e.v,
+    release: () => {
+      if (done) return;
+      done = true;
+      entry.users--;
+      if (entry.users <= 0 && shared.get(key) === entry) shared.delete(key);
+    },
+  };
 }
 
 /** Does this input need the picture smarts at all? */

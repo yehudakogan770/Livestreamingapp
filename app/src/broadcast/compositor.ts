@@ -33,7 +33,7 @@ import {
 } from '../engine/pesukim';
 import { overlayLook, overlaysOn } from '../engine/overlays';
 import { ChromaKeyer, needsProcessing } from '../engine/chroma';
-import { InputVision, shotToView, usesVision } from '../engine/vision';
+import { sharedVision, shotToView, usesVision, type InputVision } from '../engine/vision';
 import { currentSet, setSetLook } from '../visuals/sets';
 import { makeRenderer, type Renderer } from '../visuals/renderer';
 import { Logo3dRenderer, loadLogo, placeholderLogo } from '../logo3d/renderer';
@@ -120,7 +120,8 @@ export class ProgramCompositor {
   /** One green-screen keyer per keyed input. */
   private readonly keyers = new Map<string, ChromaKeyer>();
   /** Background removal and auto-framing, per input. */
-  private readonly visions = new Map<string, InputVision>();
+  /** Each input's picture smarts, shared with the views of it in this window (sharedVision). */
+  private readonly visions = new Map<string, { vision: InputVision; release: () => void }>();
   /** Pictures put behind people (background removal), by path. */
   private readonly bgPictures = new Map<string, HTMLImageElement>();
   /** Off while the computer is overloaded (the show comes first). */
@@ -204,7 +205,7 @@ export class ProgramCompositor {
     this.delays.clear();
     for (const k of this.keyers.values()) k.dispose();
     this.keyers.clear();
-    this.visions.clear();
+    this.dropVisions(() => true);
     for (const p of this.pages.values()) p.frame?.close();
     this.pages.clear();
     for (const m of [...this.media.values(), ...this.pictures.values()]) this.drop(m);
@@ -2214,11 +2215,13 @@ export class ProgramCompositor {
           const ready = el instanceof HTMLVideoElement ? el.readyState >= 2 : el.complete;
           let smarts = null;
           if (smart && ready) {
-            let v = this.visions.get(src.id);
-            if (!v) {
-              v = new InputVision();
-              this.visions.set(src.id, v);
+            let held = this.visions.get(src.id);
+            if (!held) {
+              // A PTZ camera's views don't zoom digitally either (SourceView): same settings, same key.
+              held = sharedVision(src.id);
+              this.visions.set(src.id, held);
             }
+            const v = held.vision;
             // A PTZ camera is steered instead (optical zoom): no digital zoom here.
             const digital = src.ptz ? { ...src.autoFrame, enabled: false } : src.autoFrame;
             v.update(el, iw, ih, src.background, digital, w);
@@ -2244,6 +2247,15 @@ export class ProgramCompositor {
   }
 
   /** A picture to put behind people, loading it the first time. */
+  /** Let go of the picture smarts of the inputs `drop` names. */
+  private dropVisions(drop: (id: string) => boolean): void {
+    for (const [id, held] of this.visions) {
+      if (!drop(id)) continue;
+      held.release();
+      this.visions.delete(id);
+    }
+  }
+
   private bgPicture(path: string | null | undefined): HTMLImageElement | null {
     if (!path) return null;
     let img = this.bgPictures.get(path);
@@ -3308,9 +3320,8 @@ export class ProgramCompositor {
       if (show.sources.some((s) => s.id === id)) continue;
       k.dispose();
       this.keyers.delete(id);
-      this.visions.delete(id);
     }
-    for (const id of this.visions.keys()) if (!show.sources.some((s) => s.id === id)) this.visions.delete(id);
+    this.dropVisions((id) => !show.sources.some((s) => s.id === id));
     for (const id of wanted) {
       if (this.media.has(id)) continue;
       const src = show.sources.find((s) => s.id === id);

@@ -69,3 +69,25 @@ describe('the safety net', () => {
     expect(visionPaused(6000)).toBe(false);
   });
 });
+
+describe('sharing', () => {
+  it('every view of an input shares one InputVision until the last lets go', async () => {
+    const { sharedVision } = await import('./vision');
+    const a = sharedVision('cam');
+    const b = sharedVision('cam');
+    expect(b.vision).toBe(a.vision);
+    expect(sharedVision('other').vision).not.toBe(a.vision);
+    a.release();
+    a.release(); // twice is harmless
+    expect(sharedVision('cam').vision).toBe(b.vision);
+    b.release();
+  });
+
+  it('a new one after every view let go', async () => {
+    const { sharedVision } = await import('./vision');
+    const a = sharedVision('cam2');
+    const first = a.vision;
+    a.release();
+    expect(sharedVision('cam2').vision).not.toBe(first);
+  });
+});
