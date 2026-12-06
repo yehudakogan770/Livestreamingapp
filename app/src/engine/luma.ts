@@ -61,7 +61,12 @@ const W = 192;
 const H = 108;
 const STEPS = 30;
 const grids = new Map<LumaPattern, Float32Array>();
-const masks = new Map<string, { canvas: HTMLCanvasElement; url: string }>();
+/** A mask: its picture, and (made only when a screen view asks) the same as a PNG address. */
+export interface LumaMask {
+  canvas: HTMLCanvasElement;
+  readonly url: string;
+}
+const masks = new Map<string, LumaMask>();
 
 function grid(p: LumaPattern): Float32Array {
   let g = grids.get(p);
@@ -74,7 +79,7 @@ function grid(p: LumaPattern): Float32Array {
 }
 
 /** The mask at progress `p` (made once for each of 30 steps): white where the new source shows. */
-export function lumaMask(pattern: LumaPattern, p: number): { canvas: HTMLCanvasElement; url: string } | null {
+export function lumaMask(pattern: LumaPattern, p: number): LumaMask | null {
   if (typeof document === 'undefined') return null;
   const step = Math.round(Math.min(1, Math.max(0, p)) * STEPS);
   const key = `${pattern}:${step}`;
@@ -95,8 +100,30 @@ export function lumaMask(pattern: LumaPattern, p: number): { canvas: HTMLCanvasE
       img.data[i * 4 + 3] = Math.round(lumaAlpha(g[i]!, t) * 255);
     }
     ctx.putImageData(img, 0, 0);
-    m = { canvas, url: canvas.toDataURL('image/png') };
+    // Making the PNG takes time; the program picture never needs it, so it is
+    // made only when a screen view asks (once).
+    let url: string | null = null;
+    m = {
+      canvas,
+      get url() {
+        return (url ??= canvas.toDataURL('image/png'));
+      },
+    };
     masks.set(key, m);
   }
   return m;
+}
+
+/** Works out every pattern's gray picture in quiet moments, so the first luma wipe never has to (the heart takes the longest). */
+export function warmLuma(): void {
+  if (typeof window === 'undefined') return;
+  const all: LumaPattern[] = ['lumaHeart', 'lumaClock', 'lumaCircle', 'lumaSparkle', 'lumaBlinds', 'lumaDiagonal'];
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(f, { timeout: 5000 }) : setTimeout(f, 200));
+  const next = () => {
+    const p = all.shift();
+    if (!p) return;
+    grid(p);
+    idle(next);
+  };
+  idle(next);
 }

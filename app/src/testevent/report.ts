@@ -428,7 +428,10 @@ export function buildMarkdown(d: ReportData): string {
   h('## Problem center');
   out.push(
     ...(m.problems.length
-      ? m.problems.map((p) => `- [${clock(p.at)}] ${p.level.toUpperCase()}: ${clean(p.title)}${p.detail ? ` — ${clean(p.detail)}` : ''}`)
+      ? m.problems.map(
+          (p) =>
+            `- [${clock(p.at)}] ${p.level.toUpperCase()}: ${clean(p.title)}${p.detail ? ` — ${clean(p.detail)}` : ''}${p.expected ? ' (expected: the test took this input away on purpose)' : ''}`,
+        )
       : ['Nothing was reported.']),
   );
 

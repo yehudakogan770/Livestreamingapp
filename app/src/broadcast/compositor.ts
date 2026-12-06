@@ -11,7 +11,7 @@ import type { Show } from '../engine/types/Show';
 import type { Source } from '../engine/types/Source';
 import { programLayers, type StingerPlay } from '../components/ScreenView';
 import { ENGINE_DRAWN, type PlaneSpec } from '../engine/overlayPlanes';
-import { lumaMask } from '../engine/luma';
+import { lumaMask, warmLuma } from '../engine/luma';
 import { acquireCamera, fullResolution, releaseCamera } from '../engine/cameras';
 import { syncMedia } from '../engine/mediaSync';
 import { loadFontFor } from '../engine/fonts';
@@ -106,6 +106,8 @@ interface Media {
   release?: () => void;
 }
 
+/** A blurred layer is drawn this many times smaller, blurred, then scaled up. */
+const BLUR_SHRINK = 4;
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const ease = (x: number) => 1 - (1 - clamp01(x)) ** 3;
 
@@ -164,6 +166,7 @@ export class ProgramCompositor {
     this.canvas = document.createElement('canvas');
     this.canvas.width = width;
     this.canvas.height = height;
+    warmLuma();
     const ctx = this.canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('This computer cannot draw the picture for recording.');
     // Every font it draws with is loaded (the built-in fonts load only when used).
@@ -450,8 +453,32 @@ export class ProgramCompositor {
       ctx.scale(l.scale, l.scale);
       ctx.translate(-w / 2, -h / 2);
     }
-    if (l.blur) ctx.filter = `blur(${(l.blur * h).toFixed(2)}px)`;
     const mask = l.luma && lumaMask(l.luma.pattern, l.luma.p);
+    if (l.blur && !mask && !l.add) {
+      // A blur over the whole 1080p picture is the slowest thing a canvas
+      // does: draw it at a quarter of the size, blur that, and scale it up
+      // (a blurred picture looks the same; about 16 times less work).
+      const sw = Math.max(1, Math.round(w / BLUR_SHRINK));
+      const sh = Math.max(1, Math.round(h / BLUR_SHRINK));
+      const [a, b] = this.blurCanvases(sw, sh);
+      const ac = a.getContext('2d')!;
+      const bc = b.getContext('2d')!;
+      ac.clearRect(0, 0, sw, sh);
+      bc.clearRect(0, 0, sw, sh);
+      const main = this.ctx;
+      this.ctx = ac;
+      try {
+        this.drawSource(src, show.event, now, sw, sh);
+      } finally {
+        this.ctx = main;
+      }
+      bc.filter = `blur(${((l.blur * h) / BLUR_SHRINK).toFixed(2)}px)`;
+      bc.drawImage(a, 0, 0);
+      bc.filter = 'none';
+      main.drawImage(b, 0, 0, w, h);
+      return;
+    }
+    if (l.blur) ctx.filter = `blur(${(l.blur * h).toFixed(2)}px)`;
     if (mask || l.add) {
       // Draw the new source apart (a luma wipe keeps it only where the mask
       // shows; a crossfade adds it whole to the fading picture), then put it on.
@@ -1952,6 +1979,18 @@ export class ProgramCompositor {
   private off: HTMLCanvasElement | null = null;
 
   /** A spare canvas the size of the picture (luma wipes). */
+  private blurPair: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
+  /** Two small canvases for a blurred layer (drawn, then blurred). */
+  private blurCanvases(w: number, h: number): [HTMLCanvasElement, HTMLCanvasElement] {
+    this.blurPair ??= [document.createElement('canvas'), document.createElement('canvas')];
+    for (const c of this.blurPair)
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+    return this.blurPair;
+  }
+
   private offscreen(w: number, h: number): HTMLCanvasElement {
     if (!this.off) this.off = document.createElement('canvas');
     if (this.off.width !== w || this.off.height !== h) {

@@ -218,6 +218,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
   };
   const problemsBefore = new Set(deps.problems().map((p) => p.key));
   let screen: ScreenMeasured | null = null;
+  /** Inputs the test took away on purpose (the backup lineup): their notices are expected. */
+  const pretendLost = new Set<string>();
   const logMark = await call<number>('test_event_log_mark').catch(() => null);
 
   const progress = () =>
@@ -348,7 +350,14 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
           mics,
         });
         for (const p of deps.problems())
-          if (!problemsBefore.has(p.key) && !seenProblems.has(p.key)) seenProblems.set(p.key, { level: p.level, title: p.title, detail: p.detail, at: at() });
+          if (!problemsBefore.has(p.key) && !seenProblems.has(p.key))
+            seenProblems.set(p.key, {
+              level: p.level,
+              title: p.title,
+              detail: p.detail,
+              at: at(),
+              ...(p.sourceId && pretendLost.has(p.sourceId) ? { expected: true } : {}),
+            });
         for (const f of st?.failures ?? (st?.failure ? [st.failure] : [])) {
           const line = `${f.kind} (session ${f.session}): ${f.message}`;
           if (f.session >= firstSession && !captureFailures.includes(line)) captureFailures.push(line);
@@ -575,14 +584,21 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
             }
             case 'transitions': {
               let ok = 0;
+              // Which transitions cost frames (each one's own drops, written down).
+              const dropped = () => deps.broadcast()?.frameStats()?.dropped ?? null;
+              const slow: string[] = [];
               for (const k of transitions(env)) {
                 const ms = k.startsWith('stinger') ? stingerMs(k) || 1000 : 500;
+                const before = dropped();
                 const target = await takeWith(k, ms);
                 await sleep(ms + 400);
+                const after = dropped();
+                if (before !== null && after !== null && after - before >= 2) slow.push(`${k} ${after - before}`);
                 if (show().screens.live.program !== target) throw new Error(`After the ${k} transition the wrong input was on air`);
                 ok++;
               }
               note(`${ok} transitions`);
+              note(slow.length ? `dropped frames: ${slow.join(', ')}` : 'none dropped frames');
               break;
             }
             case 'tbar': {
@@ -712,6 +728,7 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
                 // The cut above is a take of the operator's, which the lineup never overrules straight away.
                 await sleep(MANUAL_GRACE_MS + 500);
                 const t = Date.now();
+                pretendLost.add(lost.id);
                 health.simulate(lost.id, 8000);
                 await waitFor(`${spare.name} to go on air in place of ${lost.name}`, () => show().screens.live.program === spare.id, 6000);
                 const took = Date.now() - t;

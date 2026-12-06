@@ -143,3 +143,10 @@ describe('verdict and advice', () => {
     expect(titles(goodRun({ stopped: true }))).toContain('The test was stopped before the end');
   });
 });
+
+describe('notices the test caused on purpose', () => {
+  test('an input the backup check took away is listed but never a finding', () => {
+    const j = judge(goodRun({ problems: [{ level: 'warning', title: 'Camera 1 is back', at: 1000, expected: true }] }));
+    expect(j.findings.some((f) => f.title === 'Camera 1 is back')).toBe(false);
+  });
+});

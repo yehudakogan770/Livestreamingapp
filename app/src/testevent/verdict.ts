@@ -101,6 +101,8 @@ export interface SeenProblem {
   title: string;
   detail?: string;
   at: number;
+  /** About an input the test took away on purpose (listed, never a finding). */
+  expected?: boolean;
 }
 
 export interface Measured {
@@ -759,7 +761,7 @@ export function judge(m: Measured, st: Stats = analyze(m)): { verdict: Verdict; 
   }
 
   // ----- what the app itself noticed -----
-  for (const p of m.problems)
+  for (const p of m.problems.filter((x) => !x.expected))
     add(
       p.level === 'error' ? 'problem' : 'note',
       'Problem center',
