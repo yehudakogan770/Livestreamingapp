@@ -33,12 +33,12 @@ describe('programLayers', () => {
     expect(screenMoving(s, 'live', 2500)).toBe(false);
   });
 
-  it('shows the manual T-bar mix of on air and next', () => {
+  it('crossfades on air and next as the T-bar moves, so text and graphics fade too', () => {
     const s = demoApply(show(), { type: 'setTbar', screen: 'live', value: 0.3 }, 1000);
     const { layers } = programLayers(s, 'live', 5000);
-    expect(layers.map((l) => [l.id, l.opacity])).toEqual([
-      ['a', 1],
-      ['b', 0.3],
+    expect(layers.map((l) => [l.id, l.opacity, !!l.add])).toEqual([
+      ['a', 0.7, false],
+      ['b', 0.3, true],
     ]);
   });
 });
@@ -52,6 +52,12 @@ describe('transitionKeyframes', () => {
       opacity: 1,
       clipPath: 'none',
     });
+  });
+
+  it('fades the outgoing picture out as the new one comes in', () => {
+    const f = transitionKeyframes('fade', 'out');
+    expect(f[0]).toMatchObject({ offset: 0, opacity: 1 });
+    expect(f[f.length - 1]).toMatchObject({ offset: 1, opacity: 0 });
   });
 
   it('dips through black and wipes and slides the whole way', () => {

@@ -63,8 +63,8 @@ describe('transitionProgress', () => {
 });
 
 describe('mixAt', () => {
-  it('fades the new picture in over the old one', () => {
-    expect(mixAt('fade', 0.25)).toMatchObject({ inOpacity: 0.25, outOpacity: 1, black: 0 });
+  it('crossfades: the old picture fades out as the new one fades in, so see-through pictures fade too', () => {
+    expect(mixAt('fade', 0.25)).toMatchObject({ inOpacity: 0.25, outOpacity: 0.75, black: 0, add: true });
   });
   it('dips through full black at the midpoint, never showing both', () => {
     const early = mixAt('dip', 0.25);

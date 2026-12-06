@@ -23,6 +23,8 @@ export interface Layer {
   top?: boolean;
   /** A luma wipe's mask. */
   luma?: { pattern: LumaPattern; p: number };
+  /** Added to the layers under it (a crossfade's incoming picture). */
+  add?: boolean;
 }
 
 /** A luma wipe's mask as CSS. */
@@ -69,6 +71,7 @@ export function programLayers(show: Show, screen: ScreenId, now: number): { laye
         shiftY: m.inShiftY,
         scale: m.inScale,
         blur: m.inBlur,
+        add: m.add,
       });
     white = m.white ?? 0;
     return m.black;
@@ -224,7 +227,7 @@ export function ProgramView({
   // PANIC shows black or the event logo, as chosen in the event setup.
   const panic = fadeAmount(show.panic, show.panicChangedAt, now);
   return (
-    <div ref={ref} style={box} data-screen={screen}>
+    <div ref={ref} style={{ ...box, isolation: 'isolate' }} data-screen={screen}>
       {layers.map((l) => {
         const src = show.sources.find((s) => s.id === l.id);
         if (!src) return null;
@@ -241,6 +244,7 @@ export function ProgramView({
               transform: layerTransform(l),
               filter: l.blur ? `blur(${(l.blur * (ref.current?.clientHeight ?? 1080)).toFixed(2)}px)` : undefined,
               zIndex: l.top ? 1 : undefined,
+              mixBlendMode: l.add ? 'plus-lighter' : undefined,
               willChange: animating ? 'opacity, transform' : undefined,
             }}
           >

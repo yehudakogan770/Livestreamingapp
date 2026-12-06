@@ -285,7 +285,8 @@ pub struct Compositor {
     /// See-through, 1 × 1.
     clear: Tex,
     sampler: wgpu::Sampler,
-    pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
+    /// By target format and whether draws add to what is under them (crossfades).
+    pipelines: HashMap<(wgpu::TextureFormat, bool), wgpu::RenderPipeline>,
     uniforms: wgpu::Buffer,
     uniform_cap: u64,
     draw_bind: wgpu::BindGroup,
@@ -458,14 +459,18 @@ pub fn needs_group(l: &Layer) -> bool {
         .iter()
         .filter(|p| !matches!(p.content, Content::Bars(_)))
         .count();
-    pictures > 1
-        && l.opacity > 0.0
-        && (l.opacity < 1.0 || l.blur > 0.0 || l.shape != Shape::Whole || l.luma.is_some())
+    let mid_fade = l.opacity > 0.0 && l.opacity < 1.0;
+    // A crossfade adds its picture in one draw: drawn piece by piece, the
+    // pieces over each other would add up too bright.
+    (l.add && mid_fade)
+        || (pictures > 1
+            && l.opacity > 0.0
+            && (l.opacity < 1.0 || l.blur > 0.0 || l.shape != Shape::Whole || l.luma.is_some()))
 }
 
 /// One draw's uniforms.
 #[derive(Clone, Copy)]
-struct DrawU([f32; DRAW_FLOATS]);
+struct DrawU([f32; DRAW_FLOATS], bool);
 
 impl DrawU {
     fn new() -> Self {
@@ -485,7 +490,7 @@ impl DrawU {
         f[35] = 16.0 / 9.0;
         // clip: everything.
         f[36..40].copy_from_slice(&[-1e6, -1e6, 1e6, 1e6]);
-        DrawU(f)
+        DrawU(f, false)
     }
     fn set(&mut self, at: usize, v: [f32; 4]) -> &mut Self {
         self.0[at * 4..at * 4 + 4].copy_from_slice(&v);
@@ -893,7 +898,7 @@ impl Compositor {
             wanted: None,
             choice: String::new(),
         };
-        c.pipeline(TARGET_FORMAT);
+        c.pipeline(TARGET_FORMAT, false);
         Ok(c)
     }
 
@@ -979,10 +984,25 @@ impl Compositor {
         }
     }
 
-    fn pipeline(&mut self, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
-        if let Some(p) = self.pipelines.get(&format) {
+    fn pipeline(&mut self, format: wgpu::TextureFormat, add: bool) -> wgpu::RenderPipeline {
+        if let Some(p) = self.pipelines.get(&(format, add)) {
             return p.clone();
         }
+        // A crossfade's incoming picture is added (both pictures are
+        // premultiplied and already faded: out × (1 − p) + in × p).
+        let adding = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let blend = if add {
+            wgpu::BlendState {
+                color: adding,
+                alpha: adding,
+            }
+        } else {
+            wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING
+        };
         let p = self
             .device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1011,15 +1031,14 @@ impl Compositor {
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
-                        blend: (format != NV12_FORMAT)
-                            .then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        blend: (format != NV12_FORMAT).then_some(blend),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),
                 multiview_mask: None,
                 cache: None,
             });
-        self.pipelines.insert(format, p.clone());
+        self.pipelines.insert((format, add), p.clone());
         p
     }
 
@@ -1854,6 +1873,7 @@ impl Compositor {
         let layer_aspect = if lh > 0.0 { lw / lh } else { out_aspect };
         d.set(LUMA, [pattern, p, layer_aspect, out_aspect]);
         d.set(MISC, [1.0, 1.0, layer_aspect, 2.0]);
+        d.1 = layer.add;
         draws.push((d, TexKey::Target(t)));
     }
 
@@ -2054,6 +2074,7 @@ impl Compositor {
                                 luma: None,
                                 shift: [0.0, 0.0],
                                 scale: 1.0,
+                                add: false,
                                 ..l.clone()
                             };
                             let mut d = Vec::new();
@@ -2161,12 +2182,18 @@ impl Compositor {
         if !bytes.is_empty() {
             self.queue.write_buffer(&self.uniforms, 0, &bytes);
         }
-        let target_pipe = self.pipeline(TARGET_FORMAT);
+        let target_pipe = self.pipeline(TARGET_FORMAT, false);
         let nv12_pipe = plan
             .iter()
             .any(|(d, _, _)| self.dest_bpp(*d) == 1)
-            .then(|| self.pipeline(NV12_FORMAT));
-        let surface_pipe = surface.map(|(_, f)| self.pipeline(f));
+            .then(|| self.pipeline(NV12_FORMAT, false));
+        let surface_pipe = surface.map(|(_, f)| self.pipeline(f, false));
+        // Only made while a crossfade runs.
+        let adds = plan.iter().any(|(_, _, d)| d.iter().any(|(u, _)| u.1));
+        let target_add = adds.then(|| self.pipeline(TARGET_FORMAT, true));
+        let surface_add = surface
+            .filter(|_| adds)
+            .map(|(_, f)| self.pipeline(f, true));
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -2216,7 +2243,16 @@ impl Compositor {
             } else {
                 &target_pipe
             };
+            // The adding pipeline for a crossfade's incoming picture (not NV12: no blending there).
+            let add_pipe = if size.is_none() {
+                surface_add.as_ref().or(target_add.as_ref())
+            } else if nv12 {
+                None
+            } else {
+                target_add.as_ref()
+            };
             rp.set_pipeline(pipe);
+            let mut adding = false;
             rp.set_bind_group(2, &self.vision_none, &[]);
             if let Some([x, y, w, h]) = viewport {
                 if let Some((tw, th)) = size {
@@ -2227,7 +2263,7 @@ impl Compositor {
                 }
                 rp.set_viewport(*x as f32, *y as f32, *w as f32, *h as f32, 0.0, 1.0);
             }
-            for (_, key) in draws {
+            for (u, key) in draws {
                 let bind = match key {
                     TexKey::White => Some(&self.white.bind),
                     TexKey::Source(id) => self.sources.get(id).map(|s| &s.tex.bind),
@@ -2241,6 +2277,11 @@ impl Compositor {
                 let offset = (n * self.align) as u32;
                 n += 1;
                 let Some(bind) = bind else { continue };
+                let add = u.1 && add_pipe.is_some();
+                if add != adding {
+                    adding = add;
+                    rp.set_pipeline(add_pipe.filter(|_| add).unwrap_or(pipe));
+                }
                 rp.set_bind_group(0, &self.draw_bind, &[offset]);
                 rp.set_bind_group(1, bind, &[]);
                 if let TexKey::Source(id) = key {

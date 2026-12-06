@@ -69,6 +69,10 @@ pub struct Mix {
     pub out_on_top: bool,
     /// A luma wipe: the pattern and how far it is (0 – 1).
     pub in_luma: Option<(LumaPattern, f32)>,
+    /// The incoming picture is added to the outgoing one (a true crossfade:
+    /// in × p + out × (1 − p)), so pictures with see-through parts — text,
+    /// credits, graphics — fade too instead of switching at the end.
+    pub add: bool,
 }
 
 impl Mix {
@@ -89,6 +93,7 @@ impl Mix {
             out_blur: 0.0,
             out_on_top: false,
             in_luma: None,
+            add: false,
         }
     }
     const WHOLE: Mix = Mix::base(1.0, 1.0, 0.0);
@@ -115,7 +120,10 @@ fn mix_of(kind: TransitionKind, x: f32) -> Mix {
     };
     match kind {
         K::Cut => Mix::base(if x >= 1.0 { 1.0 } else { 0.0 }, 1.0, 0.0),
-        K::Fade => Mix::base(x, 1.0, 0.0),
+        K::Fade => Mix {
+            add: true,
+            ..Mix::base(x, 1.0 - x, 0.0)
+        },
         K::Merge => Mix::base(e, 1.0 - e * 0.35, 0.0),
         K::Dip => {
             if x < 0.5 {
@@ -350,7 +358,10 @@ mod tests {
     #[test]
     fn fades_the_new_picture_in_over_the_old_one() {
         let m = mix_at(K::Fade, 0.25);
-        assert_eq!((m.in_opacity, m.out_opacity, m.black), (0.25, 1.0, 0.0));
+        assert_eq!(
+            (m.in_opacity, m.out_opacity, m.black, m.add),
+            (0.25, 0.75, 0.0, true)
+        );
     }
 
     #[test]

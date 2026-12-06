@@ -87,6 +87,12 @@ export interface Mix {
   outOnTop?: boolean;
   /** A luma wipe: the pattern and how far it is (0 – 1). */
   inLuma?: { pattern: LumaPattern; p: number };
+  /**
+   * The incoming picture is added to the outgoing one (a true crossfade:
+   * in × p + out × (1 − p)), so pictures with see-through parts — text,
+   * credits, graphics — fade too instead of switching at the end.
+   */
+  add?: boolean;
 }
 
 const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
@@ -116,7 +122,7 @@ function mixOf(kind: TransitionKind, x: number): Mix {
     case 'cut':
       return { inOpacity: x >= 1 ? 1 : 0, outOpacity: 1, black: 0 };
     case 'fade':
-      return { inOpacity: x, outOpacity: 1, black: 0 };
+      return { inOpacity: x, outOpacity: 1 - x, black: 0, add: true };
     case 'merge':
       return { inOpacity: e, outOpacity: 1 - e * 0.35, black: 0 };
     case 'dip':

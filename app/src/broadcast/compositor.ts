@@ -428,8 +428,9 @@ export class ProgramCompositor {
     }
     if (l.blur) ctx.filter = `blur(${(l.blur * h).toFixed(2)}px)`;
     const mask = l.luma && lumaMask(l.luma.pattern, l.luma.p);
-    if (mask) {
-      // Draw the new source apart, keep it only where the mask shows, then put it on.
+    if (mask || l.add) {
+      // Draw the new source apart (a luma wipe keeps it only where the mask
+      // shows; a crossfade adds it whole to the fading picture), then put it on.
       const off = this.offscreen(w, h);
       const main = this.ctx;
       const o = off.getContext('2d')!;
@@ -441,10 +442,14 @@ export class ProgramCompositor {
       } finally {
         this.ctx = main;
       }
-      o.globalCompositeOperation = 'destination-in';
-      o.drawImage(mask.canvas, 0, 0, w, h);
-      o.globalCompositeOperation = 'source-over';
+      if (mask) {
+        o.globalCompositeOperation = 'destination-in';
+        o.drawImage(mask.canvas, 0, 0, w, h);
+        o.globalCompositeOperation = 'source-over';
+      }
+      if (l.add) main.globalCompositeOperation = 'lighter';
       main.drawImage(off, 0, 0);
+      main.globalCompositeOperation = 'source-over';
     } else this.drawSource(src, show.event, now, w, h);
   }
 

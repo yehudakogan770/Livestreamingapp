@@ -146,6 +146,8 @@ pub struct Layer {
     pub luma: Option<(LumaPattern, f32)>,
     /// Drawn over the other layer (reveal, zoom out).
     pub top: bool,
+    /// Added to the layers under it (a crossfade's incoming picture).
+    pub add: bool,
 }
 
 /// A stinger playing over the switch (drawn by the web overlay renderer into the `top` plane).
@@ -415,6 +417,7 @@ fn plain_layer(show: &Show, id: &SourceId) -> Option<Layer> {
         shape: Shape::Whole,
         luma: None,
         top: false,
+        add: false,
     })
 }
 
@@ -449,6 +452,7 @@ pub fn program_scene(show: &Show, screen: ScreenId, now: u64) -> ScreenScene {
                 blur: m.in_blur,
                 shape: m.in_shape,
                 luma: m.in_luma,
+                add: m.add,
                 ..l
             });
         }
@@ -632,6 +636,7 @@ pub fn overlay_layers(show: &Show, screen: ScreenId, now: u64) -> Vec<Layer> {
             shape,
             luma: None,
             top: false,
+            add: false,
         });
     }
     out
@@ -814,7 +819,12 @@ mod tests {
         let mut s = show();
         take(&mut s, TransitionKind::Fade, 800, 1000);
         let mid = program_scene(&s, ScreenId::Live, 1400);
-        assert_eq!(ids(&mid), vec![("a", 1.0), ("b", 0.5)]);
+        // A crossfade: the old one fades out as the new one is added in.
+        assert_eq!(ids(&mid), vec![("a", 0.5), ("b", 0.5)]);
+        assert_eq!(
+            mid.layers.iter().map(|l| l.add).collect::<Vec<_>>(),
+            [false, true]
+        );
         assert!(moving(&s, ScreenId::Live, 1400));
         assert_eq!(
             ids(&program_scene(&s, ScreenId::Live, 2000)),
@@ -856,7 +866,7 @@ mod tests {
         s.screens.live.tbar = 0.3;
         assert_eq!(
             ids(&program_scene(&s, ScreenId::Live, 5000)),
-            vec![("a", 1.0), ("b", 0.3)]
+            vec![("a", 0.7), ("b", 0.3)]
         );
         // A cut chosen as the transition fades on the T-bar.
         s.transition.kind = TransitionKind::Cut;

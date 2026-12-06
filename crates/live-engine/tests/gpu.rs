@@ -65,6 +65,7 @@ fn layer(id: &str, opacity: f32) -> Layer {
         shape: Shape::Whole,
         luma: None,
         top: false,
+        add: false,
     }
 }
 
@@ -138,6 +139,43 @@ fn a_split_screen_fades_as_one_picture() {
     );
     // A single camera (with its bars) is not grouped: nothing to see through.
     assert!(!live_engine::gpu::needs_group(&layer("blue", 0.5)));
+}
+
+#[test]
+fn a_fade_crossfades_so_see_through_pictures_fade_too() {
+    let Some(mut g) = gpu() else { return };
+    setup(&mut g);
+    // Halfway through a fade from red to a graphic: see-through, with a blue box on the left.
+    let m = live_engine::mix::mix_at(lumora_engine::TransitionKind::Fade, 0.5);
+    let graphic = Layer {
+        pictures: vec![Picture {
+            content: Content::Color([0.0, 0.0, 1.0, 1.0]),
+            placement: Placement {
+                frame: [0.0, 0.0, 0.5, 1.0],
+                ..Placement::default()
+            },
+        }],
+        add: m.add,
+        ..layer("graphic", m.in_opacity)
+    };
+    assert!(live_engine::gpu::needs_group(&graphic));
+    let sc = ScreenScene {
+        layers: vec![layer("red", m.out_opacity), graphic],
+        ..ScreenScene::default()
+    };
+    let img = draw(&mut g, &sc);
+    // Where the graphic is see-through, the red is already half gone…
+    assert!(
+        near(px(&img, 50, 18), [128, 0, 0, 255]),
+        "{:?}",
+        px(&img, 50, 18)
+    );
+    // …and where it covers, both pictures mix evenly (no dark dip).
+    assert!(
+        near(px(&img, 10, 18), [128, 0, 128, 255]),
+        "{:?}",
+        px(&img, 10, 18)
+    );
 }
 
 #[test]

@@ -1660,6 +1660,7 @@ mod tests {
             shape: crate::mix::Shape::Whole,
             luma: None,
             top: false,
+            add: false,
         };
         let sc = ScreenScene {
             layers: vec![layer.clone()],
