@@ -500,7 +500,7 @@ main {
 /* The 12 Pesukim's smaller buttons: as many to a row as fit, never cut off. */
 .pes__keys {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(2, 1fr);
 }
 
 /* ---- the countdown on air or in Next, on the Screens tab ---- */
@@ -779,10 +779,23 @@ main {
 }
 
 /* Tablets: two columns. */
-@media (min-width: 820px) {
+@media (min-width: 760px) {
   main {
-    max-width: 1100px;
+    max-width: 1400px;
     margin: 0 auto;
+  }
+  #tab-screens:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 20px;
+    align-items: start;
+  }
+  /* The run of show stays across the top. */
+  #tab-screens > .cues {
+    grid-column: 1 / -1;
+  }
+  .pes__keys {
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   }
   .grid--quick {
     grid-template-columns: repeat(4, 1fr);

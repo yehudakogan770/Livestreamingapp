@@ -94,10 +94,21 @@ export function useDeckPictures(show: Show | null, client: EngineClient): void {
     const screens = new Map<PictureScreen, ProgramCompositor>();
     let lastWanted = 0;
     let busy = false;
-    const make = () => (drawer ??= new ProgramCompositor(client, PICTURE_W, PICTURE_H));
+    const make = () => {
+      if (!drawer) {
+        drawer = new ProgramCompositor(client, PICTURE_W, PICTURE_H);
+        drawer.smartsAllowed = false;
+      }
+      return drawer;
+    };
     const screen = (s: PictureScreen) => {
       let d = screens.get(s);
-      if (!d) screens.set(s, (d = new ProgramCompositor(client, SCREEN_W, SCREEN_H, s)));
+      if (!d) {
+        d = new ProgramCompositor(client, SCREEN_W, SCREEN_H, s);
+        // A small picture for the phone: no background removal or framing of its own (that work stays with the recording).
+        d.smartsAllowed = false;
+        screens.set(s, d);
+      }
       return d;
     };
     const letGo = () => {

@@ -109,6 +109,9 @@ interface Media {
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const ease = (x: number) => 1 - (1 - clamp01(x)) ** 3;
 
+/** How many drawers were made (each one's own id). */
+let drawers = 0;
+
 export class ProgramCompositor {
   readonly canvas: HTMLCanvasElement;
   /** Where drawing goes (swapped for a spare canvas while a luma wipe draws the new source). */
@@ -126,6 +129,8 @@ export class ProgramCompositor {
   private readonly bgPictures = new Map<string, HTMLImageElement>();
   /** Off while the computer is overloaded (the show comes first). */
   smartsAllowed = true;
+  /** Tells this drawer apart from the others (the recording's, the small pictures'). */
+  private readonly uid = ++drawers;
   private show: Show | null = null;
   private lastSync = 0;
   /** When each source started being drawn (for build-on animations). */
@@ -178,6 +183,11 @@ export class ProgramCompositor {
     this.ctx = ctx;
   }
 
+  /** This drawer's own claim on a camera's full resolution (a small picture's drawer letting go never drops the recording's). */
+  private holder(id: string): string {
+    return `rec:${this.uid}:${id}`;
+  }
+
   setShow(show: Show): void {
     this.show = show;
     setSetLook(show.event.brand.accent, show.event.name);
@@ -191,7 +201,7 @@ export class ProgramCompositor {
 
   dispose(): void {
     this.stopSting();
-    for (const s of this.show?.sources ?? []) if (s.kind.type === 'camera') fullResolution(`rec:${s.id}`, s.kind.deviceId, false);
+    for (const s of this.show?.sources ?? []) if (s.kind.type === 'camera') fullResolution(this.holder(s.id), s.kind.deviceId, false);
     if (this.visuals) this.visuals.r.dispose();
     for (const l of this.logos.values()) {
       if (l) {
@@ -2201,7 +2211,7 @@ export class ProgramCompositor {
         const m = this.media.get(src.id);
         if (!m || m.failed) return this.safeScreen(event, 'failure', w, h);
         const smart = this.smartsAllowed && usesVision(src.background, src.autoFrame);
-        if (src.kind.type === 'camera') fullResolution(`rec:${src.id}`, src.kind.deviceId, !!src.autoFrame?.enabled && !src.ptz);
+        if (src.kind.type === 'camera') fullResolution(this.holder(src.id), src.kind.deviceId, !!src.autoFrame?.enabled && !src.ptz);
         if (needsProcessing(src.key, src.adjust) || smart) {
           // Green screen, light and color, background and framing: on the graphics card, then draw the processed copy.
           const el = m.el;
