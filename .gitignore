@@ -21,3 +21,4 @@ titler/src-tauri/binaries/
 dist-photo/
 photo/src-tauri/gen/
 photo/src-tauri/binaries/
+.claude/worktrees/
