@@ -8,6 +8,7 @@ import { useNow } from '../engine/useNow';
 import { mainCountdown } from '../engine/countdowns';
 import { clockTime, hasPlace, zmanimOn } from '../engine/zmanim';
 import { PrompterView } from './PrompterView';
+import { monitorPesukim } from '../engine/pesukim';
 import './MonitorScreen.css';
 
 const SIZE: Record<TextSize, number> = { s: 0.55, m: 0.75, l: 1, xl: 1.3 };
@@ -72,8 +73,12 @@ export function MonitorScreen({ show }: { show: Show }) {
   const songSrc = show.sources.find((x) => x.id === show.screens.live.program)?.kind;
   const song = (m.showLyrics ?? true) && songSrc?.type === 'lyrics' ? songSrc : null;
   const slides = song ? sections(song.text) : [];
-  const message = m.messageOn && m.message ? m.message : song ? (song.blank ? '—' : (slides[song.current] ?? '')) : null;
-  const nextLines = song && !(m.messageOn && m.message) ? slides[song.current + (song.blank ? 0 : 1)] : undefined;
+  // Else the 12 Pesukim on air: the word being said, with how it sounds and what it means.
+  const pk = song ? null : monitorPesukim(show);
+  const said = m.messageOn && m.message;
+  const message = said ? m.message : song ? (song.blank ? '—' : (slides[song.current] ?? '')) : pk ? pk.text : null;
+  const nextLines = said ? undefined : song ? slides[song.current + (song.blank ? 0 : 1)] : pk?.under || undefined;
+  const nextTag = pk && !song && !said ? pk.tag : 'NEXT';
   const msgBox = useRef<HTMLDivElement>(null);
   const msgText = useRef<HTMLDivElement | null>(null);
   useFitText(msgBox, msgText.current, `${message}|${nextLines ?? ''}|${m.textSize}|${m.layout}|${m.showClock}|${m.showTimer}`);
@@ -102,12 +107,12 @@ export function MonitorScreen({ show }: { show: Show }) {
   );
   const msg = (
     <div ref={msgBox} className={`mscreen__msgbox${nextLines ? ' mscreen__msgbox--song' : ''}`}>
-      <div ref={msgText} className="mscreen__message" style={{ ['--size' as string]: SIZE[m.textSize], whiteSpace: song ? 'pre-line' : undefined }}>
+      <div ref={msgText} className="mscreen__message" dir="auto" style={{ ['--size' as string]: SIZE[m.textSize], whiteSpace: song ? 'pre-line' : undefined }}>
         {message ?? ''}
       </div>
       {nextLines && (
         <div className="mscreen__next" dir="auto">
-          <span className="mscreen__tag">NEXT</span>
+          <span className="mscreen__tag">{nextTag}</span>
           {nextLines}
         </div>
       )}

@@ -14,6 +14,7 @@ import { FLASH_MS, countdownFinished, countdownRemaining, fadeAmount, formatCoun
 import { mainCountdown } from './countdowns';
 import { clockTime, hasPlace, zmanimOn } from './zmanim';
 import { prompterAt } from '../components/PrompterView';
+import { monitorPesukim } from './pesukim';
 
 const SIZE: Record<TextSize, number> = { s: 0.55, m: 0.75, l: 1, xl: 1.3 };
 const FONT = "'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, system-ui, sans-serif";
@@ -28,6 +29,8 @@ export interface MonitorModel {
   /** A song on air: its words keep their line breaks. */
   song: boolean;
   nextLines: string | null;
+  /** The tag over the lines under the message ("NEXT", or the pasuk on air). */
+  nextTag: string;
   size: number;
   shabbos: { text: string; urgent: boolean } | null;
   prompter: Prompter | null;
@@ -54,8 +57,10 @@ export function monitorModel(show: Show, now: number): MonitorModel {
   const songSrc = show.sources.find((x) => x.id === show.screens.live.program)?.kind;
   const song = (m.showLyrics ?? true) && songSrc?.type === 'lyrics' ? songSrc : null;
   const slides = song ? sections(song.text) : [];
-  const message = m.messageOn && m.message ? m.message : song ? (song.blank ? '—' : (slides[song.current] ?? '')) : null;
-  const nextLines = song && !(m.messageOn && m.message) ? (slides[song.current + (song.blank ? 0 : 1)] ?? null) : null;
+  const pk = song ? null : monitorPesukim(show);
+  const said = m.messageOn && m.message;
+  const message = said ? m.message : song ? (song.blank ? '—' : (slides[song.current] ?? '')) : pk ? pk.text : null;
+  const nextLines = said ? null : song ? (slides[song.current + (song.blank ? 0 : 1)] ?? null) : pk?.under || null;
   const place = show.event.place;
   const candles = hasPlace(place) && place.warnMonitor ? zmanimOn(now, place).candles : null;
   const toCandles = candles === null ? null : candles - now;
@@ -82,6 +87,7 @@ export function monitorModel(show: Show, now: number): MonitorModel {
     message,
     song: !!song,
     nextLines,
+    nextTag: pk && !song && !said ? pk.tag : 'NEXT',
     size: SIZE[m.textSize],
     shabbos,
     prompter: m.prompter?.on ? m.prompter : null,
@@ -210,7 +216,7 @@ export function drawMonitorWords(ctx: CanvasRenderingContext2D, W: number, H: nu
       ty += 1.5 * ch;
       ctx.font = `700 ${3.2 * ch}px ${FONT}`;
       ctx.fillStyle = '#8e9096';
-      ctx.fillText('NEXT', x + w / 2, ty + 3.2 * ch * 0.65);
+      ctx.fillText(m.nextTag, x + w / 2, ty + 3.2 * ch * 0.65);
       ty += 3.2 * ch * 1.3;
       ctx.font = `400 ${nextFont}px ${FONT}`;
       ctx.fillStyle = '#9aa0a8';

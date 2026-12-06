@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { defaultCountdown, emptyShow } from './client';
 import { demoApply } from './demo';
 import { drawMonitorWords, monitorModel, monitorMoving } from './monitorWords';
+import { defaultPesukim, glossesOf, monitorPesukim, wordsOf } from './pesukim';
 import type { Show } from './types/Show';
 
 /** A context that records the words written, and measures 10 px a character. */
@@ -72,4 +73,32 @@ test('a long message is made smaller to fit, flashing and PANIC show, the prompt
   const r = recorder();
   drawMonitorWords(r.ctx, 1920, 1080, s, 1_000_000);
   expect(r.words).toEqual(expect.arrayContaining(['Hello', 'World', '▶']));
+});
+
+test('the 12 Pesukim on air show on the monitor: the word, how it sounds and what it means', () => {
+  const s = show();
+  s.monitor.messageOn = false;
+  const pk = defaultPesukim();
+  const p0 = pk.pesukim[0]!;
+  p0.child = 'Dovid';
+  s.sources.push({ id: 'pk', name: '12 Pesukim', kind: { type: 'pesukim', ...pk } } as never);
+  // Not on air yet: nothing.
+  expect(monitorModel(s, 1_000_000).message).toBe(null);
+  s.screens.live.program = 'pk';
+  const m = monitorModel(s, 1_000_000);
+  const first = monitorPesukim(s)!;
+  expect(m.message).toBe(wordsOf(p0.text)[0]);
+  expect(m.nextTag).toBe('PASUK 1 · Dovid');
+  expect(m.nextLines).toContain(wordsOf(p0.translit)[0]);
+  expect(first.under).toContain(glossesOf(p0.english)[0]);
+  const { ctx, words } = recorder();
+  drawMonitorWords(ctx, 1920, 1080, s, 1_000_000);
+  expect(words).toEqual(expect.arrayContaining([m.message, 'PASUK 1 · Dovid']));
+  // As a bar over the Live Screen too; the operator's message still comes first.
+  s.screens.live.program = null;
+  s.overlays[0] = { ...s.overlays[0]!, sourceId: 'pk', on: true, screens: ['live'] };
+  expect(monitorModel(s, 1_000_000).message).toBe(m.message);
+  s.monitor.messageOn = true;
+  expect(monitorModel(s, 1_000_000).message).toBe('Two minutes');
+  expect(monitorModel(s, 1_000_000).nextTag).toBe('NEXT');
 });

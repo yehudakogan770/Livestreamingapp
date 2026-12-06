@@ -344,6 +344,26 @@ export function barActions(show: Show, id: string, screen: ScreenId, onAir: bool
   return acts;
 }
 
+/**
+ * What the stage monitor shows while Pesukim are on air on the Live Screen
+ * (as the picture or as a bar over it): the words being said, how they
+ * sound and what they mean, under a tag naming the pasuk and the child.
+ * Null when none are on air.
+ */
+export function monitorPesukim(show: Show): { text: string; under: string; tag: string } | null {
+  const bar = pesukimBar(show, 'live');
+  const p = pesukimOf(show, show.screens.live.program) ?? (bar?.on ? pesukimOf(show, bar.id) : null);
+  const pasuk = p?.pesukim[p.place.pasuk];
+  if (!p || !pasuk) return null;
+  const n = p.place.pasuk + 1;
+  const tag = pasuk.child.trim() ? `PASUK ${n} · ${pasuk.child.trim()}` : `PASUK ${n}`;
+  if (p.place.blank) return { text: '—', under: '', tag };
+  if (p.place.intro) return { text: pasuk.child.trim() || `Pasuk ${n}`, under: 'Up next', tag };
+  const { text, whole } = shownText(p);
+  const { sound, meaning } = soundAndMeaning(p, whole);
+  return { text: text || '—', under: [sound, meaning].filter(Boolean).join('  ·  '), tag };
+}
+
 /** What the big text shows now. */
 export function shownText(p: PesukimData): { text: string; whole: boolean } {
   const words = wordsOf(p.pesukim[p.place.pasuk]?.text ?? '');
