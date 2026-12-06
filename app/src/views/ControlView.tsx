@@ -693,7 +693,23 @@ function useFitLayout() {
       // How tall the top must be for the monitors to be as big as their
       // width allows, with the TAKE column `centreW` wide.
       const monH = (centreW: number) => padV + chrome + Math.max(0, monW + (centre.offsetWidth - centreW) / 2) * (9 / 16);
-      const inputsMin = Math.min(260, Math.max(150, H * 0.26));
+      // The inputs keep room for one whole row of tiles, their pictures the
+      // screen's shape (never squeezed to a sliver), up to 42% of the window.
+      const grid = w.querySelector<HTMLElement>('.inputs-area__grid');
+      const tile = grid?.querySelector<HTMLElement>('.inputs > .tile');
+      let tileRow = 0;
+      if (grid && tile) {
+        const above = [...grid.children]
+          .filter((c) => !c.classList.contains('inputs') && getComputedStyle(c).position !== 'absolute')
+          .reduce((n, c) => n + (c as HTMLElement).offsetHeight + (parseFloat(getComputedStyle(c).marginBottom) || 0), 0);
+        const foot = tile.querySelector<HTMLElement>('.tile__foot')?.offsetHeight ?? 34;
+        const area = grid.parentElement?.closest<HTMLElement>('.inputs-area');
+        const pad = area ? (parseFloat(getComputedStyle(area).paddingTop) || 0) + (parseFloat(getComputedStyle(area).paddingBottom) || 0) : 16;
+        const inner = grid.querySelector<HTMLElement>('.inputs');
+        const innerPad = inner ? (parseFloat(getComputedStyle(inner).paddingTop) || 0) + (parseFloat(getComputedStyle(inner).paddingBottom) || 0) : 0;
+        tileRow = Math.ceil(pad + 2 + above + innerPad + tile.offsetWidth * (9 / 16) + foot + 8);
+      }
+      const inputsMin = Math.max(Math.min(260, Math.max(150, H * 0.26)), Math.min(tileRow, H * 0.42));
       // The Pesukim panel (when out) sits above the inputs: they need its room too.
       const pesukim = w.querySelector<HTMLElement>('.control__pesukim')?.offsetHeight ?? 0;
       const room = H - inputsMin - pesukim;
