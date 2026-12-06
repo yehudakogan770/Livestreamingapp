@@ -484,6 +484,56 @@ main {
   border-color: var(--program-bright);
 }
 
+.tile__pic {
+  display: block;
+  width: calc(100% + 20px);
+  margin: -10px -10px 8px;
+  aspect-ratio: 16 / 9;
+  border-radius: calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0 0;
+  background: #000;
+  object-fit: contain;
+}
+.tile__pic:not(.is-ready) {
+  visibility: hidden;
+}
+
+/* The 12 Pesukim's smaller buttons: as many to a row as fit, never cut off. */
+.pes__keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+/* ---- the countdown on air or in Next, on the Screens tab ---- */
+.cdq {
+  margin-top: 12px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.cdq__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.cdq__time {
+  font-size: 1.8em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cdq__keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.cdq__keys > [hidden] {
+  display: none;
+}
+.cdq__time--low {
+  color: var(--program-bright);
+}
+
 /* ---- run of show ---- */
 .cues {
   display: flex;

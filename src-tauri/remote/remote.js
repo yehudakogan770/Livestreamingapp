@@ -216,6 +216,21 @@
     return k?.type === 'pesukim' ? k : null;
   }
 
+  /**
+   * The 12 Pesukim the buttons work on here (mirrors pesukimTarget): in Next,
+   * else on air, else the Pesukim bar (an overlay) over this screen.
+   * @returns {{ id: string, where: 'ON AIR' | 'NEXT', channel?: number } | null}
+   */
+  function pesTarget() {
+    const sc = show?.screens[screen];
+    if (!show || !sc) return null;
+    if (sc.preview !== sc.program && pesukimOf(sc.preview)) return { id: /** @type {string} */ (sc.preview), where: 'NEXT' };
+    if (pesukimOf(sc.program)) return { id: /** @type {string} */ (sc.program), where: 'ON AIR' };
+    const channel = show.overlays.findIndex((o) => o.sourceId && pesukimOf(o.sourceId) && o.screens.includes(screen) && (o.on || o.inNext));
+    const o = show.overlays[channel];
+    return o?.sourceId ? { id: o.sourceId, where: o.on ? 'ON AIR' : 'NEXT', channel } : null;
+  }
+
   /** The words shown one at a time (a hyphen joins two). @param {string} text */
   function wordsOf(text) {
     return text
@@ -356,15 +371,18 @@
     refreshWebPicture();
 
     // The 12 Pesukim, when on air (or in Next) here: one big button for the next word.
-    const pesId = pesukimOf(sc.program) ? sc.program : pesukimOf(sc.preview) ? sc.preview : null;
-    const pes = pesukimOf(pesId);
+    const pt = pesTarget();
+    const pes = pesukimOf(pt?.id ?? null);
     $('pes').hidden = !pes;
-    if (pes) {
+    if (pes && pt) {
       const pl = pes.place;
       const words = wordsOf(pes.pesukim[pl.pasuk]?.text ?? '');
       const atEnd = pl.word >= words.length - 1;
-      $('pes-tag').textContent = pesId === sc.program ? 'ON AIR' : 'NEXT';
-      $('pes-tag').className = pesId === sc.program ? 'tag tag--air' : 'tag tag--next';
+      $('pes-tag').textContent = pt.where;
+      $('pes-tag').className = pt.where === 'ON AIR' ? 'tag tag--air' : 'tag tag--next';
+      // As a bar over the picture: turn the bar on and off here too.
+      $('pes-bar').hidden = pt.channel === undefined;
+      $('pes-bar').textContent = pt.where === 'ON AIR' ? 'Bar off' : 'Bar on';
       const child = pes.pesukim[pl.pasuk]?.child;
       $('pes-where').textContent = `Pasuk ${pl.pasuk + 1} of 12${child ? ` · ${child}` : ''}`;
       $('pes-now').textContent = pl.blank ? '(words hidden)' : pl.whole ? words.join(' ') : (words[pl.word] ?? '—');
@@ -401,6 +419,11 @@
           return `<button type="button" class="${cls}" data-source="${esc(s.id)}"${sw}><span class="tile__kind">${kindLabel(s)}</span>${esc(s.name)}</button>`;
         })
         .join('') || '<div class="note">No inputs yet. Add them on the computer.</div>';
+    // Each input's small picture (kept between redraws, so they don't flicker).
+    for (const tile of $('inputs').querySelectorAll('[data-source]')) {
+      const id = /** @type {HTMLElement} */ (tile).dataset.source ?? '';
+      tile.prepend(tilePic(id));
+    }
   }
 
   /** The parts of the remote a phone can leave out (Customize). */
@@ -415,6 +438,7 @@
     ['sli', 'Slideshow (next slide)'],
     ['web', 'Web page (tap, scroll, reload)'],
     ['pes', '12 Pesukim'],
+    ['cdq', 'Countdown on the Screens tab'],
     ['vis', 'Stage visuals'],
     ['panic', 'PANIC button'],
     ['timer', 'Countdown tab'],
@@ -443,10 +467,47 @@
     if (open?.classList.contains('is-off')) /** @type {HTMLElement | null} */ (document.querySelector('[data-tab="screens"]'))?.click();
   }
 
+  /** @type {Map<string, { img: HTMLImageElement, loading: boolean }>} */
+  const tilePics = new Map();
+  /** An input's picture element (made once). @param {string} id */
+  function tilePic(id) {
+    let p = tilePics.get(id);
+    if (!p) {
+      const img = document.createElement('img');
+      img.className = 'tile__pic';
+      img.alt = '';
+      const entry = { img, loading: false };
+      img.addEventListener('load', () => {
+        entry.loading = false;
+        img.classList.add('is-ready');
+      });
+      img.addEventListener('error', () => (entry.loading = false));
+      tilePics.set(id, (p = entry));
+    }
+    return p.img;
+  }
+  /** Keep the inputs' pictures fresh (about every second and a half) while they can be seen. */
+  function refreshTilePics() {
+    const box = $('inputs');
+    if (document.hidden || $('app').hidden || $('tab-screens').hidden || box.classList.contains('is-off') || !pin) return;
+    const ids = new Set([...box.querySelectorAll('[data-source]')].map((t) => /** @type {HTMLElement} */ (t).dataset.source ?? ''));
+    for (const [id, p] of tilePics) {
+      if (!ids.has(id)) {
+        tilePics.delete(id);
+        continue;
+      }
+      if (p.loading) continue;
+      p.loading = true;
+      p.img.src = `/api/picture?id=${encodeURIComponent(id)}&pin=${encodeURIComponent(pin)}&t=${Date.now()}`;
+    }
+  }
+
   /** The screen whose picture shows now, and whether a picture is on its way. */
   let airShown = '';
   let airLoading = false;
-  /** Keep the controlled screen's on-air picture fresh (about once a second) while it can be seen. */
+  /** No picture yet: ask again a moment later, not at once. */
+  let airWaitUntil = 0;
+  /** Keep the controlled screen's on-air picture fresh (several times a second) while it can be seen. */
   function refreshAirPicture() {
     const pic = /** @type {HTMLImageElement} */ ($('air-pic'));
     if (airShown !== screen) {
@@ -455,7 +516,7 @@
       $('air-wait').hidden = false;
     }
     const seen = !document.hidden && !$('app').hidden && !$('tab-screens').hidden && !$('air-box').classList.contains('is-off');
-    if (!seen || airLoading || !pin) return;
+    if (!seen || airLoading || !pin || Date.now() < airWaitUntil) return;
     airLoading = true;
     pic.src = `/api/picture?id=${encodeURIComponent(`program/${screen}`)}&pin=${encodeURIComponent(pin)}&t=${Date.now()}`;
   }
@@ -526,6 +587,18 @@
 
   function renderTimer() {
     const target = countdownTarget();
+    // On the Screens tab: the countdown on air or in Next here, with its main buttons.
+    $('cdq').hidden = !target?.where;
+    if (target?.where) {
+      const q = /** @type {Countdown} */ (timerOf(target.id));
+      const left = remaining(q);
+      $('cdq-where').textContent = target.where;
+      $('cdq-where').className = target.where === 'NEXT' ? 'tag tag--next' : 'tag tag--air';
+      $('cdq-time').textContent = clockText(left);
+      $('cdq-time').classList.toggle('cdq__time--low', q.endsAt !== null && left <= 10_000);
+      $('cdq-start').hidden = q.endsAt !== null;
+      $('cdq-pause').hidden = q.endsAt === null;
+    }
     $('cd-none').hidden = !!target;
     $('cd').hidden = !target;
     if (!target) return;
@@ -637,11 +710,12 @@
       });
     }
 
-    const pesId = () => {
-      const sc = show?.screens[screen];
-      if (!sc) return null;
-      return pesukimOf(sc.program) ? sc.program : pesukimOf(sc.preview) ? sc.preview : null;
-    };
+    const pesId = () => pesTarget()?.id ?? null;
+    on('pes-bar', () => {
+      const t = pesTarget();
+      const o = t?.channel === undefined ? null : show?.overlays[t.channel];
+      if (t?.channel !== undefined && o) void send({ type: 'setOverlayOn', channel: t.channel, value: !o.on });
+    });
     on('pes-go', () => {
       const id = pesId();
       if (id) void send({ type: 'pesukimNext', id });
@@ -698,8 +772,13 @@
         $('air-wait').hidden = true;
       });
       // No picture yet (the computer is still drawing it) or the connection dropped: the last one stays.
-      pic.addEventListener('error', () => (airLoading = false));
-      setInterval(refreshAirPicture, 1000);
+      pic.addEventListener('error', () => {
+        airLoading = false;
+        airWaitUntil = Date.now() + 1000;
+      });
+      // A new picture as soon as the last one has come (smooth, several a second), small and quick.
+      setInterval(refreshAirPicture, 120);
+      setInterval(refreshTilePics, 1500);
       document.addEventListener('visibilitychange', refreshAirPicture);
     }
     const sliId = () => {
@@ -800,6 +879,19 @@
     on('cd-reset', () => {
       const id = cd();
       if (id) void send({ type: 'resetCountdown', id });
+    });
+    on('cdq-start', () => {
+      const id = cd();
+      if (id) void send({ type: 'startCountdown', id });
+    });
+    on('cdq-pause', () => {
+      const id = cd();
+      if (id) void send({ type: 'pauseCountdown', id });
+    });
+    $('cdq').addEventListener('click', (e) => {
+      const ms = /** @type {HTMLElement} */ (e.target).closest('[data-cdq]')?.getAttribute('data-cdq');
+      const id = cd();
+      if (ms && id) void send({ type: 'addCountdownTime', id, ms: Number(ms) });
     });
     $('tab-timer').addEventListener('click', (e) => {
       const el = /** @type {HTMLElement} */ (e.target).closest('button');

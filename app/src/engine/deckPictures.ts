@@ -15,8 +15,10 @@ import { unifiedOn } from './unified';
 export const PICTURE_W = 240;
 export const PICTURE_H = 135;
 /** A screen's on-air picture (the phone remote shows it): `program/live`, `program/back`. */
-export const SCREEN_W = 480;
-export const SCREEN_H = 270;
+export const SCREEN_W = 400;
+export const SCREEN_H = 225;
+/** How often a screen's picture is drawn (smooth on the phone, small to stay quick). */
+export const SCREEN_MS = 200;
 export type PictureScreen = 'live' | 'back';
 /** The screen a picture address names (`program/live`), or null for an input. */
 export function pictureScreen(id: string): PictureScreen | null {
@@ -53,7 +55,7 @@ export async function drawWanted(
   client: EngineClient,
   show: Show | null,
   drawer: () => PictureDrawer,
-  opts: { skipCameras: boolean; now?: number; screen?: (s: PictureScreen) => ScreenDrawer },
+  opts: { skipCameras: boolean; now?: number; screen?: (s: PictureScreen) => ScreenDrawer; inputs?: boolean },
 ): Promise<boolean> {
   const wanted = await client.picturesWanted();
   if (!wanted.length || !show) return wanted.length > 0;
@@ -66,14 +68,14 @@ export async function drawWanted(
     const d = opts.screen(s);
     d.setShow(show);
     d.draw(now);
-    shots.push(sendJpeg(client, id, d.canvas, 0.75));
+    shots.push(sendJpeg(client, id, d.canvas, 0.65));
   }
   // With the unified engine running, cameras come from the engine: this window never opens one.
   const ids = wanted.filter((id) => {
     const src = show.sources.find((s) => s.id === id);
     return !!src && !(opts.skipCameras && src.kind.type === 'camera');
   });
-  if (ids.length) {
+  if (ids.length && opts.inputs !== false) {
     const d = drawer();
     d.setShow(show);
     d.drawInputs(ids, now, (id) => shots.push(sendJpeg(client, id, d.canvas, 0.72)));
@@ -104,10 +106,15 @@ export function useDeckPictures(show: Show | null, client: EngineClient): void {
       for (const d of screens.values()) d.dispose();
       screens.clear();
     };
+    let lastInputs = 0;
+    // Screens' pictures often (the phone shows them moving), the inputs' once a second.
     const id = setInterval(() => {
       if (busy) return;
       busy = true;
-      void drawWanted(client, showRef.current, make, { skipCameras: unifiedOn(), screen })
+      const t = Date.now();
+      const inputs = t - lastInputs >= PICTURE_MS;
+      if (inputs) lastInputs = t;
+      void drawWanted(client, showRef.current, make, { skipCameras: unifiedOn(), screen, inputs })
         .then((any) => {
           const now = Date.now();
           if (any) lastWanted = now;
@@ -115,7 +122,7 @@ export function useDeckPictures(show: Show | null, client: EngineClient): void {
         })
         .catch(() => {})
         .finally(() => (busy = false));
-    }, PICTURE_MS);
+    }, SCREEN_MS);
     return () => {
       clearInterval(id);
       letGo();
