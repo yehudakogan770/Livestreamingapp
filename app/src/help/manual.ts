@@ -531,6 +531,7 @@ export const MANUAL: Topic[] = [
       '• If the camera on air goes out, the backup lineup switches to the next camera by itself (see “Backup lineup: if a camera goes out”).',
       '• Blank Live / Back / Monitor: that screen goes black (B for the one you control).',
       '• All good (bottom left) turns yellow or red when something needs attention; click it to see what.',
+      '• When the computer can’t keep up, Lumora runs background removal and auto-framing less often (the audience sees the same show), says “The computer is very busy” there with the heaviest inputs to turn off, and goes back to normal by itself once the picture is smooth.',
       '• CPU and graphics use are shown at the bottom; if they are high, close other programs.',
     ],
   },

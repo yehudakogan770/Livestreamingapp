@@ -9,6 +9,7 @@
 import type { ImageSegmenter, ObjectDetector } from '@mediapipe/tasks-vision';
 import type { AutoFrame } from './types/AutoFrame';
 import type { Background } from './types/Background';
+import { isLean } from './loadGuard';
 
 /** A person found in the picture: a box in 0 – 1 of the picture's size. */
 export interface Box {
@@ -227,8 +228,8 @@ export class InputVision {
     if (!m) return;
     const still = moving === undefined ? !(el instanceof HTMLVideoElement) : !moving;
     try {
-      // The mask, up to 30 times a second (a still picture: once).
-      if (bg.mode !== 'keep' && m.segmenter && (still ? !this.stillDone : now - this.lastMask >= 33)) {
+      // The mask, up to 30 times a second (a still picture: once); half as often while the computer is very busy.
+      if (bg.mode !== 'keep' && m.segmenter && (still ? !this.stillDone : now - this.lastMask >= (isLean() ? 66 : 33))) {
         this.lastMask = now;
         this.stillDone = still;
         const t0 = performance.now();
@@ -251,7 +252,7 @@ export class InputVision {
       if (bg.mode === 'keep') this.mask = null;
       // Auto-framing: look for people 5 times a second; move smoothly every frame.
       if (af.enabled && m.detector) {
-        if (now - this.lastLook >= 200) {
+        if (now - this.lastLook >= (isLean() ? 400 : 200)) {
           this.lastLook = now;
           const t0 = performance.now();
           const found = m.detector.detectForVideo(el, stamp()).detections;

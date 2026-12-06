@@ -10,6 +10,7 @@ import { SCREENS } from '../components/ScreenSelector';
 import { useProblemStore } from './problems';
 import { isComputerSound } from '../engine/computerSound';
 import { useBroadcast } from '../broadcast/BroadcastContext';
+import { busyAdvice, LEAN_KEY, LoadGuard, setLean } from '../engine/loadGuard';
 
 /** Output windows Lumora itself was asked to close (so their closing is not a problem). */
 export const expectedCloses = new Set<ScreenId>();
@@ -194,5 +195,65 @@ export function RecordingCopyWatcher() {
     else store.clear(me, 'recording-copy');
   }, [store, me, copy?.state, copy?.detail]);
   useEffect(() => () => store?.clearAll(me, 'recording-copy'), [store, me]);
+  return null;
+}
+
+/**
+ * The computer can't keep up: watch the frame rate of this window and of the
+ * stream picture, lighten what the audience doesn't notice, and say so.
+ */
+export function LoadWatcher({ show }: { show: Show }) {
+  const store = useProblemStore();
+  const b = useBroadcast();
+  const me = useRef(Symbol('load')).current;
+  const latest = useRef({ show, b });
+  latest.current = { show, b };
+  useEffect(() => {
+    // A busy mode left over from before (Lumora closed while busy) is forgotten.
+    setLean(false);
+    try {
+      localStorage.removeItem(LEAN_KEY);
+    } catch {
+      // Storage blocked: nothing was kept.
+    }
+    const guard = new LoadGuard();
+    let frames = 0;
+    // The best this window has drawn lately: screens run at 30, 60, 144…
+    const recent: number[] = [];
+    let raf = requestAnimationFrame(function count() {
+      frames++;
+      raf = requestAnimationFrame(count);
+    });
+    const report = () => {
+      if (!store) return;
+      if (!guard.lean) return store.clear(me, 'load:busy');
+      store.report(me, { key: 'load:busy', level: 'warning', title: 'The computer is very busy', ...busyAdvice(latest.current.show) });
+    };
+    const id = setInterval(() => {
+      const fps = frames;
+      frames = 0;
+      const ratios: number[] = [];
+      // Hidden or minimized, or held still by a dialog: not a measure of how busy it is.
+      if (!document.hidden && fps > 0) {
+        recent.push(fps);
+        if (recent.length > 60) recent.shift();
+        const best = Math.max(...recent);
+        if (recent.length >= 5 && best >= 20) ratios.push(fps / best);
+      }
+      const st = latest.current.b?.frameStats();
+      if (st && st.target > 0) ratios.push(st.fps / st.target);
+      if (!ratios.length) return;
+      if (guard.sample(Math.min(...ratios), performance.now())) {
+        setLean(guard.lean);
+        report();
+      }
+    }, 1000);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearInterval(id);
+      setLean(false);
+      store?.clearAll(me, 'load:');
+    };
+  }, [store, me]);
   return null;
 }

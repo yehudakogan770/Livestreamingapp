@@ -12,6 +12,7 @@ import { SafeBoundary } from '../components/SafeBoundary';
 import { StageContext } from '../engine/CountdownContext';
 import { useTestProbe } from '../testevent/outputProbe';
 import { ScreenMouse, useOutputMouse } from '../engine/outputMouse';
+import { followLean } from '../engine/loadGuard';
 import './OutputView.css';
 
 /**
@@ -50,6 +51,8 @@ export function OutputView({ screen }: { screen: ScreenId }) {
     void w.isFullscreen().then((f) => w.setFullscreen(!f));
   };
 
+  // The control window says when the computer is very busy (picture smarts run less often).
+  useEffect(followLean, []);
   const mouse = useOutputMouse();
   const show = snapshot?.show;
   return (
