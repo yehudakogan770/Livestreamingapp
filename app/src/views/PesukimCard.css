@@ -83,7 +83,7 @@
   justify-content: center;
 }
 .pk__row--main {
-  grid-template-columns: 1fr 2.4fr;
+  grid-template-columns: 1fr 1.2fr 2.4fr;
 }
 .pk__row--main .btn {
   height: 40px;
@@ -288,7 +288,8 @@
 .pk__intro {
   font-size: 15px;
 }
-.pk__row--main .btn.pk__go {
+.pk__row--main .btn.pk__go,
+.pk__row--main .btn.pk__add {
   display: flex;
   flex-direction: column;
   align-items: center;

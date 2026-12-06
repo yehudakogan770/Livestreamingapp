@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ScreenId } from '../engine/types/ScreenId';
 import type { Show } from '../engine/types/Show';
 import type { EngineClient } from '../engine/client';
-import { barActions, PESUKIM, pesukimOf, pesukimTarget, soundAndMeaning, standardPesukim, withFixedMeanings, wordsOf } from '../engine/pesukim';
+import { barActions, isNow, MAX_ADDED, PESUKIM, pesukimOf, pesukimTarget, soundAndMeaning, standardPesukim, withFixedMeanings, wordsOf } from '../engine/pesukim';
 import { PesukimEditor } from './PesukimEditor';
 import type { Act } from './act';
 import './PesukimCard.css';
@@ -45,6 +45,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
       const id = t.id;
       if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'PageDown') act({ type: 'pesukimNext', id });
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') act({ type: 'pesukimBack', id });
+      else if (e.key === '+' || e.key === 'ArrowUp') act({ type: 'pesukimAddWord', id });
       else if (e.key === 'p' || e.key === 'P') act({ type: 'pesukimWhole', id, value: !d.place.whole });
       else if (e.key === 'b' || e.key === 'B') act({ type: 'pesukimBlank', id, value: !d.place.blank });
       else return;
@@ -67,8 +68,11 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
   if (!target || !data) return null;
   const id = target.id;
   const { pasuk, word, whole, blank, intro } = data.place;
+  const added = data.place.added || 0;
   const words = wordsOf(data.pesukim[pasuk]?.text ?? '');
-  const atEnd = !intro && word >= words.length - 1;
+  const atEnd = !intro && added === 0 && word >= words.length - 1;
+  // "Add next word": the word that would join the ones on screen.
+  const toAdd = intro || whole || blank || added >= MAX_ADDED ? undefined : words[word + added + 1];
   const nextChild = data.pesukim[pasuk + 1]?.child.trim();
   const nextWord = intro
     ? words[0]
@@ -76,7 +80,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
       ? pasuk + 1 < PESUKIM
         ? `(pasuk ${pasuk + 2}${data.look.showName && nextChild ? ` · ${nextChild}’s name` : ''})`
         : '(the end)'
-      : words[word + 1];
+      : words[word + 1 + (added ? added - 1 : 0)];
   const { sound, meaning } = soundAndMeaning(data, whole);
   const child = data.pesukim[pasuk]?.child;
   const filled = data.pesukim.filter((p) => p.text.trim()).length;
@@ -129,7 +133,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
               ) : whole ? (
                 <span className="pk__intro">Whole pasuk on the screen</span>
               ) : (
-                (words[word] ?? '—')
+                words.slice(word, word + 1 + added).join(' ') || '—'
               )}
             </span>
             {!intro && !blank && !whole && (sound || meaning) && (
@@ -143,6 +147,18 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
           <div className="pk__row pk__row--main">
             <button type="button" className="btn" onClick={() => act({ type: 'pesukimBack', id })} title="Back a word (←)">
               ‹ Back
+            </button>
+            <button
+              type="button"
+              className="btn pk__add"
+              disabled={!toAdd}
+              onClick={() => act({ type: 'pesukimAddWord', id })}
+              title="Show the next word with this one, for words said together (+ or ↑)"
+            >
+              <span className="pk__go-what">+ Add word</span>
+              <span className="pk__go-next" dir="auto" style={{ fontFamily: font }}>
+                {toAdd ?? ' '}
+              </span>
             </button>
             <button type="button" className="btn btn--primary pk__go" onClick={() => act({ type: 'pesukimNext', id })} title="Space, → or the clicker">
               <span className="pk__go-what">{intro ? 'First word ›' : atEnd && pasuk + 1 < PESUKIM ? 'Next pasuk ›' : 'Next word ›'}</span>
@@ -205,7 +221,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
                 <button
                   key={i}
                   type="button"
-                  className={intro ? '' : i === word ? 'is-now' : i < word ? 'is-said' : ''}
+                  className={intro ? '' : isNow(data.place, i) ? 'is-now' : i < word ? 'is-said' : ''}
                   style={{ fontFamily: font }}
                   onClick={() => act({ type: 'pesukimGo', id, pasuk, word: i })}
                 >

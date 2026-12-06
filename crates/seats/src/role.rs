@@ -318,6 +318,7 @@ pub fn group_of(action: &Action) -> Option<Group> {
         | A::DrawClear { .. }
         | A::PesukimNext { .. }
         | A::PesukimBack { .. }
+        | A::PesukimAddWord { .. }
         | A::PesukimGo { .. }
         | A::PesukimWhole { .. }
         | A::PesukimBlank { .. }

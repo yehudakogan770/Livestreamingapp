@@ -692,6 +692,10 @@ fn apply_pesukim(s: &mut Show, action: Action, now: Millis) -> Result<()> {
             pesukim_mut(s, &id)?.back(now);
             Ok(())
         }
+        Action::PesukimAddWord { id } => {
+            pesukim_mut(s, &id)?.add_word(now);
+            Ok(())
+        }
         Action::PesukimGo { id, pasuk, word } => {
             pesukim_mut(s, &id)?.go(pasuk, word, now);
             Ok(())
@@ -2044,6 +2048,7 @@ fn apply_to(s: &mut Show, action: Action, now: Millis) -> Result<()> {
         }
         a @ (Action::PesukimNext { .. }
         | Action::PesukimBack { .. }
+        | Action::PesukimAddWord { .. }
         | Action::PesukimGo { .. }
         | Action::PesukimWhole { .. }
         | Action::PesukimBlank { .. }

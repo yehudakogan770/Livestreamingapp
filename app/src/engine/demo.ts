@@ -28,7 +28,7 @@ import { nextIndex, playlistDue, playlistGo, repairPlaylist } from './playlist';
 import type { Overlay } from './types/Overlay';
 import { cleanBackup, defaultBackup } from './backup';
 import { repairAutoSwitch, repairControls, schedule, switchAction, switchDue } from './autoswitch';
-import { backWord, goTo, nextWord, repairPesukim, wordDue, type PesukimData } from './pesukim';
+import { addWord, backWord, goTo, nextWord, repairPesukim, wordDue, type PesukimData } from './pesukim';
 import { titlerLastRow, titlerStepRow } from '../titler/titlerData';
 import type { Action } from './types/Action';
 import type { ActionError } from './types/ActionError';
@@ -1574,6 +1574,9 @@ function apply(s: Show, a: Action, now: number) {
       return;
     case 'pesukimBack':
       backWord(pesukimIn(s, a.id), now);
+      return;
+    case 'pesukimAddWord':
+      addWord(pesukimIn(s, a.id), now);
       return;
     case 'pesukimGo':
       goTo(pesukimIn(s, a.id), a.pasuk, a.word, now);

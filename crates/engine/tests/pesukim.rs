@@ -306,3 +306,30 @@ fn a_broken_save_is_repaired() {
     assert_eq!(p.look.behind, None);
     assert_eq!(p.place.pasuk, 11);
 }
+
+#[test]
+fn add_next_word_shows_words_said_together_then_next_moves_past_them() {
+    let mut e = setup();
+    let add_word = Action::PesukimAddWord { id: id("p") };
+    let added = |e: &Engine| e.show().pesukim(&id("p")).unwrap().place.added;
+    apply(&mut e, add_word.clone(), 1);
+    apply(&mut e, add_word.clone(), 2);
+    assert_eq!((place(&e), added(&e)), ((0, 0), 2), "all three words");
+    apply(&mut e, add_word.clone(), 3);
+    assert_eq!(added(&e), 2, "no word left in the pasuk to add");
+    apply(&mut e, Action::PesukimBack { id: id("p") }, 4);
+    assert_eq!((place(&e), added(&e)), ((0, 0), 1), "back takes one off");
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 5);
+    assert_eq!(
+        (place(&e), added(&e)),
+        ((0, 1), 0),
+        "next: the word added last, on its own"
+    );
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 6);
+    apply(&mut e, add_word, 7);
+    assert_eq!(
+        (place(&e), added(&e)),
+        ((0, 2), 0),
+        "the last word has none after it"
+    );
+}

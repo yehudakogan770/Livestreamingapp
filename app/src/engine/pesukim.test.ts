@@ -1,5 +1,21 @@
-import { describe, expect, it } from 'vitest';
-import { backWord, barChunks, barRange, defaultPesukim, glossesOf, goTo, nextWord, standardPesukim, withFixedMeanings, wordsOf } from './pesukim';
+import { describe, expect, it, test } from 'vitest';
+import {
+  addWord,
+  backWord,
+  barChunks,
+  barRange,
+  defaultPesukim,
+  glossesOf,
+  goTo,
+  isNow,
+  MAX_ADDED,
+  nextWord,
+  shownText,
+  soundAndMeaning,
+  standardPesukim,
+  withFixedMeanings,
+  wordsOf,
+} from './pesukim';
 import { TWELVE_PESUKIM } from './pesukimText';
 
 describe('the 12 Pesukim', () => {
@@ -76,4 +92,27 @@ describe('word meanings', () => {
     expect(fixed[3]!.english).toBe(TWELVE_PESUKIM[3]!.english);
     expect(withFixedMeanings(fixed)).toBeNull();
   });
+});
+
+test('add next word: words said together show together, Next moves past them, Back takes one off', () => {
+  const p = defaultPesukim();
+  const he = wordsOf(p.pesukim[0]!.text);
+  const tr = wordsOf(p.pesukim[0]!.translit);
+  expect(addWord(p, 1)).toBe(true);
+  expect(shownText(p).text).toBe(he.slice(0, 2).join(' '));
+  expect(soundAndMeaning(p, false).sound).toBe(tr.slice(0, 2).join(' '));
+  expect(barRange(p)).toEqual([0, 2]);
+  expect(isNow(p.place, 1) && !isNow(p.place, 2)).toBe(true);
+  addWord(p, 2);
+  addWord(p, 3);
+  expect(addWord(p, 4)).toBe(false);
+  expect(p.place.added).toBe(MAX_ADDED);
+  backWord(p, 5);
+  expect([p.place.word, p.place.added]).toEqual([0, MAX_ADDED - 1]);
+  nextWord(p, 6);
+  expect([p.place.word, p.place.added]).toEqual([MAX_ADDED - 1, 0]);
+  expect(shownText(p).text).toBe(he[MAX_ADDED - 1]);
+  // Not with the whole pasuk, the name or the words hidden.
+  p.place.whole = true;
+  expect(addWord(p, 7)).toBe(false);
 });

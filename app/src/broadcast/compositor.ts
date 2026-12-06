@@ -17,7 +17,19 @@ import { syncMedia } from '../engine/mediaSync';
 import { loadFontFor } from '../engine/fonts';
 import { eventLogo } from '../engine/brand';
 import { effectAt, WORD_OUT_MS, WORD_SPEED, wordEffect, type EffectState } from '../engine/effects';
-import { barDesign, barLayout, barRange, glossesOf, pesukimOf, shownText, soundAndMeaning, wholeLayout, wordsOf, type PesukimData } from '../engine/pesukim';
+import {
+  barDesign,
+  barLayout,
+  barRange,
+  glossesOf,
+  isNow,
+  pesukimOf,
+  shownText,
+  soundAndMeaning,
+  wholeLayout,
+  wordsOf,
+  type PesukimData,
+} from '../engine/pesukim';
 import { overlayLook, overlaysOn } from '../engine/overlays';
 import { ChromaKeyer, needsProcessing } from '../engine/chroma';
 import { InputVision, shotToView, usesVision } from '../engine/vision';
@@ -2887,7 +2899,7 @@ export class ProgramCompositor {
       ctx.globalAlpha = 1;
     }
     ctx.restore();
-    if (strip) this.pesukimStrip(words, place.word, look.textColor, font, w, h);
+    if (strip) this.pesukimStrip(words, place, look.textColor, font, w, h);
   }
 
   /** "Pasuk 3" and the child's name, centered on (x, y). */
@@ -3019,7 +3031,7 @@ export class ProgramCompositor {
     // the whole line showing, only a new line comes on; the lit word just moves.
     const [from0] = barRange(data);
     const oneWord = look.barWords !== 'line' && !place.whole;
-    const key = `${place.pasuk}:${oneWord ? place.word : from0}:${place.intro}:${place.whole}`;
+    const key = `${place.pasuk}:${oneWord ? `${place.word}+${place.added}` : from0}:${place.intro}:${place.whole}`;
     const slot = this.pesukimSlot;
     if (!slot || slot.key !== key) this.pesukimSlot = { key, place, since: place.changedAt, before: slot?.place ?? null };
     const cur = this.pesukimSlot!;
@@ -3129,7 +3141,7 @@ export class ProgramCompositor {
           ctx.fillStyle =
             place.whole || it.i < place.word
               ? 'rgba(255,255,255,0.95)'
-              : it.i === place.word
+              : isNow(place, it.i)
                 ? look.textColor
                 : bare
                   ? 'rgba(255,255,255,0.75)'
@@ -3155,7 +3167,7 @@ export class ProgramCompositor {
   }
 
   /** The whole pasuk along the bottom, the word being said lit. */
-  private pesukimStrip(words: string[], current: number, color: string, font: string, w: number, h: number) {
+  private pesukimStrip(words: string[], place: PesukimData['place'], color: string, font: string, w: number, h: number) {
     const ctx = this.ctx;
     const size = h * 0.054;
     const gap = w * 0.022;
@@ -3192,7 +3204,7 @@ export class ProgramCompositor {
       for (const i of line) {
         const ww = widths[i]!;
         if (rtl) x -= ww;
-        ctx.fillStyle = i === current ? color : i < current ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.55)';
+        ctx.fillStyle = isNow(place, i) ? color : i < place.word ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.55)';
         ctx.fillText(words[i]!, x, y);
         if (rtl) x -= gap;
         else x += ww + gap;

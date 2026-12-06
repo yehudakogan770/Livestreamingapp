@@ -275,6 +275,7 @@ export type Action =
   | { type: 'overlaysOff' }
   | { type: 'pesukimNext'; id: SourceId }
   | { type: 'pesukimBack'; id: SourceId }
+  | { type: 'pesukimAddWord'; id: SourceId }
   | { type: 'pesukimGo'; id: SourceId; pasuk: number; word: number }
   | { type: 'pesukimWhole'; id: SourceId; value: boolean }
   | { type: 'pesukimBlank'; id: SourceId; value: boolean }

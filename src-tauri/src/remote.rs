@@ -346,6 +346,7 @@ pub fn allowed(action: &Action) -> bool {
             | Action::OverlaysOff
             | Action::PesukimNext { .. }
             | Action::PesukimBack { .. }
+            | Action::PesukimAddWord { .. }
             | Action::PesukimGo { .. }
             | Action::PesukimWhole { .. }
             | Action::PesukimBlank { .. }

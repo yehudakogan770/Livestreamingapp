@@ -1153,6 +1153,11 @@ pub enum Action {
     PesukimBack {
         id: SourceId,
     },
+    /// "Add next word": the next word joins the one on screen, for words
+    /// said together.
+    PesukimAddWord {
+        id: SourceId,
+    },
     /// Jump to a word (0-based pasuk and word).
     PesukimGo {
         id: SourceId,

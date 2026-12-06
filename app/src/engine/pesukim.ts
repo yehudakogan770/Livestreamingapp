@@ -3,6 +3,7 @@
 
 import type { Pesukim } from './types/Pesukim';
 import type { PesukimLook } from './types/PesukimLook';
+import type { PesukimPlace } from './types/PesukimPlace';
 import type { ScreenId } from './types/ScreenId';
 import type { Show } from './types/Show';
 import type { Pasuk } from './types/Pasuk';
@@ -10,6 +11,12 @@ import type { Action } from './types/Action';
 import { TWELVE_PESUKIM } from './pesukimText';
 
 export const PESUKIM = 12;
+
+/** "Add next word": at most this many words join the one being said. */
+export const MAX_ADDED = 3;
+
+/** Whether word `i` is being said now (the word, and any added to it). */
+export const isNow = (pl: PesukimPlace, i: number) => i >= pl.word && i <= pl.word + (pl.added || 0);
 
 /** A Pesukim input's data (the input kind without its `type`). */
 export type PesukimData = Pesukim;
@@ -121,7 +128,7 @@ export function barChunks(pasuk: Pasuk | undefined): [number, number][] {
  */
 export function barRange(p: PesukimData): [number, number] {
   const { place } = p;
-  if (!place.whole && p.look.barWords !== 'line') return [place.word, place.word + 1];
+  if (!place.whole && p.look.barWords !== 'line') return [place.word, place.word + 1 + (place.added || 0)];
   const chunks = barChunks(p.pesukim[place.pasuk]);
   return chunks.find(([, b]) => place.word < b) ?? chunks[0] ?? [0, 0];
 }
@@ -214,6 +221,15 @@ export function nextWord(p: PesukimData, now: number): boolean {
     pl.changedAt = now;
     return true;
   }
+  if (pl.added > 0) {
+    // The word added last is now the word being said, on its own.
+    pl.word = Math.min(pl.word + pl.added, Math.max(0, count(p, pl.pasuk) - 1));
+    pl.added = 0;
+    pl.whole = false;
+    pl.blank = false;
+    pl.changedAt = now;
+    return true;
+  }
   let moved = true;
   if (pl.word + 1 < count(p, pl.pasuk)) pl.word++;
   else if (pl.pasuk + 1 < PESUKIM) {
@@ -231,6 +247,12 @@ export function nextWord(p: PesukimData, now: number): boolean {
 
 export function backWord(p: PesukimData, now: number): void {
   const pl = p.place;
+  if (pl.added > 0) {
+    // Back to the word on its own.
+    pl.added--;
+    pl.changedAt = now;
+    return;
+  }
   if (pl.intro) {
     pl.intro = false;
     if (pl.pasuk === 0) {
@@ -254,6 +276,18 @@ export function goTo(p: PesukimData, pasuk: number, word: number, now: number): 
   const n = Math.min(PESUKIM - 1, Math.max(0, pasuk));
   const w = Math.min(Math.max(0, word), Math.max(0, count(p, n) - 1));
   p.place = { pasuk: n, word: w, whole: false, blank: false, intro: w === 0 && n !== p.place.pasuk && introFor(p, n), changedAt: now, added: 0 };
+}
+
+/**
+ * "Add next word": the next word of the pasuk joins the one on screen (up
+ * to MAX_ADDED more). False when there is no word left to add.
+ */
+export function addWord(p: PesukimData, now: number): boolean {
+  const pl = p.place;
+  if (pl.intro || pl.whole || pl.blank || pl.added >= MAX_ADDED || pl.word + pl.added + 1 >= count(p, pl.pasuk)) return false;
+  pl.added++;
+  pl.changedAt = now;
+  return true;
 }
 
 /** Time to move on by itself (auto-advance). */
@@ -369,8 +403,9 @@ export function shownText(p: PesukimData): { text: string; whole: boolean } {
   const words = wordsOf(p.pesukim[p.place.pasuk]?.text ?? '');
   if (p.place.blank || words.length === 0) return { text: '', whole: false };
   if (p.place.whole || p.look.mode === 'pasuk') return { text: words.join(' '), whole: true };
-  if (p.look.keepSaid) return { text: words.slice(0, p.place.word + 1).join(' '), whole: true };
-  return { text: words[p.place.word] ?? '', whole: false };
+  const end = p.place.word + 1 + (p.place.added || 0);
+  if (p.look.keepSaid) return { text: words.slice(0, end).join(' '), whole: true };
+  return { text: words.slice(p.place.word, end).join(' '), whole: false };
 }
 
 /**
@@ -384,7 +419,8 @@ export function soundAndMeaning(p: PesukimData, whole: boolean): { sound: string
   const tr = wordsOf(pasuk.translit);
   const en = glossesOf(pasuk.english);
   if (whole) return { sound: tr.join(' '), meaning: pasuk.translation?.trim() || en.filter(Boolean).join(' ') };
-  return { sound: tr[p.place.word] ?? '', meaning: en[p.place.word] ?? '' };
+  const [a, z] = [p.place.word, p.place.word + 1 + (p.place.added || 0)];
+  return { sound: tr.slice(a, z).join(' '), meaning: en.slice(a, z).filter(Boolean).join(' ') };
 }
 
 /** Parse a paste of all the pesukim: one per line; "Name: text" sets the child's name. */

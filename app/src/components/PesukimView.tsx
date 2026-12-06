@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { effectAt, effectStyle, STILL, useEffectClock, WORD_OUT_MS, WORD_SPEED, wordEffect } from '../engine/effects';
-import { barDesign, barLayout, barRange, glossesOf, shownText, soundAndMeaning, wholeLayout, wordsOf, type PesukimData } from '../engine/pesukim';
+import { barDesign, barLayout, barRange, glossesOf, isNow, shownText, soundAndMeaning, wholeLayout, wordsOf, type PesukimData } from '../engine/pesukim';
 import './PesukimView.css';
 
 /**
@@ -45,7 +45,7 @@ function PesukimBar({ data, url }: { data: PesukimData; url?: (path: string) => 
   const wordKind = wordEffect(look.wordChange);
   const wordLetters = [...(he[place.word] ?? '')].length || 6;
   const oneWord = look.barWords !== 'line' && !place.whole;
-  const key = `${place.pasuk}:${oneWord ? place.word : from}:${place.intro}:${place.whole}`;
+  const key = `${place.pasuk}:${oneWord ? `${place.word}+${place.added}` : from}:${place.intro}:${place.whole}`;
   const clock = useEffectClock(wordKind, wordLetters, key, WORD_SPEED);
   const wordFx = effectAt(wordKind, clock, wordLetters);
   // What was showing before: it fades away while the new one comes on (no blink).
@@ -89,7 +89,7 @@ function PesukimBar({ data, url }: { data: PesukimData; url?: (path: string) => 
       );
     }
     const [a, z] = barRange({ ...data, place: pl });
-    const lit = (i: number) => (pl.whole ? 'is-said' : i === pl.word ? 'is-now' : i < pl.word ? 'is-said' : '');
+    const lit = (i: number) => (pl.whole ? 'is-said' : isNow(pl, i) ? 'is-now' : i < pl.word ? 'is-said' : '');
     const line = (words: string[], cls: string, size: number, dir: 'rtl' | 'ltr', font?: string) => (
       <div className={`pes__line ${cls}`} dir={dir} style={{ fontSize: `${size}cqh`, fontFamily: font }}>
         {words.slice(a, z).map((w, j) =>
@@ -180,7 +180,7 @@ function PesukimBig({ data }: { data: PesukimData }) {
       {text && (
         <div className="pes__words" style={{ bottom: strip ? '20cqh' : 0 }}>
           {/* Keyed by the word so each new word makes its entrance. */}
-          <div key={`${place.pasuk}:${place.word}:${whole}`} className={`pes__text pes__text--${look.wordChange}`}>
+          <div key={`${place.pasuk}:${place.word}+${place.added}:${whole}`} className={`pes__text pes__text--${look.wordChange}`}>
             <div
               dir="auto"
               style={{ fontFamily: `"${look.font}", "Frank Ruhl Libre", serif`, color: look.textColor, fontSize: `${size}cqh` }}
@@ -206,8 +206,8 @@ function PesukimBig({ data }: { data: PesukimData }) {
           {words.map((w, i) => (
             <span
               key={i}
-              className={i < place.word ? 'is-said' : i === place.word ? 'is-now' : ''}
-              style={i === place.word ? { color: look.textColor } : undefined}
+              className={i < place.word ? 'is-said' : isNow(place, i) ? 'is-now' : ''}
+              style={isNow(place, i) ? { color: look.textColor } : undefined}
             >
               {w}
             </span>
