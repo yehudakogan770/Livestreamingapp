@@ -227,6 +227,9 @@ pub struct RemoteAddress {
     /// carries the speaker PIN (scanning it connects straight away).
     pub slides_url: String,
     pub slides_qr: String,
+    /// The same remote at the web's usual port, so only the numbers need
+    /// typing on a phone (`192.168.1.20`); None when that port is taken.
+    pub easy: Option<String>,
 }
 
 /// A device on the slides page.
@@ -587,7 +590,12 @@ impl Shared {
 struct Running {
     server: Arc<Server>,
     port: u16,
+    /// The same remote on port 80 (the web's usual port), when it was free.
+    easy: Option<Arc<Server>>,
 }
+
+/// The web's usual port: an address on it is typed without a port number.
+const EASY_PORT: u16 = 80;
 
 /// The remote. Create one with [`Remote::new`]; it starts by itself if it
 /// was on last time.
@@ -663,14 +671,16 @@ impl Remote {
 
     pub fn status(&self) -> RemoteStatus {
         let config = lock(&self.config).clone();
-        let port = lock(&self.running).as_ref().map(|r| r.port);
+        let (port, easy) = lock(&self.running)
+            .as_ref()
+            .map_or((None, false), |r| (Some(r.port), r.easy.is_some()));
         RemoteStatus {
             enabled: config.enabled,
             running: port.is_some(),
             pin: config.pin,
             port,
             addresses: port
-                .map(|p| addresses(p, &config.speaker_pin))
+                .map(|p| addresses(p, &config.speaker_pin, easy))
                 .unwrap_or_default(),
             phones: self.shared.phone_count(),
             error: lock(&self.error).clone(),
@@ -721,7 +731,11 @@ impl Remote {
                         let server = Arc::new(server);
                         let port = server.server_addr().to_ip().map_or(0, |a| a.port());
                         serve_as(Arc::clone(&server), Arc::clone(&self.shared), true);
-                        *public = Some(Running { server, port });
+                        *public = Some(Running {
+                            server,
+                            port,
+                            easy: None,
+                        });
                     }
                     Err(e) => {
                         *lock(&self.error) =
@@ -921,7 +935,16 @@ impl Remote {
                     let server = Arc::new(server);
                     let port = server.server_addr().to_ip().map_or(port, |a| a.port());
                     serve(Arc::clone(&server), Arc::clone(&self.shared));
-                    *running = Some(Running { server, port });
+                    // Also at the web's usual port when it is free (only for
+                    // the real remote, not a second one on another port).
+                    let easy = (self.first_port == DEFAULT_PORT)
+                        .then(|| Server::http(("0.0.0.0", EASY_PORT)).ok())
+                        .flatten()
+                        .map(Arc::new);
+                    if let Some(e) = &easy {
+                        serve(Arc::clone(e), Arc::clone(&self.shared));
+                    }
+                    *running = Some(Running { server, port, easy });
                     *lock(&self.error) = None;
                     eprintln!("lumora: remote listening on port {port}");
                     return;
@@ -936,12 +959,20 @@ impl Remote {
     }
 
     fn stop(&self) {
-        let Some(Running { server, port }) = lock(&self.running).take() else {
+        let Some(Running { server, port, easy }) = lock(&self.running).take() else {
             return;
         };
         self.shared.disconnect_all();
         server.unblock();
         drop(server);
+        if let Some(e) = easy {
+            e.unblock();
+            drop(e);
+            let _ = TcpStream::connect_timeout(
+                &SocketAddr::from(([127, 0, 0, 1], EASY_PORT)),
+                Duration::from_millis(300),
+            );
+        }
         // Wake the server's listener so it notices it should close (on Windows
         // it cannot wake itself when listening on every address).
         let _ = TcpStream::connect_timeout(
@@ -1005,7 +1036,7 @@ fn address_rank(name: &str, ip: IpAddr, point_to_point: bool) -> u8 {
 }
 
 /// Addresses on this computer's networks that phones can reach.
-fn addresses(port: u16, speaker_pin: &str) -> Vec<RemoteAddress> {
+fn addresses(port: u16, speaker_pin: &str, easy: bool) -> Vec<RemoteAddress> {
     let mut found: Vec<(u8, IpAddr)> = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
@@ -1035,6 +1066,7 @@ fn addresses(port: u16, speaker_pin: &str) -> Vec<RemoteAddress> {
                 slides_qr: qr_svg(&format!("{slides_url}#pin={speaker_pin}")),
                 slides_url,
                 url,
+                easy: easy.then(|| ip.to_string()),
             }
         })
         .collect()

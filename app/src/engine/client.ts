@@ -82,7 +82,15 @@ export interface RemoteStatus {
    * Addresses phones can open, each with a QR code (SVG). `slidesUrl` is the
    * speaker's slides page; its QR code also carries the speaker PIN.
    */
-  addresses: { url: string; qr: string; voteUrl: string; voteQr: string; slidesUrl?: string; slidesQr?: string }[];
+  addresses: {
+    url: string;
+    qr: string;
+    voteUrl: string;
+    voteQr: string;
+    slidesUrl?: string;
+    slidesQr?: string;
+    /** Just the numbers to type (the remote at the web's usual port), when it is there. */ easy?: string | null;
+  }[];
   /** Phones connected now. */
   phones: number;
   /** Why it could not start. */

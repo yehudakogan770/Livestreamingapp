@@ -29,6 +29,12 @@ describe('Phone remote dialog', () => {
     expect(screen.getByTestId('remote-url')).toHaveTextContent('http://10.0.0.5:8765');
   });
 
+  it('shows just the numbers to type when the remote is also at the web’s usual port', () => {
+    const easy: RemoteStatus = { ...on, addresses: on.addresses.map((a) => ({ ...a, easy: a.url.replace('http://', '').replace(':8765', '') })) };
+    render(<RemoteDialog client={new DemoClient()} status={easy} onClose={() => {}} />);
+    expect(screen.getByTestId('remote-url')).toHaveTextContent(/^192\.168\.1\.20$/);
+  });
+
   it('turns on from the dialog, and explains when it could not start', () => {
     const client = new DemoClient();
     Object.defineProperty(client, 'live', { value: true });

@@ -51,10 +51,21 @@ export function RemoteDialog({ client, status, onClose }: { client: EngineClient
                       Connect the phone to the <strong>same Wi-Fi</strong> as this computer.
                     </li>
                     <li>
-                      Point the phone’s camera at the code, or type the address exactly as it is here, with <strong>http://</strong> at the start:
-                      <span className="remote__url" data-testid="remote-url">
-                        {address.url}
-                      </span>
+                      {address.easy ? (
+                        <>
+                          Point the phone’s camera at the code, or type this in the phone’s browser:
+                          <span className="remote__url" data-testid="remote-url">
+                            {address.easy}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          Point the phone’s camera at the code, or type the address exactly as it is here, with <strong>http://</strong> at the start:
+                          <span className="remote__url" data-testid="remote-url">
+                            {address.url}
+                          </span>
+                        </>
+                      )}
                     </li>
                     <li>
                       Type the PIN:{' '}
