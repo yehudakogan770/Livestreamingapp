@@ -90,7 +90,9 @@ test('the 12 Pesukim on air show on the monitor: the word, how it sounds and wha
   expect(m.message).toBe(wordsOf(p0.text)[0]);
   expect(m.nextTag).toBe('PASUK 1 · Dovid');
   expect(m.nextLines).toContain(wordsOf(p0.translit)[0]);
-  expect(first.under).toContain(glossesOf(p0.english)[0]);
+  // How it sounds, never the translation (the stage doesn't need it).
+  expect(first.under).toBe(wordsOf(p0.translit)[0]);
+  expect(first.under).not.toContain(glossesOf(p0.english)[0]);
   const { ctx, words } = recorder();
   drawMonitorWords(ctx, 1920, 1080, s, 1_000_000);
   expect(words).toEqual(expect.arrayContaining([m.message, 'PASUK 1 · Dovid']));

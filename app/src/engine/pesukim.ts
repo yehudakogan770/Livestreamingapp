@@ -391,8 +391,9 @@ export function monitorPesukim(show: Show): { text: string; under: string; tag: 
   if (p.place.blank) return { text: '—', under: '', tag };
   if (p.place.intro) return { text: pasuk.child.trim() || `Pasuk ${n}`, under: 'Up next', tag };
   const { text, whole } = shownText(p);
-  const { sound, meaning } = soundAndMeaning(p, whole);
-  return { text: text || '—', under: [sound, meaning].filter(Boolean).join('  ·  '), tag };
+  // The stage needs the words and how they sound, never the translation.
+  const { sound } = soundAndMeaning(p, whole);
+  return { text: text || '—', under: sound, tag };
 }
 
 /** What the big text shows now. */
