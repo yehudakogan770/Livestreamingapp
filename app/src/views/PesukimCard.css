@@ -338,3 +338,34 @@
 .pked__preview {
   background: var(--border-strong);
 }
+
+/* ---- in the strip above the inputs: everything in one row ---- */
+.control__pesukim {
+  flex: 0 0 auto;
+  padding: 8px 8px 0;
+}
+.pk--wide {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.3fr) minmax(240px, 1fr) auto;
+  grid-template-areas:
+    'head head head'
+    'now main small';
+  align-items: center;
+  column-gap: 10px;
+}
+.pk--wide > .pk__head {
+  grid-area: head;
+}
+.pk--wide > .pk__now {
+  grid-area: now;
+}
+.pk--wide > .pk__row--main {
+  grid-area: main;
+}
+.pk--wide > .pk__row--small {
+  grid-area: small;
+}
+/* The empty card (nothing filled in yet) spans the row. */
+.pk--wide > .pk__row:not(.pk__row--main):not(.pk__row--small) {
+  grid-column: 1 / -1;
+}

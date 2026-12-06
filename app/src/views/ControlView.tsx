@@ -13,7 +13,7 @@ import { SCREENS } from '../components/ScreenSelector';
 import { MonitorPanel } from './MonitorPanel';
 import { CountdownCard, CountdownMini } from './CountdownCard';
 import { PesukimCard } from './PesukimCard';
-import { pesukimBar } from '../engine/pesukim';
+import { pesukimTarget } from '../engine/pesukim';
 import { jewishToolsOn } from '../engine/jewishTools';
 import { setLayout, swapped, useLayout, DEFAULT_LAYOUT, type BottomPart, type TopPart } from '../engine/layout';
 import { OverlayBar } from './OverlayBar';
@@ -312,21 +312,18 @@ export function ControlView({
     const k = find(id)?.kind.type;
     return k === 'pesukim' || k === 'slideshow' || k === 'credits' || k === 'countdown' || k === 'visuals' ? k : null;
   };
-  const bar = screen === 'monitor' ? null : pesukimBar(show, screen);
+  // The 12 Pesukim, on air or in Next, get their own strip above the inputs,
+  // open with every control (under the switcher there is room for one row).
+  const pesukimOut = screen !== 'monitor' && pesukimTarget(show, screen) !== null;
   const cards = [
     ...new Set(
-      [
-        cardFor(sc.program),
-        bar ? ('pesukim' as const) : null,
-        sc.preview !== sc.program ? cardFor(sc.preview) : null,
-        drawingTarget(show, screen) ? ('drawing' as const) : null,
-      ].filter((c) => c !== null),
+      [cardFor(sc.program), sc.preview !== sc.program ? cardFor(sc.preview) : null, drawingTarget(show, screen) ? ('drawing' as const) : null].filter(
+        (c) => c !== null && c !== 'pesukim',
+      ),
     ),
   ];
   const cardView = (card: (typeof cards)[number] | 'none') =>
-    card === 'pesukim' ? (
-      <PesukimCard key={card} show={show} act={act} screen={screen} client={client} />
-    ) : card === 'slideshow' ? (
+    card === 'slideshow' ? (
       <SlideshowCard key={card} show={show} act={act} screen={screen} client={client} />
     ) : card === 'credits' ? (
       <CreditsCard key={card} show={show} act={act} screen={screen} />
@@ -457,6 +454,11 @@ export function ControlView({
                 if (r) setLayout({ stage: (y - r.top) / r.height });
               }}
             />
+          )}
+          {pesukimOut && (
+            <div className="control__pesukim">
+              <PesukimCard show={show} act={act} screen={screen} client={client} wide />
+            </div>
           )}
           {screen !== 'monitor' && (
             <section className="inputs-area" ref={bottomRef}>

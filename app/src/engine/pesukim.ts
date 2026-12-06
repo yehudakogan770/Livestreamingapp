@@ -51,6 +51,26 @@ export function standardPesukim(children: string[] = []): Pasuk[] {
   return TWELVE_PESUKIM.map((t, i) => ({ child: children[i] ?? '', ...t }));
 }
 
+/** Word meanings that were missing in earlier versions, with what replaced them. */
+const FIXED_ENGLISH: [string, string][] = [
+  ['All Israel have _ a-share', 'All Israel there-is to-them a-share'],
+  ['a-home _ in-this-lowest-world.', 'a-home this in-the-lowest-world.'],
+  ['should _ rejoice in-the-joy-of', 'it-is-for him to-rejoice in-the-joy-of'],
+];
+
+/** The list with the earlier versions' missing word meanings filled in, or null when nothing changes. */
+export function withFixedMeanings(list: Pasuk[]): Pasuk[] | null {
+  let changed = false;
+  const out = list.map((p) => {
+    let english = p.english;
+    for (const [old, now] of FIXED_ENGLISH) english = english.replace(old, now);
+    if (english === p.english) return p;
+    changed = true;
+    return { ...p, english };
+  });
+  return changed ? out : null;
+}
+
 export function defaultPesukim(): PesukimData {
   return {
     pesukim: standardPesukim(),

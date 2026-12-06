@@ -34,7 +34,7 @@ export const TWELVE_PESUKIM: PasukText[] = [
     translit:
       "Kol Yisrael yesh lahem chelek le'olam haba, shene'emar: ve'ameich kulam tzaddikim, le'olam yirshu aretz, netzer mata'ai, ma'aseh yadai lehispa'er.",
     english:
-      'All Israel have _ a-share in-the-World to-Come, as-it-says: and-your-people are-all righteous, forever they-will-inherit the-land, the-branch of-My-planting, the-work of-My-hands in-which-I-take-pride.',
+      'All Israel there-is to-them a-share in-the-World to-Come, as-it-says: and-your-people are-all righteous, forever they-will-inherit the-land, the-branch of-My-planting, the-work of-My-hands in-which-I-take-pride.',
     translation:
       'All Israel have a share in the World to Come, as it says: “Your people are all righteous; they will inherit the land forever. They are the branch of My planting, the work of My hands, in which I take pride.”',
   },
@@ -83,7 +83,7 @@ export const TWELVE_PESUKIM: PasukText[] = [
     text: 'וְזֶה כָּל הָאָדָם וְתַכְלִית בְּרִיאָתוֹ וּבְרִיאַת כָּל הָעוֹלָמוֹת עֶלְיוֹנִים וְתַחְתּוֹנִים, לִהְיוֹת לוֹ דִּירָה זוֹ בַּתַּחְתּוֹנִים.',
     translit: "Vezeh kol ha'adam vesachlis beri'aso uveri'as kol ha'olamos elyonim vesachtonim, lihyos lo dirah zu betachtonim.",
     english:
-      'And-this-is all-of man, and-the-purpose of-his-creation and-the-creation of-all the-worlds, upper and-lower: to-make for-Him a-home _ in-this-lowest-world.',
+      'And-this-is all-of man, and-the-purpose of-his-creation and-the-creation of-all the-worlds, upper and-lower: to-make for-Him a-home this in-the-lowest-world.',
     translation: 'This is the whole purpose of man, and of the creation of all the worlds, upper and lower: to make a home for G-d in this lowest world.',
   },
   {
@@ -91,7 +91,7 @@ export const TWELVE_PESUKIM: PasukText[] = [
     translit:
       "Yismach Yisrael be'osav, peirush, shekol mi shehu mizera Yisrael, yesh lo lismo'ach besimchas Hashem, asher sas vesame'ach bedirato betachtonim.",
     english:
-      'Let-rejoice Israel in-its-Maker; this-means, that-everyone who is of-the-children-of Israel, should _ rejoice in-the-joy-of G-d, Who is-glad and-rejoices in-His-home in-this-lowest-world.',
+      'Let-rejoice Israel in-its-Maker; this-means, that-everyone who is of-the-children-of Israel, it-is-for him to-rejoice in-the-joy-of G-d, Who is-glad and-rejoices in-His-home in-this-lowest-world.',
     translation:
       'Let Israel rejoice in its Maker: everyone who comes from Israel should share in the joy of G-d, Who rejoices in His home in this lowest world.',
   },

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ScreenId } from '../engine/types/ScreenId';
 import type { Show } from '../engine/types/Show';
 import type { EngineClient } from '../engine/client';
-import { barActions, PESUKIM, pesukimOf, pesukimTarget, soundAndMeaning, standardPesukim, wordsOf } from '../engine/pesukim';
+import { barActions, PESUKIM, pesukimOf, pesukimTarget, soundAndMeaning, standardPesukim, withFixedMeanings, wordsOf } from '../engine/pesukim';
 import { PesukimEditor } from './PesukimEditor';
 import type { Act } from './act';
 import './PesukimCard.css';
@@ -21,12 +21,22 @@ function keysElsewhere(e: KeyboardEvent): boolean {
  * Keys: Space, → or Page Down (clickers) next word · ← or Page Up back ·
  * P whole pasuk · B hide the words.
  */
-export function PesukimCard({ show, act, screen, client }: { show: Show; act: Act; screen: ScreenId; client?: EngineClient }) {
+/** `wide`: laid out in one row (the strip above the inputs). */
+export function PesukimCard({ show, act, screen, client, wide }: { show: Show; act: Act; screen: ScreenId; client?: EngineClient; wide?: boolean }) {
   const target = pesukimTarget(show, screen);
   const data = target ? pesukimOf(show, target.id) : null;
   const [editing, setEditing] = useState(false);
   const latest = useRef({ target, data });
   latest.current = { target, data };
+
+  // Pesukim made with an earlier version get the word meanings it was missing.
+  const fixed = data ? withFixedMeanings(data.pesukim) : null;
+  const fixId = fixed && target ? target.id : null;
+  useEffect(() => {
+    if (fixId && fixed) act({ type: 'updatePesukim', id: fixId, pesukim: fixed });
+    // Once per input: the fixed list no longer needs fixing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixId]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -73,7 +83,7 @@ export function PesukimCard({ show, act, screen, client }: { show: Show; act: Ac
   const font = `"${data.look.font}", "Frank Ruhl Libre", serif`;
 
   return (
-    <div className="pk" aria-label="12 Pesukim">
+    <div className={`pk${wide ? ' pk--wide' : ''}`} aria-label="12 Pesukim">
       <div className="pk__head">
         <b className={`cd__tag cd__tag--${target.where}`}>{target.where === 'next' ? 'NEXT' : 'ON AIR'}</b>
         <select

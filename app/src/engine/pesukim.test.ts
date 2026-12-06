@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backWord, barChunks, barRange, defaultPesukim, glossesOf, goTo, nextWord, wordsOf } from './pesukim';
+import { backWord, barChunks, barRange, defaultPesukim, glossesOf, goTo, nextWord, standardPesukim, withFixedMeanings, wordsOf } from './pesukim';
 import { TWELVE_PESUKIM } from './pesukimText';
 
 describe('the 12 Pesukim', () => {
@@ -61,5 +61,19 @@ describe('the bar', () => {
     p.look.barWords = 'one';
     p.place.whole = true;
     expect(barRange(p)[0]).toBe(0);
+  });
+});
+
+describe('word meanings', () => {
+  it('every word of the 12 Pesukim has its meaning', () => {
+    for (const p of TWELVE_PESUKIM) expect(p.english.split(' ').filter((w) => w === '_').length, p.translit).toBeLessThanOrEqual(1);
+    expect(TWELVE_PESUKIM[3]!.english).toMatch(/^All Israel there-is to-them a-share/);
+  });
+
+  it('Pesukim made with an earlier version get the meanings they were missing', () => {
+    const old = standardPesukim().map((p, i) => (i === 3 ? { ...p, english: p.english.replace('there-is to-them', 'have _') } : p));
+    const fixed = withFixedMeanings(old)!;
+    expect(fixed[3]!.english).toBe(TWELVE_PESUKIM[3]!.english);
+    expect(withFixedMeanings(fixed)).toBeNull();
   });
 });
