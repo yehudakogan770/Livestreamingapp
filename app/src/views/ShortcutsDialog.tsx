@@ -7,6 +7,7 @@ const PESUKIM = {
   keys: [
     ['Space · → · Page Down', 'Next word (presenter clickers too)'],
     ['← · Page Up', 'Back a word'],
+    ['↑ · +', 'Add the next word (words said together)'],
     ['P', 'The whole pasuk'],
     ['B', 'Hide the words (the camera stays)'],
   ] as [string, string][],
@@ -22,6 +23,8 @@ const GROUPS: { title: string; keys: [string, string][] }[] = [
       ['Ctrl + 1 – 4', 'TAKE with favorite transition 1 – 4'],
       ['B', 'Blank the screen you control'],
       ['F1 · F2 · F3', 'Control the Live Screen · Back Screen · Monitor'],
+      ['Number pad: / · * · −', 'Control the Live Screen · Back Screen · Monitor'],
+      ['Number pad: + · Enter', 'CUT · TAKE (with 1 – 9, 0 the whole show runs from the number pad)'],
     ],
   },
   {

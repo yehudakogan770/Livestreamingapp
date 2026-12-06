@@ -4,6 +4,7 @@
   background: #000;
   cursor: none;
 }
-.output:hover {
+/* The mouse just moved (and the setting allows it): the pointer shows. */
+.output.is-mouse {
   cursor: default;
 }

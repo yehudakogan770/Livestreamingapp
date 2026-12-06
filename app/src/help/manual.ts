@@ -559,6 +559,7 @@ export const MANUAL: Topic[] = [
     body: [
       '• 1 – 9, 0: line up input 1 – 10 in Next · Enter: TAKE · Shift + Enter: CUT',
       '• F1 · F2 · F3: control the Live Screen · Back Screen · Monitor',
+      '• Number pad: 1 – 9, 0 line up an input · / * − control the Live Screen, Back Screen, Monitor · + CUT · Enter TAKE',
       '• Shift + 1 – 4: overlay 1 – 4 on / off · B: blank the screen you control',
       '• Space · → · Page Down: next slide · ← · Page Up: back',
       '• Ctrl + / Ctrl −: bigger / smaller text · Esc: close a window without saving',

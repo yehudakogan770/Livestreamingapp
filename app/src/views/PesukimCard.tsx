@@ -2,7 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { ScreenId } from '../engine/types/ScreenId';
 import type { Show } from '../engine/types/Show';
 import type { EngineClient } from '../engine/client';
-import { barActions, isNow, MAX_ADDED, PESUKIM, pesukimOf, pesukimTarget, soundAndMeaning, standardPesukim, withFixedMeanings, wordsOf } from '../engine/pesukim';
+import {
+  barActions,
+  isNow,
+  MAX_ADDED,
+  PESUKIM,
+  pesukimOf,
+  pesukimTarget,
+  soundAndMeaning,
+  standardPesukim,
+  withFixedMeanings,
+  wordsOf,
+} from '../engine/pesukim';
 import { PesukimEditor } from './PesukimEditor';
 import type { Act } from './act';
 import './PesukimCard.css';
@@ -45,7 +56,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
       const id = t.id;
       if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'PageDown') act({ type: 'pesukimNext', id });
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') act({ type: 'pesukimBack', id });
-      else if (e.key === '+' || e.key === 'ArrowUp') act({ type: 'pesukimAddWord', id });
+      else if (e.key === 'ArrowUp' || e.code === 'Equal') act({ type: 'pesukimAddWord', id });
       else if (e.key === 'p' || e.key === 'P') act({ type: 'pesukimWhole', id, value: !d.place.whole });
       else if (e.key === 'b' || e.key === 'B') act({ type: 'pesukimBlank', id, value: !d.place.blank });
       else return;
@@ -153,7 +164,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
               className="btn pk__add"
               disabled={!toAdd}
               onClick={() => act({ type: 'pesukimAddWord', id })}
-              title="Show the next word with this one, for words said together (+ or ↑)"
+              title="Show the next word with this one, for words said together (↑ or +)"
             >
               <span className="pk__go-what">+ Add word</span>
               <span className="pk__go-next" dir="auto" style={{ fontFamily: font }}>

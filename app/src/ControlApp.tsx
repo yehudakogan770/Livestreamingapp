@@ -15,6 +15,7 @@ import { CommandPalette, menuEntries, showEntries } from './views/CommandPalette
 import { Gate, useAccess, useFeature } from './auth/Gate';
 import { UpdateBar, checkForUpdates, goBackAVersion } from './components/UpdateBar';
 import { jewishToolsOn, loadJewishTools, saveJewishTools, setAdminSeesAll } from './engine/jewishTools';
+import { loadAlwaysHide, saveAlwaysHide } from './engine/outputMouse';
 import { TEXT_SIZES, applyTextSize, loadTextSize, stepTextSize, type TextSize } from './components/textSize';
 import { ScreenSelector } from './components/ScreenSelector';
 import { ControlView } from './views/ControlView';
@@ -134,6 +135,8 @@ function ControlApp() {
   const [jewish, setJewish] = useState(loadJewishTools);
   const [reportsOn, toggleReports] = useErrorReports();
   useEffect(() => saveJewishTools(jewish), [jewish]);
+  const [hideMouse, setHideMouse] = useState(loadAlwaysHide);
+  useEffect(() => saveAlwaysHide(hideMouse), [hideMouse]);
   useEffect(() => applyTextSize(textSize), [textSize]);
   // Find a command (Ctrl + K).
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -339,6 +342,11 @@ function ControlApp() {
         onClick: () => setJewish((j) => !j),
       },
       {
+        label: `${hideMouse ? '● ' : '    '}Always hide the mouse on the screens`,
+        hint: 'Off: the pointer shows on the Live Screen, Back Screen and Monitor only for a moment after the mouse moves',
+        onClick: () => setHideMouse((h) => !h),
+      },
+      {
         label: `${reportsOn ? '● ' : '    '}Send anonymous error reports`,
         hint: 'When something goes wrong, the error and the last log lines go to the Lumora team (never your show, files, keys or passwords)',
         onClick: toggleReports,
@@ -496,6 +504,7 @@ function ControlApp() {
     saveAs,
     textSize,
     jewish,
+    hideMouse,
     jewishOn,
     reportsOn,
     toggleReports,

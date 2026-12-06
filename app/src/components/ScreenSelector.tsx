@@ -26,14 +26,21 @@ const ICON: Record<ScreenId, LucideIcon> = { live: RadioTower, back: Projector, 
 
 const LABEL: Record<Status, string> = { 'on-air': 'ON AIR', following: 'FOLLOWS LIVE', blank: 'BLANK', dimmed: 'DIMMED', idle: 'EMPTY' };
 
+/** The number pad's / * − keys choose the screen too (the whole show from the number pad). */
+const PAD: Record<string, ScreenId> = { NumpadDivide: 'live', NumpadMultiply: 'back', NumpadSubtract: 'monitor' };
+
+/** Typing in a box: the number pad types there. */
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
 /** Choose which screen you are controlling. The center of the design; F1–F3 work anywhere. */
 export function ScreenSelector({ show, selected, onSelect }: { show: Show | null; selected: ScreenId; onSelect: (id: ScreenId) => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const hit = SCREENS.find((s) => s.key === e.key);
-      if (hit && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const hit = SCREENS.find((s) => s.key === e.key)?.id ?? (typing(e.target) ? undefined : PAD[e.code]);
+      if (hit) {
         e.preventDefault();
-        onSelect(hit.id);
+        onSelect(hit);
       }
     };
     window.addEventListener('keydown', onKey);

@@ -11,6 +11,7 @@ import { ProgramView } from '../components/ScreenView';
 import { SafeBoundary } from '../components/SafeBoundary';
 import { StageContext } from '../engine/CountdownContext';
 import { useTestProbe } from '../testevent/outputProbe';
+import { useOutputMouse } from '../engine/outputMouse';
 import './OutputView.css';
 
 /**
@@ -49,9 +50,10 @@ export function OutputView({ screen }: { screen: ScreenId }) {
     void w.isFullscreen().then((f) => w.setFullscreen(!f));
   };
 
+  const mouse = useOutputMouse();
   const show = snapshot?.show;
   return (
-    <div className="output" onDoubleClick={toggleFull}>
+    <div className={`output${mouse ? ' is-mouse' : ''}`} onDoubleClick={toggleFull}>
       <SafeBoundary audience>
         <StageContext.Provider
           value={

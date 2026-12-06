@@ -221,7 +221,7 @@ export function ControlView({
       .catch(fail);
   };
 
-  // Keyboard: Enter TAKE · Shift+Enter CUT · 1–9, 0 line up an input · Shift+1–4 overlays · B blank this screen.
+  // Keyboard: Enter TAKE · Shift+Enter or number-pad + CUT · 1–9, 0 line up an input · Shift+1–4 overlays · B blank this screen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // A key held down repeats: act on the first press only, so a long press
@@ -250,9 +250,10 @@ export function ControlView({
       if (adding || outputsOpen || runOpen || libraryOpen || visualsOpen || logoMaker || triggersOpen || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey)
         return;
       const sc = show.screens[screen];
-      if (e.key === 'Enter' && screen !== 'monitor' && sc.preview !== null && sc.preview !== sc.program) {
+      const cut = e.code === 'NumpadAdd';
+      if ((e.key === 'Enter' || cut) && screen !== 'monitor' && sc.preview !== null && sc.preview !== sc.program) {
         e.preventDefault();
-        act(e.shiftKey ? { type: 'take', screen, transition: 'cut' } : { type: 'take', screen });
+        act(e.shiftKey || cut ? { type: 'take', screen, transition: 'cut' } : { type: 'take', screen });
       } else if (e.shiftKey && /^Digit[1-4]$/.test(e.code)) {
         // Shift + 1 – 4: overlay on / off.
         const ch = Number(e.code.slice(5)) - 1;
@@ -580,7 +581,7 @@ export function ControlView({
           screen={screen}
         />
       )}
-      <CloseConfirm />
+      <CloseConfirm client={client} hasContent={show.sources.length > 0} />
       {shortcuts && <ShortcutsDialog jewish={jewishToolsOn(show)} onClose={() => setShortcuts(false)} />}
       {help && <HelpDialog jewish={jewishToolsOn(show)} onClose={() => setHelp(false)} />}
       {runOpen && <RunOfShowDialog show={show} act={act} client={client} onClose={() => setRunOpen(false)} />}
