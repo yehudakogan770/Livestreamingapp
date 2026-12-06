@@ -26,7 +26,14 @@ export function wordsOf(text: string): string[] {
   return text
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => w.replace(/G-d/g, 'G\0d').replace(/-/g, ' ').replace(/G\0d/g, 'G-d'));
+    .map((w) =>
+      w
+        .replace(/G-d/g, 'G\0d')
+        .replace(/-/g, ' ')
+        .replace(/G\0d/g, 'G-d')
+        // No colons on screen (the two dots after "shene'emar:"); the word count stays the same as the engine's.
+        .replace(/[:׃]/g, ''),
+    );
 }
 
 export function defaultLook(): PesukimLook {
@@ -186,9 +193,11 @@ export function barLayout(look: PesukimLook) {
   // The Hebrew and how it sounds share the first line; the English is under them.
   const he = 7.4 * k;
   const h = (3.2 + 1.6) * k + he * 1.3 + (en ? 4.4 * k * 1.3 : 0);
+  // Not the width of the screen: half of it, in the middle (a 16:9 frame is 177.8 wide).
+  const side = 7 + ((177.8 - 14) * (1 - k)) / 2;
   return {
-    left: 7,
-    right: 7,
+    left: side,
+    right: side,
     bottom: 4.5,
     h,
     he,
@@ -220,7 +229,8 @@ export function wholeLayout(pasuk: Pasuk, look: PesukimLook) {
   const tr = look.showTranslit ? wordsOf(pasuk.translit).join(' ') : '';
   const en = look.showEnglish ? pasuk.translation.trim() || glossesOf(pasuk.english).filter(Boolean).join(' ') : '';
   // The room across the bar (a 16:9 frame is 177.8 wide), less the padding.
-  const room = 177.8 - 14 - 8 * BAR_SCALE;
+  const L = barLayout(look);
+  const room = 177.8 - L.left - L.right - 2 * L.pad;
   /** About how many lines, at this size (letters are about half as wide as tall). */
   const lines = (text: string, size: number, wide: number) => (text ? Math.max(1, Math.ceil((text.length * size * wide) / room)) : 0);
   const k = BAR_SCALE;

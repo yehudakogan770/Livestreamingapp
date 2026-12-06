@@ -506,9 +506,15 @@ export function ControlView({
 
       <footer className="bar">
         <ProblemLight />
-        <button type="button" className="btn" onClick={() => setOutputsOpen(true)} title="Open, close and place the output windows">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => setOutputsOpen(true)}
+          title="Outputs: open, close and place the output windows"
+          aria-label="Outputs"
+        >
           <MonitorUp aria-hidden="true" />
-          Outputs
+          <span className="bar__txt bar__txt--narrow">Outputs</span>
           <span className="bar__lamps" aria-label={`${open.length} of 3 open`}>
             {SCREENS.map((s) => (
               <i key={s.id} className={open.includes(s.id) ? 'is-on' : ''} title={`${s.name}: ${open.includes(s.id) ? 'open' : 'closed'}`} />
@@ -519,11 +525,12 @@ export function ControlView({
           type="button"
           className={`btn${show.backFollowsLive ? ' is-on' : ''}`}
           aria-pressed={show.backFollowsLive}
-          title="The Back Screen shows whatever is on the Live Screen"
+          title="Back = Live: the Back Screen shows whatever is on the Live Screen"
+          aria-label="Back = Live"
           onClick={() => act({ type: 'setBackFollowsLive', value: !show.backFollowsLive })}
         >
           <Link2 aria-hidden="true" />
-          Back = Live
+          <span className="bar__txt bar__txt--narrow">Back = Live</span>
         </button>
         <BroadcastButtons onSettings={onBroadcastSettings ?? (() => {})} />
         <PerfChip client={client} />
@@ -539,11 +546,12 @@ export function ControlView({
                 type="button"
                 className={`btn btn--blank${show.screens[s.id].blank ? ' is-on' : ''}`}
                 aria-pressed={show.screens[s.id].blank}
+                aria-label={`Blank the ${s.name}`}
                 title={`Blank the ${s.name} (show black)`}
                 onClick={() => act({ type: 'setBlank', screens: [s.id], value: !show.screens[s.id].blank })}
               >
                 <Icon aria-hidden="true" />
-                {s.id === 'live' ? 'Live' : s.id === 'back' ? 'Back' : 'Monitor'}
+                <span className="bar__txt">{s.id === 'live' ? 'Live' : s.id === 'back' ? 'Back' : 'Monitor'}</span>
               </button>
             );
           })}

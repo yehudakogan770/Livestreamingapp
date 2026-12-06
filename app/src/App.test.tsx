@@ -473,7 +473,7 @@ describe('12 Pesukim', () => {
     });
     expect(now()).toBe('words hidden');
     // B hid the words, not the whole screen.
-    expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Blank the Live Screen' })).toHaveAttribute('aria-pressed', 'false');
   });
 });
 

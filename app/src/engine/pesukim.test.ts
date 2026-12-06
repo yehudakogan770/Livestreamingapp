@@ -32,7 +32,7 @@ describe('the 12 Pesukim', () => {
   });
 
   it('keep "G-d" whole while hyphens join other words', () => {
-    expect(glossesOf('Hear, O-Israel: G-d is-our-G-d')).toEqual(['Hear,', 'O Israel:', 'G-d', 'is our G-d']);
+    expect(glossesOf('Hear, O-Israel: G-d is-our-G-d')).toEqual(['Hear,', 'O Israel', 'G-d', 'is our G-d']);
   });
 
   it('show a long pasuk in stretches that hold every word once', () => {
@@ -125,4 +125,9 @@ test('each pasuk is named by its first words', () => {
   expect(names[0]).toBe('Torah tzivah');
   expect(names[3]).toBe('Kol Yisrael');
   expect(pasukName({ child: '', text: '', translit: '', english: '', translation: '' }, 5)).toBe('Pasuk 5');
+});
+
+test('no colons on screen, and the words stay the same in number', () => {
+  expect(wordsOf('שֶׁנֶּאֱמַר: וְעַמֵּךְ')).toEqual(['שֶׁנֶּאֱמַר', 'וְעַמֵּךְ']);
+  expect(wordsOf("shene'emar: ve'ameich")).toEqual(["shene'emar", "ve'ameich"]);
 });
