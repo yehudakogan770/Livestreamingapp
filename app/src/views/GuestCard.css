@@ -1,0 +1,98 @@
+/* The Guest window: the picture and link, and beside them the backstage chat. */
+.modal__box.stg.guest--chat {
+  width: min(1040px, calc(100vw - 24px));
+}
+.guest__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.guest__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.guest__chat {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 300px;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+}
+.guest__title {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+.guest__lines {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.guest__line {
+  margin: 0;
+  max-width: 88%;
+  padding: 6px 9px;
+  border-radius: var(--radius);
+  background: var(--button);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.guest__line--crew {
+  align-self: flex-end;
+  background: var(--border-strong);
+}
+.guest__line small {
+  display: block;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.guest__empty,
+.guest__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.guest__send {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+.guest__send .text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.guest__off {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+}
+.guest__off p:first-child {
+  margin: 0;
+}
+.guest__error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--danger, #e5534b);
+}
+@media (max-width: 760px) {
+  .guest__body {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .guest__chat {
+    flex-basis: auto;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}

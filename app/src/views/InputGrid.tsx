@@ -21,7 +21,8 @@ import { transitionName } from './SwitchPanel';
 import { sendCommand } from './commands';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { isSoundFile, type EngineClient } from '../engine/client';
+import { isSoundFile, type EngineClient, type RemoteStatus } from '../engine/client';
+import { unread, useSeen } from '../engine/backstage';
 import { OVERLAY_KINDS, overlayActions } from '../engine/overlays';
 import { inList, LIST_SCREENS, screenInputs } from '../engine/screenInputs';
 import type { ScreenId } from '../engine/types/ScreenId';
@@ -103,6 +104,10 @@ export function InputGrid({
   // An input waiting for a second click to be removed.
   const [removing, setRemoving] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  // Guests' backstage messages not read yet show on their inputs.
+  const [remote, setRemote] = useState<RemoteStatus | null>(null);
+  useEffect(() => client.watchRemote(setRemote), [client]);
+  useSeen();
   const editingText = show.sources.find((x) => x.id === editing && x.kind.type === 'text');
   const editingSplit = show.sources.find((x) => x.id === editing && x.kind.type === 'split');
   const editingSlides = show.sources.find((x) => x.id === editing && x.kind.type === 'slideshow');
@@ -219,6 +224,12 @@ export function InputGrid({
                 {soundFile ? 'Sound' : KIND_NAME[src.kind.type]}
                 {src.kind.type === 'video' && src.playlist ? ` · ${src.playlist.current + 1}/${src.playlist.items.length}` : ''}
                 {src.kind.type === 'video' && src.looping ? ' · loop' : ''}
+                {src.kind.type === 'guest' && unread(remote, src.kind.room) > 0 && (
+                  <strong className="tile__unread">
+                    {' · '}
+                    {unread(remote, src.kind.room) === 1 ? 'New message' : `${unread(remote, src.kind.room)} new messages`}
+                  </strong>
+                )}
               </span>
             </button>
             {soundFile && (
@@ -566,7 +577,7 @@ function TileMenu({
                               : k === 'reactions'
                                 ? 'Run the reactions…'
                                 : k === 'guest'
-                                  ? 'Guest link…'
+                                  ? 'Guest link and chat…'
                                   : k === 'raffle'
                                     ? 'Run the raffle…'
                                     : k === 'fundraiser'

@@ -552,6 +552,16 @@ fn set_audience_internet(
     status
 }
 
+/// Write to a guest backstage (their backstage page shows it).
+#[tauri::command]
+fn backstage_send(
+    room: String,
+    text: String,
+    state: State<'_, AppState>,
+) -> Result<remote::RemoteStatus, String> {
+    state.remote.backstage_send(&room, &text)
+}
+
 #[tauri::command]
 fn new_remote_pin(state: State<'_, AppState>, app: tauri::AppHandle) -> remote::RemoteStatus {
     let status = state.remote.change_pin();
@@ -1618,6 +1628,7 @@ pub fn run() {
             new_speaker_pin,
             disconnect_speaker,
             set_audience_internet,
+            backstage_send,
             read_data_file,
             read_data_url,
             qr_code,

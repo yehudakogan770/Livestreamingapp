@@ -18,8 +18,8 @@ Stagetimer.io · **H2R** H2R Graphics · **SM** Slido / Mentimeter.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 111   |
-| ◐ Partly, or another way | 5     |
+| ✅ Lumora has it         | 112   |
+| ◐ Partly, or another way | 4     |
 | ❌ Not yet               | 1     |
 
 Built in this round (now ✅): each destination with its own picture size and
@@ -74,22 +74,22 @@ list.
 
 ### Inputs
 
-| Feature                                      | Who has it                               | Lumora                                                                |
-| -------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- |
-| USB / capture-card cameras                   | all desktop apps                         | ✅                                                                    |
-| Blackmagic DeckLink in and out               | vMix, OBS, WC, MM                        | ✅                                                                    |
-| NDI in and out                               | vMix, OBS (plugin), WC, TC, MM, PP       | ✅                                                                    |
-| SRT / RTMP / HLS stream inputs               | vMix, OBS, WC                            | ✅                                                                    |
-| Phones as cameras                            | EC, PR, WC (Rendezvous), vMix (via apps) | ✅ unlimited, on the local network                                    |
-| Remote guests by link                        | vMix Call, SY, RS, RV, EC, WC Rendezvous | ✅ up to 8                                                            |
-| Green room for guests (wait before going on) | SY, RS, RV                               | ◐ a guest waits in the inputs until taken; no separate backstage chat |
-| Screen and window capture                    | all desktop apps                         | ✅                                                                    |
-| This computer's sound / one app's sound      | vMix 28, OBS                             | ✅ (new) everything it plays (never Lumora's own) or one program      |
-| Web page input with control                  | vMix, OBS, PP                            | ✅ back, reload, scroll, click                                        |
-| Video playlists, show loops                  | vMix, PP, OBS (VLC source)               | ✅                                                                    |
-| PowerPoint / PDF slides                      | vMix, PP, EC, WC                         | ✅                                                                    |
-| PTZ camera control                           | vMix, TC, ATEM, MM                       | ✅ VISCA, saved shots                                                 |
-| Control an ATEM switcher                     | Companion, vMix (scripts)                | ✅                                                                    |
+| Feature                                      | Who has it                               | Lumora                                                                                                 |
+| -------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| USB / capture-card cameras                   | all desktop apps                         | ✅                                                                                                     |
+| Blackmagic DeckLink in and out               | vMix, OBS, WC, MM                        | ✅                                                                                                     |
+| NDI in and out                               | vMix, OBS (plugin), WC, TC, MM, PP       | ✅                                                                                                     |
+| SRT / RTMP / HLS stream inputs               | vMix, OBS, WC                            | ✅                                                                                                     |
+| Phones as cameras                            | EC, PR, WC (Rendezvous), vMix (via apps) | ✅ unlimited, on the local network                                                                     |
+| Remote guests by link                        | vMix Call, SY, RS, RV, EC, WC Rendezvous | ✅ up to 8                                                                                             |
+| Green room for guests (wait before going on) | SY, RS, RV                               | ✅ (new) each guest's backstage page: a chat with the crew, and whether they are waiting, next or live |
+| Screen and window capture                    | all desktop apps                         | ✅                                                                                                     |
+| This computer's sound / one app's sound      | vMix 28, OBS                             | ✅ (new) everything it plays (never Lumora's own) or one program                                       |
+| Web page input with control                  | vMix, OBS, PP                            | ✅ back, reload, scroll, click                                                                         |
+| Video playlists, show loops                  | vMix, PP, OBS (VLC source)               | ✅                                                                                                     |
+| PowerPoint / PDF slides                      | vMix, PP, EC, WC                         | ✅                                                                                                     |
+| PTZ camera control                           | vMix, TC, ATEM, MM                       | ✅ VISCA, saved shots                                                                                  |
+| Control an ATEM switcher                     | Companion, vMix (scripts)                | ✅                                                                                                     |
 
 ### Graphics and titles
 
@@ -310,5 +310,4 @@ the show, on the local network or the internet, with no caps on people.
 - **AI clips, follower alerts.** Clips are picked by hand (instant-replay
   highlights and marks); new followers on Twitch need a Twitch sign-in;
   every other kind of support is thanked on screen.
-- **Per-output size, Mac version, a backstage chat for guests.** Larger
-  engine and guest-page work, tracked in FEATURES.md.
+- **Mac version.** Larger work, tracked in FEATURES.md.

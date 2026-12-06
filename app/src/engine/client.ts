@@ -93,10 +93,20 @@ export interface RemoteStatus {
     phase: 'off' | 'getting' | 'starting' | 'on' | 'retrying';
     voteUrl: string | null;
     voteQr: string | null;
+    /** The internet address itself (guests' backstage pages are under it). */
+    url?: string | null;
     error: string | null;
   };
   /** The speaker's clicker (slides only, with its own PIN). */
   speaker?: SpeakerStatus;
+  /** The backstage chat with each guest who has one (by the guest's room). */
+  backstage?: BackstageChat[];
+}
+
+/** One guest's backstage chat (mirrors BackstageChat in src-tauri/src/remote.rs). */
+export interface BackstageChat {
+  room: string;
+  lines: { crew: boolean; text: string; at: number }[];
 }
 
 /** The speaker's clicker (mirrors SpeakerStatus in src-tauri/src/remote.rs). */
@@ -329,6 +339,8 @@ export interface EngineClient {
   readDataFile(path: string): Promise<string>;
   /** Put the audience page on the internet (or take it off). */
   setAudienceInternet(on: boolean): Promise<RemoteStatus>;
+  /** Write to a guest backstage (their backstage page shows it). */
+  backstageSend(room: string, text: string): Promise<RemoteStatus>;
   /** A QR code (SVG) for this text. */
   qrCode(text: string): Promise<string>;
 
@@ -753,6 +765,10 @@ class TauriClient implements EngineClient {
 
   setAudienceInternet(on: boolean): Promise<RemoteStatus> {
     return invoke<RemoteStatus>('set_audience_internet', { on });
+  }
+
+  backstageSend(room: string, text: string): Promise<RemoteStatus> {
+    return invoke<RemoteStatus>('backstage_send', { room, text });
   }
 
   async pickDataFile(): Promise<string | null> {
@@ -1198,6 +1214,10 @@ export class DemoClient implements EngineClient {
   }
 
   setAudienceInternet(): Promise<RemoteStatus> {
+    return Promise.reject(new EngineError({ code: 'unavailable' }));
+  }
+
+  backstageSend(): Promise<RemoteStatus> {
     return Promise.reject(new EngineError({ code: 'unavailable' }));
   }
 

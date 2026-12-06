@@ -1087,6 +1087,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A guest wrote backstage and it hasn't been read yet. */
+.tile__unread {
+  color: var(--text);
+  font-weight: 600;
+}
 /* Corner actions: small dark keys over the picture. */
 .tile__more,
 .tile__remove,

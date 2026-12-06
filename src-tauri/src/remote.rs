@@ -53,6 +53,7 @@ const MANIFEST: &str = include_str!("../remote/manifest.webmanifest");
 const ICON: &str = include_str!("../remote/icon.svg");
 /// Scene names for the stage visuals (the same file the screens use).
 const VOTE_PAGE: &str = include_str!("../remote/vote.html");
+const BACKSTAGE_PAGE: &str = include_str!("../remote/backstage.html");
 /// The speaker's slides page (see `speaker.rs`).
 const SLIDES_PAGE: &str = include_str!("../remote/slides.html");
 const SLIDES_SCRIPT: &str = include_str!("../remote/slides.js");
@@ -267,7 +268,36 @@ pub struct RemoteStatus {
     pub internet: InternetStatus,
     /// The speaker's clicker (slides only).
     pub speaker: SpeakerStatus,
+    /// The backstage chat with each guest who has one.
+    pub backstage: Vec<BackstageChat>,
 }
+
+/// One line of a backstage chat.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatLine {
+    /// Written by the crew (in Lumora), not the guest.
+    pub crew: bool,
+    pub text: String,
+    /// When, in ms since 1970.
+    pub at: u64,
+}
+
+/// The backstage chat with one guest.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackstageChat {
+    /// The guest's private room (the same as in the guest input).
+    pub room: String,
+    pub lines: Vec<ChatLine>,
+}
+
+/// The most lines kept in each backstage chat (the oldest go first).
+const MAX_CHAT_LINES: usize = 300;
+/// The longest line, in characters.
+const MAX_CHAT_TEXT: usize = 500;
+/// A guest's lines at least this far apart (ms).
+const CHAT_GAP_MS: u64 = 600;
 
 /// The audience page's internet address (for phones on any network).
 #[derive(Debug, Clone, Serialize)]
@@ -279,6 +309,8 @@ pub struct InternetStatus {
     /// The audience page's address and its QR code, once connected.
     pub vote_url: Option<String>,
     pub vote_qr: Option<String>,
+    /// The internet address itself (guests' backstage pages are under it).
+    pub url: Option<String>,
     pub error: Option<String>,
 }
 
@@ -447,6 +479,8 @@ struct Shared {
     app_state: Mutex<String>,
     /// The control API's token, also taken in place of the PIN (empty: none).
     api_token: Mutex<String>,
+    /// The backstage chat with each guest (by the guest's private room).
+    backstage: Mutex<HashMap<String, Vec<ChatLine>>>,
 }
 
 impl Shared {
@@ -607,6 +641,7 @@ impl Remote {
                 photo_times: Mutex::new(std::collections::VecDeque::new()),
                 app_state: Mutex::new("{}".to_owned()),
                 api_token: Mutex::new(String::new()),
+                backstage: Mutex::new(HashMap::new()),
             }),
             config: Mutex::new(config),
             running: Mutex::new(None),
@@ -646,13 +681,25 @@ impl Remote {
                 black: config.speaker_black,
                 devices: self.shared.slides_devices(),
             },
+            backstage: self.shared.backstage_chats(),
         }
+    }
+
+    /// The crew writes to a guest backstage (the guest's page shows it).
+    pub fn backstage_send(&self, room: &str, text: &str) -> Result<RemoteStatus, String> {
+        let text = chat_text(text).ok_or("Type a message first.")?;
+        if !valid_room(room) {
+            return Err("That guest isn't in this event.".to_owned());
+        }
+        self.shared.add_chat(room, true, text, now_ms());
+        Ok(self.status())
     }
 
     fn internet(&self, on: bool) -> InternetStatus {
         let t = self.tunnel.state();
-        let vote_url = t.url.map(|u| format!("{u}/vote"));
+        let vote_url = t.url.as_ref().map(|u| format!("{u}/vote"));
         InternetStatus {
+            url: t.url,
             on,
             phase: t.phase,
             vote_qr: vote_url.as_deref().map(qr_svg),
@@ -1077,6 +1124,8 @@ fn audience_path(path: &str) -> bool {
             | "/api/raffle"
             | "/api/pledge"
             | "/api/message"
+            | "/backstage"
+            | "/api/backstage"
     )
 }
 
@@ -1205,6 +1254,18 @@ fn handle(shared: &Shared, mut request: Request) {
         (Method::Post, "/api/pledge") => match pledge(shared, &mut request) {
             Ok(()) => json(request, 200, "{}"),
             Err(status) => json(request, status, r#"{"code":"notTakingPledges"}"#),
+        },
+        // A guest's backstage page: their camera and a chat with the crew.
+        (Method::Get, "/backstage") => {
+            respond(request, 200, "text/html; charset=utf-8", BACKSTAGE_PAGE)
+        }
+        (Method::Get, "/api/backstage") => match backstage_view(shared, query) {
+            Ok(body) => json(request, 200, &body),
+            Err(status) => json(request, status, r#"{"code":"noSuchGuest"}"#),
+        },
+        (Method::Post, "/api/backstage") => match backstage_post(shared, &mut request, query) {
+            Ok(()) => json(request, 200, "{}"),
+            Err(status) => json(request, status, r#"{"code":"notSent"}"#),
         },
         (Method::Post, "/api/message") => match post_message(shared, &mut request, query) {
             Ok(()) => json(request, 200, "{}"),
@@ -1438,6 +1499,137 @@ fn photo_allowed(times: &mut std::collections::VecDeque<u64>, now: u64) -> bool 
     }
     times.push_back(now);
     true
+}
+
+// ---------------------------------------------------------------------------
+// Backstage: a chat between the crew and each guest waiting to go on
+
+impl Shared {
+    fn backstage_chats(&self) -> Vec<BackstageChat> {
+        let mut all: Vec<BackstageChat> = lock(&self.backstage)
+            .iter()
+            .map(|(room, lines)| BackstageChat {
+                room: room.clone(),
+                lines: lines.clone(),
+            })
+            .collect();
+        all.sort_by(|a, b| a.room.cmp(&b.room));
+        all
+    }
+
+    fn add_chat(&self, room: &str, crew: bool, text: String, at: u64) {
+        {
+            let mut chats = lock(&self.backstage);
+            let lines = chats.entry(room.to_owned()).or_default();
+            lines.push(ChatLine { crew, text, at });
+            if lines.len() > MAX_CHAT_LINES {
+                let extra = lines.len() - MAX_CHAT_LINES;
+                lines.drain(..extra);
+            }
+        }
+        // The control window hears of it with the remote's status.
+        self.backend.phones_changed();
+    }
+}
+
+/// A room name as guest inputs have them: 6 – 40 letters and digits.
+fn valid_room(room: &str) -> bool {
+    (6..=40).contains(&room.len()) && room.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// The message as it is kept: one line's worth of plain text, trimmed and
+/// cut to the longest allowed. None when nothing is left.
+fn chat_text(text: &str) -> Option<String> {
+    let clean: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(MAX_CHAT_TEXT)
+        .collect();
+    let clean = clean.trim();
+    (!clean.is_empty()).then(|| clean.to_owned())
+}
+
+/// The guest input with this room, and where it is: "live" (on the Live
+/// Screen), "next" (lined up on it) or "waiting".
+fn backstage_guest(shared: &Shared, room: &str) -> Option<(String, &'static str)> {
+    if !valid_room(room) {
+        return None;
+    }
+    let v = serde_json::from_str::<serde_json::Value>(&shared.backend.snapshot()?).ok()?;
+    let show = &v["show"];
+    let guest = show["sources"]
+        .as_array()?
+        .iter()
+        .find(|s| s["kind"]["type"] == "guest" && s["kind"]["room"] == room)?;
+    let live = &show["screens"]["live"];
+    let at = if live["program"] == guest["id"] {
+        "live"
+    } else if live["preview"] == guest["id"] {
+        "next"
+    } else {
+        "waiting"
+    };
+    Some((guest["name"].as_str().unwrap_or_default().to_owned(), at))
+}
+
+fn room_of(query: &str) -> String {
+    crate::control::parse_query(query)
+        .into_iter()
+        .find(|(k, _)| k == "room")
+        .map(|(_, v)| v)
+        .unwrap_or_default()
+}
+
+/// What the guest's page shows: their name, where they are, and the chat.
+fn backstage_view(shared: &Shared, query: &str) -> Result<String, u16> {
+    let room = room_of(query);
+    let (name, at) = backstage_guest(shared, &room).ok_or(404u16)?;
+    let lines = lock(&shared.backstage)
+        .get(&room)
+        .cloned()
+        .unwrap_or_default();
+    Ok(serde_json::json!({
+        "name": name,
+        "at": at,
+        "event": serde_json::from_str::<serde_json::Value>(&shared.backend.snapshot().unwrap_or_default())
+            .map(|v| v["show"]["event"]["name"].clone())
+            .unwrap_or_default(),
+        "lines": lines,
+        "now": now_ms(),
+    })
+    .to_string())
+}
+
+/// The guest writes to the crew. Body: `{"text":"…"}`.
+fn backstage_post(shared: &Shared, request: &mut Request, query: &str) -> Result<(), u16> {
+    let room = room_of(query);
+    backstage_guest(shared, &room).ok_or(404u16)?;
+    let mut body = Vec::new();
+    request
+        .as_reader()
+        .take(4 * 1024 + 1)
+        .read_to_end(&mut body)
+        .map_err(|_| 400u16)?;
+    if body.len() > 4 * 1024 {
+        return Err(413);
+    }
+    let text = serde_json::from_slice::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| v["text"].as_str().and_then(chat_text))
+        .ok_or(400u16)?;
+    let now = now_ms();
+    let too_soon = lock(&shared.backstage).get(&room).is_some_and(|lines| {
+        lines
+            .iter()
+            .rev()
+            .find(|l| !l.crew)
+            .is_some_and(|l| now.saturating_sub(l.at) < CHAT_GAP_MS)
+    });
+    if too_soon {
+        return Err(429);
+    }
+    shared.add_chat(&room, false, text, now);
+    Ok(())
 }
 
 /// A message for a wall: the words in the address, a JPEG photo (if any) as
@@ -2436,6 +2628,136 @@ mod tests {
             slot: 0,
             store: true
         }));
+    }
+
+    #[test]
+    fn a_guest_and_the_crew_chat_backstage() {
+        let (r, fake) = remote();
+        let port = r.set_enabled(true).port.unwrap();
+        lock(&fake.engine)
+            .apply(
+                Action::AddSource {
+                    source: serde_json::from_value(serde_json::json!({
+                        "id": "g", "name": "Dana", "kind": {"type": "guest", "room": "lumoraabc123xyz", "reload": 0}
+                    }))
+                    .unwrap(),
+                },
+                1,
+            )
+            .unwrap();
+        // A room no guest has: nothing shown, nothing taken.
+        assert_eq!(
+            request(port, "GET", "/api/backstage?room=lumoranobody1", "", "").0,
+            404
+        );
+        assert_eq!(
+            request(
+                port,
+                "POST",
+                "/api/backstage?room=lumoranobody1",
+                "",
+                r#"{"text":"hi"}"#
+            )
+            .0,
+            404
+        );
+        let (status, body) = request(port, "GET", "/api/backstage?room=lumoraabc123xyz", "", "");
+        assert_eq!(status, 200);
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["name"], "Dana");
+        assert_eq!(v["at"], "waiting");
+        // The guest writes; empty lines are refused, and so is a second line at once.
+        let post = |text: &str| {
+            request(
+                port,
+                "POST",
+                "/api/backstage?room=lumoraabc123xyz",
+                "",
+                &serde_json::json!({ "text": text }).to_string(),
+            )
+            .0
+        };
+        assert_eq!(post("   "), 400);
+        assert_eq!(post("Ready when you are\n"), 200);
+        assert_eq!(post("again"), 429);
+        // The crew answers from Lumora.
+        assert!(r.backstage_send("lumoraabc123xyz", "   ").is_err());
+        let st = r
+            .backstage_send("lumoraabc123xyz", "You're on after the song")
+            .unwrap();
+        let chat = &st.backstage[0];
+        assert_eq!(chat.room, "lumoraabc123xyz");
+        assert_eq!(
+            chat.lines
+                .iter()
+                .map(|l| (l.crew, l.text.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (false, "Ready when you are"),
+                (true, "You're on after the song")
+            ]
+        );
+        // Lined up, then on air: the guest's page says so.
+        lock(&fake.engine)
+            .apply(
+                Action::SetPreview {
+                    screen: ScreenId::Live,
+                    source_id: Some(lumora_engine::model::SourceId::new("g")),
+                },
+                2,
+            )
+            .unwrap();
+        let at = |r: &(u16, String)| {
+            serde_json::from_str::<serde_json::Value>(&r.1).unwrap()["at"].clone()
+        };
+        assert_eq!(
+            at(&request(
+                port,
+                "GET",
+                "/api/backstage?room=lumoraabc123xyz",
+                "",
+                ""
+            )),
+            "next"
+        );
+        lock(&fake.engine)
+            .apply(
+                Action::CutTo {
+                    screen: ScreenId::Live,
+                    source_id: lumora_engine::model::SourceId::new("g"),
+                },
+                3,
+            )
+            .unwrap();
+        let seen = request(port, "GET", "/api/backstage?room=lumoraabc123xyz", "", "");
+        assert_eq!(at(&seen), "live");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&seen.1).unwrap()["lines"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_backstage_line_is_plain_short_text() {
+        assert_eq!(chat_text("  hi\tthere \n"), Some("hi there".to_owned()));
+        assert_eq!(chat_text("\n\r "), None);
+        assert_eq!(
+            chat_text(&"a".repeat(900)).unwrap().chars().count(),
+            MAX_CHAT_TEXT
+        );
+        assert!(valid_room("lumoraabc123"));
+        assert!(!valid_room("lumora abc"));
+        assert!(!valid_room("abc"));
+    }
+
+    #[test]
+    fn the_internet_link_answers_a_guest_backstage_but_not_the_remote() {
+        assert!(audience_path("/backstage"));
+        assert!(audience_path("/api/backstage"));
+        assert!(!audience_path("/api/action"));
     }
 
     #[test]

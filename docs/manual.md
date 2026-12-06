@@ -238,6 +238,20 @@ Tip: When the hall’s own mixing desk runs the microphones, bring its output in
 
 - If the internet drops, Lumora keeps trying by itself: after 2, 4, 8, 15 and then every 30 seconds. The LIVE button shows “Reconnecting (3)…” with the try it is on. The recording carries on the whole time; it is saved on this computer and never waits for the internet. Press the button to stop trying.
 
+## Remote guests, and the backstage chat
+
+A guest joins from their phone or computer with a link: no app and no account.
+
+1. Add input → Guest by link. Give it the guest’s name.
+
+2. Click the input’s ⋯ → Guest link and chat…, then Copy the link and send it to the guest (WhatsApp, email…).
+
+3. The guest opens it, allows the camera and microphone, and presses Start. Their picture shows in the input within a few seconds, and their voice comes into the mixer.
+
+Backstage chat: in the Guest window, press “Turn on the backstage page” (it uses the audience page’s internet link), then copy the link again. The guest’s page now has their camera, a chat with you, and a line that says when they are waiting, next and live. Their messages show in the Guest window; a guest input with a message you haven’t read says “New message”.
+
+Tip: Ask guests to use headphones so they don’t hear themselves back. Anyone with the link can join as that guest, so send it only to them.
+
 ## Sending the show into a WhatsApp, Zoom or Teams call
 
 For people who join from a phone with a call link instead of watching a stream.
