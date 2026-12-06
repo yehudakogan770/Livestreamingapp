@@ -7,7 +7,7 @@ import type { TransitionKind } from '../engine/types/TransitionKind';
 export type TestLength = 'quick' | 'standard' | 'long' | 'full';
 
 export const LENGTHS: Record<TestLength, { name: string; minutes: number; hint: string }> = {
-  quick: { name: 'Quick', minutes: 2, hint: 'Everything once' },
+  quick: { name: 'Quick', minutes: 3, hint: 'Everything once' },
   standard: { name: 'Standard', minutes: 10, hint: 'A short event' },
   long: { name: 'Long', minutes: 30, hint: 'Catches heat and memory problems' },
   full: { name: 'Full event', minutes: 180, hint: 'A whole event, start to finish' },
@@ -251,24 +251,24 @@ export function showRound(opts: TestOptions, env: TestEnv, inputs: PlannedInput[
   const has = (k: InputKind) => inputs.some((i) => i.kind === k);
   const camera = has('camera');
   const kinds: [StepKind, number, boolean][] = [
-    ['cuts', 10, true],
+    ['cuts', 11, true],
     ['transitions', Math.ceil(transitions(env).length * 1.1), true],
-    ['tbar', 4, true],
+    ['tbar', 3, true],
     ['names', 8, true],
-    ['scoreboard', 6, true],
-    ['countdown', 8, true],
+    ['scoreboard', 4, true],
+    ['countdown', 7, true],
     ['slideshow', 7, has('slideshow')],
     ['credits', 6, true],
-    ['lyrics', 5, true],
+    ['lyrics', 4, true],
     ['split', 4, true],
     ['visuals', 4, true],
     ['pesukim', 4, has('pesukim')],
-    ['preset', 4, true],
-    ['blank', 6, true],
-    ['backup', 12, pictureInputs(inputs).length >= 2],
-    ['replay', 8, true],
-    ['background', 12, camera],
-    ['autoframe', 10, camera],
+    ['preset', 3, true],
+    ['blank', 7, true],
+    ['backup', 5, pictureInputs(inputs).length >= 2],
+    ['replay', 7, true],
+    ['background', 13, camera],
+    ['autoframe', 11, camera],
     ['captions', 8, env.captionsReady && (has('microphone') || camera)],
   ];
   return kinds.filter(([, , on]) => on).map(([kind, seconds]) => ({ kind, label: LABELS[kind], seconds, round }));
@@ -289,8 +289,8 @@ export function planShow(opts: TestOptions, env: TestEnv, inputs: PlannedInput[]
   if (streaming) start('streamStart', 4);
   const end: PlannedStep[] = [];
   if (streaming && opts.realDestination) end.push({ kind: 'realDestination', label: LABELS.realDestination, seconds: 40, round: 0 });
-  if (streaming) end.push({ kind: 'streamStop', label: LABELS.streamStop, seconds: 12, round: 0 });
-  end.push({ kind: 'panic', label: LABELS.panic, seconds: 6, round: 0 });
+  if (streaming) end.push({ kind: 'streamStop', label: LABELS.streamStop, seconds: 8, round: 0 });
+  end.push({ kind: 'panic', label: LABELS.panic, seconds: 4, round: 0 });
   let round = 0;
   do {
     steps.push(...showRound(opts, env, inputs, round));

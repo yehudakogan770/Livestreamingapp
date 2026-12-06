@@ -28,7 +28,7 @@ import { scrub } from '../reports/scrub';
 import { PROBE_EVENT, PROBE_RESULT, type ProbeAnswer } from './outputProbe';
 import { refreshEngineInfo, unifiedOn } from '../engine/unified';
 import { noteEngine, type EngineMeasured } from './engineReport';
-import { pictureInputs, planInputs, planShow, transitions, type PlannedInput, type PlannedStep, type TestEnv, type TestOptions } from './plan';
+import { pictureInputs, planInputs, planShow, plannedSeconds, transitions, type PlannedInput, type PlannedStep, type TestEnv, type TestOptions } from './plan';
 import { withTestSession, type SessionApi } from './session';
 import type { Measured, OutputCheck, OutputName, Phase, Probe, Reach, Sample, StepRecord, StreamCheck } from './verdict';
 
@@ -171,7 +171,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
   const at = () => Date.now() - t0;
   const { inputs, skipped } = planInputs(opts, env);
   const plan = planShow(opts, env, inputs);
-  const plannedMs = (plan.reduce((t, s) => t + s.seconds, 0) + 40) * 1000;
+  // A first guess (setup about 40 s); set again once setup is done, from the real clock.
+  let plannedMs = (plan.reduce((t, s) => t + s.seconds, 0) + 40) * 1000;
 
   const steps: StepRecord[] = [];
   const samples: Sample[] = [];
@@ -503,7 +504,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
         return s ? s.durationMs : 0;
       };
 
-      const run = async (s: PlannedStep) => {
+      /** `dueAt`: when the step should be over by the plan (the quiet stretch of cuts ends there, taking up any time lost before it). */
+      const run = async (s: PlannedStep, dueAt: number) => {
         await step(s.kind, s.label, s.round, async (note) => {
           switch (s.kind) {
             case 'outputs':
@@ -519,7 +521,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
               await realDestination(note);
               break;
             case 'cuts': {
-              const end = Date.now() + s.seconds * 1000;
+              // Ends on time: steps that ran long before it shorten it (at least a few cuts still happen).
+              const end = Math.max(Date.now() + 3000, dueAt);
               let n = 0;
               while (Date.now() < end) {
                 await act({ type: 'cutTo', screen: 'live', sourceId: nextPic(show().screens.live.program) });
@@ -1007,7 +1010,15 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
       };
 
       try {
-        for (const s of plan) await run(s);
+        // From here on the test keeps to the plan's clock: the setup's real
+        // length is now known, and the stretch of cuts takes up any delay.
+        const showStart = Date.now();
+        plannedMs = at() + plannedSeconds(plan) * 1000 + 8_000;
+        let due = showStart;
+        for (const s of plan) {
+          due += s.seconds * 1000;
+          await run(s, due);
+        }
       } catch (e) {
         if (!(e instanceof Stopped)) throw e;
         stopped = true;

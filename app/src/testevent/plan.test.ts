@@ -203,7 +203,7 @@ describe('the show the test runs', () => {
 
 describe('test lengths', () => {
   test('read as people say them, up to a full 3-hour event', () => {
-    expect(lengthText(LENGTHS.quick.minutes)).toBe('2 min');
+    expect(lengthText(LENGTHS.quick.minutes)).toBe('3 min');
     expect(lengthText(LENGTHS.full.minutes)).toBe('3 hours');
     expect(lengthText(60)).toBe('1 hour');
   });
