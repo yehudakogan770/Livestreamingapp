@@ -137,3 +137,20 @@ test('a video’s sound player let go of (the file changed) never marks the new 
   expect(sound.problems.has('v')).toBe(true);
   sound.dispose();
 });
+
+test('a microphone Windows does not allow is told apart from one that is missing', async () => {
+  const show = demoApply(emptyShow(), { type: 'addSource', source: { id: 'mic', name: 'Mic', kind: { type: 'microphone', deviceId: 'm', label: 'Mic' } } }, 0);
+  (navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockImplementationOnce(() =>
+    Promise.reject(new DOMException('Permission denied', 'NotAllowedError')),
+  );
+  const sound = new SoundEngine(new DemoClient());
+  sound.setShow(show);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sound.problems.has('mic')).toBe(true);
+  expect(sound.blocked.has('mic')).toBe(true);
+  // Allowed in Windows' settings: tried again by itself, and it opens.
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(sound.problems.has('mic')).toBe(false);
+  expect(sound.blocked.has('mic')).toBe(false);
+  sound.dispose();
+});

@@ -34,6 +34,14 @@ export function fullResolution(holder: string, deviceId: string, on: boolean): v
 /** Why each camera last failed to open, in plain words. */
 const problems = new Map<string, string>();
 export const cameraProblem = (deviceId: string): string | null => problems.get(deviceId) ?? null;
+/** Cameras Windows (or the WebView) would not let Lumora open. */
+const blocked = new Set<string>();
+export const cameraBlocked = (deviceId: string): boolean => blocked.has(deviceId);
+/** The error says the camera or microphone is not allowed (not busy, not missing). */
+export const notAllowed = (e: unknown): boolean => {
+  const name = e instanceof DOMException || e instanceof Error ? e.name : '';
+  return name === 'NotAllowedError' || name === 'SecurityError';
+};
 
 function explain(e: unknown): string {
   const name = e instanceof DOMException || e instanceof Error ? e.name : '';
@@ -87,6 +95,7 @@ export function acquireCamera(deviceId: string): Promise<MediaStream> {
   if (!entry) {
     const stream = open(deviceId).then((st) => {
       problems.delete(deviceId);
+      blocked.delete(deviceId);
       // Unplugged: forget it, so the next try opens it afresh.
       for (const t of st.getVideoTracks())
         t.addEventListener('ended', () => {
@@ -100,6 +109,8 @@ export function acquireCamera(deviceId: string): Promise<MediaStream> {
     cameras.set(deviceId, entry);
     stream.catch((e: unknown) => {
       problems.set(deviceId, explain(e));
+      if (notAllowed(e)) blocked.add(deviceId);
+      else blocked.delete(deviceId);
       cameras.delete(deviceId);
     });
   }

@@ -341,6 +341,8 @@ export interface EngineClient {
   setAudienceInternet(on: boolean): Promise<RemoteStatus>;
   /** Write to a guest backstage (their backstage page shows it). */
   backstageSend(room: string, text: string): Promise<RemoteStatus>;
+  /** Open Windows' privacy settings where desktop programs are let use the camera or microphone. */
+  openPrivacySettings(what: 'camera' | 'microphone'): Promise<void>;
   /** A QR code (SVG) for this text. */
   qrCode(text: string): Promise<string>;
 
@@ -769,6 +771,10 @@ class TauriClient implements EngineClient {
 
   backstageSend(room: string, text: string): Promise<RemoteStatus> {
     return invoke<RemoteStatus>('backstage_send', { room, text });
+  }
+
+  async openPrivacySettings(what: 'camera' | 'microphone'): Promise<void> {
+    await invoke('open_privacy_settings', { what });
   }
 
   async pickDataFile(): Promise<string | null> {
@@ -1218,6 +1224,10 @@ export class DemoClient implements EngineClient {
   }
 
   backstageSend(): Promise<RemoteStatus> {
+    return Promise.reject(new EngineError({ code: 'unavailable' }));
+  }
+
+  openPrivacySettings(): Promise<void> {
     return Promise.reject(new EngineError({ code: 'unavailable' }));
   }
 

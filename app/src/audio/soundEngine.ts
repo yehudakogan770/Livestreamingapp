@@ -18,6 +18,7 @@ import { syncMedia } from '../engine/mediaSync';
 import { PcmStream } from './pcmStream';
 import { isComputerSound, isMicrophone } from '../engine/computerSound';
 import { servedUrl } from '../engine/browser';
+import { notAllowed } from '../engine/cameras';
 import { LoudnessMeter, measureLoudness } from './loudness';
 import { TitlerCuePlayer } from '../titler/titlerCues';
 
@@ -122,6 +123,8 @@ export class SoundEngine {
   readonly levels = new Map<string, number>();
   /** Channels whose device or file could not be opened. */
   readonly problems = new Set<string>();
+  /** Microphones Windows would not let Lumora open (privacy settings). */
+  readonly blocked = new Set<string>();
   /** The Stream mix's loudness (LUFS). */
   readonly loudness = new LoudnessMeter();
   private stopLoudness: (() => void) | null = null;
@@ -392,6 +395,7 @@ export class SoundEngine {
         .then((stream) => {
           if (this.channels.get(src.id) !== ch) return stream.getTracks().forEach((t) => t.stop());
           this.problems.delete(src.id);
+          this.blocked.delete(src.id);
           ch.stream = stream;
           ch.input = ctx.createMediaStreamSource(stream);
           ch.input.connect(delay);
@@ -402,10 +406,12 @@ export class SoundEngine {
             }),
           );
         })
-        .catch(() => {
+        .catch((e: unknown) => {
           if (this.channels.get(src.id) !== ch) return;
           ch.failed = true;
           this.problems.add(src.id);
+          if (notAllowed(e)) this.blocked.add(src.id);
+          else this.blocked.delete(src.id);
         });
     }
   }
@@ -415,6 +421,7 @@ export class SoundEngine {
     if (!ch) return;
     this.channels.delete(id);
     this.problems.delete(id);
+    this.blocked.delete(id);
     this.levels.delete(id);
     ch.el?.pause();
     if (ch.el) {

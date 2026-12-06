@@ -479,6 +479,30 @@ fn open_site_page(page: String) -> Result<(), String> {
     open_in_browser(&format!("{SITE_URL}{page}"))
 }
 
+/// Opens Windows' privacy settings for the camera or the microphone (where
+/// desktop programs are let use them: Windows never asks).
+#[tauri::command]
+fn open_privacy_settings(what: String) -> Result<(), String> {
+    let page = match what.as_str() {
+        "camera" => "ms-settings:privacy-webcam",
+        "microphone" => "ms-settings:privacy-microphone",
+        _ => return Err("Unknown setting.".to_owned()),
+    };
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(page)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("The Windows settings could not be opened: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = page;
+        Err("Only on Windows.".to_owned())
+    }
+}
+
 /// Opens the web Lumora Planner (the team's shared run of show) in the browser.
 #[tauri::command]
 fn open_planner() -> Result<(), String> {
@@ -1628,6 +1652,7 @@ pub fn run() {
             new_speaker_pin,
             disconnect_speaker,
             set_audience_internet,
+            open_privacy_settings,
             backstage_send,
             read_data_file,
             read_data_url,

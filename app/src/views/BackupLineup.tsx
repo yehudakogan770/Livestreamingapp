@@ -13,6 +13,7 @@ import type { Action } from '../engine/types/Action';
 import type { Backup } from '../engine/types/Backup';
 import type { ScreenId } from '../engine/types/ScreenId';
 import type { Show } from '../engine/types/Show';
+import { cameraBlocked } from '../engine/cameras';
 import { backupLog, BackupLog, clockTime, noteText, SCREEN_NAME } from '../engine/backupLog';
 import { useProblemStore } from '../problems/problems';
 import './BackupLineup.css';
@@ -98,7 +99,17 @@ export function BackupWatcher({
       for (const src of s.sources) {
         const why = down.get(src.id);
         const k = `nosignal:${src.id}`;
-        if (store && why && (why === 'No picture coming in' || why === 'No signal (test)'))
+        if (store && why && src.kind.type === 'camera' && cameraBlocked(src.kind.deviceId))
+          store.report(me, {
+            key: k,
+            level: 'error',
+            title: `${src.name}: Windows is not letting Lumora use the camera`,
+            detail: 'Windows never asks programs like Lumora: one switch in its settings lets them use the camera. Screens showing it show the logo instead.',
+            fix: 'In Windows: Settings → Privacy & security → Camera, turn on “Camera access” and “Let desktop apps access your camera”. Lumora tries again by itself.',
+            action: { label: 'Open the Windows setting', run: () => void client.openPrivacySettings('camera').catch(() => {}) },
+            sourceId: src.id,
+          });
+        else if (store && why && (why === 'No picture coming in' || why === 'No signal (test)'))
           store.report(me, {
             key: k,
             level: 'error',

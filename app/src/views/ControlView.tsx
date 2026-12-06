@@ -559,7 +559,7 @@ export function ControlView({
         <PanicButton on={show.panic} act={act} />
       </footer>
 
-      <SoundWatcher show={show} />
+      <SoundWatcher show={show} client={client} />
       <ComputerSoundWatcher show={show} client={client} />
       <RecordingCopyWatcher />
       <LoadWatcher show={show} />

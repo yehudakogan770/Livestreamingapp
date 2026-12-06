@@ -19,7 +19,7 @@ export const expectedCloses = new Set<ScreenId>();
 const screenName = (id: ScreenId) => SCREENS.find((s) => s.id === id)?.name ?? id;
 
 /** Sound: inputs that give no sound, and sound held back until the first click. */
-export function SoundWatcher({ show }: { show: Show }) {
+export function SoundWatcher({ show, client }: { show: Show; client?: EngineClient }) {
   const store = useProblemStore();
   const sound = useSound();
   const me = useRef(Symbol('sound')).current;
@@ -32,7 +32,17 @@ export function SoundWatcher({ show }: { show: Show }) {
       const bad = new Set(sound.problems);
       for (const src of s.sources) {
         const key = `sound:${src.id}`;
-        if (bad.has(src.id)) {
+        if (bad.has(src.id) && sound.blocked.has(src.id)) {
+          store.report(me, {
+            key,
+            level: 'error',
+            title: `${src.name}: Windows is not letting Lumora use the microphone`,
+            detail: 'Windows never asks programs like Lumora: one switch in its settings lets them use the microphone.',
+            fix: 'In Windows: Settings → Privacy & security → Microphone, turn on “Microphone access” and “Let desktop apps access your microphone”. Lumora tries again by itself.',
+            ...(client ? { action: { label: 'Open the Windows setting', run: () => void client.openPrivacySettings('microphone').catch(() => {}) } } : {}),
+            sourceId: src.id,
+          });
+        } else if (bad.has(src.id)) {
           store.report(me, {
             key,
             level: 'error',
