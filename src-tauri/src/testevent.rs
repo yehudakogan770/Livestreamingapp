@@ -19,6 +19,15 @@ use crate::{lock, now_ms, publish, AppState};
 
 /// Lumora put the person's show back at start, after a test event was cut short.
 static RESTORED_AT_START: AtomicBool = AtomicBool::new(false);
+/// A test event was cut short last time (kept for the whole run, unlike
+/// `RESTORED_AT_START`, which the control window takes once).
+static CUT_SHORT: AtomicBool = AtomicBool::new(false);
+
+/// Lumora stopped in the middle of a test event last time: the screens open
+/// then were the test's, and are not reopened.
+pub fn cut_short() -> bool {
+    CUT_SHORT.load(Ordering::SeqCst)
+}
 
 /// Where a rehearsal stream "goes" during the test: nowhere (this computer,
 /// a port nothing listens on). A rehearsal sends nothing anyway; this makes
@@ -139,6 +148,7 @@ pub fn restore_at_start(dir: &Path, show: &mut Show, capture: &crate::capture::C
     let Some(m) = te::read_marker(dir) else {
         return;
     };
+    CUT_SHORT.store(true, Ordering::SeqCst);
     if let Some((own, settings)) = from_marker(&m) {
         *show = own;
         capture.set_settings(settings);

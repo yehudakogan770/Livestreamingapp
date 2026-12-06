@@ -1670,6 +1670,8 @@ pub fn run() {
             if std::env::var_os("LUMORA_SMOKE_TEST").is_some() {
                 smoke_test(app.handle().clone());
             }
+            // Stopped in the middle of a test event: its screens are not brought back.
+            let came_back = came_back.filter(|_| !testevent::cut_short());
             if let Some(r) = &came_back {
                 eprintln!(
                     "lumora: closed unexpectedly last time; reopening {:?}",
