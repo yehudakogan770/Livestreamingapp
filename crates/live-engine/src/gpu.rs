@@ -560,10 +560,36 @@ impl Compositor {
             compatible_surface: surface,
             apply_limit_buckets: false,
         }))
-        .map_err(|e| format!("No graphics card for the unified engine: {e}"))?;
-        let mut c = Self::on_adapter(instance, adapter)?;
-        c.choice = "the high-performance graphics card (automatic)".into();
-        Ok(c)
+        .map_err(|e| format!("No graphics card for the unified engine: {e}"));
+        let first = match adapter {
+            Ok(a) => {
+                let name = a.get_info().name;
+                match Self::on_adapter(instance.clone(), a) {
+                    Ok(mut c) => {
+                        c.choice = "the high-performance graphics card (automatic)".into();
+                        return Ok(c);
+                    }
+                    Err(e) => (Some(name), e),
+                }
+            }
+            Err(e) => (None, e),
+        };
+        // That card would not start (on a laptop with two cards, one can be
+        // asleep or its driver unhappy): try the others, real cards first.
+        let mut others = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+        others.retain(|a| Some(a.get_info().name) != first.0);
+        others.sort_by_key(|a| matches!(a.get_info().device_type, wgpu::DeviceType::Cpu));
+        for a in others {
+            let name = a.get_info().name;
+            if let Ok(mut c) = Self::on_adapter(instance.clone(), a) {
+                c.choice = format!(
+                    "{name} (automatic: {} would not start)",
+                    first.0.as_deref().unwrap_or("the high-performance card")
+                );
+                return Ok(c);
+            }
+        }
+        Err(first.1)
     }
 
     /// Start on the card `key` (Settings → Engine; see [`crate::adapters`]),

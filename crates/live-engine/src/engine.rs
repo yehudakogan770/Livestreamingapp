@@ -1374,17 +1374,28 @@ impl Runner {
         let thread = thread::Builder::new()
             .name("lumora-live-engine".into())
             .spawn(move || {
-                let gpu = match Compositor::headless_on(config.adapter.as_deref()) {
-                    Ok(g) => {
+                // A crash while starting says why, instead of only that it stopped.
+                let started = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    Compositor::headless_on(config.adapter.as_deref())
+                        .map(|gpu| LiveEngine::new(config, gpu, factory))
+                }))
+                .unwrap_or_else(|p| {
+                    let why = p
+                        .downcast_ref::<&str>()
+                        .map(|s| (*s).to_owned())
+                        .or_else(|| p.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "no reason given".to_owned());
+                    Err(format!("The unified engine stopped while starting: {why}"))
+                });
+                match started {
+                    Ok(engine) => {
                         let _ = ready_tx.send(Ok(()));
-                        g
+                        run(engine, &rx, &sh);
                     }
                     Err(e) => {
                         let _ = ready_tx.send(Err(e));
-                        return;
                     }
-                };
-                run(LiveEngine::new(config, gpu, factory), &rx, &sh);
+                }
             })
             .map_err(|e| e.to_string())?;
         ready_rx
