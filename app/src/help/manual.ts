@@ -37,7 +37,7 @@ export const MANUAL: Topic[] = [
     body: [
       '1. Event → Event setup…: the event’s name and logo, and what the screens show if something breaks.',
       '2. Outputs (bottom bar): choose which screen or projector shows the Live Screen, the Back Screen and the Monitor. A screen shown in a window gets a Full screen button there; on the screen itself, F11 or a double-click does the same and Esc leaves it.',
-      '3. Speakers… (in the audio mixer): where the sound goes — the stream, the hall speakers, the recording, headphones.',
+      '3. Speakers… (in the audio mixer): where the sound goes — the stream, the hall speakers, the recording, headphones. Plugging in a feed from the hall’s sound desk? Add it as a Microphone and tick “A feed from the hall’s sound desk”: only the stream and the recording get it.',
       '4. Event → Save event as…: keep everything (inputs, titles, looks, cameras’ settings) in one file. Event → Open event… brings it back next time.',
       'Tip: Lumora keeps working without the internet. Only streaming and the audience internet link need it.',
     ],

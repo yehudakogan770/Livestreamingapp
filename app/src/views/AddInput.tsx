@@ -169,6 +169,8 @@ export function AddInput({
   const [words, setWords] = useState('');
   const [subWords, setSubWords] = useState('');
   const [looping, setLooping] = useState(true);
+  // A feed from the hall's sound desk: the hall already hears it, so only the stream and recording get it.
+  const [deskFeed, setDeskFeed] = useState(false);
   const [cams, setCams] = useState<MediaDeviceInfo[] | null>(null);
   const [camErr, setCamErr] = useState<string | null>(null);
   const [cam, setCam] = useState<MediaDeviceInfo | null>(null);
@@ -236,7 +238,14 @@ export function AddInput({
       case 'color':
         return { name: n || 'Color', kind: { type: 'color', color } };
       case 'microphone':
-        return cam ? { name: n || cam.label || 'Microphone', kind: { type: 'microphone', deviceId: cam.deviceId, label: cam.label } } : null;
+        if (!cam) return null;
+        return deskFeed
+          ? {
+              name: n || 'Sound desk',
+              kind: { type: 'microphone', deviceId: cam.deviceId, label: cam.label },
+              audio: { follow: false, toMaster: true, toA: false, toB: true, delayMs: 0, filters: defaultFilters() },
+            }
+          : { name: n || cam.label || 'Microphone', kind: { type: 'microphone', deviceId: cam.deviceId, label: cam.label } };
       case 'computersound': {
         const label = pcSound === EVERYTHING ? 'This computer’s sound' : programName(pcSound);
         return {
@@ -448,6 +457,12 @@ export function AddInput({
                 <button type="button" className="linkbtn" onClick={() => setCams(null)}>
                   Look again
                 </button>
+                {kind === 'microphone' && (
+                  <label className="check">
+                    <input type="checkbox" checked={deskFeed} onChange={(e) => setDeskFeed(e.target.checked)} /> A feed from the hall’s sound desk: only the
+                    stream and the recording get it, never the hall speakers (no echo)
+                  </label>
+                )}
               </div>
             )}
 
