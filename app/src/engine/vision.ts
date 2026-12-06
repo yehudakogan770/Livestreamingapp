@@ -323,7 +323,9 @@ export class InputVision {
           this.lookedAt = now;
           if (people.length) this.seenAt = now;
           if (people.length || now - this.seenAt > 3000) {
-            const next = frameFor(people, af, maxZoom(w, outW, af.keepSharp));
+            // Framed for the output (at least full HD), whichever view asked: a
+            // small tile must not set a different zoom than the recording.
+            const next = frameFor(people, af, maxZoom(w, Math.max(FRAME_OUT_W, outW), af.keepSharp));
             if (worthMoving(this.target, next)) this.target = next;
           }
         }
@@ -349,12 +351,24 @@ export class InputVision {
  * the models then run once per frame for that input, not once per view.
  * `users` counts the views holding it; the last one to let go removes it.
  */
-const shared = new Map<string, { v: InputVision; users: number }>();
+const shared = new Map<string, { v: InputVision; users: number; drop?: ReturnType<typeof setTimeout> }>();
+/** The output width framing is worked out for (views smaller than it frame the same). */
+const FRAME_OUT_W = 1920;
+/**
+ * How long an input's smarts are kept after the last view lets go: a camera
+ * moving from Next to on air (one view closes, another opens) keeps its
+ * framing instead of starting wide and sliding in again.
+ */
+export const VISION_KEEP_MS = 5000;
 export function sharedVision(key: string): { vision: InputVision; release: () => void } {
   let e = shared.get(key);
   if (!e) {
     e = { v: new InputVision(), users: 0 };
     shared.set(key, e);
+  }
+  if (e.drop) {
+    clearTimeout(e.drop);
+    e.drop = undefined;
   }
   e.users++;
   const entry = e;
@@ -365,7 +379,10 @@ export function sharedVision(key: string): { vision: InputVision; release: () =>
       if (done) return;
       done = true;
       entry.users--;
-      if (entry.users <= 0 && shared.get(key) === entry) shared.delete(key);
+      if (entry.users > 0 || shared.get(key) !== entry) return;
+      entry.drop = setTimeout(() => {
+        if (entry.users <= 0 && shared.get(key) === entry) shared.delete(key);
+      }, VISION_KEEP_MS);
     },
   };
 }

@@ -83,11 +83,20 @@ describe('sharing', () => {
     b.release();
   });
 
-  it('a new one after every view let go', async () => {
-    const { sharedVision } = await import('./vision');
-    const a = sharedVision('cam2');
-    const first = a.vision;
-    a.release();
-    expect(sharedVision('cam2').vision).not.toBe(first);
+  it('kept a moment after the last view lets go (Next to on air keeps the framing), then a new one', async () => {
+    vi.useFakeTimers();
+    try {
+      const { sharedVision, VISION_KEEP_MS } = await import('./vision');
+      const a = sharedVision('cam2');
+      const first = a.vision;
+      a.release();
+      const b = sharedVision('cam2');
+      expect(b.vision).toBe(first);
+      b.release();
+      vi.advanceTimersByTime(VISION_KEEP_MS + 1);
+      expect(sharedVision('cam2').vision).not.toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
