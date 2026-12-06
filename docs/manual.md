@@ -282,6 +282,24 @@ Tip: “Live streaming isn’t turned on for this channel” — turn it on at y
 
 Tip: “isn’t set up in this copy of Lumora yet” — the person who set up Lumora adds the Google and Meta app registrations once (see docs/LIVE_ACCOUNTS.md). Until then, stream keys work as always.
 
+## Event web page (countdown and live video)
+
+Each event can have its own page at lumoraproduction.com/your-event: the event’s name, logo and colors, a countdown (“Starts in 20 min”), then the live video, then “Thanks for watching.” The video comes from the event’s YouTube live stream, so any number of people can watch without slowing anything down.
+
+1. Event → Event web page… (you need to be signed in to Lumora).
+
+2. Choose the link name (letters, numbers and dashes), the title, a second line, the start time and a message for before it starts.
+
+3. YouTube live video: filled in by itself when a YouTube broadcast is set up in Recording and streaming; otherwise paste the watch link.
+
+4. Pick the countdown color, the background and, if you like, a logo (a web address of a picture). Press Publish.
+
+5. Copy link shares the page. “Copy code for your website” gives a small piece of code that shows the page on the event’s own website.
+
+- The video shows from the start time for a few hours. “Live now” shows it straight away; turning it off after the start ends the page with “Thanks for watching.”
+
+- Viewers’ pages check for changes every 30 seconds. The link name can’t change once published: delete the page and make a new one.
+
 ## Encoders and quality
 
 An encoder squeezes the picture small enough to stream or save. Lumora can use the encoder built into your graphics card (NVIDIA, Intel or AMD), which takes the work off the processor, or the processor itself (“Software”).
