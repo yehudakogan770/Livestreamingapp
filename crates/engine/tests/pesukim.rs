@@ -298,6 +298,7 @@ fn a_broken_save_is_repaired() {
     kind["look"]["textColor"] = "red".into();
     kind["look"]["behind"] = "gone".into();
     kind["place"]["pasuk"] = 40.into();
+    kind["look"]["barSize"] = 900.into();
     kind["pesukim"] = serde_json::json!([{ "child": "X", "text": "a b" }]);
     let show = load_json(&v.to_string()).unwrap();
     let p = show.pesukim(&id("p")).unwrap();
@@ -305,6 +306,7 @@ fn a_broken_save_is_repaired() {
     assert_eq!(p.look.text_color, PesukimLook::default().text_color);
     assert_eq!(p.look.behind, None);
     assert_eq!(p.place.pasuk, 11);
+    assert_eq!(p.look.bar_size, 100, "the biggest bar");
 }
 
 #[test]

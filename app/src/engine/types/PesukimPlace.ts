@@ -22,7 +22,7 @@ blank: boolean,
 intro: boolean, 
 /**
  * Words added after the word being said ("Add next word"), shown with
- * it; 0: just the one. The next word moves on to the last one added.
+ * it; 0: just the one. The next word skips them (they were said).
  */
 added: number, 
 /**

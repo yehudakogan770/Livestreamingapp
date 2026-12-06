@@ -691,7 +691,9 @@ function useFitLayout() {
       // width allows, with the TAKE column `centreW` wide.
       const monH = (centreW: number) => padV + chrome + Math.max(0, monW + (centre.offsetWidth - centreW) / 2) * (9 / 16);
       const inputsMin = Math.min(260, Math.max(150, H * 0.26));
-      const room = H - inputsMin;
+      // The Pesukim panel (when out) sits between the top and the inputs.
+      const pesukim = w.querySelector<HTMLElement>(':scope > .control__pesukim')?.offsetHeight ?? 0;
+      const room = H - inputsMin - pesukim;
       // The card (countdown, slides…) never makes the top taller than the
       // monitors need: it scrolls in the room there is. Only a short top
       // grows to show its first row.
@@ -706,8 +708,8 @@ function useFitLayout() {
       const fixed = Number(w.dataset.stage);
       // (Never taller than the monitors can use: no empty band under them.)
       const natural = useSide ? side : stacked;
-      const h = Math.round(Math.max(120, fixed ? Math.min(H * fixed, H - 120, natural) : Math.min(natural, room)));
-      const key = `${h}|${useSide}|${fixed}`;
+      const h = Math.round(Math.max(120, fixed ? Math.min(H * fixed, H - 120 - pesukim, natural) : Math.min(natural, room)));
+      const key = `${h}|${useSide}|${fixed}|${pesukim}`;
       if (key !== last) {
         last = key;
         w.style.setProperty('--stage-h', `${h}px`);

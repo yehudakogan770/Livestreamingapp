@@ -64,7 +64,11 @@ behind: SourceId | null, textColor: string,
 /**
  * Size of a single word, in % of the screen height.
  */
-size: number, font: string, wordChange: WordChange, 
+size: number, 
+/**
+ * The bar's size, in % (100: the bar as first made, the full width).
+ */
+barSize: number, font: string, wordChange: WordChange, 
 /**
  * Move to the next word by itself every this many ms while on air (None: off).
  */

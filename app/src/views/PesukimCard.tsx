@@ -5,7 +5,10 @@ import type { EngineClient } from '../engine/client';
 import {
   barActions,
   isNow,
+  barScale,
   MAX_ADDED,
+  MAX_BAR_SIZE,
+  MIN_BAR_SIZE,
   pasukName,
   PESUKIM,
   pesukimOf,
@@ -98,6 +101,8 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
   const child = data.pesukim[pasuk]?.child;
   const filled = data.pesukim.filter((p) => p.text.trim()).length;
   const font = `"${data.look.font}", "Frank Ruhl Libre", serif`;
+  const size = Math.round(barScale(data.look) * 100);
+  const setSize = (n: number) => act({ type: 'updatePesukim', id, look: { ...data.look, barSize: Math.min(MAX_BAR_SIZE, Math.max(MIN_BAR_SIZE, n)) } });
 
   return (
     <div className={`pk${wide ? ' pk--wide' : ''}`} aria-label="12 Pesukim">
@@ -209,6 +214,31 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
             >
               Text only
             </button>
+            <span className="pk__size" role="group" aria-label="Size of the words">
+              <button
+                type="button"
+                className="btn"
+                disabled={size <= MIN_BAR_SIZE}
+                onClick={() => setSize(size - 5)}
+                title="Smaller words (the whole bar gets smaller)"
+                aria-label="Smaller"
+              >
+                −
+              </button>
+              <span className="pk__size-val" title="Size of the words">
+                {size}%
+              </span>
+              <button
+                type="button"
+                className="btn"
+                disabled={size >= MAX_BAR_SIZE}
+                onClick={() => setSize(size + 5)}
+                title="Bigger words (the whole bar gets bigger)"
+                aria-label="Bigger"
+              >
+                +
+              </button>
+            </span>
             <button
               type="button"
               className={`btn${whole ? ' is-on' : ''}`}

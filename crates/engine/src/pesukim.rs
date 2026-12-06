@@ -14,6 +14,9 @@ pub const MAX_PASUK_LEN: usize = 1000;
 pub const MAX_CHILD_LEN: usize = 60;
 /// How many words "Add next word" can put beside the one being said.
 pub const MAX_ADDED: usize = 3;
+/// The smallest and biggest bar, in %.
+pub const MIN_BAR_SIZE: u32 = 25;
+pub const MAX_BAR_SIZE: u32 = 100;
 
 /// One pasuk and the child who says it.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
@@ -134,6 +137,8 @@ pub struct PesukimLook {
     pub text_color: String,
     /// Size of a single word, in % of the screen height.
     pub size: u32,
+    /// The bar's size, in % (100: the bar as first made, the full width).
+    pub bar_size: u32,
     pub font: String,
     pub word_change: WordChange,
     /// Move to the next word by itself every this many ms while on air (None: off).
@@ -160,6 +165,7 @@ impl Default for PesukimLook {
             behind: None,
             text_color: "#ffe39e".to_owned(),
             size: 22,
+            bar_size: 50,
             font: "Frank Ruhl Libre".to_owned(),
             word_change: WordChange::Fade,
             auto_ms: None,
@@ -350,6 +356,7 @@ impl Pesukim {
         l.mode = PesukimMode::Bar;
         l.behind = None;
         l.size = l.size.clamp(4, 60);
+        l.bar_size = l.bar_size.clamp(MIN_BAR_SIZE, MAX_BAR_SIZE);
         l.auto_ms = l.auto_ms.map(|ms| ms.clamp(500, 60_000));
         l.design = crate::engine::short_text(&l.design, 20);
         if l.design.is_empty() {

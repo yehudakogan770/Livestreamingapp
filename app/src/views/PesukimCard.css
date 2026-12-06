@@ -305,10 +305,16 @@
 .pk__go-what {
   font-size: 14px;
 }
+/* The word that comes next: big enough to read the Hebrew and its vowels. */
 .pk__go-next {
-  font-size: 12px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 20px;
   font-weight: 600;
-  opacity: 0.85;
+  line-height: 1.1;
+  opacity: 0.9;
 }
 .pk__row--small .btn {
   flex: 1;
@@ -333,6 +339,26 @@
 
 .pk__row--small {
   grid-template-columns: 1fr 1fr;
+}
+/* The words' size: smaller, how big, bigger. */
+.pk__size {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.pk__row--small .pk__size .btn {
+  flex: 0 0 28px;
+  padding: 0;
+  font-size: 15px;
+}
+.pk__size-val {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
 }
 
 /* The editor's preview: a stand-in for the camera behind the bar. */

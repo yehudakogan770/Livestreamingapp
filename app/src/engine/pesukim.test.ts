@@ -5,6 +5,8 @@ import {
   latinFont,
   backWord,
   barChunks,
+  barLayout,
+  barScale,
   barRange,
   defaultPesukim,
   glossesOf,
@@ -79,6 +81,19 @@ describe('the bar', () => {
     p.look.barWords = 'one';
     p.place.whole = true;
     expect(barRange(p)[0]).toBe(0);
+  });
+
+  it('is half size to start, and its size can be changed (within limits)', () => {
+    const look = defaultPesukim().look;
+    expect(barScale(look)).toBe(0.5);
+    const half = barLayout(look);
+    const big = barLayout({ ...look, barSize: 100 });
+    expect(big.he).toBeCloseTo(half.he * 2);
+    expect(big.h).toBeCloseTo(half.h * 2);
+    // Bigger words also make the bar wider.
+    expect(big.left).toBeLessThan(half.left);
+    expect(barScale({ ...look, barSize: 5 })).toBe(0.25);
+    expect(barScale({ ...look, barSize: 400 })).toBe(1);
   });
 });
 

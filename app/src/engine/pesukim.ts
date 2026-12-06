@@ -54,6 +54,7 @@ export function defaultLook(): PesukimLook {
     behind: null,
     textColor: '#ffe39e',
     size: 22,
+    barSize: 50,
     font: 'Frank Ruhl Libre',
     wordChange: 'fade',
     autoMs: null,
@@ -191,11 +192,15 @@ export const barDesign = (id: string): BarDesign => BAR_DESIGNS.find((d) => d.id
  */
 export const latinFont = (look: PesukimLook) => `"${look.font}", "Segoe UI", system-ui, sans-serif`;
 
-/** The bar's size against the frame (it was 1: the owner asked for half). */
-export const BAR_SCALE = 0.5;
+/** The smallest and biggest bar, in % (mirrors pesukim.rs). */
+export const MIN_BAR_SIZE = 25;
+export const MAX_BAR_SIZE = 100;
+
+/** The bar's size against the frame (1: the full-width bar; it starts at half). */
+export const barScale = (look: PesukimLook) => Math.min(MAX_BAR_SIZE, Math.max(MIN_BAR_SIZE, look.barSize ?? 50)) / 100;
 
 export function barLayout(look: PesukimLook) {
-  const k = BAR_SCALE;
+  const k = barScale(look);
   const en = look.showEnglish;
   // The Hebrew and how it sounds share the first line; the English is under them.
   const he = 7.4 * k;
@@ -240,7 +245,7 @@ export function wholeLayout(pasuk: Pasuk, look: PesukimLook) {
   const room = 177.8 - L.left - L.right - 2 * L.pad;
   /** About how many lines, at this size (letters are about half as wide as tall). */
   const lines = (text: string, size: number, wide: number) => (text ? Math.max(1, Math.ceil((text.length * size * wide) / room)) : 0);
-  const k = BAR_SCALE;
+  const k = barScale(look);
   for (const full of [6.4, 5.8, 5.2, 4.6, 4.1, 3.6, 3.2]) {
     const size = full * k;
     const small = Math.max(2.6 * k, size * 0.6);
@@ -352,6 +357,7 @@ export function repairPesukim(p: PesukimData): void {
   p.look.mode = 'bar';
   p.look.behind = null;
   p.look.size = Math.min(60, Math.max(4, p.look.size));
+  p.look.barSize = Math.min(MAX_BAR_SIZE, Math.max(MIN_BAR_SIZE, Math.round(p.look.barSize ?? 50)));
   if (p.look.autoMs !== null) p.look.autoMs = Math.min(60_000, Math.max(500, p.look.autoMs));
   if (!p.look.font.trim()) p.look.font = defaultLook().font;
   p.look.design = p.look.design.trim().slice(0, 20) || defaultLook().design;
