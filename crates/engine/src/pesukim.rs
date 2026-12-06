@@ -12,6 +12,8 @@ pub const PESUKIM: usize = 12;
 /// Longest pasuk text and child's name.
 pub const MAX_PASUK_LEN: usize = 1000;
 pub const MAX_CHILD_LEN: usize = 60;
+/// How many words "Add next word" can put beside the one being said.
+pub const MAX_ADDED: usize = 3;
 
 /// One pasuk and the child who says it.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
@@ -179,6 +181,9 @@ pub struct PesukimPlace {
     pub blank: bool,
     /// The child's name, before the first word of their pasuk.
     pub intro: bool,
+    /// Words added after the word being said ("Add next word"), shown with
+    /// it; 0: just the one. The next word moves on to the last one added.
+    pub added: usize,
     /// When the word last changed (for the word animation and auto-advance).
     #[ts(type = "number")]
     pub changed_at: Millis,
@@ -232,6 +237,15 @@ impl Pesukim {
         let intro = self.intro_for(self.place.pasuk + 1);
         let p = &mut self.place;
         let len = self.pesukim.get(p.pasuk).map_or(0, |x| x.words().len());
+        if p.added > 0 {
+            // The word added last is now the word being said, on its own.
+            p.word = (p.word + p.added).min(len.saturating_sub(1));
+            p.added = 0;
+            p.whole = false;
+            p.blank = false;
+            p.changed_at = now;
+            return true;
+        }
         let moved = if p.word + 1 < len {
             p.word += 1;
             true
@@ -253,6 +267,12 @@ impl Pesukim {
 
     /// Back a word; before the first word, the last word of the pasuk before.
     pub fn back(&mut self, now: Millis) {
+        if self.place.added > 0 {
+            // Back to the word on its own.
+            self.place.added -= 1;
+            self.place.changed_at = now;
+            return;
+        }
         if self.place.intro {
             self.place.intro = false;
             if self.place.pasuk == 0 {
@@ -288,8 +308,22 @@ impl Pesukim {
             blank: false,
             // A new pasuk starts with the child's name (not a jump within one).
             intro: word == 0 && pasuk != self.place.pasuk && self.intro_for(pasuk),
+            added: 0,
             changed_at: now,
         };
+    }
+
+    /// "Add next word": the next word of the pasuk joins the one on screen
+    /// (up to [`MAX_ADDED`] more). False when there is no word left to add.
+    pub fn add_word(&mut self, now: Millis) -> bool {
+        let len = self.word_count(self.place.pasuk);
+        let p = &mut self.place;
+        if p.intro || p.whole || p.blank || p.added >= MAX_ADDED || p.word + p.added + 1 >= len {
+            return false;
+        }
+        p.added += 1;
+        p.changed_at = now;
+        true
     }
 
     /// Time to move on by itself (auto-advance, while on air).
@@ -328,6 +362,7 @@ impl Pesukim {
             l.font = PesukimLook::default().font;
         }
         self.place.pasuk = self.place.pasuk.min(PESUKIM - 1);
+        self.place.added = self.place.added.min(MAX_ADDED);
         let last = self.word_count(self.place.pasuk).saturating_sub(1);
         self.place.word = self.place.word.min(last);
     }
