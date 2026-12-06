@@ -31,6 +31,7 @@ serde_json.workspace = true
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
 tiny_http = "0.12"
 if-addrs = "0.15"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
@@ -48,14 +49,15 @@ windows-capture = "2"
 # Connected YouTube and Facebook accounts keep their token in Windows Credential Manager.
 keyring = { version = "3", features = ["windows-native"] }
 # Keeping the computer awake while recording or streaming (awake.rs).
-windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Power", "Win32_System_Recovery"] }
 # Taking back a camera or microphone "Block" (devices.rs): the same WebView2
 # bindings as Tauri.
 webview2-com = "0.39"
 windows-core = "0.62"
 
 [lints.rust]
-# Only ndi.rs (the NDI library is C), awake.rs (one Windows call) and
+# Only ndi.rs (the NDI library is C), awake.rs and comeback.rs (one Windows
+# call each) and
 # devices.rs (WebView2's COM API) may use unsafe, with a reason each time.
 unsafe_code = "deny"
 

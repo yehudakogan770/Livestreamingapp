@@ -7,6 +7,7 @@ mod awake;
 mod browser;
 mod captions;
 mod capture;
+mod comeback;
 mod computer_sound;
 mod control;
 mod decklink;
@@ -1326,6 +1327,11 @@ fn take_crash_reports(app: tauri::AppHandle) -> Vec<lumora_crash::CrashReport> {
 /// If the operating system refuses to start the app (no display, no WebView).
 pub fn run() {
     tauri::Builder::default()
+        // Opening Lumora again (a second click on its icon) brings the open
+        // one forward instead of starting a second copy. Registered first.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            bring_forward(app, &["control", "splash"]);
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(rollback::Rollback::default())
@@ -1370,6 +1376,10 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             // A crash leaves a note for an (opt-in) error report next time.
             lumora_crash::install(dir.clone(), app.package_info().version.to_string());
+            // Back after a crash: Windows starts Lumora again, and the screens reopen.
+            let came_back = comeback::start(&dir);
+            let note_dir = dir.clone();
+            comeback::restart_after_crash();
             let (store, show, from) = Store::open(dir.clone());
             eprintln!("lumora: show loaded ({from:?})");
             // Carry on with the event that was open (its file keeps being updated).
@@ -1496,6 +1506,15 @@ pub fn run() {
             if std::env::var_os("LUMORA_SMOKE_TEST").is_some() {
                 smoke_test(app.handle().clone());
             }
+            if let Some(r) = &came_back {
+                eprintln!(
+                    "lumora: closed unexpectedly last time; reopening {:?}",
+                    r.screens
+                );
+                comeback::reopen(app.handle(), r);
+            }
+            app.manage(comeback::CameBack(std::sync::Mutex::new(came_back)));
+            comeback::watch(app.handle().clone(), note_dir);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1555,6 +1574,7 @@ pub fn run() {
             testevent::test_event_save_report,
             testevent::test_event_open_report,
             take_crash_reports,
+            came_back,
             close_seen,
             close_app,
             captions_model,
@@ -1685,8 +1705,41 @@ pub fn run() {
             seats::seat_watch,
             seats::seat_picture
         ])
-        .run(tauri::generate_context!())
-        .expect("Lumora could not start");
+        .build(tauri::generate_context!())
+        .expect("Lumora could not start")
+        .run(|app, event| {
+            // A normal close: nothing to bring back next time.
+            if let tauri::RunEvent::Exit = event {
+                if let Ok(dir) = app.path().app_data_dir() {
+                    comeback::closed(&dir);
+                }
+            }
+        });
+}
+
+/// Show, un-minimize and focus the first of these windows that is open.
+fn bring_forward(app: &tauri::AppHandle, labels: &[&str]) {
+    for label in labels {
+        if let Some(w) = app.get_webview_window(label) {
+            if w.is_visible().unwrap_or(false) {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+                return;
+            }
+        }
+    }
+}
+
+/// Lumora stopped unexpectedly last time and came back (asked once, by the
+/// control window, to tell the crew): the screens it reopened.
+#[tauri::command]
+fn came_back(state: State<'_, comeback::CameBack>) -> Option<Vec<ScreenId>> {
+    state
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .map(|r| r.screens)
 }
 
 /// Lets time pass in the engine ten times a second, so things that are due

@@ -227,6 +227,21 @@ function ControlApp() {
     () => void client.saveEventAs().then((p) => p && setNotice(`Saved. Lumora keeps “${baseName(p)}” up to date from now on.`), fail),
     [client, fail],
   );
+  // Back after a crash: say so once (the event and the screens are already back).
+  useEffect(() => {
+    void client
+      .cameBack()
+      .then(
+        (screens) =>
+          screens &&
+          setNotice(
+            screens.length
+              ? 'Lumora closed unexpectedly and started again. Your event is back and the screens reopened.'
+              : 'Lumora closed unexpectedly and started again. Your event is back.',
+          ),
+      )
+      .catch(() => {});
+  }, [client]);
   const collect = useCallback(
     () =>
       void client.collectEvent().then((c) => {

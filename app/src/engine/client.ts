@@ -308,6 +308,8 @@ export interface EngineClient {
   saveEventAs(): Promise<string | null>;
   /** Choose a folder and copy the event and every file it uses into it; null when no folder was chosen. */
   collectEvent(): Promise<Collected | null>;
+  /** Lumora stopped unexpectedly last time and started again: the screens it reopened (null: it closed normally). Asked once. */
+  cameBack(): Promise<ScreenId[] | null>;
 
   // ----- phone remote -----
   /** Called with the remote's status, now and on every change. */
@@ -705,6 +707,10 @@ class TauriClient implements EngineClient {
       throw new Error(String(e));
     }
   }
+  cameBack(): Promise<ScreenId[] | null> {
+    return invoke<ScreenId[] | null>('came_back');
+  }
+
   async collectEvent(): Promise<Collected | null> {
     const folder = await this.pickFolder();
     if (!folder) return null;
@@ -1148,6 +1154,10 @@ export class DemoClient implements EngineClient {
   saveEventAs(): Promise<string | null> {
     return Promise.reject(new EngineError({ code: 'unavailable' }));
   }
+  cameBack(): Promise<ScreenId[] | null> {
+    return Promise.resolve(null);
+  }
+
   collectEvent(): Promise<Collected | null> {
     return Promise.reject(new EngineError({ code: 'unavailable' }));
   }
