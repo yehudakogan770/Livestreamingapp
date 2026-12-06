@@ -110,6 +110,59 @@ describe('stopping the test', () => {
     expect(console.error).toBe(consoleError);
   });
 
+  test('Stop works at once even while a step waits on something that never answers', async () => {
+    const ctrl = new AbortController();
+    let show: Show = emptyShow();
+    const call = vi.fn(async (cmd: string) => {
+      if (cmd === 'test_event_begin') {
+        show = { ...show, event: { ...show.event, name: 'Lumora test event' } };
+        return { folder: '/rec/lumora-test-event-1' };
+      }
+      if (cmd === 'test_event_end') return true;
+      // A part of the computer that never answers; the person presses Stop meanwhile.
+      if (cmd === 'test_event_disk_speed' || cmd === 'test_event_media') {
+        setTimeout(() => ctrl.abort(), 50);
+        return new Promise(() => {});
+      }
+      return null;
+    });
+    const broadcast: BroadcastApi = {
+      status: idle,
+      settings: defaultCaptureSettings(),
+      saveSettings: vi.fn(async () => {}),
+      start: vi.fn(async () => {}),
+      stop: vi.fn(async () => {}),
+      rehearsal: false,
+      setRehearsal: vi.fn(),
+      replayOn: false,
+      setReplay: vi.fn(),
+      frameStats: () => null,
+      makeReplay: vi.fn(async () => 'r'),
+    };
+    // Every change to the show hangs, as a stuck window would.
+    const client = {
+      dispatch: vi.fn(() => new Promise(() => {})),
+      captureSettings: vi.fn(async () => defaultCaptureSettings()),
+      perfStats: vi.fn(async () => null),
+      openOutput: vi.fn(() => new Promise(() => {})),
+      openMultiview: vi.fn(() => new Promise(() => {})),
+      multiviewOpen: vi.fn(async () => false),
+    } as unknown as EngineClient;
+    const started = Date.now();
+    const r = await runTestEvent({ ...defaultOptions(env), length: 'quick' }, env, {
+      client,
+      broadcast: () => broadcast,
+      show: () => show,
+      levels: () => null,
+      problems: () => [],
+      onProgress: () => {},
+      signal: ctrl.signal,
+      call: call as RunnerDeps['call'],
+    });
+    expect(r.measured.stopped).toBe(true);
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 15_000);
+
   test('it never starts while Lumora is recording', async () => {
     const call = vi.fn();
     await expect(

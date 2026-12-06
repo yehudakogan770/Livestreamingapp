@@ -534,7 +534,7 @@ pub fn live_engine_info(live: State<'_, Live>) -> Info {
 
 /// Switch engines. Open output windows move over to the chosen engine.
 #[tauri::command]
-pub fn live_engine_set_mode(
+pub async fn live_engine_set_mode(
     mode: Mode,
     live: State<'_, Live>,
     state: State<'_, crate::AppState>,
@@ -621,7 +621,7 @@ pub fn live_engine_set_mode(
 /// starts the engine again on it (its windows reopen there; not while
 /// recording or streaming); the outputs' choices apply at once.
 #[tauri::command]
-pub fn live_engine_set_options(
+pub async fn live_engine_set_options(
     options: EngineOptions,
     live: State<'_, Live>,
     state: State<'_, crate::AppState>,

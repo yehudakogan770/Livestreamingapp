@@ -350,7 +350,7 @@ pub fn seat_join(
 
 /// Join a show again (no code) and open the seat window.
 #[tauri::command]
-pub fn seat_rejoin(
+pub async fn seat_rejoin(
     show_id: String,
     app: AppHandle,
     seats: State<'_, Seats>,
@@ -381,7 +381,7 @@ pub fn seat_code(code: String, seats: State<'_, Seats>) -> Result<LinkStatus, St
 
 /// Open (or bring forward) the seat window.
 #[tauri::command]
-pub fn seat_open_window(app: AppHandle) -> Result<(), String> {
+pub async fn seat_open_window(app: AppHandle) -> Result<(), String> {
     open_window(&app)
 }
 

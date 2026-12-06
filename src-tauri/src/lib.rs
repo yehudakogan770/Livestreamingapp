@@ -390,7 +390,7 @@ fn open_outputs(app: tauri::AppHandle) -> Vec<ScreenId> {
 }
 
 #[tauri::command]
-fn open_output(
+async fn open_output(
     screen: ScreenId,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
@@ -404,7 +404,7 @@ fn open_output(
 }
 
 #[tauri::command]
-fn open_multiview(state: State<'_, AppState>, app: tauri::AppHandle) -> Result<(), String> {
+async fn open_multiview(state: State<'_, AppState>, app: tauri::AppHandle) -> Result<(), String> {
     let show = lock(&state).show().clone();
     // Settings → Engine → Unified (beta): the engine shows it in its own window.
     if app.state::<live::Live>().open_multiview(&app, &show)? {
@@ -467,7 +467,7 @@ fn open_planner() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn close_multiview(app: tauri::AppHandle) -> Result<(), String> {
+async fn close_multiview(app: tauri::AppHandle) -> Result<(), String> {
     if app.state::<live::Live>().close_multiview(&app) {
         return Ok(());
     }
@@ -481,7 +481,7 @@ fn multiview_open(app: tauri::AppHandle) -> bool {
 }
 
 #[tauri::command]
-fn close_output(screen: ScreenId, app: tauri::AppHandle) -> Result<(), String> {
+async fn close_output(screen: ScreenId, app: tauri::AppHandle) -> Result<(), String> {
     if app.state::<live::Live>().close_output(&app, screen) {
         return Ok(());
     }

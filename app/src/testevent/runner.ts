@@ -138,6 +138,11 @@ export function neededMBps(s: Pick<CaptureSettings, 'videoKbps' | 'audioKbps' | 
   return main + (s.iso ? cameras * camera : 0);
 }
 
+/** The longest one step may take before the test moves on (the longest, checking the recording, waits up to 2 minutes). */
+export const STEP_LIMIT_MS = 4 * 60_000;
+/** How long opening or arranging one window may take. */
+export const WINDOW_LIMIT_MS = 15_000;
+
 export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: RunnerDeps): Promise<RunResult> {
   const call = deps.call ?? (<T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args));
   const { client, signal } = deps;
@@ -195,6 +200,40 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
         reject(new Stopped());
       };
       signal.addEventListener('abort', onAbort, { once: true });
+    });
+  /**
+   * `p`, or an error once `ms` pass without an answer, so one stuck part
+   * (a window that never opens, say) can't hold up the whole test. Stopping
+   * the test ends the wait at once, unless `always` (the finishing steps).
+   */
+  const within = <T>(p: Promise<T>, ms: number, what: string, always = false) =>
+    new Promise<T>((resolve, reject) => {
+      const done = () => {
+        clearTimeout(id);
+        signal.removeEventListener('abort', onAbort);
+      };
+      const id = setTimeout(() => {
+        done();
+        reject(new Error(`${what} did not answer within ${Math.round(ms / 1000)} s`));
+      }, ms);
+      const onAbort = () => {
+        done();
+        reject(new Stopped());
+      };
+      if (!always) {
+        if (signal.aborted) return onAbort();
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      p.then(
+        (v) => {
+          done();
+          resolve(v);
+        },
+        (e: unknown) => {
+          done();
+          reject(e instanceof Error ? e : new Error(String(e)));
+        },
+      );
     });
   const act = (a: Action) => client.dispatch(a);
   const show = () => {
@@ -296,7 +335,14 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
     progress();
     try {
       if (signal.aborted && !always) throw new Stopped();
-      await run((s) => rec.notes.push(s));
+      // A planned step may run its own length on top.
+      const planned = plan.find((p) => p.label === label && p.round === round)?.seconds ?? 0;
+      await within(
+        run((s) => rec.notes.push(s)),
+        STEP_LIMIT_MS + planned * 1000,
+        `“${label}”`,
+        always,
+      );
       rec.ok = true;
     } catch (e) {
       if (e instanceof Stopped) {
@@ -707,8 +753,7 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
           const check: OutputCheck = { output: o, opened: false, ownDisplay: false, fps: null, inSync: null, black: null, overlays: null, tally: null };
           outputs.push(check);
           try {
-            if (o === 'multiview') await client.openMultiview();
-            else await client.openOutput(o);
+            await within(o === 'multiview' ? client.openMultiview() : client.openOutput(o), WINDOW_LIMIT_MS, `The ${o} window`);
             check.opened = true;
             if (!already.has(o)) openedOutputs.push(o);
           } catch (e) {
@@ -716,7 +761,11 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
           }
         }
         await sleep(2500);
-        const arranged = await call<{ extraDisplays: number; windows: [string, boolean][] }>('test_event_arrange_outputs');
+        const arranged = await within(
+          call<{ extraDisplays: number; windows: [string, boolean][] }>('test_event_arrange_outputs'),
+          WINDOW_LIMIT_MS,
+          'Setting out the windows',
+        );
         extraDisplays = arranged.extraDisplays;
         for (const [label, full] of arranged.windows) {
           const c = outputs.find((x) => `output-${x.output}` === label);
@@ -776,16 +825,16 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
         if (win) {
           const label = `output-${win.output}`;
           try {
-            const on = await call<boolean>('test_event_fullscreen', { label, on: true });
+            const on = await within(call<boolean>('test_event_fullscreen', { label, on: true }), WINDOW_LIMIT_MS, 'Full screen');
             await sleep(2500);
-            const off = await call<boolean>('test_event_fullscreen', { label, on: false });
+            const off = await within(call<boolean>('test_event_fullscreen', { label, on: false }), WINDOW_LIMIT_MS, 'Leaving full screen');
             fullscreenOk = on && !off;
             note(`full screen ${fullscreenOk ? 'worked' : 'did not work'}`);
           } catch (e) {
             fullscreenOk = false;
             note(`full screen: ${e instanceof Error ? e.message : String(e)}`);
           } finally {
-            await call('test_event_arrange_outputs').catch(() => {});
+            await within(call('test_event_arrange_outputs'), WINDOW_LIMIT_MS, 'Setting out the windows', true).catch(() => {});
           }
         }
       };
@@ -952,7 +1001,7 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
         if (!(e instanceof Stopped)) throw e;
         stopped = true;
         // PANIC off and the stream stopped, whatever was happening.
-        await act({ type: 'panic', value: false }).catch(() => {});
+        await within(act({ type: 'panic', value: false }), 5000, 'PANIC off', true).catch(() => {});
       }
 
       // ----- finishing -----

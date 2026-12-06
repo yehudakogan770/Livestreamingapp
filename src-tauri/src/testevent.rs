@@ -466,7 +466,7 @@ pub fn tile(n: usize, display: (i32, i32, u32, u32)) -> (i32, i32) {
 /// Sets out the open output windows: those placed full screen on their own
 /// display stay; the others become small windows tiled on the main display.
 #[tauri::command]
-pub fn test_event_arrange_outputs(app: tauri::AppHandle) -> Arranged {
+pub async fn test_event_arrange_outputs(app: tauri::AppHandle) -> Arranged {
     let displays = crate::outputs::displays(&app);
     let main = displays
         .iter()
@@ -501,7 +501,7 @@ pub fn test_event_arrange_outputs(app: tauri::AppHandle) -> Arranged {
 
 /// Puts an output window full screen (or back), to check full screen works.
 #[tauri::command]
-pub fn test_event_fullscreen(
+pub async fn test_event_fullscreen(
     label: String,
     on: bool,
     app: tauri::AppHandle,
