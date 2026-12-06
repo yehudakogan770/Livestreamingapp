@@ -44,10 +44,16 @@ export function PresetsPanel({ show, client, act }: { show: Show; client: Engine
           const on = show.activePreset === p.id;
           return (
             <li key={p.id} className={`presets__item${on ? ' is-on' : ''}`}>
-              <button type="button" className="presets__pick" aria-pressed={on} onClick={() => act({ type: 'pickPreset', id: on ? undefined : p.id })}>
+              <button
+                type="button"
+                className="presets__pick"
+                aria-pressed={on}
+                title={p.category ? `${p.name} · ${p.category}` : p.name}
+                onClick={() => act({ type: 'pickPreset', id: on ? undefined : p.id })}
+              >
                 <span className="presets__n">{n}</span>
                 <span className="presets__name">
-                  {p.name}
+                  <span>{p.name}</span>
                   {p.category && <small>{p.category}</small>}
                 </span>
                 <span className="presets__count" title="Inputs in this preset">

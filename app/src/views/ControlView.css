@@ -2373,7 +2373,7 @@ button.strip__name:hover {
 }
 /* The presets column: a full-height side panel. */
 .presets {
-  width: 208px;
+  width: 164px;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -2470,6 +2470,11 @@ button.strip__name:hover {
   flex-direction: column;
   font-weight: 400;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.presets__name > span,
+.presets__name small {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -2830,7 +2835,7 @@ button.strip__name:hover {
 /* Narrow windows: a slimmer presets column, so the monitors keep their size. */
 @media (max-width: 1280px) {
   .presets {
-    width: 168px;
+    width: 152px;
   }
 }
 

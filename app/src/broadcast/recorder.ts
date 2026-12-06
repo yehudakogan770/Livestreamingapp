@@ -169,7 +169,7 @@ export class Broadcaster {
   captionsInPicture: () => { lines: string[]; look: Captions } | null = () => null;
   /** A session's encoder stopped by itself (the app does not know yet). */
   onLost: ((kind: SessionKind, session: number, message: string) => void) | null = null;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: { stop: () => void } | null = null;
   private fps = 0;
 
   constructor(
@@ -746,7 +746,7 @@ export class Broadcaster {
   /** Draw `fps` frames a second (0: stop drawing). */
   private run(fps: number) {
     if (fps === this.fps) return;
-    if (this.timer) clearInterval(this.timer);
+    this.timer?.stop();
     this.timer = null;
     this.fps = fps;
     this.drawn = [];
@@ -757,6 +757,8 @@ export class Broadcaster {
       const draw = () => {
         const t = performance.now();
         const last = this.drawn[this.drawn.length - 1];
+        // Beats that piled up while the page was busy: one frame for them, not a burst.
+        if (last !== undefined && t - last < frame * 0.4) return;
         // A frame that comes much later than it should means pictures were missed.
         if (last !== undefined && t - last > frame * 1.8) this.late += Math.round((t - last) / frame) - 1;
         c.draw(Date.now());
@@ -767,7 +769,30 @@ export class Broadcaster {
         if (this.drawn.length > fps * 2) this.drawn.splice(0, this.drawn.length - fps * 2);
       };
       draw();
-      this.timer = setInterval(draw, frame);
+      this.timer = ticker(draw, frame);
     }
+  }
+}
+
+/**
+ * Calls `f` every `ms`, steadily even while Lumora is minimized or covered.
+ * Windows slows the page's own timers to about once a second when its window
+ * can't be seen, which froze the stream and the recording whenever the
+ * operator minimized Lumora. A worker's timer is not slowed, so the beat comes
+ * from one (falls back to the page's timer where workers can't run).
+ */
+export function ticker(f: () => void, ms: number): { stop: () => void } {
+  try {
+    const url = URL.createObjectURL(
+      new Blob([`let t=null;onmessage=(e)=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}`], { type: 'text/javascript' }),
+    );
+    const w = new Worker(url);
+    URL.revokeObjectURL(url);
+    w.onmessage = () => f();
+    w.postMessage(ms);
+    return { stop: () => w.terminate() };
+  } catch {
+    const t = setInterval(f, ms);
+    return { stop: () => clearInterval(t) };
   }
 }

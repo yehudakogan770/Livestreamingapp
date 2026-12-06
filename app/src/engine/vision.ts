@@ -6,7 +6,7 @@
 // Safety first: if the models can't load or a frame fails, the picture is
 // simply shown as it is. Nothing here may ever stop the show.
 
-import type { ImageSegmenter, ObjectDetector } from '@mediapipe/tasks-vision';
+import type { ThreadIn, ThreadOut, VisionKind } from './visionThreadWire';
 import type { AutoFrame } from './types/AutoFrame';
 import type { Background } from './types/Background';
 import { isLean } from './loadGuard';
@@ -95,105 +95,63 @@ export function shotToView(s: Shot): { zoom: number; panX: number; panY: number 
 }
 
 // ---------------------------------------------------------------------------
-// The models (one of each, shared by every input in this window).
+// The models (one of each, shared by every input in this window). They run on
+// a thread of their own (visionThread.ts), so loading them and waiting for
+// their answers never holds up drawing the show.
 
-interface Models {
-  segmenter: ImageSegmenter | null;
-  detector: ObjectDetector | null;
-}
-
-type Kind = keyof Models;
+type Kind = VisionKind;
 
 let failed = false;
-const loading: Partial<Record<Kind, Promise<unknown>>> = {};
-const loaded: Models = { segmenter: null, detector: null };
-/** Each model was tried (true: done, with or without success). */
+/** Each model was asked for. */
+const asked: Record<Kind, boolean> = { segmenter: false, detector: false };
+/** Each model finished loading (true: done, with or without success). */
 const tried: Record<Kind, boolean> = { segmenter: false, detector: false };
+/** Each model runs here. */
+const loaded: Record<Kind, boolean> = { segmenter: false, detector: false };
 
-let fileset: Promise<{
-  mp: typeof import('@mediapipe/tasks-vision');
-  files: Awaited<ReturnType<typeof import('@mediapipe/tasks-vision').FilesetResolver.forVisionTasks>>;
-}> | null = null;
-function mediapipe() {
-  fileset ??= (async () => {
-    const mp = await import('@mediapipe/tasks-vision');
-    const files = await mp.FilesetResolver.forVisionTasks(new URL('mediapipe', document.baseURI).href);
-    return { mp, files };
-  })();
-  return fileset;
-}
+/** Who gets each answer: the InputVision that sent the frame. */
+const waiting = new Map<string, InputVision>();
 
-async function make<T>(f: (delegate: 'GPU' | 'CPU') => Promise<T>): Promise<T | null> {
+let worker: Worker | null = null;
+function thread(): Worker | null {
+  if (worker || failed) return worker;
   try {
-    return await f('GPU');
+    // A classic worker in the released app (see visionThread.ts); the developer preview can only run modules.
+    worker = import.meta.env.DEV
+      ? new Worker(new URL('./visionThread.ts', import.meta.url), { type: 'module' })
+      : new Worker(new URL('./visionThread.ts', import.meta.url));
   } catch {
-    try {
-      return await f('CPU');
-    } catch {
-      return null;
+    failed = true;
+    return null;
+  }
+  worker.onerror = () => {
+    failed = true;
+  };
+  worker.onmessage = (e: MessageEvent<ThreadOut>) => {
+    const m = e.data;
+    if (m.type === 'ready') {
+      tried[m.kind] = true;
+      loaded[m.kind] = m.ok;
+      return;
     }
-  }
+    waiting.get(m.id)?.answer(m);
+  };
+  worker.postMessage({ type: 'init', base: document.baseURI } satisfies ThreadIn);
+  return worker;
 }
+
+const send = (m: ThreadIn, transfer: Transferable[] = []) => thread()?.postMessage(m, transfer);
 
 /**
- * The first call to a model sets it up on the graphics card, which takes a
- * moment: it is done once on a tiny blank picture right after loading, so it
- * never lands on a live frame (and never counts as the computer being busy).
+ * Is a model ready? It is loaded (on its thread) the first time it is wanted.
+ * Only the models in use are loaded: background removal alone never loads the
+ * person finder, and the other way around.
  */
-function warmUp(run: (c: HTMLCanvasElement) => void): void {
-  try {
-    const c = document.createElement('canvas');
-    c.width = c.height = 64;
-    c.getContext('2d')?.fillRect(0, 0, 64, 64);
-    run(c);
-  } catch {
-    // A model that fails here fails on a real frame too, and is left alone then.
-  }
-}
-
-async function load(kind: Kind): Promise<void> {
-  const { mp, files } = await mediapipe();
-  if (kind === 'segmenter') {
-    const m = await make((delegate) =>
-      mp.ImageSegmenter.createFromOptions(files, {
-        baseOptions: { modelAssetPath: new URL('models/selfie_segmenter.tflite', document.baseURI).href, delegate },
-        runningMode: 'VIDEO',
-        outputCategoryMask: false,
-        outputConfidenceMasks: true,
-      }),
-    );
-    if (m) warmUp((c) => m.segmentForVideo(c, stamp()).close());
-    loaded.segmenter = m;
-  } else {
-    const m = await make((delegate) =>
-      mp.ObjectDetector.createFromOptions(files, {
-        baseOptions: { modelAssetPath: new URL('models/efficientdet_lite0.tflite', document.baseURI).href, delegate },
-        runningMode: 'VIDEO',
-        categoryAllowlist: ['person'],
-        scoreThreshold: 0.35,
-        maxResults: 8,
-      }),
-    );
-    if (m) warmUp((c) => m.detectForVideo(c, stamp()));
-    loaded.detector = m;
-  }
-}
-
-/**
- * A model, loading it the first time it is wanted (null while loading, or if
- * it can't run here). Only the models in use are loaded: background removal
- * alone never loads the person finder, and the other way around.
- */
-function ready(kind: Kind): ImageSegmenter | ObjectDetector | null {
-  if (failed) return null;
-  if (!loading[kind]) {
-    loading[kind] = load(kind).then(
-      () => (tried[kind] = true),
-      () => {
-        tried[kind] = true;
-        failed = true;
-      },
-    );
+function ready(kind: Kind): boolean {
+  if (failed) return false;
+  if (!asked[kind]) {
+    asked[kind] = true;
+    send({ type: 'load', kind });
   }
   return loaded[kind];
 }
@@ -220,10 +178,6 @@ export function noteCost(ms: number, now = performance.now()): void {
   }
 }
 
-/** Every model call gets a later time than the last (the models ask for it). */
-let lastStamp = 0;
-const stamp = () => (lastStamp = Math.max(lastStamp + 1, performance.now()));
-
 type Picture = HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
 /** A person mask: how sure the model is each spot is a person, 0 – 255. */
@@ -241,6 +195,8 @@ export interface Mask {
 const MASK_IN_W = 512;
 const LOOK_IN_W = 640;
 
+let made = 0;
+
 export class InputVision {
   mask: Mask | null = null;
   shot: Shot = WIDE;
@@ -254,35 +210,89 @@ export class InputVision {
   private lastStep = 0;
   private seenAt = 0;
   private stillDone = false;
+  /** A frame is with the models' thread (one of each at a time: a slow thread gets fewer, never a queue). */
+  private busy: Record<'mask' | 'look', boolean> = { mask: false, look: false };
+  /** What the last update asked for, used when the answers come back. */
+  private want = { mask: false, look: false, w: 1, h: 1, af: null as AutoFrame | null, outW: 1920 };
+  /** The next mask starts afresh (the input went back to its own background in between). */
+  private fresh = true;
   /** A frame failed: this input is left alone from now on. */
   broken = false;
   /** Small copies of the frame the models look at (see `shrink`). */
-  private smalls: Partial<Record<'mask' | 'look', HTMLCanvasElement>> = {};
+  private smalls: Partial<Record<'mask' | 'look', OffscreenCanvas | HTMLCanvasElement>> = {};
+
+  constructor(readonly id = `vision-${++made}`) {}
 
   /**
-   * The frame made small first. The models work on small pictures anyway
-   * (the person mask at 256 wide, the person finder at 320); handing them a
-   * full camera frame made each call copy all of it to the graphics card on
-   * the drawing thread, which is what made the show drop frames. Falls back
-   * to the frame itself where a canvas can't be drawn on.
+   * The frame made small, as a picture the models' thread can be handed. The
+   * models work on small pictures anyway (the person mask at 256 wide, the
+   * person finder at 320), and a small copy is quick to hand over.
    */
-  private shrink(which: 'mask' | 'look', el: Picture, w: number, h: number, maxW: number): { pic: Picture; w: number; h: number } {
-    if (w <= maxW) return { pic: el, w, h };
-    const sw = maxW;
-    const sh = Math.max(1, Math.round((h * maxW) / w));
+  private shrink(which: 'mask' | 'look', el: Picture, w: number, h: number, maxW: number): ImageBitmap | Promise<ImageBitmap> | null {
+    const sw = Math.min(w, maxW);
+    const sh = Math.max(1, Math.round((h * sw) / w));
     let c = this.smalls[which];
     if (!c) {
-      c = document.createElement('canvas');
+      c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(sw, sh) : document.createElement('canvas');
       this.smalls[which] = c;
     }
     if (c.width !== sw || c.height !== sh) {
       c.width = sw;
       c.height = sh;
     }
-    const g = c.getContext('2d');
-    if (!g) return { pic: el, w, h };
+    const g = c.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+    if (!g) return null;
     g.drawImage(el, 0, 0, sw, sh);
-    return { pic: c, w: sw, h: sh };
+    return 'transferToImageBitmap' in c ? c.transferToImageBitmap() : createImageBitmap(c);
+  }
+
+  /** Hand a frame to the models' thread. */
+  private ask(which: 'mask' | 'look', el: Picture, w: number, h: number): void {
+    const pic = this.shrink(which, el, w, h, which === 'mask' ? MASK_IN_W : LOOK_IN_W);
+    if (!pic) return;
+    this.busy[which] = true;
+    waiting.set(this.id, this);
+    const go = (bm: ImageBitmap) => {
+      if (which === 'mask') {
+        send({ type: 'mask', id: this.id, pic: bm, fresh: this.fresh }, [bm]);
+        this.fresh = false;
+      } else send({ type: 'look', id: this.id, pic: bm }, [bm]);
+    };
+    if (pic instanceof Promise)
+      pic.then(go, () => {
+        this.busy[which] = false;
+      });
+    else go(pic);
+  }
+
+  /** An answer from the models' thread. */
+  answer(m: Exclude<ThreadOut, { type: 'ready' }>): void {
+    if (m.type === 'error') {
+      console.warn('Lumora: picture smarts stopped for an input', m.message);
+      this.broken = true;
+      this.mask = null;
+      this.shot = WIDE;
+      return;
+    }
+    const now = performance.now();
+    if (m.type === 'mask') {
+      this.busy.mask = false;
+      if (this.want.mask && !visionPaused(now)) this.mask = m.data ? { data: m.data, w: m.w, h: m.h } : this.mask;
+      return;
+    }
+    this.busy.look = false;
+    const af = this.want.af;
+    if (!this.want.look || !af || visionPaused(now)) return;
+    // Nobody for a moment (someone turned away): hold the shot 3 s, then go wide.
+    this.people = m.people;
+    this.lookedAt = now;
+    if (m.people.length) this.seenAt = now;
+    if (m.people.length || now - this.seenAt > 3000) {
+      // Framed for the output (at least full HD), whichever view asked: a
+      // small tile must not set a different zoom than the recording.
+      const next = frameFor(m.people, af, maxZoom(this.want.w, Math.max(FRAME_OUT_W, this.want.outW), af.keepSharp));
+      if (worthMoving(this.target, next)) this.target = next;
+    }
   }
 
   /** Where auto-framing aims now (the shot moves toward it). */
@@ -294,7 +304,8 @@ export class InputVision {
    * Bring this input up to date with a new frame of `el` (sized w × h).
    * `outW` is how wide it is shown (for "keep it sharp"). `moving`: frames
    * of a moving picture (a camera's frames drawn on a canvas, for the
-   * unified engine); by default only a video element is one.
+   * unified engine); by default only a video element is one. The mask and
+   * the people found come back from the models' thread a moment later.
    */
   update(el: Picture, w: number, h: number, bg: Background, af: AutoFrame, outW: number, now = performance.now(), moving?: boolean): void {
     if (this.broken || !w || !h) return;
@@ -303,64 +314,35 @@ export class InputVision {
       this.shot = WIDE;
       return;
     }
-    const m = {
-      segmenter: bg.mode !== 'keep' ? (ready('segmenter') as ImageSegmenter | null) : null,
-      detector: af.enabled ? (ready('detector') as ObjectDetector | null) : null,
-    };
-    if (!m.segmenter && !m.detector) return;
+    const wantMask = bg.mode !== 'keep';
+    this.want = { mask: wantMask, look: af.enabled, w, h, af, outW };
+    if (!wantMask) {
+      this.mask = null;
+      this.fresh = true;
+      this.stillDone = false;
+    }
+    const segmenter = wantMask && ready('segmenter');
+    const detector = af.enabled && ready('detector');
     const still = moving === undefined ? !(el instanceof HTMLVideoElement) : !moving;
     try {
-      // The mask, up to 30 times a second (a still picture: once); half as often while the computer is very busy.
       // The mask 15 times a second (a still picture: once; half as often while
       // the computer is very busy): blended with the last one, the edge moves
       // smoothly, and every view of the input shares it (sharedVision).
-      if (bg.mode !== 'keep' && m.segmenter && (still ? !this.stillDone : now - this.lastMask >= (isLean() ? 133 : 66))) {
+      if (segmenter && !this.busy.mask && (still ? !this.stillDone : now - this.lastMask >= (isLean() ? 133 : 66))) {
         this.lastMask = now;
         this.stillDone = still;
         const t0 = performance.now();
-        const r = m.segmenter.segmentForVideo(this.shrink('mask', el, w, h, MASK_IN_W).pic, stamp());
-        const conf = r.confidenceMasks?.[0];
-        if (conf) {
-          const f = conf.getAsFloat32Array();
-          const prev = this.mask && this.mask.w === conf.width && this.mask.h === conf.height ? this.mask.data : null;
-          const data = new Uint8Array(f.length);
-          // Blended with the last mask, so the edge doesn't flicker.
-          for (let i = 0; i < f.length; i++) {
-            const v = f[i]! * 255;
-            data[i] = prev ? (v * 0.65 + prev[i]! * 0.35) | 0 : v | 0;
-          }
-          this.mask = { data, w: conf.width, h: conf.height };
-        }
-        r.close();
-        // The whole cost: reading the mask back from the graphics card is
-        // most of it, and the safety net must see it.
+        this.ask('mask', el, w, h);
+        // Only what the drawing thread spends counts (the models run on their own thread).
         if (!still) noteCost(performance.now() - t0, now);
       }
-      if (bg.mode === 'keep') this.mask = null;
       // Auto-framing: look for people 5 times a second; move smoothly every frame.
-      if (af.enabled && m.detector) {
-        if (now - this.lastLook >= (isLean() ? 400 : 200)) {
+      if (af.enabled) {
+        if (detector && !this.busy.look && now - this.lastLook >= (isLean() ? 400 : 200)) {
           this.lastLook = now;
           const t0 = performance.now();
-          const small = this.shrink('look', el, w, h, LOOK_IN_W);
-          const found = m.detector.detectForVideo(small.pic, stamp()).detections;
-          // Looked for 5 times a second, so it may take longer than a mask.
-          noteCost((performance.now() - t0) / 3, now);
-          const people: Box[] = [];
-          for (const d of found) {
-            const b = d.boundingBox;
-            if (b) people.push({ x: b.originX / small.w, y: b.originY / small.h, w: b.width / small.w, h: b.height / small.h });
-          }
-          // Nobody for a moment (someone turned away): hold the shot 3 s, then go wide.
-          this.people = people;
-          this.lookedAt = now;
-          if (people.length) this.seenAt = now;
-          if (people.length || now - this.seenAt > 3000) {
-            // Framed for the output (at least full HD), whichever view asked: a
-            // small tile must not set a different zoom than the recording.
-            const next = frameFor(people, af, maxZoom(w, Math.max(FRAME_OUT_W, outW), af.keepSharp));
-            if (worthMoving(this.target, next)) this.target = next;
-          }
+          this.ask('look', el, w, h);
+          noteCost(performance.now() - t0, now);
         }
         this.shot = stepShot(this.shot, this.target, af.speed, this.lastStep ? now - this.lastStep : 0);
         this.lastStep = now;
@@ -375,6 +357,12 @@ export class InputVision {
       this.mask = null;
       this.shot = WIDE;
     }
+  }
+
+  /** Nothing shows this input any more: forget it on the models' thread. */
+  dispose(): void {
+    if (waiting.get(this.id) === this) waiting.delete(this.id);
+    if (worker) send({ type: 'forget', id: this.id });
   }
 }
 
@@ -396,7 +384,7 @@ export const VISION_KEEP_MS = 5000;
 export function sharedVision(key: string): { vision: InputVision; release: () => void } {
   let e = shared.get(key);
   if (!e) {
-    e = { v: new InputVision(), users: 0 };
+    e = { v: new InputVision(`shared:${key}`), users: 0 };
     shared.set(key, e);
   }
   if (e.drop) {
@@ -414,7 +402,10 @@ export function sharedVision(key: string): { vision: InputVision; release: () =>
       entry.users--;
       if (entry.users > 0 || shared.get(key) !== entry) return;
       entry.drop = setTimeout(() => {
-        if (entry.users <= 0 && shared.get(key) === entry) shared.delete(key);
+        if (entry.users <= 0 && shared.get(key) === entry) {
+          shared.delete(key);
+          entry.v.dispose();
+        }
       }, VISION_KEEP_MS);
     },
   };

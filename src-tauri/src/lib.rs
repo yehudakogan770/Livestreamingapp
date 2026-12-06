@@ -44,9 +44,12 @@ mod tunnel;
 /// No video overlays: Windows can hand camera and video pictures to the
 /// screen's overlay planes, which on laptops with two graphics cards shows as
 /// flicker and pieces of picture jumping about. They are drawn with
-/// everything else instead.
+/// everything else instead. And never slowed down while minimized or covered:
+/// Windows otherwise slows a hidden page's timers and drawing, which froze the
+/// stream, the recording and the output screens whenever Lumora was minimized.
 pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
---autoplay-policy=no-user-gesture-required --disable-direct-composition-video-overlays";
+--autoplay-policy=no-user-gesture-required --disable-direct-composition-video-overlays \
+--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
