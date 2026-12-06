@@ -20,6 +20,7 @@ import { effectAt, WORD_OUT_MS, WORD_SPEED, wordEffect, type EffectState } from 
 import {
   barDesign,
   barLayout,
+  latinFont,
   barRange,
   glossesOf,
   isNow,
@@ -2843,7 +2844,7 @@ export class ProgramCompositor {
     ctx.shadowOffsetY = h * 0.006;
     if (place.intro && pasuk && !place.blank) {
       ctx.fillStyle = look.textColor;
-      this.pesukimIntro(place.pasuk + 1, pasuk.child, (look.size * 0.6 * h) / 100, w / 2, h / 2, now - place.changedAt);
+      this.pesukimIntro(place.pasuk + 1, pasuk.child, (look.size * 0.6 * h) / 100, w / 2, h / 2, now - place.changedAt, latinFont(look));
       ctx.restore();
       return;
     }
@@ -2877,7 +2878,7 @@ export class ProgramCompositor {
       ctx.textBaseline = 'top';
       if (tr) {
         const ts = (look.size * 0.3 * small * h) / 100;
-        ctx.font = `italic 600 ${ts}px "Segoe UI", system-ui, sans-serif`;
+        ctx.font = `italic 600 ${ts}px ${latinFont(look)}`;
         ctx.fillStyle = 'rgba(255,255,255,0.92)';
         y += h * 0.015;
         for (const l of this.wrap(tr, w * 0.9)) {
@@ -2887,7 +2888,7 @@ export class ProgramCompositor {
       }
       if (en) {
         const es = (look.size * 0.24 * small * h) / 100;
-        ctx.font = `500 ${es}px "Segoe UI", system-ui, sans-serif`;
+        ctx.font = `500 ${es}px ${latinFont(look)}`;
         ctx.fillStyle = 'rgba(255,255,255,0.75)';
         y += h * 0.006;
         for (const l of this.wrap(en, w * 0.9)) {
@@ -2903,7 +2904,7 @@ export class ProgramCompositor {
   }
 
   /** "Pasuk 3" and the child's name, centered on (x, y). */
-  private pesukimIntro(n: number, child: string, big: number, x: number, y: number, since: number) {
+  private pesukimIntro(n: number, child: string, big: number, x: number, y: number, since: number, family: string) {
     const ctx = this.ctx;
     const t = ease(clamp01(since / 400));
     ctx.save();
@@ -2915,13 +2916,13 @@ export class ProgramCompositor {
     ctx.direction = isRtl(child) ? 'rtl' : 'ltr';
     const small = big * 0.45;
     const total = small * 1.15 + big * 1.15;
-    ctx.font = `600 ${small}px "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `600 ${small}px ${family}`;
     ctx.globalAlpha *= 0.8;
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${small * 0.12}px`;
     ctx.fillText(`PASUK ${n}`, 0, -total / 2 + (small * 1.15) / 2);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.globalAlpha /= 0.8;
-    ctx.font = `800 ${big}px "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `800 ${big}px ${family}`;
     ctx.fillText(child, 0, total / 2 - (big * 1.15) / 2);
     ctx.restore();
   }
@@ -3073,7 +3074,7 @@ export class ProgramCompositor {
     const he = wordsOf(pasuk.text);
     ctx.save();
     if (place.intro) {
-      this.pesukimIntro(place.pasuk + 1, pasuk.child, L.intro * u, mid, y + bh / 2, wordFx ? now - place.changedAt : 10_000);
+      this.pesukimIntro(place.pasuk + 1, pasuk.child, L.intro * u, mid, y + bh / 2, wordFx ? now - place.changedAt : 10_000, latinFont(look));
       ctx.restore();
       return;
     }
@@ -3091,9 +3092,9 @@ export class ProgramCompositor {
     const tr = wordsOf(pasuk.translit);
     const en = glossesOf(pasuk.english);
     const lines: Group[][] = [
-      look.showTranslit && tr.length ? [{ words: tr, font: `italic 600 ${L.tr * u}px "Segoe UI", system-ui, sans-serif`, size: L.tr, rtl: false }, heG] : [heG],
+      look.showTranslit && tr.length ? [{ words: tr, font: `italic 600 ${L.tr * u}px ${latinFont(look)}`, size: L.tr, rtl: false }, heG] : [heG],
     ];
-    if (look.showEnglish && en.length) lines.push([{ words: en, font: `500 ${L.en * u}px "Segoe UI", system-ui, sans-serif`, size: L.en, rtl: false }]);
+    if (look.showEnglish && en.length) lines.push([{ words: en, font: `500 ${L.en * u}px ${latinFont(look)}`, size: L.en, rtl: false }]);
     const lineH = (line: Group[]) => Math.max(...line.map((g) => g.size)) * 1.3 * u;
     const total = lines.reduce((n, l) => n + lineH(l), 0) + (lines.length - 1) * 0.2 * u;
     let top = y + bh / 2 - total / 2;
@@ -3231,8 +3232,8 @@ export class ProgramCompositor {
       parts.push({ lines: this.wrap(text, max), font, lineH: size * lh * u, rtl });
     };
     add(W.he, `700 ${W.heSize * u}px "${look.font}", "Frank Ruhl Libre", serif`, W.heSize, 1.22, true);
-    add(W.tr, `italic 600 ${W.small * u}px "Segoe UI", system-ui, sans-serif`, W.small, 1.3, false);
-    add(W.en, `500 ${W.small * u}px "Segoe UI", system-ui, sans-serif`, W.small, 1.3, false);
+    add(W.tr, `italic 600 ${W.small * u}px ${latinFont(look)}`, W.small, 1.3, false);
+    add(W.en, `500 ${W.small * u}px ${latinFont(look)}`, W.small, 1.3, false);
     const gap = 0.8 * u;
     const total = parts.reduce((n, p) => n + p.lines.length * p.lineH, 0) + gap * Math.max(0, parts.length - 1);
     let top = y + bh / 2 - total / 2;

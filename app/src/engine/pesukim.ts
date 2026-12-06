@@ -184,6 +184,13 @@ export type BarDesign = (typeof BAR_DESIGNS)[number];
 export const barDesign = (id: string): BarDesign => BAR_DESIGNS.find((d) => d.id === id) ?? BAR_DESIGNS[0];
 
 /** Where the bar sits, in % of the frame height (the frame is 177.8 wide). */
+/**
+ * The chosen font for the words in English letters (how they sound, the
+ * meaning, the names), with a plain font for any letter it doesn't have.
+ * Shared by the screens and the recorder.
+ */
+export const latinFont = (look: PesukimLook) => `"${look.font}", "Segoe UI", system-ui, sans-serif`;
+
 /** The bar's size against the frame (it was 1: the owner asked for half). */
 export const BAR_SCALE = 0.5;
 

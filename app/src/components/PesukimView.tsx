@@ -1,6 +1,18 @@
 import { useRef, type ReactNode } from 'react';
 import { effectAt, effectStyle, STILL, useEffectClock, WORD_OUT_MS, WORD_SPEED, wordEffect } from '../engine/effects';
-import { barDesign, barLayout, barRange, glossesOf, isNow, shownText, soundAndMeaning, wholeLayout, wordsOf, type PesukimData } from '../engine/pesukim';
+import {
+  barDesign,
+  barLayout,
+  latinFont,
+  barRange,
+  glossesOf,
+  isNow,
+  shownText,
+  soundAndMeaning,
+  wholeLayout,
+  wordsOf,
+  type PesukimData,
+} from '../engine/pesukim';
 import './PesukimView.css';
 
 /**
@@ -14,7 +26,7 @@ export function PesukimView({ data, behind, url }: { data: PesukimData; behind?:
   const { look, place } = data;
   const bar = look.mode === 'bar';
   return (
-    <div className="pes" style={bar ? undefined : { background: look.background }} data-kind="pesukim">
+    <div className="pes" style={{ ...(bar ? {} : { background: look.background }), ['--pes-latin' as string]: latinFont(look) }} data-kind="pesukim">
       {behind && <div className="pes__behind">{behind}</div>}
       {bar ? <PesukimBar data={data} url={url} /> : <PesukimBig data={data} />}
     </div>

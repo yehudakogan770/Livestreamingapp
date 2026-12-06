@@ -2,6 +2,7 @@ import { describe, expect, it, test } from 'vitest';
 import {
   addWord,
   pasukName,
+  latinFont,
   backWord,
   barChunks,
   barRange,
@@ -130,4 +131,10 @@ test('each pasuk is named by its first words', () => {
 test('no colons on screen, and the words stay the same in number', () => {
   expect(wordsOf('שֶׁנֶּאֱמַר: וְעַמֵּךְ')).toEqual(['שֶׁנֶּאֱמַר', 'וְעַמֵּךְ']);
   expect(wordsOf("shene'emar: ve'ameich")).toEqual(["shene'emar", "ve'ameich"]);
+});
+
+test('the chosen font is used for every word, with a plain font for letters it lacks', () => {
+  const p = defaultPesukim();
+  p.look.font = 'David Libre';
+  expect(latinFont(p.look)).toBe('"David Libre", "Segoe UI", system-ui, sans-serif');
 });
