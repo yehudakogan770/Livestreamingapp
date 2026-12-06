@@ -760,17 +760,7 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
 
       // Output screens: open, set out, check each draws in step; full screen once.
       const testOutputs = async (note: (s: string) => void) => {
-        const already = new Set<string>();
-        await new Promise<void>((resolve) => {
-          const stop = client.watchOutputs((open) => {
-            open.forEach((o) => already.add(o));
-            resolve();
-          });
-          setTimeout(() => {
-            stop();
-            resolve();
-          }, 1000);
-        });
+        const already = await outputsOpenNow(client);
         if (await client.multiviewOpen().catch(() => false)) already.add('multiview');
         const names: OutputName[] = ['live', 'back', 'monitor', 'multiview'];
         for (const o of names) {
@@ -1203,4 +1193,25 @@ export function newSource(i: PlannedInput, media: Media | null, all: PlannedInpu
     case 'pesukim':
       return { ...base, kind: { type: 'pesukim', ...defaultPesukim() } };
   }
+}
+
+/**
+ * The output windows open before the test opens its own: asked once, and
+ * the answer kept only from then (windows the test opens afterwards are its
+ * own, and are closed at the end).
+ */
+export function outputsOpenNow(client: Pick<EngineClient, 'watchOutputs'>, waitMs = 1000): Promise<Set<string>> {
+  return new Promise((resolve) => {
+    let done = false;
+    let stop: (() => void) | null = null;
+    const finish = (open: string[]) => {
+      if (done) return;
+      done = true;
+      stop?.();
+      resolve(new Set(open));
+    };
+    stop = client.watchOutputs((open) => finish(open));
+    if (done) stop();
+    setTimeout(() => finish([]), waitMs);
+  });
 }
