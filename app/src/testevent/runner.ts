@@ -138,6 +138,23 @@ export function neededMBps(s: Pick<CaptureSettings, 'videoKbps' | 'audioKbps' | 
   return main + (s.iso ? cameras * camera : 0);
 }
 
+/**
+ * Why the drive is too full for the whole test (the recording plus a fifth
+ * to spare), or null when it is fine or its free space isn't known.
+ */
+export function notEnoughSpace(
+  freeBytes: number | null,
+  s: Pick<CaptureSettings, 'videoKbps' | 'audioKbps' | 'iso' | 'isoKbps'> | null,
+  cameras: number,
+  ms: number,
+): string | null {
+  if (freeBytes === null || !s) return null;
+  const need = neededMBps(s, cameras) * 1e6 * (ms / 1000) * 1.2;
+  if (freeBytes >= need) return null;
+  const gb = (b: number) => (b / 1e9).toFixed(b < 10e9 ? 1 : 0);
+  return `The recording drive has ${gb(freeBytes)} GB free, and this test needs about ${gb(need)} GB. Free up space or choose a shorter test.`;
+}
+
 /** The longest one step may take before the test moves on (the longest, checking the recording, waits up to 2 minutes). */
 export const STEP_LIMIT_MS = 4 * 60_000;
 /** How long opening or arranging one window may take. */
@@ -398,6 +415,10 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
         diskMBps = await call<number>('test_event_disk_speed', { folder });
         note(`${Math.round(diskMBps)} MB/s`);
       });
+      // A long test records for hours: never start one that would fill the drive.
+      const free = await call<number | null>('test_event_free_space', { folder }).catch(() => null);
+      const short = notEnoughSpace(free, ownSettings, inputs.filter((i) => i.kind === 'camera').length, plannedMs);
+      if (short) throw new Error(short);
       await step('setup', `Add ${inputs.length} inputs`, 0, async (note) => {
         for (const i of inputs) {
           const src = newSource(i, media, inputs);

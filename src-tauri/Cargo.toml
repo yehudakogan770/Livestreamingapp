@@ -37,7 +37,7 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 jpeg-encoder = "0.7"
 png = "0.18"
 libloading = "0.8"
-sysinfo = { version = "0.33", default-features = false, features = ["system"] }
+sysinfo = { version = "0.33", default-features = false, features = ["system", "disk"] }
 # Google Sheets and CSV links for the data file (the same client the updater uses).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
@@ -47,9 +47,12 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 windows-capture = "2"
 # Connected YouTube and Facebook accounts keep their token in Windows Credential Manager.
 keyring = { version = "3", features = ["windows-native"] }
+# Keeping the computer awake while recording or streaming (awake.rs).
+windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
 
 [lints.rust]
-# Only ndi.rs (the NDI library is C) may use unsafe, with a reason each time.
+# Only ndi.rs (the NDI library is C) and awake.rs (one Windows call) may use
+# unsafe, with a reason each time.
 unsafe_code = "deny"
 
 [lints.clippy]

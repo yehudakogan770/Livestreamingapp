@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { defaultCaptureSettings, emptyShow, type CaptureStatus, type EngineClient } from '../engine/client';
 import type { Show } from '../engine/types/Show';
 import { defaultOptions, planInputs, type TestEnv } from './plan';
-import { cannotStart, neededMBps, newSource, runTestEvent, type BroadcastApi, type RunnerDeps } from './runner';
+import { cannotStart, neededMBps, newSource, notEnoughSpace, runTestEvent, type BroadcastApi, type RunnerDeps } from './runner';
 import { inspect } from './outputProbe';
 
 vi.mock('@tauri-apps/api/event', () => ({ emit: vi.fn(async () => {}), listen: vi.fn(async () => () => {}) }));
@@ -27,6 +27,15 @@ describe('before the test', () => {
     expect(cannotStart({ ...idle, recording: running })).toMatch(/recording/);
     expect(cannotStart({ ...idle, streaming: running })).toMatch(/streaming/);
     expect(cannotStart({ ...idle, vertical: running })).toMatch(/streaming/);
+  });
+
+  test('a long test never starts on a drive it would fill', () => {
+    const s = { videoKbps: 6000, audioKbps: 160, iso: false };
+    const hours3 = 3 * 3600_000;
+    // About 8.3 GB for 3 hours, with a fifth to spare.
+    expect(notEnoughSpace(100e9, s, 1, hours3)).toBeNull();
+    expect(notEnoughSpace(5e9, s, 1, hours3)).toMatch(/has 5\.0 GB free, and this test needs about 10(\.0)? GB/);
+    expect(notEnoughSpace(null, s, 1, hours3)).toBeNull();
   });
 
   test('what the recording needs from the drive', () => {

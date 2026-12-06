@@ -6,7 +6,7 @@
 
 import { engineRows } from './engineReport';
 import { LIMITS, scrub } from '../reports/scrub';
-import { LENGTHS, stepLabel, type PlannedInput, type Skipped, type TestOptions } from './plan';
+import { LENGTHS, lengthText, stepLabel, type PlannedInput, type Skipped, type TestOptions } from './plan';
 import { OUTPUT_NAMES, VERDICT_WORDS, type Finding, type Measured, type Sample, type Stats, type Verdict, type Phase } from './verdict';
 
 export interface SystemInfo {
@@ -297,7 +297,7 @@ export function buildMarkdown(d: ReportData): string {
     table(
       ['Setting', 'Value'],
       [
-        ['Length', `${LENGTHS[o.length].name} (${LENGTHS[o.length].minutes} min)`],
+        ['Length', `${LENGTHS[o.length].name} (${lengthText(LENGTHS[o.length].minutes)})`],
         ['Cameras and microphones', o.devices ? 'used' : 'not used'],
         ['Output screens', o.outputs ? 'tested' : 'not tested'],
         ['Stream test (to this computer)', o.stream ? 'on' : 'off'],

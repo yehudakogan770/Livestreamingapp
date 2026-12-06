@@ -224,6 +224,12 @@ pub async fn test_event_disk_speed(folder: String) -> Result<f64, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Free space on the test folder's drive, in bytes (None: not known).
+#[tauri::command]
+pub fn test_event_free_space(folder: String) -> Result<Option<u64>, String> {
+    Ok(crate::awake::free_space(&test_folder(&folder)?))
+}
+
 /// The video files the test recorded.
 #[tauri::command]
 pub fn test_event_videos(folder: String) -> Result<Vec<lumora_selftest::VideoFile>, String> {

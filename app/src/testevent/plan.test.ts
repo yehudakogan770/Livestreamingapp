@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   BASE_TRANSITIONS,
   LENGTHS,
+  lengthText,
   MAX_DEVICES,
   defaultOptions,
   pictureInputs,
@@ -185,7 +186,7 @@ describe('the show the test runs', () => {
 
   test('longer tests repeat the show to fill the time', () => {
     const e = env();
-    for (const length of ['quick', 'standard', 'long'] as const) {
+    for (const length of ['quick', 'standard', 'long', 'full'] as const) {
       const o = opts({ length });
       const steps = planShow(o, e, planInputs(o, e).inputs);
       const rounds = new Set(steps.map((s) => s.round)).size;
@@ -197,5 +198,13 @@ describe('the show the test runs', () => {
         expect(secs).toBeLessThanOrEqual(LENGTHS[length].minutes * 60 * 1.05);
       }
     }
+  });
+});
+
+describe('test lengths', () => {
+  test('read as people say them, up to a full 3-hour event', () => {
+    expect(lengthText(LENGTHS.quick.minutes)).toBe('2 min');
+    expect(lengthText(LENGTHS.full.minutes)).toBe('3 hours');
+    expect(lengthText(60)).toBe('1 hour');
   });
 });

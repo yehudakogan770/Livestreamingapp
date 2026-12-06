@@ -2158,6 +2158,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tiny_http",
  "windows-capture",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

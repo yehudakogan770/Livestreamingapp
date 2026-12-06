@@ -14,7 +14,7 @@ import { jewishToolsOn } from '../engine/jewishTools';
 import type { Show } from '../engine/types/Show';
 import { useProblemStore } from '../problems/problems';
 import { sendProblemReport } from '../reports/reporter';
-import { LENGTHS, defaultOptions, planInputs, type TestEnv, type TestLength, type TestOptions } from './plan';
+import { LENGTHS, defaultOptions, lengthText, planInputs, type TestEnv, type TestLength, type TestOptions } from './plan';
 import { buildJson, buildMarkdown, outputOk, reportName, type ReportData, type SystemInfo } from './report';
 import { cannotStart, findDevices, runTestEvent, type BroadcastApi, type Progress } from './runner';
 import { unifiedBlocksTestEvent } from '../engine/unified';
@@ -168,7 +168,7 @@ export function TestEventDialog({ show, client, onClose }: { show: Show; client:
                     onClick={() => setOpts({ ...opts, length: l })}
                   >
                     <strong>{LENGTHS[l].name}</strong>
-                    <span>{LENGTHS[l].minutes} min</span>
+                    <span>{lengthText(LENGTHS[l].minutes)}</span>
                     <small>{LENGTHS[l].hint}</small>
                   </button>
                 ))}

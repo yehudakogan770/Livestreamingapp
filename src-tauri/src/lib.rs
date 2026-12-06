@@ -3,6 +3,7 @@
 mod accounts;
 mod api;
 mod atem;
+mod awake;
 mod browser;
 mod captions;
 mod capture;
@@ -1394,6 +1395,8 @@ pub fn run() {
                 state.capture.set_hw_encoders(working);
             });
             live::start_saved(app.handle());
+            // No sleep or dark screens while recording or streaming.
+            awake::start(app.handle().clone());
             accounts::load_names(app.handle());
             heartbeat(app.handle().clone());
             media_keeper(app.handle().clone());
@@ -1448,6 +1451,7 @@ pub fn run() {
             testevent::test_event_restored_at_start,
             testevent::test_event_media,
             testevent::test_event_disk_speed,
+            testevent::test_event_free_space,
             testevent::test_event_videos,
             testevent::test_event_probe,
             testevent::test_event_cleanup,

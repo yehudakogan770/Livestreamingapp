@@ -4,13 +4,21 @@
 
 import type { TransitionKind } from '../engine/types/TransitionKind';
 
-export type TestLength = 'quick' | 'standard' | 'long';
+export type TestLength = 'quick' | 'standard' | 'long' | 'full';
 
 export const LENGTHS: Record<TestLength, { name: string; minutes: number; hint: string }> = {
   quick: { name: 'Quick', minutes: 2, hint: 'Everything once' },
   standard: { name: 'Standard', minutes: 10, hint: 'A short event' },
   long: { name: 'Long', minutes: 30, hint: 'Catches heat and memory problems' },
+  full: { name: 'Full event', minutes: 180, hint: 'A whole event, start to finish' },
 };
+
+/** A test's length as people say it: “2 min”, “3 hours”. */
+export function lengthText(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = minutes / 60;
+  return `${h} hour${h === 1 ? '' : 's'}`;
+}
 
 export interface TestOptions {
   length: TestLength;
