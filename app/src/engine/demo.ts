@@ -1844,6 +1844,7 @@ export function demoTick(show: Show, now: number): Show | null {
   }
   followLive(next, liveBefore, show.backFollowsLive, now);
   fireTriggers(show, next, now);
+  pauseTakenOff(show, next, now);
   return next;
 }
 
@@ -1894,7 +1895,39 @@ export function demoApply(show: Show, action: Action, now: number): Show {
   }
   followLive(next, liveBefore, wasFollowing, now);
   fireTriggers(show, next, now);
+  pauseTakenOff(show, next, now);
   return next;
+}
+
+/** Inputs the audience sees now: on air on the Live and Back Screens, overlays that are on, and what is shown inside those (mirrors seen_ids). */
+function seenIds(s: Show): Set<string> {
+  const ids = [s.screens.live.program, s.screens.back.program, ...s.overlays.filter((o) => o.on).map((o) => o.sourceId)].filter((x): x is string => !!x);
+  for (let i = 0; i < ids.length; i++) {
+    const k = s.sources.find((x) => x.id === ids[i])?.kind;
+    const inner =
+      k?.type === 'split'
+        ? k.boxes.map((b) => b.sourceId)
+        : k?.type === 'slideshow'
+          ? [...k.slides.map((sl) => (sl.type === 'input' ? sl.sourceId : null)), k.behind]
+          : k?.type === 'pesukim'
+            ? [k.look.behind]
+            : [];
+    for (const id of inner) if (id && !ids.includes(id)) ids.push(id);
+  }
+  return new Set(ids);
+}
+
+/** A running countdown the audience stopped seeing pauses where it is (mirrors pause_taken_off). */
+function pauseTakenOff(before: Show, next: Show, now: number) {
+  const was = seenIds(before);
+  const is = seenIds(next);
+  for (const src of next.sources) {
+    const c = src.kind.type === 'countdown' ? src.kind.timer : null;
+    if (c && c.endsAt !== null && countdownRemaining(c, now) > 0 && was.has(src.id) && !is.has(src.id)) {
+      c.remainingMs = countdownRemaining(c, now);
+      c.endsAt = null;
+    }
+  }
 }
 
 /** Run the triggers set off by the change from `before` to `next` (mirrors fire_triggers). */

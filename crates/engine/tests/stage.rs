@@ -458,6 +458,72 @@ fn a_countdown_waits_in_next_and_starts_when_taken_to_air() {
 }
 
 #[test]
+fn a_countdown_taken_off_air_pauses_and_carries_on_when_back() {
+    let mut e = with_countdown();
+    add(&mut e, "opening", SourceKind::Pattern);
+    apply(
+        &mut e,
+        Action::CutTo {
+            screen: ScreenId::Live,
+            source_id: id("cd"),
+        },
+        0,
+    );
+    apply(
+        &mut e,
+        Action::SetPreview {
+            screen: ScreenId::Live,
+            source_id: Some(id("opening")),
+        },
+        10_000,
+    );
+    apply(&mut e, take_live(), 20_000);
+    assert!(!timer(&e, "cd").running(), "off air: paused");
+    assert_eq!(
+        left(&e, 90_000),
+        5 * MIN - 20_000,
+        "it doesn't count while off air"
+    );
+    // It dropped back into Next; taking it again carries on where it stopped.
+    apply(&mut e, take_live(), 90_000);
+    assert!(timer(&e, "cd").running());
+    assert_eq!(left(&e, 100_000), 5 * MIN - 30_000);
+}
+
+#[test]
+fn a_countdown_still_on_the_other_screen_keeps_counting() {
+    let mut e = with_countdown();
+    add(&mut e, "opening", SourceKind::Pattern);
+    for screen in [ScreenId::Live, ScreenId::Back] {
+        apply(
+            &mut e,
+            Action::CutTo {
+                screen,
+                source_id: id("cd"),
+            },
+            0,
+        );
+    }
+    apply(
+        &mut e,
+        Action::CutTo {
+            screen: ScreenId::Live,
+            source_id: id("opening"),
+        },
+        10_000,
+    );
+    assert!(timer(&e, "cd").running(), "the Back Screen still shows it");
+}
+
+#[test]
+fn a_countdown_started_by_hand_off_air_is_left_running() {
+    let mut e = with_countdown();
+    apply(&mut e, cd(|id| Action::StartCountdown { id }), 0);
+    add(&mut e, "opening", SourceKind::Pattern);
+    assert!(timer(&e, "cd").running());
+}
+
+#[test]
 fn the_t_bar_and_cut_start_it_too_but_never_restart_a_running_one() {
     let mut e = with_countdown();
     apply(

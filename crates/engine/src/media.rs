@@ -85,13 +85,13 @@ fn inner_ids(kind: &SourceKind) -> Vec<SourceId> {
     }
 }
 
-/// Files the audience may be watching now: inputs on air on the Live and
-/// Back Screens (and the one a transition is leaving), overlays that are on,
+/// Inputs the audience sees now: on air on the Live and Back Screens (and,
+/// with `leaving`, the one a transition is leaving), overlays that are on,
 /// and everything shown inside those.
-pub fn on_air_paths(show: &Show) -> Vec<String> {
+pub fn seen_ids(show: &Show, leaving: bool) -> Vec<SourceId> {
     let mut ids: Vec<SourceId> = [&show.screens.live, &show.screens.back]
         .into_iter()
-        .flat_map(|sc| [sc.program.clone(), sc.previous.clone()])
+        .flat_map(|sc| [sc.program.clone(), sc.previous.clone().filter(|_| leaving)])
         .flatten()
         .chain(
             show.overlays
@@ -111,6 +111,14 @@ pub fn on_air_paths(show: &Show) -> Vec<String> {
         }
         i += 1;
     }
+    ids
+}
+
+/// Files the audience may be watching now: inputs on air on the Live and
+/// Back Screens (and the one a transition is leaving), overlays that are on,
+/// and everything shown inside those.
+pub fn on_air_paths(show: &Show) -> Vec<String> {
+    let ids = seen_ids(show, true);
     let mut shown = show.clone();
     // (The event logo stays in: the safe screen may be showing it.)
     shown.sources.retain(|s| ids.contains(&s.id));

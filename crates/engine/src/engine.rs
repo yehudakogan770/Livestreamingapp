@@ -77,6 +77,7 @@ impl Engine {
         apply_to(&mut next, action, now)?;
         follow_live(&mut next, &live_before, was_following, now);
         fire_triggers(&self.show, &mut next, now);
+        pause_taken_off(&self.show, &mut next, now);
         if next == self.show {
             return Ok(Outcome::Unchanged);
         }
@@ -188,12 +189,33 @@ impl Engine {
         }
         follow_live(&mut next, &live_before, was_following, now);
         fire_triggers(&self.show, &mut next, now);
+        pause_taken_off(&self.show, &mut next, now);
         if next == self.show {
             return Outcome::Unchanged;
         }
         self.show = next;
         self.revision += 1;
         Outcome::Changed
+    }
+}
+
+/// A running countdown the audience stopped seeing (taken off air, its
+/// overlay turned off) before reaching 0 pauses where it is; it carries on from there when it
+/// goes on air again.
+fn pause_taken_off(before: &Show, next: &mut Show, now: Millis) {
+    let was = crate::media::seen_ids(before, false);
+    let is = crate::media::seen_ids(next, false);
+    for src in &mut next.sources {
+        if let SourceKind::Countdown { timer, .. } = &mut src.kind {
+            // (One already on 0 is left as it is: it is finishing — fading off, or its at-zero step ran.)
+            if timer.running()
+                && !timer.finished(now)
+                && was.contains(&src.id)
+                && !is.contains(&src.id)
+            {
+                timer.pause(now);
+            }
+        }
     }
 }
 

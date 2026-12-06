@@ -41,6 +41,19 @@ describe('countdown rules (same as the engine)', () => {
     expect(countdownRemaining(t(s), 55_000)).toBe(65_000);
   });
 
+  it('taken off air it pauses, and carries on from there when it goes back on', () => {
+    let s = withCd([
+      [{ type: 'addSource', source: { id: 'open', name: 'Opening', kind: { type: 'pattern' } } }, 0],
+      [{ type: 'setCountdownLength', id: 'cd', lengthMs: 5 * MIN }, 0],
+      [{ type: 'cutTo', screen: 'live', sourceId: 'cd' }, 0],
+      [{ type: 'cutTo', screen: 'live', sourceId: 'open' }, 20_000],
+    ]);
+    expect(t(s).endsAt).toBeNull();
+    expect(countdownRemaining(t(s), 90_000)).toBe(5 * MIN - 20_000);
+    s = demoApply(s, { type: 'cutTo', screen: 'live', sourceId: 'cd' }, 90_000);
+    expect(countdownRemaining(t(s), 100_000)).toBe(5 * MIN - 30_000);
+  });
+
   it('at zero it holds on 0, then switches the screen it is on once, and the numbers can come off', () => {
     let s = withCd([
       [{ type: 'addSource', source: { id: 'open', name: 'Opening', kind: { type: 'pattern' } } }, 0],

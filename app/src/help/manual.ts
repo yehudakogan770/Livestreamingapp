@@ -168,6 +168,7 @@ export const MANUAL: Topic[] = [
       '1. Timer → Add a countdown… : how long, the words, the look, and what happens at zero.',
       '2. Put it in Next: its controls come up (Start, pause, add a minute). Take it on air.',
       '• To go to a time: click the time and type it (3:00, 1:15:00, or just 5 for five minutes), then Enter.',
+      '• It starts counting when it goes on air. Take it off air and it pauses; put it back on and it carries on from there.',
       '• At zero it goes to what is in Next, so line up the next thing (the opening video, a camera). Timer settings can change this: stay on 0, show words, the logo, or black.',
       'Tip: The stage Monitor can show the time left to the people on stage.',
     ],
