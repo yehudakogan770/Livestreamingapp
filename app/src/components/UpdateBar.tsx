@@ -156,7 +156,11 @@ export function UpdateBar({ product = 'Lumora' }: { product?: string }) {
           </button>
         </>
       )}
-      {st.s === 'going-back' && <span>Going back to {st.version}… {product} opens again by itself.</span>}
+      {st.s === 'going-back' && (
+        <span>
+          Going back to {st.version}… {product} opens again by itself.
+        </span>
+      )}
       {st.s === 'ready' && (
         <>
           <span>
