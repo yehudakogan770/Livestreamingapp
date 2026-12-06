@@ -15,31 +15,37 @@ import './MonitorScreen.css';
 const SIZE: Record<TextSize, number> = { s: 0.55, m: 0.75, l: 1, xl: 1.3 };
 
 /**
- * Shrinks the text inside `box` until it fits without overflowing. The size
- * chosen by the operator is the largest it may be; long messages get smaller
- * instead of running into the clock.
+ * Shrinks everything inside `box` (the words, and a song's or the Pesukim's
+ * line under them) together until it all fits. The size chosen by the
+ * operator is the largest it may be; long words get smaller instead of
+ * running into the clock or off the screen.
  */
 function useFitText(box: RefObject<HTMLDivElement | null>, text: HTMLDivElement | null, key: string) {
   useLayoutEffect(() => {
     const b = box.current;
     if (!b || !text) return;
     const fit = () => {
-      text.style.fontSize = '';
-      const max = parseFloat(getComputedStyle(text).fontSize) || 16;
-      // Leave a little room at the edges so text never touches the dividers.
-      // Whatever else is in the box (a song's next lines) keeps its room.
-      const others = [...b.children].reduce((h, c) => (c === text ? h : h + (c as HTMLElement).offsetHeight), 0);
-      const fits = () => text.scrollHeight <= (b.clientHeight - others) * 0.92 && text.scrollWidth <= b.clientWidth + 1;
-      if (fits() || b.clientHeight === 0) return;
-      let lo = 6;
-      let hi = max;
-      for (let i = 0; i < 14 && hi - lo > 0.5; i++) {
+      b.style.setProperty('--fit', '1');
+      if (b.clientHeight === 0) return;
+      // The height of everything in the box, with its margins.
+      const used = () =>
+        [...b.children].reduce((h, c) => {
+          const st = getComputedStyle(c);
+          const el = c as HTMLElement;
+          return h + (c === text ? el.scrollHeight : el.offsetHeight) + parseFloat(st.marginTop) + parseFloat(st.marginBottom);
+        }, 0);
+      // A little room at the edges so the words never touch the dividers.
+      const fits = () => used() <= b.clientHeight * 0.92 && text.scrollWidth <= b.clientWidth + 1;
+      if (fits()) return;
+      let lo = 0.1;
+      let hi = 1;
+      for (let i = 0; i < 14 && hi - lo > 0.01; i++) {
         const mid = (lo + hi) / 2;
-        text.style.fontSize = `${mid}px`;
+        b.style.setProperty('--fit', String(mid));
         if (fits()) lo = mid;
         else hi = mid;
       }
-      text.style.fontSize = `${lo}px`;
+      b.style.setProperty('--fit', String(lo));
     };
     fit();
     if (typeof ResizeObserver === 'undefined') return;
