@@ -6,6 +6,7 @@ import {
   barActions,
   isNow,
   MAX_ADDED,
+  pasukName,
   PESUKIM,
   pesukimOf,
   pesukimTarget,
@@ -90,7 +91,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
     ? words[0]
     : atEnd
       ? pasuk + 1 < PESUKIM
-        ? `(pasuk ${pasuk + 2}${data.look.showName && nextChild ? ` · ${nextChild}’s name` : ''})`
+        ? `(${pasukName(data.pesukim[pasuk + 1], pasuk + 2)}${data.look.showName && nextChild ? ` · ${nextChild}’s name` : ''})`
         : '(the end)'
       : words[word + 1 + added];
   const { sound, meaning } = soundAndMeaning(data, whole);
@@ -110,7 +111,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
         >
           {data.pesukim.map((p, i) => (
             <option key={i} value={i}>
-              Pasuk {i + 1}
+              {pasukName(p, i + 1)}
               {p.child ? ` · ${p.child}` : ''}
               {p.text.trim() ? '' : ' (empty)'}
             </option>

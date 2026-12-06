@@ -1,6 +1,7 @@
 import { describe, expect, it, test } from 'vitest';
 import {
   addWord,
+  pasukName,
   backWord,
   barChunks,
   barRange,
@@ -116,4 +117,12 @@ test('add next word: words said together show together, Next moves past them, Ba
   // Not with the whole pasuk, the name or the words hidden.
   p.place.whole = true;
   expect(addWord(p, 7)).toBe(false);
+});
+
+test('each pasuk is named by its first words', () => {
+  const p = defaultPesukim();
+  const names = p.pesukim.map((x, i) => pasukName(x, i + 1));
+  expect(names[0]).toBe('Torah tzivah');
+  expect(names[3]).toBe('Kol Yisrael');
+  expect(pasukName({ child: '', text: '', translit: '', english: '', translation: '' }, 5)).toBe('Pasuk 5');
 });

@@ -421,6 +421,19 @@ export function monitorPesukim(show: Show): { text: string; under: string; tag: 
   return { text: text || '—', under: sound, tag };
 }
 
+/** A pasuk's name: its first words as they sound ("Kol Yisrael"), else in Hebrew, else its number. */
+export function pasukName(pasuk: Pasuk | undefined, n: number): string {
+  const words = (text: string) =>
+    text
+      .replace(/[.,:;׃־]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .join(' ');
+  const name = (pasuk && (words(pasuk.translit) || words(pasuk.text))) || '';
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : `Pasuk ${n}`;
+}
+
 /** What the big text shows now. */
 export function shownText(p: PesukimData): { text: string; whole: boolean } {
   const words = wordsOf(p.pesukim[p.place.pasuk]?.text ?? '');
