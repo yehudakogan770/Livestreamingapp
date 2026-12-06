@@ -236,6 +236,20 @@ Tip: When the hall’s own mixing desk runs the microphones, bring its output in
 
 - If the internet drops, Lumora keeps trying by itself: after 2, 4, 8, 15 and then every 30 seconds. The LIVE button shows “Reconnecting (3)…” with the try it is on. The recording carries on the whole time; it is saved on this computer and never waits for the internet. Press the button to stop trying.
 
+## Sending the show into a WhatsApp, Zoom or Teams call
+
+For people who join from a phone with a call link instead of watching a stream.
+
+1. Outputs (bottom bar): set the Live Screen to “Window” and press Open. Leave that window open (it can sit behind other windows, but not minimized).
+
+2. On this computer, start or join the call in the WhatsApp, Zoom or Teams app, then send the call’s join link to the group.
+
+3. In the call, press Share screen and choose the window called “Lumora — live output”. Everyone in the call now sees the Live Screen, titles and all.
+
+4. Sound: choose as the call’s microphone the sound input the hall’s sound desk is plugged into. To send Lumora’s own Stream mix instead, set Speakers… (in the audio mixer) → Stream to a virtual sound cable and choose that cable as the call’s microphone.
+
+Tip: Turn off the call’s own camera and mute the call’s speakers in the hall, so nothing echoes back into the room.
+
 ## Going live with YouTube and Facebook accounts
 
 Instead of copying a stream key, connect your YouTube or Facebook account once. Lumora then makes the broadcast, fills in the server and key, takes it live when you press GO LIVE and ends it when you stop. Destinations with a stream key keep working exactly as before; use whichever you like.
