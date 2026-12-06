@@ -3137,13 +3137,13 @@ export class ProgramCompositor {
       ctx.clip();
     }
     for (const l of laid) {
-      // Too wide for the bar: squeeze to fit.
+      // Too wide for the bar (always half the screen wide): smaller evenly to fit, never squashed.
       const room = right - left;
       const squeeze = l.width > room ? room / l.width : 1;
       const cy = top + lineH(l.line) / 2;
       ctx.save();
       ctx.translate(mid, cy);
-      ctx.scale(squeeze, 1);
+      ctx.scale(squeeze, squeeze);
       let gx = -l.width / 2;
       l.groups.forEach((m) => {
         ctx.font = m.g.font;

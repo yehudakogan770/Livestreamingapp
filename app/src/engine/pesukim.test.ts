@@ -90,8 +90,9 @@ describe('the bar', () => {
     const big = barLayout({ ...look, barSize: 100 });
     expect(big.he).toBeCloseTo(half.he * 2);
     expect(big.h).toBeCloseTo(half.h * 2);
-    // Bigger words also make the bar wider.
-    expect(big.left).toBeLessThan(half.left);
+    // Always half the screen wide, whatever the size.
+    expect(big.left).toBe(half.left);
+    expect(177.8 - half.left - half.right).toBeCloseTo(177.8 / 2);
     expect(barScale({ ...look, barSize: 5 })).toBe(0.25);
     expect(barScale({ ...look, barSize: 400 })).toBe(1);
   });
