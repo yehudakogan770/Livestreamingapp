@@ -1,26 +1,111 @@
 # Supabase's free plan pauses a project after a week with no activity, and then
-# nobody can sign in. This asks the database a tiny question every few days so
-# that never happens. It uses the public (publishable) key that is already in
-# the apps; it reads nothing private.
+# nobody can sign in. This asks the database a tiny question every day so that
+# doesn't happen. It uses the public (publishable) key that is already in the
+# apps; it reads nothing private.
+#
+# If the project was paused anyway, it restores it by itself through Supabase's
+# management API (repo secret SUPABASE_ACCESS_TOKEN: supabase.com → Account →
+# Access Tokens). And if the account server still can't be reached, it opens an
+# issue in this repository, so the owner gets an email; it closes that issue by
+# itself once the server answers again.
 name: Keep the account server awake
 
 on:
   schedule:
-    - cron: '23 9 */3 * *'
+    - cron: '23 9 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+  issues: write
+
+env:
+  PROJECT: vtlrrhctnwktnaxtdopz
+  ISSUE_TITLE: The account server (Supabase) is not answering
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
       - name: Ask the account server a question
+        id: ping
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-            "https://vtlrrhctnwktnaxtdopz.supabase.co/rest/v1/rpc/sign_ups_open" \
-            -H "apikey: sb_publishable_SW15wnTjCrTapvBZxXA5qg_E94To1FF" \
-            -H "Content-Type: application/json" -d '{}')
-          echo "Answered $code"
-          test "$code" = 200
+          ask() {
+            curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST \
+              "https://$PROJECT.supabase.co/rest/v1/rpc/sign_ups_open" \
+              -H "apikey: sb_publishable_SW15wnTjCrTapvBZxXA5qg_E94To1FF" \
+              -H "Content-Type: application/json" -d '{}'
+          }
+          # A busy moment is not a pause: try a few times.
+          for i in 1 2 3; do
+            code=$(ask)
+            echo "Answered $code"
+            [ "$code" = 200 ] && break
+            sleep 20
+          done
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the project if it was paused
+        id: restore
+        if: steps.ping.outputs.code != '200'
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "No SUPABASE_ACCESS_TOKEN secret: can't restore by itself."
+            echo "result=no-token" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          api() { curl -s --max-time 30 -H "Authorization: Bearer $TOKEN" "$@"; }
+          status=$(api "https://api.supabase.com/v1/projects/$PROJECT" | jq -r '.status // "UNKNOWN"')
+          echo "Project status: $status"
+          if [ "$status" = INACTIVE ] || [ "$status" = PAUSED ]; then
+            api -X POST "https://api.supabase.com/v1/projects/$PROJECT/restore" -o /dev/null -w 'Restore asked: %{http_code}\n'
+          fi
+          # Restoring takes a few minutes: wait for it (up to 20).
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST \
+              "https://$PROJECT.supabase.co/rest/v1/rpc/sign_ups_open" \
+              -H "apikey: sb_publishable_SW15wnTjCrTapvBZxXA5qg_E94To1FF" \
+              -H "Content-Type: application/json" -d '{}')
+            if [ "$code" = 200 ]; then
+              echo "Back: answered 200"
+              echo "result=restored" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "Still not answering (last: $code, status: $status)"
+          echo "result=failed" >> "$GITHUB_OUTPUT"
+
+      - name: Tell the owner (an issue, which emails them), or close it when all is well
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.ping.outputs.code }}
+          RESULT: ${{ steps.restore.outputs.result }}
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$ISSUE_TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$CODE" = 200 ] || [ "$RESULT" = restored ]; then
+            if [ -n "$open" ]; then
+              note="The account server answers again"
+              [ "$RESULT" = restored ] && note="$note: it was paused and was restored by itself"
+              gh issue close "$open" --repo "$GITHUB_REPOSITORY" --comment "$note."
+            fi
+            [ "$RESULT" = restored ] && echo "::notice::The project was paused and was restored by itself."
+            exit 0
+          fi
+          if [ "$RESULT" = no-token ]; then
+            how="1. Open https://supabase.com/dashboard/project/$PROJECT and press **Restore**.
+          2. So this doesn't happen again: supabase.com → Account → Access Tokens → **Generate new token**, then in this repository Settings → Secrets and variables → Actions → **New repository secret**, name \`SUPABASE_ACCESS_TOKEN\`, paste the token. From then on a paused project is restored by itself."
+          else
+            how="Lumora tried to restore it by itself but it still doesn't answer. Open https://supabase.com/dashboard/project/$PROJECT and check the project. If the access token expired, make a new one and replace the \`SUPABASE_ACCESS_TOKEN\` secret."
+          fi
+          body="Checked $(date -u '+%Y-%m-%d %H:%M') UTC: no answer (code $CODE). Until it answers, nobody can sign in to Lumora or use the Planner.
+
+          $how
+
+          This issue closes by itself once the server answers again. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # One issue (one email) per outage, not one a day.
+          [ -z "$open" ] && gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --body "$body"
+          exit 1
