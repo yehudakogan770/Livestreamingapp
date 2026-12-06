@@ -314,8 +314,9 @@ describe('Lottie in', () => {
     const left = px(c, 120, 550);
     expect(left[0]).toBeGreaterThan(150);
     expect(left[2]).toBeLessThan(120);
-    // Cut away right of the matte: the dark red solid below shows.
-    expect(px(c, 380, 550).slice(0, 3)).toEqual([0x20, 0, 0]);
+    // Cut away right of the matte: the dark red solid below shows (sampled under the name,
+    // whose fallback font differs from computer to computer).
+    expect(px(c, 380, 592).slice(0, 3)).toEqual([0x20, 0, 0]);
     // The logo's green dot, in its precomp.
     const dot = px(c, 1100, 100);
     expect(dot[1]).toBeGreaterThan(200);
