@@ -214,7 +214,7 @@
   right: 13cqh;
 }
 .pes__bar--bare .pes__line {
-  -webkit-text-stroke: 1.1cqh var(--pes-outline);
+  -webkit-text-stroke: 0.55cqh var(--pes-outline);
   paint-order: stroke fill;
   text-shadow: 0 0.4cqh 1.2cqh rgba(0, 0, 0, 0.5);
 }

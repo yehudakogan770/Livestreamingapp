@@ -66,7 +66,7 @@ function PesukimBar({ data, url }: { data: PesukimData; url?: (path: string) => 
   const lines = (pl: PesukimData['place']) => {
     const ps = data.pesukim[pl.pasuk];
     if (!ps) return null;
-    if (pl.intro) return <Intro n={pl.pasuk + 1} child={ps.child} big={7.2} />;
+    if (pl.intro) return <Intro n={pl.pasuk + 1} child={ps.child} big={L.intro} />;
     if (pl.whole) {
       // The whole pasuk: the Hebrew, how it sounds and the translation, each wrapped.
       const W = wholeLayout(ps, look);
@@ -106,7 +106,7 @@ function PesukimBar({ data, url }: { data: PesukimData; url?: (path: string) => 
     // How it sounds and the Hebrew side by side; the English under them.
     return (
       <>
-        <div className="pes__pair">
+        <div className="pes__pair" style={{ gap: `${L.sep}cqh` }}>
           {look.showTranslit && tr.length > 0 && line(tr, 'pes__tr', L.tr, 'ltr')}
           {line(wordsOf(ps.text), 'pes__he', L.he, 'rtl', `"${look.font}", "Frank Ruhl Libre", serif`)}
         </div>
@@ -136,11 +136,21 @@ function PesukimBar({ data, url }: { data: PesukimData; url?: (path: string) => 
       }}
     >
       {!image && !bare && look.showNumber && (
-        <div className="pes__badge" style={{ background: d.badge, color: d.badgeText, width: `${L.badge}cqh`, height: `${L.badge}cqh` }}>
+        <div
+          className="pes__badge"
+          style={{
+            background: d.badge,
+            color: d.badgeText,
+            width: `${L.badge}cqh`,
+            height: `${L.badge}cqh`,
+            right: `${L.badgeInset}cqh`,
+            fontSize: `${L.badgeFont}cqh`,
+          }}
+        >
           {place.pasuk + 1}
         </div>
       )}
-      <div className="pes__lines">
+      <div className="pes__lines" style={{ left: `${L.pad}cqh`, right: `${look.showNumber && !bare && !image ? L.numPad : L.pad}cqh` }}>
         <div className="pes__stack">
           {outAlpha > 0 && before.current && (
             <div className="pes__in pes__in--out" style={{ opacity: outAlpha }} aria-hidden>

@@ -177,12 +177,35 @@ export type BarDesign = (typeof BAR_DESIGNS)[number];
 export const barDesign = (id: string): BarDesign => BAR_DESIGNS.find((d) => d.id === id) ?? BAR_DESIGNS[0];
 
 /** Where the bar sits, in % of the frame height (the frame is 177.8 wide). */
+/** The bar's size against the frame (it was 1: the owner asked for half). */
+export const BAR_SCALE = 0.5;
+
 export function barLayout(look: PesukimLook) {
+  const k = BAR_SCALE;
   const en = look.showEnglish;
   // The Hebrew and how it sounds share the first line; the English is under them.
-  const he = 7.4;
-  const h = 3.2 + he * 1.3 + (en ? 4.4 * 1.3 : 0) + 1.6;
-  return { left: 7, right: 7, bottom: 4.5, h, he, tr: 5.2, en: 4.4, badge: 9 };
+  const he = 7.4 * k;
+  const h = (3.2 + 1.6) * k + he * 1.3 + (en ? 4.4 * k * 1.3 : 0);
+  return {
+    left: 7,
+    right: 7,
+    bottom: 4.5,
+    h,
+    he,
+    tr: 5.2 * k,
+    en: 4.4 * k,
+    badge: 9 * k,
+    /** The badge's number, and its distance from the bar's right end. */
+    badgeFont: 4.4 * k,
+    badgeInset: 2.2 * k,
+    /** Room at the ends for the words (and for the badge when it shows). */
+    pad: 3 * k,
+    numPad: 13 * k,
+    /** Between how it sounds and the Hebrew. */
+    sep: 8 * k,
+    /** The child's name before their pasuk. */
+    intro: 7.2 * k,
+  };
 }
 
 /**
@@ -197,18 +220,20 @@ export function wholeLayout(pasuk: Pasuk, look: PesukimLook) {
   const tr = look.showTranslit ? wordsOf(pasuk.translit).join(' ') : '';
   const en = look.showEnglish ? pasuk.translation.trim() || glossesOf(pasuk.english).filter(Boolean).join(' ') : '';
   // The room across the bar (a 16:9 frame is 177.8 wide), less the padding.
-  const room = 177.8 - 14 - 8;
+  const room = 177.8 - 14 - 8 * BAR_SCALE;
   /** About how many lines, at this size (letters are about half as wide as tall). */
   const lines = (text: string, size: number, wide: number) => (text ? Math.max(1, Math.ceil((text.length * size * wide) / room)) : 0);
-  for (const size of [6.4, 5.8, 5.2, 4.6, 4.1, 3.6, 3.2]) {
-    const small = Math.max(2.6, size * 0.6);
+  const k = BAR_SCALE;
+  for (const full of [6.4, 5.8, 5.2, 4.6, 4.1, 3.6, 3.2]) {
+    const size = full * k;
+    const small = Math.max(2.6 * k, size * 0.6);
     const heL = lines(he, size, 0.5);
     const trL = lines(tr, small, 0.5);
     const enL = lines(en, small, 0.48);
-    const h = 4 + heL * size * 1.22 + (trL ? 0.8 + trL * small * 1.3 : 0) + (enL ? 0.8 + enL * small * 1.3 : 0);
-    if ((heL <= 3 && h <= 46) || size === 3.2) return { he, tr, en, heSize: size, small, h: Math.min(h, 60) };
+    const h = 4 * k + heL * size * 1.22 + (trL ? 0.8 * k + trL * small * 1.3 : 0) + (enL ? 0.8 * k + enL * small * 1.3 : 0);
+    if ((heL <= 3 && h <= 46 * k) || full === 3.2) return { he, tr, en, heSize: size, small, h: Math.min(h, 60 * k) };
   }
-  return { he, tr, en, heSize: 3.2, small: 2.6, h: 46 };
+  return { he, tr, en, heSize: 3.2 * k, small: 2.6 * k, h: 46 * k };
 }
 
 /** Next word, then the next pasuk. Returns false at the very end. */

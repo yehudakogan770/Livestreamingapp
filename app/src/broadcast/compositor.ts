@@ -3008,20 +3008,20 @@ export class ProgramCompositor {
       // The pasuk's number in a circle, at the Hebrew end (when chosen).
       if (look.showNumber) {
         const r = (L.badge * u) / 2;
-        const cx = x + bw - 2.2 * u - r;
+        const cx = x + bw - L.badgeInset * u - r;
         ctx.beginPath();
         ctx.arc(cx, y + bh / 2, r, 0, Math.PI * 2);
         ctx.fillStyle = d.badge;
         ctx.fill();
         ctx.fillStyle = d.badgeText;
-        ctx.font = `800 ${4.4 * u}px "Segoe UI", system-ui, sans-serif`;
+        ctx.font = `800 ${L.badgeFont * u}px "Segoe UI", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(String(place.pasuk + 1), cx, y + bh / 2);
       }
     }
-    const left = x + 3 * u;
-    const right = x + bw - (bare || !look.showNumber ? 3 : 13) * u;
+    const left = x + L.pad * u;
+    const right = x + bw - (bare || !look.showNumber ? L.pad : L.numPad) * u;
     const mid = (left + right) / 2;
     ctx.shadowColor = 'rgba(0,0,0,0.6)';
     ctx.shadowBlur = 0.8 * u;
@@ -3073,7 +3073,7 @@ export class ProgramCompositor {
     const he = wordsOf(pasuk.text);
     ctx.save();
     if (place.intro) {
-      this.pesukimIntro(place.pasuk + 1, pasuk.child, 7.2 * u, mid, y + bh / 2, wordFx ? now - place.changedAt : 10_000);
+      this.pesukimIntro(place.pasuk + 1, pasuk.child, L.intro * u, mid, y + bh / 2, wordFx ? now - place.changedAt : 10_000);
       ctx.restore();
       return;
     }
@@ -3101,7 +3101,7 @@ export class ProgramCompositor {
     ctx.textAlign = 'left';
     ctx.direction = 'ltr';
     // Room between how it sounds and the Hebrew (no line between them).
-    const sep = 8 * u;
+    const sep = L.sep * u;
     const measure = (g: Group) => {
       ctx.font = g.font;
       const gap = g.size * u * 0.8;
@@ -3148,7 +3148,7 @@ export class ProgramCompositor {
                   : 'rgba(255,255,255,0.5)';
           if (bare) {
             ctx.save();
-            ctx.lineWidth = 1.1 * u;
+            ctx.lineWidth = 0.55 * u;
             ctx.lineJoin = 'round';
             ctx.strokeStyle = look.outlineColor;
             ctx.strokeText(it.t, cx, 0);
