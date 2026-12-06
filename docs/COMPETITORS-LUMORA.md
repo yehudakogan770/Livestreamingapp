@@ -18,11 +18,16 @@ Stagetimer.io · **H2R** H2R Graphics · **SM** Slido / Mentimeter.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 109   |
-| ◐ Partly, or another way | 7     |
+| ✅ Lumora has it         | 111   |
+| ◐ Partly, or another way | 5     |
 | ❌ Not yet               | 1     |
 
-Built in this round (now ✅): this computer's sound as an input (everything
+Built in this round (now ✅): each destination with its own picture size and
+frame rate (one encode for each picture and bitrate), and highlights kept by
+themselves while instant replay runs (the room cheering or applauding, the
+chat suddenly busy, a Super Chat or raid), measured on this computer.
+
+The round before: this computer's sound as an input (everything
 it plays except Lumora's own, or one program), a copy of each recording in a
 cloud folder, word clouds and star ratings, questions that phones vote up and
 the operator approves first, reactions rising over the picture, results
@@ -133,26 +138,26 @@ list.
 
 ### Recording and streaming
 
-| Feature                                               | Who has it                               | Lumora                                                           |
-| ----------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------- |
-| Record and stream at the same time                    | all desktop apps                         | ✅                                                               |
-| Several destinations at once                          | vMix (5), RS (cloud), SY, EC (10), PR    | ✅                                                               |
-| YouTube / Facebook accounts (no stream keys)          | SY, RS, EC, PR, SL                       | ✅                                                               |
-| Twitch, Kick, LinkedIn, X, TikTok, Instagram          | RS, SY, PR, SL                           | ✅ (Twitch, Kick, LinkedIn, X added)                             |
-| SRT and RTMPS out                                     | vMix, OBS, WC                            | ✅                                                               |
-| Backup server per destination                         | vMix, OBS (YouTube backup)               | ✅                                                               |
-| Automatic reconnect                                   | all                                      | ✅ recording never stops                                         |
-| ISO recording of every camera                         | vMix, TC, ATEM, MM                       | ✅                                                               |
-| Chapter markers                                       | ATEM (in DaVinci), vMix                  | ✅                                                               |
-| Mark moments while recording, picked up by the editor | ATEM (markers in DaVinci), RV (clips)    | ✅ (new) to Lumora Studio                                        |
-| AI highlight clips                                    | SY, RS, RV, OBS (plugin)                 | ◐ instant-replay highlights reel and marks; no automatic picking |
-| Cloud recording copy                                  | SY, RS, RV                               | ✅ (new) copied to a OneDrive, Dropbox or Google Drive folder    |
-| Simulated live (play a recording as live)             | SY, RS                                   | ✅ scheduled go-live and triggers                                |
-| Scheduled go-live                                     | SY, RS, ST                               | ✅                                                               |
-| Stream health and performance                         | vMix 28 (encoder stats), OBS (stats), SY | ✅ always-in-view chip                                           |
-| Per-output size and frame rate                        | vMix, OBS (canvases)                     | ◐ wide and vertical; not every output sized separately           |
-| Virtual camera (into Zoom or Teams)                   | OBS, vMix, EC, WC, PR                    | ◐ through NDI out with the free NDI Webcam                       |
-| Zoom meeting as an input                              | vMix, EC, WC (coming)                    | ◐ Zoom's NDI output, or its window with its sound (new)          |
+| Feature                                               | Who has it                               | Lumora                                                          |
+| ----------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------- |
+| Record and stream at the same time                    | all desktop apps                         | ✅                                                              |
+| Several destinations at once                          | vMix (5), RS (cloud), SY, EC (10), PR    | ✅                                                              |
+| YouTube / Facebook accounts (no stream keys)          | SY, RS, EC, PR, SL                       | ✅                                                              |
+| Twitch, Kick, LinkedIn, X, TikTok, Instagram          | RS, SY, PR, SL                           | ✅ (Twitch, Kick, LinkedIn, X added)                            |
+| SRT and RTMPS out                                     | vMix, OBS, WC                            | ✅                                                              |
+| Backup server per destination                         | vMix, OBS (YouTube backup)               | ✅                                                              |
+| Automatic reconnect                                   | all                                      | ✅ recording never stops                                        |
+| ISO recording of every camera                         | vMix, TC, ATEM, MM                       | ✅                                                              |
+| Chapter markers                                       | ATEM (in DaVinci), vMix                  | ✅                                                              |
+| Mark moments while recording, picked up by the editor | ATEM (markers in DaVinci), RV (clips)    | ✅ (new) to Lumora Studio                                       |
+| AI highlight clips                                    | SY, RS, RV, OBS (plugin)                 | ✅ (new) kept by themselves: cheering, a busy chat, Super Chats |
+| Cloud recording copy                                  | SY, RS, RV                               | ✅ (new) copied to a OneDrive, Dropbox or Google Drive folder   |
+| Simulated live (play a recording as live)             | SY, RS                                   | ✅ scheduled go-live and triggers                               |
+| Scheduled go-live                                     | SY, RS, ST                               | ✅                                                              |
+| Stream health and performance                         | vMix 28 (encoder stats), OBS (stats), SY | ✅ always-in-view chip                                          |
+| Per-output size and frame rate                        | vMix, OBS (canvases)                     | ✅ (new) each destination can have its own picture and bitrate  |
+| Virtual camera (into Zoom or Teams)                   | OBS, vMix, EC, WC, PR                    | ◐ through NDI out with the free NDI Webcam                      |
+| Zoom meeting as an input                              | vMix, EC, WC (coming)                    | ◐ Zoom's NDI output, or its window with its sound (new)         |
 
 ### Automation and control
 

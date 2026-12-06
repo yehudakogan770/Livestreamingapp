@@ -5,6 +5,7 @@ import { clock } from '../engine/timing';
 import { useBroadcast } from './BroadcastContext';
 import { verdict } from './rehearsal';
 import { nextAt, timeText } from './schedule';
+import { useAutoHighlights, useAutoHighlightsSetting } from './useAutoHighlights';
 import './broadcast.css';
 
 /** How long something has been running, ticking every second. */
@@ -256,6 +257,14 @@ function ReplayButtons() {
   const [menu, setMenu] = useState(false);
   const [making, setMaking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [auto, setAuto] = useAutoHighlightsSetting();
+  useAutoHighlights(!!b?.replayOn && auto, (seconds, m) => {
+    void b
+      ?.saveHighlight(seconds)
+      .then((n) => setNote(`Kept by itself (${m.label.toLowerCase()}) — ${n} ${n === 1 ? 'highlight' : 'highlights'} in “Highlights reel”.`))
+      .catch(() => {})
+      .finally(() => setTimeout(() => setNote(null), 5000));
+  });
   if (!b) return null;
   if (!b.replayOn)
     return (
@@ -322,6 +331,9 @@ function ReplayButtons() {
           >
             ★ Keep as a highlight
           </button>
+          <label className="check" title="Cheering or applause, the chat suddenly busy, a Super Chat or a raid: kept in the highlights reel by itself">
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Keep highlights by themselves
+          </label>
           <button
             type="button"
             className="btn"

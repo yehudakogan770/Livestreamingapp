@@ -223,7 +223,7 @@ export const MANUAL: Topic[] = [
     body: [
       '1. Settings → Recording and streaming…: where to stream (YouTube, Facebook, or any RTMP address) and where recordings go.',
       '2. GO LIVE starts the stream; REC starts recording. Both show red while running.',
-      '• REPLAY: play back the last seconds, in slow motion if you like; “★ Keep as a highlight” saves it for the highlights reel.',
+      '• REPLAY: play back the last seconds, in slow motion if you like; “★ Keep as a highlight” saves it for the highlights reel. With “Keep highlights by themselves” on, Lumora keeps the moments worth seeing again for you: the room cheering or applauding, the chat suddenly busy, a Super Chat or a raid (with the build-up before it and the reaction after).',
       '• Mark (next to REC, or M): marks the moment in the recording for editing later in Lumora Studio.',
       '• You can stream to several places at once. If one of them drops out, the others keep going, and Lumora tells you which one stopped.',
       '• A copy in the cloud: in Settings → Recording and streaming…, “Also keep a copy in” copies each recording to a second folder when it ends. Choose a OneDrive, Dropbox or Google Drive folder and the copy goes to the cloud by itself (a USB drive works too).',
@@ -266,7 +266,7 @@ export const MANUAL: Topic[] = [
       '• Streams always go out at a steady bitrate with a keyframe every 2 seconds, which is what YouTube, Facebook and Vimeo ask for.',
       '• 4K: set Picture to 4K and Stream picture to 1080p. Lumora draws the show once in 4K for the recording, and the graphics card makes the 1080p stream from it. 4K needs a strong computer with a graphics card; run Help → Check this computer first, and always try it in a Rehearsal.',
       '• 60 frames a second (1080p60, 4K60) looks smoother but is twice the work. If the frame rate in the bottom bar drops below its target, go back to 30.',
-      '• Each destination can have its own bitrate (under its stream key). Destinations with the same bitrate share one encode, so keep them the same unless one really needs less.',
+      '• Each destination can have its own bitrate and its own picture, smaller or less smooth than the stream (under its stream key), for a site that only takes 720p. Destinations with the same picture and bitrate share one encode, so keep them the same unless one really needs less.',
       '• “Encode recordings with this encoder” saves recordings at a constant quality instead of a fixed bitrate. HEVC (H.265) makes smaller files but needs a graphics card that can make it. Leave this off if you are not sure: the recording is then saved exactly as Lumora makes it, which is the safest.',
       '• Camera files (each camera recorded on its own) can be turned on or off for each input, with their own bitrate. They all start on the same clock as the main recording, so Lumora Studio lines them up by itself.',
       'If the graphics card’s encoder stops in the middle of an event, Lumora switches to the processor by itself and carries on. The stream comes back within a few seconds; a recording carries on in a new file next to the first one, and nothing already recorded is lost. A message in the bottom bar says so. Restart Lumora (and update the graphics driver) to use the graphics card again.',
