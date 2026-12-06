@@ -10,6 +10,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Lumora is built every time. Studio, Titler and Photo only when the change
+  # touches a file their build reads (scripts/apps-changed.mjs); otherwise
+  # the release carries over their installers from the last release.
+  changes:
+    name: Which apps changed
+    runs-on: ubuntu-latest
+    outputs:
+      edit: ${{ steps.which.outputs.edit }}
+      titler: ${{ steps.which.outputs.titler }}
+      photo: ${{ steps.which.outputs.photo }}
+      base: ${{ steps.which.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          everything() { printf 'edit=true\ntitler=true\nphoto=true\n' >> "$GITHUB_OUTPUT"; exit 0; }
+          last=$(gh api "repos/${{ github.repository }}/releases/latest" 2>/dev/null || true)
+          tag=$(jq -r '.tag_name // empty' <<<"$last")
+          sha=$(jq -r '.target_commitish // empty' <<<"$last")
+          echo "base=$tag" >> "$GITHUB_OUTPUT"
+          # Started by hand, no release yet, or its commit unknown: build them all.
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ -z "$tag" ] || ! git cat-file -e "$sha^{commit}" 2>/dev/null; then everything; fi
+          # The last release must have every installer to carry over.
+          for f in Lumora-Studio-Setup.exe latest-edit.json Lumora-Titler-Setup.exe latest-titler.json Lumora-Photo-Setup.exe latest-photo.json; do
+            jq -e --arg f "$f" '.assets | any(.name == $f)' <<<"$last" >/dev/null || everything
+          done
+          git diff --name-only "$sha" "$GITHUB_SHA" | tee changed.txt
+          node scripts/apps-changed.mjs < changed.txt | tee -a "$GITHUB_OUTPUT"
+
   checks:
     name: Tests and checks
     runs-on: ubuntu-latest
@@ -152,6 +185,8 @@ jobs:
   windows-edit:
     name: Lumora Studio installer
     runs-on: windows-latest
+    needs: changes
+    if: needs.changes.outputs.edit == 'true'
     # Built while the checks run (about 12 minutes sooner); nothing is
     # published unless the checks pass (the release needs them).
     env:
@@ -188,6 +223,8 @@ jobs:
   windows-titler:
     name: Lumora Titler installer
     runs-on: windows-latest
+    needs: changes
+    if: needs.changes.outputs.titler == 'true'
     # Built while the checks run (about 12 minutes sooner); nothing is
     # published unless the checks pass (the release needs them).
     env:
@@ -224,6 +261,8 @@ jobs:
   windows-photo:
     name: Lumora Photo installer
     runs-on: windows-latest
+    needs: changes
+    if: needs.changes.outputs.photo == 'true'
     # Built while the checks run (about 12 minutes sooner); nothing is
     # published unless the checks pass (the release needs them).
     env:
@@ -269,6 +308,8 @@ jobs:
     name: End-to-end smoke tests (Windows)
     runs-on: windows-latest
     needs: [windows, windows-edit]
+    # (Lumora's checks run even when Studio was not built this time.)
+    if: always() && needs.windows.result == 'success'
     continue-on-error: true
     timeout-minutes: 120
     env:
@@ -298,6 +339,7 @@ jobs:
           name: Lumora-Setup-windows
           path: installers/lumora
       - uses: actions/download-artifact@v4
+        if: needs.windows-edit.result == 'success'
         with:
           name: Lumora-Studio-Setup-windows
           path: installers/studio
@@ -305,6 +347,7 @@ jobs:
         shell: pwsh
         run: |
           foreach ($p in @(@('lumora', 'LUMORA_INSTALLED', 'Lumora'), @('studio', 'STUDIO_INSTALLED', 'Lumora Studio'))) {
+            if (-not (Test-Path "installers/$($p[0])")) { Write-Host "$($p[2]) was not built this time"; continue }
             $setup = Get-ChildItem "installers/$($p[0])" -Filter *.exe | Select-Object -First 1
             Write-Host "Installing $($setup.Name)"
             Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
@@ -356,8 +399,15 @@ jobs:
   release:
     name: Public download and update
     runs-on: ubuntu-latest
-    needs: [checks, windows, windows-edit, windows-titler, windows-photo]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/festive-curie-637ic2')
+    needs: [changes, checks, windows, windows-edit, windows-titler, windows-photo]
+    # Every check passed and Lumora built; each other app built, or skipped (carried over).
+    if: >-
+      always() && github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/festive-curie-637ic2') &&
+      needs.changes.result == 'success' && needs.checks.result == 'success' && needs.windows.result == 'success' &&
+      (needs.windows-edit.result == 'success' || needs.windows-edit.result == 'skipped') &&
+      (needs.windows-titler.result == 'success' || needs.windows-titler.result == 'skipped') &&
+      (needs.windows-photo.result == 'success' || needs.windows-photo.result == 'skipped')
     permissions:
       contents: write
     env:
@@ -368,14 +418,17 @@ jobs:
           name: Lumora-Setup-windows
           path: lumora
       - uses: actions/download-artifact@v4
+        if: needs.windows-edit.result == 'success'
         with:
           name: Lumora-Studio-Setup-windows
           path: edit
       - uses: actions/download-artifact@v4
+        if: needs.windows-titler.result == 'success'
         with:
           name: Lumora-Titler-Setup-windows
           path: titler
       - uses: actions/download-artifact@v4
+        if: needs.windows-photo.result == 'success'
         with:
           name: Lumora-Photo-Setup-windows
           path: photo
@@ -386,6 +439,9 @@ jobs:
           path: streamdeck
       # Names that never change, so the website's download links always work.
       - name: Name the installers, and say where the updates are
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ needs.changes.outputs.base }}
         run: |
           mkdir -p out
           publish() { # folder, installer name, update file, notes
@@ -400,10 +456,15 @@ jobs:
                 '{version: $v, notes: $n, pub_date: $d, platforms: {"windows-x86_64": {signature: $s, url: $u}}}' > "out/$3"
             fi
           }
+          # Not built this time (nothing in it changed): the last release's
+          # installer and update file, as they are (no update offered).
+          carry() { # installer name, update file
+            gh release download "$BASE" --repo "${{ github.repository }}" -p "$1" -p "$2" -D out --clobber
+          }
           publish lumora Lumora-Setup.exe latest.json "A new version of Lumora."
-          publish edit Lumora-Studio-Setup.exe latest-edit.json "A new version of Lumora Studio."
-          publish titler Lumora-Titler-Setup.exe latest-titler.json "A new version of Lumora Titler."
-          publish photo Lumora-Photo-Setup.exe latest-photo.json "A new version of Lumora Photo."
+          if [ -d edit ]; then publish edit Lumora-Studio-Setup.exe latest-edit.json "A new version of Lumora Studio."; else carry Lumora-Studio-Setup.exe latest-edit.json; fi
+          if [ -d titler ]; then publish titler Lumora-Titler-Setup.exe latest-titler.json "A new version of Lumora Titler."; else carry Lumora-Titler-Setup.exe latest-titler.json; fi
+          if [ -d photo ]; then publish photo Lumora-Photo-Setup.exe latest-photo.json "A new version of Lumora Photo."; else carry Lumora-Photo-Setup.exe latest-photo.json; fi
           cp streamdeck/com.lumora.streamdeck.streamDeckPlugin out/Lumora.streamDeckPlugin
           ls -la out
       - name: Publish it (anyone can download, no account)

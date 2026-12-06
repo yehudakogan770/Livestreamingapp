@@ -31,6 +31,7 @@ export default defineConfig({
       'titler/src/**/*.test.{ts,tsx}',
       'photo/src/**/*.test.{ts,tsx}',
       'companion/src/**/*.test.js',
+      'scripts/**/*.test.ts',
     ],
     setupFiles: ['app/src/test-setup.ts'],
     testTimeout: 20000,
