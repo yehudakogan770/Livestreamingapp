@@ -353,6 +353,9 @@ export class SoundEngine {
       el.preload = 'auto';
       el.src = this.client.mediaUrl(src.kind.path);
       el.onerror = () => {
+        // Only this input's sound as it is now: a player let go of (its source
+        // cleared) reports an error too, which says nothing about the file.
+        if (this.channels.get(src.id) !== ch) return;
         ch.failed = true;
         this.problems.add(src.id);
       };
@@ -400,6 +403,7 @@ export class SoundEngine {
           );
         })
         .catch(() => {
+          if (this.channels.get(src.id) !== ch) return;
           ch.failed = true;
           this.problems.add(src.id);
         });
@@ -413,7 +417,10 @@ export class SoundEngine {
     this.problems.delete(id);
     this.levels.delete(id);
     ch.el?.pause();
-    if (ch.el) ch.el.src = '';
+    if (ch.el) {
+      ch.el.onerror = null;
+      ch.el.src = '';
+    }
     ch.stream?.getTracks().forEach((t) => t.stop());
     ch.pcm?.stop();
     for (const n of [

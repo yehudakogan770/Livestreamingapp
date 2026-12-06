@@ -288,15 +288,15 @@ pub fn video_args(e: &VideoEncode) -> Vec<String> {
     a
 }
 
-/// Input arguments: decoding on the graphics card when a hardware encoder is
-/// used (FFmpeg falls back to the processor by itself if it can't).
+/// Input arguments for what the app sends (its own H.264, already in memory).
+/// Decoded by the processor: it is light work, and asking the graphics card
+/// (`-hwaccel auto`) failed on some laptops with two graphics chips
+/// ("hwaccel initialisation returned error"). The encode itself still runs
+/// on the card.
 #[must_use]
 pub fn decode_args(family: Family) -> Vec<String> {
-    if family.hardware() {
-        s(&["-hwaccel", "auto"])
-    } else {
-        Vec::new()
-    }
+    let _ = family;
+    Vec::new()
 }
 
 /// FFmpeg's words when a video encoder can't start or stops working (the
@@ -587,7 +587,8 @@ mod tests {
         // The processor never does HEVC live.
         e.family = Family::Software;
         assert!(has(&video_args(&e), ["-c:v", "libx264"]));
-        assert_eq!(decode_args(Family::Qsv), ["-hwaccel", "auto"]);
+        assert!(decode_args(Family::Qsv).is_empty(), "never on the card");
+        assert!(decode_args(Family::Nvenc).is_empty());
         assert!(decode_args(Family::Software).is_empty());
     }
 

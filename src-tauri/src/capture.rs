@@ -2217,14 +2217,20 @@ fn explain_stream_error(ffmpeg_said: &str) -> String {
     }
 }
 
-/// The line that says what went wrong, without FFmpeg's "[tcp @ 0x…]" prefix.
+/// The line that says what went wrong, without FFmpeg's "[tcp @ 0x…]" prefix:
+/// the last one that names a failure (FFmpeg ends with the one that stopped
+/// it), passing over notes that stop nothing, such as a graphics-card decoder
+/// it could not use (it then decodes another way).
 fn ffmpeg_detail(ffmpeg_said: &str) -> &str {
     ffmpeg_said
         .lines()
+        .rev()
         .map(|l| l.split_once("] ").map_or(l, |(_, rest)| rest).trim())
         .find(|l| {
             let l = l.to_lowercase();
-            l.contains("fail") || l.contains("error") || l.contains("refused")
+            (l.contains("fail") || l.contains("error") || l.contains("refused"))
+                && !l.contains("hwaccel")
+                && !l.contains("non monotonically")
         })
         .or_else(|| ffmpeg_said.lines().last())
         .unwrap_or("")
@@ -2479,7 +2485,10 @@ mod tests {
         // The WebView sends well above the stream, so the second encode loses nothing.
         assert_eq!(plan.source_kbps, 60_000);
         let a = stream_args(g, Some(&e), 160);
-        assert!(has(&a, ["-hwaccel", "auto"]), "decoded on the card: {a:?}");
+        assert!(
+            !a.contains(&"-hwaccel".to_owned()),
+            "decoded by the processor: {a:?}"
+        );
         assert!(has(
             &a,
             ["-vf", "scale=1920:1080:flags=bicubic,format=nv12"]
@@ -2760,6 +2769,23 @@ mod tests {
         let x = record_args(&plan_record(&s, Family::Software), Path::new("x.mkv"));
         assert!(has(&x, ["-c:v", "libx264"]) && has(&x, ["-crf", "20"]));
         assert!(!x.contains(&"-hwaccel".to_owned()));
+    }
+
+    #[test]
+    fn the_reason_given_is_the_error_that_stopped_ffmpeg_not_a_note_before_it() {
+        let said = "[h264 @ 0x1] Failed setup for format dxva2_vld: hwaccel initialisation returned error.\n\
+                    [flv @ 0x2] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 3 >= 3\n\
+                    [tcp @ 0x3] Connection to tcp://127.0.0.1:1935 failed: Error number -138 occurred\n\
+                    [out#0/flv @ 0x4] Error opening output rtmp://127.0.0.1/live/test: Error number -138 occurred";
+        assert_eq!(
+            ffmpeg_detail(said),
+            "Error opening output rtmp://127.0.0.1/live/test: Error number -138 occurred"
+        );
+        // Only the note: nothing named, so the last line is shown.
+        assert_eq!(
+            ffmpeg_detail("[h264 @ 0x1] Failed setup for format dxva2_vld: hwaccel initialisation returned error.\nExiting normally"),
+            "Exiting normally"
+        );
     }
 
     /// Every option given to an encoder is one this FFmpeg knows (for the

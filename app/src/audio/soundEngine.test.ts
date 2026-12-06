@@ -95,3 +95,45 @@ test('this computer’s sound comes from the app, never from a microphone', asyn
   expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
   sound.dispose();
 });
+
+test('a video’s sound player let go of (the file changed) never marks the new one “no sound”', async () => {
+  const players: (EventTarget & { src: string; onerror: (() => void) | null })[] = [];
+  vi.stubGlobal(
+    'Audio',
+    class extends EventTarget {
+      src = '';
+      onerror: (() => void) | null = null;
+      crossOrigin = '';
+      preload = '';
+      constructor() {
+        super();
+        players.push(this);
+      }
+      pause() {}
+      play() {
+        return Promise.resolve();
+      }
+    },
+  );
+  const add = (path: string) =>
+    demoApply(
+      emptyShow(),
+      { type: 'addSource', source: { id: 'v', name: 'Video', kind: { type: 'video', path, durationS: 10, playback: { playing: false, posS: 0, at: 0 } } } },
+      0,
+    );
+  const sound = new SoundEngine(new DemoClient());
+  sound.setShow(add('a.mp4'));
+  await vi.advanceTimersByTimeAsync(100);
+  const first = players[0]!;
+  const late = first.onerror;
+  sound.setShow(add('b.mp4'));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(players.length).toBeGreaterThan(1);
+  // The old player's error (its source cleared) arrives late.
+  late?.();
+  expect(sound.problems.has('v')).toBe(false);
+  // The new one's own error still counts.
+  players.at(-1)!.onerror?.();
+  expect(sound.problems.has('v')).toBe(true);
+  sound.dispose();
+});

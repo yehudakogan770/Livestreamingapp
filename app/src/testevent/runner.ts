@@ -660,15 +660,18 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
             }
             case 'backup': {
               // A camera on air loses its picture (pretended): the next one in the lineup must go on air, and say so.
-              const [lost, spare] = pics;
+              // Two inputs that have their picture now: one already lost would be switched
+              // away from at once, before the test starts listening for the notice.
+              const working = pics.filter((p) => !(show().noSignal ?? []).includes(p.id));
+              const [lost, spare] = working.length >= 2 ? working : pics;
               if (!lost || !spare) throw new Error('Two inputs with a picture are needed');
               const before = show().event.backup ?? defaultBackup();
               await act({ type: 'updateEvent', patch: { backup: { ...defaultBackup(), lineup: [lost.id, spare.id], screens: ['live'] } } });
               try {
+                const mark = backupLog.lastId();
                 await act({ type: 'cutTo', screen: 'live', sourceId: lost.id });
                 // The cut above is a take of the operator's, which the lineup never overrules straight away.
                 await sleep(MANUAL_GRACE_MS + 500);
-                const mark = backupLog.lastId();
                 const t = Date.now();
                 health.simulate(lost.id, 8000);
                 await waitFor(`${spare.name} to go on air in place of ${lost.name}`, () => show().screens.live.program === spare.id, 6000);
