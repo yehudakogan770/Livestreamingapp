@@ -37,10 +37,19 @@ export function replayExt(type: string): 'mkv' | 'webm' {
   return type.includes('matroska') ? 'mkv' : 'webm';
 }
 
+/**
+ * A piece too short or too small to hold a whole picture (the recorder was
+ * stopped just after it started) can't be opened by the player: the screens
+ * would show black. Pieces overlap, so leaving one out loses nothing.
+ */
+const MIN_PIECE_MS = 500;
+const MIN_PIECE_BYTES = 2048;
+export const playable = (p: Piece) => p.end - p.start >= MIN_PIECE_MS && p.blob.size >= MIN_PIECE_BYTES;
+
 /** The pieces covering the last `ms` before `now`, oldest first. */
 export function piecesFor(pieces: Piece[], ms: number, now: number): Piece[] {
   const from = now - ms;
-  return pieces.filter((p) => p.end > from);
+  return pieces.filter((p) => p.end > from && playable(p));
 }
 
 export class ReplayBuffer {
