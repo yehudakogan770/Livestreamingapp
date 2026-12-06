@@ -14,3 +14,13 @@ test('no two files in the repository differ only in capitals', () => {
   }
   expect(clashes).toEqual([]);
 });
+
+// Windows can't check out a file whose name has < > : " | ? * or ends in a dot or
+// space, or is a reserved device name: every Windows installer build would fail.
+test('every file name can be checked out on Windows', () => {
+  const files = execSync('git ls-files', { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+  // eslint-disable-next-line no-control-regex
+  const bad = files.filter((f) => f.split('/').some((p) => /[<>:"|?*\u0000-\u001f]/.test(p) || /[. ]$/.test(p) || reserved.test(p)));
+  expect(bad).toEqual([]);
+});
