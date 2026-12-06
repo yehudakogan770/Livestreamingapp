@@ -154,3 +154,11 @@ test('a microphone Windows does not allow is told apart from one that is missing
   expect(sound.blocked.has('mic')).toBe(false);
   sound.dispose();
 });
+
+test('a file that can’t be played says why, with the player’s own detail', async () => {
+  const { mediaErrorText } = await import('./soundEngine');
+  expect(mediaErrorText({ code: 4, message: 'DEMUXER_ERROR_NO_SUPPORTED_STREAMS' })).toBe(
+    'The file’s format can’t be played here (DEMUXER_ERROR_NO_SUPPORTED_STREAMS)',
+  );
+  expect(mediaErrorText({ code: 2 })).toBe('The file could not be read');
+});

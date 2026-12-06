@@ -47,7 +47,10 @@ export function SoundWatcher({ show, client }: { show: Show; client?: EngineClie
             key,
             level: 'error',
             title: `${src.name}: no sound`,
-            detail: src.kind.type === 'microphone' ? 'The microphone could not be opened, or it was unplugged.' : 'The sound in this file could not be played.',
+            detail:
+              src.kind.type === 'microphone'
+                ? 'The microphone could not be opened, or it was unplugged.'
+                : `The sound in this file could not be played.${sound.reasons?.get(src.id) ? ` ${sound.reasons.get(src.id)}.` : ''}`,
             fix:
               src.kind.type === 'microphone'
                 ? 'Check its cable and that Lumora is allowed to use it, then choose it again with + Add input.'

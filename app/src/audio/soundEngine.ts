@@ -123,6 +123,8 @@ export class SoundEngine {
   readonly levels = new Map<string, number>();
   /** Channels whose device or file could not be opened. */
   readonly problems = new Set<string>();
+  /** Why a file's sound could not be played, as the player said it (for the problem center). */
+  readonly reasons = new Map<string, string>();
   /** Microphones Windows would not let Lumora open (privacy settings). */
   readonly blocked = new Set<string>();
   /** The Stream mix's loudness (LUFS). */
@@ -361,6 +363,8 @@ export class SoundEngine {
         if (this.channels.get(src.id) !== ch) return;
         ch.failed = true;
         this.problems.add(src.id);
+        const err = el.error;
+        if (err) this.reasons.set(src.id, mediaErrorText(err));
       };
       ch.el = el;
       try {
@@ -421,6 +425,7 @@ export class SoundEngine {
     if (!ch) return;
     this.channels.delete(id);
     this.problems.delete(id);
+    this.reasons.delete(id);
     this.blocked.delete(id);
     this.levels.delete(id);
     ch.el?.pause();
@@ -579,4 +584,17 @@ export class SoundEngine {
       this.levels.set(`mix:${name}`, peak(this.outputs[name].meter, this.buf));
     }
   }
+}
+
+/** A player's error in words, with the browser's own detail when it gives one. */
+export function mediaErrorText(e: { code: number; message?: string }): string {
+  const what =
+    e.code === 4
+      ? 'The file’s format can’t be played here'
+      : e.code === 3
+        ? 'The file could not be decoded'
+        : e.code === 2
+          ? 'The file could not be read'
+          : 'Playing it was stopped';
+  return e.message ? `${what} (${e.message})` : what;
 }

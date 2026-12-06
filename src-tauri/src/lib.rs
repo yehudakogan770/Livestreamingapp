@@ -902,7 +902,63 @@ fn save_replay(
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not keep the replay: {e}"))?;
     let path = dir.join(safe.trim_start_matches('.'));
     std::fs::write(&path, bytes).map_err(|e| format!("Could not keep the replay: {e}"))?;
-    Ok(path.to_string_lossy().into_owned())
+    Ok(state
+        .ffmpeg
+        .as_deref()
+        .and_then(|f| as_mp4(f, &path))
+        .unwrap_or(path)
+        .to_string_lossy()
+        .into_owned())
+}
+
+/// What FFmpeg is asked to make of a replay piece: the same picture in an
+/// MP4 (with its length written, so players can seek it), the sound as AAC.
+fn replay_mp4_args(input: &std::path::Path, output: &std::path::Path) -> Vec<String> {
+    let mut a: Vec<String> = ["-hide_banner", "-nostdin", "-y", "-i"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    a.push(input.to_string_lossy().into_owned());
+    for s in [
+        "-map",
+        "0",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-movflags",
+        "+faststart",
+    ] {
+        a.push(s.to_owned());
+    }
+    a.push(output.to_string_lossy().into_owned());
+    a
+}
+
+/// A replay piece as the WebView's recorder makes it (Matroska, no length
+/// written, which its own players can't always open) put in an MP4 without
+/// encoding the picture again: a fraction of a second. None: kept as it is.
+fn as_mp4(ffmpeg: &std::path::Path, path: &std::path::Path) -> Option<std::path::PathBuf> {
+    if path.extension().and_then(|e| e.to_str()) != Some("mkv") {
+        return None;
+    }
+    let out = path.with_extension("mp4");
+    let ok = capture::quiet(ffmpeg)
+        .args(replay_mp4_args(path, &out))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if ok && std::fs::metadata(&out).is_ok_and(|m| m.len() > 0) {
+        let _ = std::fs::remove_file(path);
+        Some(out)
+    } else {
+        let _ = std::fs::remove_file(&out);
+        None
+    }
 }
 
 /// Keep a slide picture (a PDF page, rendered by the control window) with
@@ -1845,7 +1901,23 @@ fn smoke_test(app: tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{data_url_problem, save_csv_file, snapshot_name};
+    use super::{as_mp4, data_url_problem, replay_mp4_args, save_csv_file, snapshot_name};
+
+    #[test]
+    fn a_replay_piece_goes_into_an_mp4_without_encoding_the_picture_again() {
+        let a = replay_mp4_args(std::path::Path::new("r.mkv"), std::path::Path::new("r.mp4"));
+        let at = |k: &str| a.iter().position(|x| x == k).map(|i| a[i + 1].as_str());
+        assert_eq!(at("-i"), Some("r.mkv"));
+        assert_eq!(at("-c:v"), Some("copy"));
+        assert_eq!(at("-c:a"), Some("aac"));
+        assert_eq!(a.last().map(String::as_str), Some("r.mp4"));
+        // Not Matroska: left alone (WebM plays as it is).
+        assert!(as_mp4(
+            std::path::Path::new("ffmpeg"),
+            std::path::Path::new("r.webm")
+        )
+        .is_none());
+    }
 
     #[test]
     fn results_are_saved_only_as_csv_files() {
