@@ -358,6 +358,22 @@ fn open_event(
     Ok(())
 }
 
+/// Copy the event and every file it uses into one folder (to move it to
+/// another computer). The event open now stays as it is.
+#[tauri::command]
+async fn collect_event(
+    folder: String,
+    state: State<'_, AppState>,
+) -> Result<events::Collected, String> {
+    let show = lock(&state).show().clone();
+    let name = show.event.name.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        events::collect(&show, std::path::Path::new(&folder), &name)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Save the event to a file; from then on that file is kept up to date.
 #[tauri::command]
 fn save_event_as(
@@ -1558,6 +1574,7 @@ pub fn run() {
             open_outputs,
             open_output,
             close_output,
+            collect_event,
             toggle_output_full,
             open_multiview,
             open_planner,

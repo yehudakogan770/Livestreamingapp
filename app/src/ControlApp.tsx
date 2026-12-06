@@ -224,6 +224,16 @@ function ControlApp() {
     () => void client.saveEventAs().then((p) => p && setNotice(`Saved. Lumora keeps “${baseName(p)}” up to date from now on.`), fail),
     [client, fail],
   );
+  const collect = useCallback(
+    () =>
+      void client.collectEvent().then((c) => {
+        if (!c) return;
+        const files = c.copied === 1 ? '1 file' : `${c.copied} files`;
+        const gone = c.missing.length ? ` ${c.missing.length === 1 ? '1 file was' : `${c.missing.length} files were`} not found.` : '';
+        setNotice(`Collected the event and ${files} into “${baseName(c.event)}” and its media folder.${gone}`);
+      }, fail),
+    [client, fail],
+  );
   // The Lumora team's account sees every tool, the Jewish ones too (set before anything asks).
   setAdminSeesAll(!!access?.admin);
   const jewishOn = jewishToolsOn(show, jewish);
@@ -236,6 +246,9 @@ function ControlApp() {
       { label: 'New event', onClick: () => setConfirmNew(true) },
       { label: 'Open event…', onClick: () => open() },
       { label: files.current ? 'Save a copy as…' : 'Save event as…', onClick: saveAs },
+      ...(client.live
+        ? [{ label: 'Collect event into a folder…', hint: 'Copies its videos, pictures and sounds too, to take it to another computer', onClick: collect }]
+        : []),
     ];
     if (files.recent.length) {
       event.push(null);
@@ -502,6 +515,7 @@ function ControlApp() {
     files,
     open,
     saveAs,
+    collect,
     textSize,
     jewish,
     showMouse,

@@ -56,6 +56,16 @@ export interface Display {
 export type MediaKind = 'video' | 'image' | 'audio' | 'pdf' | 'font';
 
 /** The open event's file and the recent list. */
+/** What "Collect event into a folder" did. */
+export interface Collected {
+  /** The event file in the folder (it uses the copies). */
+  event: string;
+  /** Files copied into its media folder. */
+  copied: number;
+  /** Files the event uses that were not found. */
+  missing: string[];
+}
+
 export interface EventFiles {
   current: string | null;
   recent: string[];
@@ -296,6 +306,8 @@ export interface EngineClient {
   openEvent(path?: string): Promise<boolean>;
   /** Save the event to a file the operator chooses. Resolves the path, or null if canceled. */
   saveEventAs(): Promise<string | null>;
+  /** Choose a folder and copy the event and every file it uses into it; null when no folder was chosen. */
+  collectEvent(): Promise<Collected | null>;
 
   // ----- phone remote -----
   /** Called with the remote's status, now and on every change. */
@@ -692,6 +704,11 @@ class TauriClient implements EngineClient {
     } catch (e) {
       throw new Error(String(e));
     }
+  }
+  async collectEvent(): Promise<Collected | null> {
+    const folder = await this.pickFolder();
+    if (!folder) return null;
+    return invoke<Collected>('collect_event', { folder });
   }
 
   watchRemote(onChange: (s: RemoteStatus) => void): () => void {
@@ -1129,6 +1146,9 @@ export class DemoClient implements EngineClient {
   }
 
   saveEventAs(): Promise<string | null> {
+    return Promise.reject(new EngineError({ code: 'unavailable' }));
+  }
+  collectEvent(): Promise<Collected | null> {
     return Promise.reject(new EngineError({ code: 'unavailable' }));
   }
 

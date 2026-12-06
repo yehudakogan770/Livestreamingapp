@@ -34,6 +34,8 @@ Tip: Press Ctrl + K to find any command by typing what you want to do (“lower 
 
 4. Event → Save event as…: keep everything (inputs, titles, looks, cameras’ settings) in one file. Event → Open event… brings it back next time.
 
+5. Moving to another computer? Event → Collect event into a folder… copies the event and every video, picture, sound and font it uses into one folder (the files go in its media folder). Copy that folder over and open the event file in it.
+
 Tip: Lumora keeps working without the internet. Only streaming and the audience internet link need it.
 
 ## Adding inputs (cameras, videos, pictures…)
