@@ -777,17 +777,7 @@ export function BroadcastProvider({ show, client, children }: { show: Show; clie
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [schedule, client, start, setSchedule]);
-  useReportProblem(
-    schedule
-      ? {
-          key: 'schedule',
-          level: 'warning',
-          title: `Going live by itself at ${timeText(schedule.at)}`,
-          detail: `The stream starts at ${timeText(schedule.at - schedule.earlyMin * 60_000)} with the countdown on screen; at ${timeText(schedule.at)} what is lined up in Next goes on air. Keep Lumora open.`,
-          action: { label: 'Cancel it', run: () => setSchedule(null) },
-        }
-      : null,
-  );
+  // A planned start is not a problem: the LIVE button shows it (LIVE AT …) and cancels it.
   const value = useMemo<Broadcast>(
     () => ({
       status,

@@ -1344,6 +1344,9 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label().starts_with("page-") {
                     api.prevent_close();
+                } else if let Some(screen) = window.label().strip_prefix("output-") {
+                    // Closed on purpose (its X): not a problem to report.
+                    let _ = window.app_handle().emit("output-closed-by-hand", screen);
                 } else if window.label() == "control" {
                     // Lumora asks before it closes (a stream or recording
                     // would end). A window that cannot answer still closes.

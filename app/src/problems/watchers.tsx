@@ -2,7 +2,8 @@
 // output windows, displays, the engine) and report to the problem center.
 
 import { useEffect, useRef } from 'react';
-import type { EngineClient } from '../engine/client';
+import { listen } from '@tauri-apps/api/event';
+import { isInsideLumora, type EngineClient } from '../engine/client';
 import type { ScreenId } from '../engine/types/ScreenId';
 import type { Show } from '../engine/types/Show';
 import { useSound } from '../audio/SoundContext';
@@ -70,6 +71,13 @@ export function OutputWatcher({ show, client, open, onOpenOutputs }: { show: Sho
   const store = useProblemStore();
   const me = useRef(Symbol('outputs')).current;
   const before = useRef<ScreenId[]>([]);
+
+  // An output closed with its own X was closed on purpose: not a problem.
+  useEffect(() => {
+    if (!isInsideLumora()) return;
+    const stop = listen<ScreenId>('output-closed-by-hand', (e) => expectedCloses.add(e.payload));
+    return () => void stop.then((f) => f());
+  }, []);
 
   useEffect(() => {
     if (!store) return;
