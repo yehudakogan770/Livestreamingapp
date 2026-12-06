@@ -48,6 +48,9 @@ const PHONE_QUEUE: usize = 32;
 const PAGE: &str = include_str!("../remote/index.html");
 const SCRIPT: &str = include_str!("../remote/remote.js");
 const STYLE: &str = include_str!("../remote/remote.css");
+/// Lets a phone add the remote to its home screen as an app.
+const MANIFEST: &str = include_str!("../remote/manifest.webmanifest");
+const ICON: &str = include_str!("../remote/icon.svg");
 /// Scene names for the stage visuals (the same file the screens use).
 const VOTE_PAGE: &str = include_str!("../remote/vote.html");
 /// The speaker's slides page (see `speaker.rs`).
@@ -1089,6 +1092,10 @@ fn handle(shared: &Shared, mut request: Request) {
             respond(request, 200, "text/javascript; charset=utf-8", SCRIPT)
         }
         (Method::Get, "/remote.css") => respond(request, 200, "text/css; charset=utf-8", STYLE),
+        (Method::Get, "/manifest.webmanifest") => {
+            respond(request, 200, "application/manifest+json", MANIFEST)
+        }
+        (Method::Get, "/icon.svg") => respond(request, 200, "image/svg+xml", ICON),
         (Method::Get, "/banks.json") => respond(request, 200, "application/json", BANKS),
         // The speaker's slides page (its PIN is asked for by the page).
         (Method::Get, "/slides" | "/slides/") => {
@@ -3079,6 +3086,16 @@ mod tests {
         let (status, page) = request(port, "GET", "/", "", "");
         assert_eq!(status, 200);
         assert!(page.contains("remote.js"));
+        assert!(page.contains("manifest.webmanifest"));
+        // Added to a phone's home screen, it opens like an app.
+        let (status, manifest) = request(port, "GET", "/manifest.webmanifest", "", "");
+        assert_eq!(status, 200);
+        let m: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(m["display"], "standalone");
+        assert_eq!(
+            request(port, "GET", m["icons"][0]["src"].as_str().unwrap(), "", "").0,
+            200
+        );
         let (status, body) = request(port, "GET", "/api/show", &st.pin, "");
         assert_eq!(status, 200);
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();

@@ -110,6 +110,9 @@ jobs:
       - run: npm ci
       - name: Engine tests on Windows
         run: cargo test --workspace
+        env:
+          # A crash in a test shows where it happened.
+          RUST_BACKTRACE: 1
       - name: Version, signing and FFmpeg
         shell: bash
         run: scripts/ci-windows.sh src-tauri/tauri.conf.json src-tauri

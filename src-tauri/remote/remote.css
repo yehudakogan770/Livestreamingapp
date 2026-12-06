@@ -542,17 +542,60 @@ main {
   font-size: 1.4em;
 }
 
+/* ---- what this phone shows ---- */
+[data-part].is-off {
+  display: none !important;
+}
+.parts {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.parts label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.parts input {
+  width: 20px;
+  height: 20px;
+  accent-color: #d6d8dc;
+}
+
 /* ---- web page ---- */
+.web__box {
+  position: relative;
+  margin-top: 10px;
+  border-radius: var(--radius);
+  background: #000;
+}
+.web__wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+  pointer-events: none;
+}
 .web__pic {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  margin-top: 10px;
   border-radius: var(--radius);
-  background: #000;
   object-fit: contain;
+  /* Unseen until its first picture has come (no broken-picture mark). */
+  opacity: 0;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.web__pic.is-ready {
+  opacity: 1;
 }
 
 /* ---- countdown ---- */

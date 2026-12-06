@@ -402,6 +402,45 @@
         .join('') || '<div class="note">No inputs yet. Add them on the computer.</div>';
   }
 
+  /** The parts of the remote a phone can leave out (Customize). */
+  const PARTS = /** @type {const} */ ([
+    ['switch', 'TAKE, CUT and BLANK'],
+    ['inputs', 'Inputs'],
+    ['presets', 'Presets and their buttons'],
+    ['ovs', 'Overlay buttons'],
+    ['cues', 'Run of show (NEXT CUE)'],
+    ['media', 'Play / pause the video on air'],
+    ['sli', 'Slideshow (next slide)'],
+    ['web', 'Web page (tap, scroll, reload)'],
+    ['pes', '12 Pesukim'],
+    ['vis', 'Stage visuals'],
+    ['panic', 'PANIC button'],
+    ['timer', 'Countdown tab'],
+    ['stage', 'Stage tab (monitor messages)'],
+    ['slides', 'Slides tab (speaker clicker)'],
+  ]);
+  const PARTS_KEY = 'lumora.remote.hide';
+
+  /** @returns {string[]} */
+  function hiddenParts() {
+    try {
+      const v = JSON.parse(read(PARTS_KEY) ?? '[]');
+      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Hide the parts left out on this phone; a left-out tab that was open goes back to Screens. */
+  function applyParts() {
+    const off = new Set(hiddenParts());
+    for (const el of document.querySelectorAll('[data-part]')) el.classList.toggle('is-off', off.has(/** @type {HTMLElement} */ (el).dataset.part ?? ''));
+    for (const box of document.querySelectorAll('[data-pick]'))
+      /** @type {HTMLInputElement} */ (box).checked = !off.has(/** @type {HTMLElement} */ (box).dataset.pick ?? '');
+    const open = document.querySelector('.tabs__btn--on');
+    if (open?.classList.contains('is-off')) /** @type {HTMLElement | null} */ (document.querySelector('[data-tab="screens"]'))?.click();
+  }
+
   /** The web page input on air (or else in Next) on the screen controlled here. */
   function webTarget() {
     const sc = show?.screens[screen];
@@ -425,6 +464,9 @@
     } else if (!id && webTimer) {
       clearInterval(webTimer);
       webTimer = null;
+      $('web-wait').hidden = false;
+      $('web-pic').classList.remove('is-ready');
+      /** @type {HTMLImageElement} */ ($('web-pic')).removeAttribute('src');
     }
   }
 
@@ -540,6 +582,24 @@
       void login();
     });
 
+    // Customize: the parts this phone shows (the rest are hidden here only).
+    $('parts').innerHTML = PARTS.map(([id, label]) => `<label><input type="checkbox" data-pick="${id}" /> ${esc(label)}</label>`).join('');
+    $('parts').addEventListener('change', (e) => {
+      const box = /** @type {HTMLInputElement} */ (e.target);
+      const id = box.dataset.pick;
+      if (!id) return;
+      const off = new Set(hiddenParts());
+      if (box.checked) off.delete(id);
+      else off.add(id);
+      write(PARTS_KEY, JSON.stringify([...off]));
+      applyParts();
+    });
+    on('parts-all', () => {
+      write(PARTS_KEY, '[]');
+      applyParts();
+    });
+    applyParts();
+
     for (const b of document.querySelectorAll('[data-tab]')) {
       b.addEventListener('click', () => {
         const tab = /** @type {HTMLElement} */ (b).dataset.tab;
@@ -586,6 +646,11 @@
       const ch = Number(/** @type {HTMLElement | null} */ (el)?.dataset.overlay);
       const o = show?.overlays[ch];
       if (o) void send({ type: 'setOverlayOn', channel: ch, value: !o.on });
+    });
+    // The first picture can take a moment (the computer draws it once asked).
+    $('web-pic').addEventListener('load', () => {
+      $('web-wait').hidden = true;
+      $('web-pic').classList.add('is-ready');
     });
     $('web-pic').addEventListener('click', (e) => {
       // The picture shows the page fitted inside it (bars around a page of another shape).

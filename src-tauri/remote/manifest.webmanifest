@@ -1,0 +1,12 @@
+{
+  "name": "Lumora Remote",
+  "short_name": "Lumora",
+  "description": "Run the show from your phone: TAKE, inputs, presets, the countdown and stage messages.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#171717",
+  "theme_color": "#171717",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
