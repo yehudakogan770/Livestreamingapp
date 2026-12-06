@@ -95,6 +95,14 @@ Competitor coverage (honest counts kept in `docs/COMPETITORS-*.md`):
    `ignore` on Windows; CI now sets `RUST_BACKTRACE=1` for the Windows tests.
    Run it by hand on Windows (`cargo test -p lumora-vst3-host -- --ignored`)
    to find the cause, then remove the `ignore`.
+0b. **Event web pages need database update 11** (2026-12-06). Lumora's
+   Event → Event web page… and the pages at lumoraproduction.com/<name>
+   (`docs/404.html` + `docs/event.js`) use `supabase/update-11-event-pages.sql`.
+   Owner steps: 1. Open supabase.com → the Lumora project → SQL Editor →
+   New query. 2. Open `supabase/update-11-event-pages.sql` on GitHub, copy all
+   of it, paste it in, press Run. 3. It says "Success". Until then the dialog
+   shows the database's error and no page can be made (the rest of Lumora is
+   unaffected).
 1. **Supabase project is unreachable** — on 2026-10-19 the address
    `vtlrrhctnwktnaxtdopz.supabase.co` stopped resolving (DNS "no such
    domain"); keep-awake last succeeded 2026-10-16. Owner must open

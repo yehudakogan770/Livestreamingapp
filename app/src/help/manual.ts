@@ -268,6 +268,21 @@ export const MANUAL: Topic[] = [
     ],
   },
   {
+    id: 'event-page',
+    title: 'Event web page (countdown and live video)',
+    keywords: 'event page website web page link countdown starts in watch online viewers embed own website powered by lumora youtube',
+    body: [
+      'Each event can have its own page at lumoraproduction.com/your-event: the event’s name, logo and colors, a countdown (“Starts in 20 min”), then the live video, then “Thanks for watching.” The video comes from the event’s YouTube live stream, so any number of people can watch without slowing anything down.',
+      '1. Event → Event web page… (you need to be signed in to Lumora).',
+      '2. Choose the link name (letters, numbers and dashes), the title, a second line, the start time and a message for before it starts.',
+      '3. YouTube live video: filled in by itself when a YouTube broadcast is set up in Recording and streaming; otherwise paste the watch link.',
+      '4. Pick the countdown color, the background and, if you like, a logo (a web address of a picture). Press Publish.',
+      '5. Copy link shares the page. “Copy code for your website” gives a small piece of code that shows the page on the event’s own website.',
+      '• The video shows from the start time for a few hours. “Live now” shows it straight away; turning it off after the start ends the page with “Thanks for watching.”',
+      '• Viewers’ pages check for changes every 30 seconds. The link name can’t change once published: delete the page and make a new one.',
+    ],
+  },
+  {
     id: 'encoders',
     title: 'Encoders and quality',
     keywords:

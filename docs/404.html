@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lumora</title>
+    <meta name="theme-color" content="#0b0c0f" />
+    <meta name="robots" content="noindex" />
+    <!-- Any address the site doesn't have comes here: an event's own page, or "Page not found". -->
+    <link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      @font-face {
+        font-family: 'Archivo';
+        font-style: normal;
+        font-weight: 400 800;
+        font-stretch: 100% 125%;
+        font-display: swap;
+        src: url('/fonts/archivo-latin.woff2') format('woff2');
+      }
+      :root {
+        --event-bg: #0b0c0f;
+        --event-accent: #4fb3bf;
+        --text: #f3f1ed;
+        --muted: #a3a5ab;
+        --line: rgba(255, 255, 255, 0.12);
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: var(--event-bg);
+        color: var(--text);
+        font-family: 'Archivo', 'Segoe UI', system-ui, sans-serif;
+        opacity: 0;
+        transition: opacity 0.4s ease;
+      }
+      body.is-ready {
+        opacity: 1;
+      }
+      main {
+        flex: 1;
+        width: min(1100px, 100%);
+        margin: 0 auto;
+        padding: 40px 16px 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        text-align: center;
+      }
+      .fade {
+        opacity: 0;
+        transition: opacity 0.4s ease;
+      }
+      .fade.is-on {
+        opacity: 1;
+      }
+      #logo {
+        max-height: 88px;
+        max-width: min(320px, 70vw);
+        object-fit: contain;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(28px, 5vw, 52px);
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      #subtitle {
+        margin: 0;
+        font-size: clamp(16px, 2.4vw, 22px);
+        color: var(--muted);
+      }
+      #when {
+        margin: 8px 0 0;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      #count {
+        margin: 6px 0;
+        font-size: clamp(32px, 7vw, 72px);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--event-accent);
+      }
+      #message,
+      #wait {
+        margin: 0;
+        max-width: 640px;
+        font-size: 17px;
+        line-height: 1.5;
+        white-space: pre-line;
+      }
+      #video {
+        /* As big as fits with the title and footer still on screen. */
+        width: min(100%, calc((100vh - 250px) * 16 / 9));
+        min-width: min(100%, 320px);
+        aspect-ratio: 16 / 9;
+        background: #000;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      #video iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+      }
+      footer {
+        padding: 16px;
+        text-align: center;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      footer a,
+      #missing a {
+        color: var(--text);
+      }
+      #missing h1 {
+        font-size: clamp(26px, 4vw, 40px);
+      }
+      #missing p {
+        color: var(--muted);
+        margin: 0;
+      }
+      /* On the event's own website: only the event. */
+      body.is-embed main {
+        padding: 0;
+        width: 100%;
+      }
+      body.is-embed footer,
+      body.is-embed #logo {
+        display: none;
+      }
+      body.is-embed #video {
+        width: min(100%, calc(100vh * 16 / 9));
+        border: 0;
+        border-radius: 0;
+      }
+      body.is-embed main {
+        min-height: 100vh;
+      }
+      body.is-embed.is-live #title,
+      body.is-embed.is-live #subtitle {
+        display: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        body,
+        .fade {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="event" hidden>
+      <img id="logo" alt="" hidden />
+      <h1 id="title" class="fade" hidden></h1>
+      <p id="subtitle" class="fade" hidden></p>
+      <p id="when" class="fade" hidden></p>
+      <p id="count" class="fade" role="timer" aria-live="off" hidden></p>
+      <div id="video" class="fade" hidden></div>
+      <p id="wait" class="fade" hidden></p>
+      <p id="message" class="fade" hidden></p>
+    </main>
+    <main id="missing" hidden>
+      <h1>Page not found</h1>
+      <p>This address isn't on the Lumora site. Check the link, or go to the <a href="/">home page</a>.</p>
+    </main>
+    <footer><a href="/">Powered by Lumora</a></footer>
+    <script type="module" src="/event.js"></script>
+  </body>
+</html>

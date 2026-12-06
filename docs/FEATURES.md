@@ -254,7 +254,7 @@ Built from the Stage Visuals Live project (`modules/stage-visuals`).
 - ★ Stream to several sites at once (YouTube, Facebook, custom RTMP, RTMPS or SRT)
 - ★ Stream health: bitrate, dropped frames, connection status
 - ★ Automatic reconnect if the internet drops (backing off 2 s → 30 s, “Reconnecting (3)…” on the LIVE button; the recording never stops)
-- ◆ **Lumora stream page**: each event gets a branded viewer page
+- ◆ **Event web page** (lumoraproduction.com/<name>): the event's name, logo and colors, a countdown, then the YouTube live video (any number of viewers), then a thank-you; “Powered by Lumora”; code to put it on the event's own website (Event → Event web page…)
 - ◆ Backup server per destination (YouTube's built in), switched to when the main one fails / ⬜ backup internet connection
 - ○ Live captions (offline speech-to-text)
 

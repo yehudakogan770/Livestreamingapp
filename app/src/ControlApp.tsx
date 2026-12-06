@@ -13,6 +13,7 @@ import { AboutHost, openAbout } from './components/About';
 import { CircleHelp, Layers, LibraryBig, ListChecks, Radio, Search, SquarePlus, Spotlight, Type } from 'lucide-react';
 import { CommandPalette, menuEntries, showEntries } from './views/CommandPalette';
 import { Gate, useAccess, useFeature } from './auth/Gate';
+import { authOn } from './auth/config';
 import { UpdateBar, checkForUpdates, goBackAVersion } from './components/UpdateBar';
 import { jewishToolsOn, loadJewishTools, saveJewishTools, setAdminSeesAll } from './engine/jewishTools';
 import { loadShowMouse, saveShowMouse } from './engine/outputMouse';
@@ -54,6 +55,7 @@ import './styles.css';
 
 // Windows opened now and then: loaded the first time they open.
 const BrandDialog = lazyPart(() => import('./views/BrandDialog').then((m) => m.BrandDialog));
+const EventPageDialog = lazyPart(() => import('./views/EventPageDialog').then((m) => m.EventPageDialog));
 const RemoteDialog = lazyPart(() => import('./views/RemoteDialog').then((m) => m.RemoteDialog));
 const ControlApiDialog = lazyPart(() => import('./views/ControlApiDialog').then((m) => m.ControlApiDialog));
 const CaptionsDialog = lazyPart(() => import('./captions/CaptionsDialog').then((m) => m.CaptionsDialog));
@@ -112,6 +114,7 @@ function ControlApp() {
   );
   // The event setup opens by itself until it has been answered once, and from the Event menu.
   const [setupOpen, setSetupOpen] = useState(false);
+  const [eventPageOpen, setEventPageOpen] = useState(false);
   const [brandOpen, setBrandOpen] = useState(false);
   // Signed in (when Lumora's sign-in is on): who, and the Lumora team's approvals.
   const { access, signOut } = useAccess();
@@ -241,6 +244,7 @@ function ControlApp() {
     const event: MenuItem[] = [
       { label: 'Event setup…', onClick: () => setSetupOpen(true) },
       { label: 'Event look (branding)…', onClick: () => setBrandOpen(true) },
+      { label: 'Event web page…', hint: 'A countdown, then the live video, at lumoraproduction.com', onClick: () => setEventPageOpen(true) },
       ...(jewishOn ? [{ label: 'Zmanim and Shabbos…', onClick: () => setZmanimOpen(true) }] : []),
       null,
       { label: 'New event', onClick: () => setConfirmNew(true) },
@@ -654,6 +658,7 @@ function ControlApp() {
       {peopleOpen && <PeopleDialog onClose={() => setPeopleOpen(false)} />}
       {accountOpen && access && <AccountDialog access={access} onClose={() => setAccountOpen(false)} />}
       {brandOpen && show && <BrandDialog show={show} client={client} onClose={() => setBrandOpen(false)} />}
+      {eventPageOpen && show && <EventPageDialog show={show} client={client} signedIn={authOn() && !!access} onClose={() => setEventPageOpen(false)} />}
       {apiOpen && <ControlApiDialog onClose={() => setApiOpen(false)} />}
       {operatorsOpen && <OperatorsDialog onClose={() => setOperatorsOpen(false)} />}
       {joinOpen && <JoinDialog onClose={() => setJoinOpen(false)} />}
