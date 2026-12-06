@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { frameFor, maxZoom, shotToView, stepShot, WIDE, worthMoving } from './vision';
 
 const person = (x: number, y = 0.2, w = 0.1, h = 0.6) => ({ x, y, w, h });
@@ -59,5 +59,13 @@ describe('the safety net', () => {
     for (let i = 0; i < 40; i++) noteCost(60, 1000);
     expect(visionPaused(1000)).toBe(true);
     expect(visionPaused(1000 + 31_000)).toBe(false);
+  });
+
+  it('one slow call (a model setting itself up) does not pause them', async () => {
+    vi.resetModules();
+    const { noteCost, visionPaused } = await import('./vision');
+    noteCost(1200, 5000);
+    for (let i = 0; i < 10; i++) noteCost(12, 5000 + i * 33);
+    expect(visionPaused(6000)).toBe(false);
   });
 });

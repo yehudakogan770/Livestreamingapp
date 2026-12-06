@@ -102,56 +102,101 @@ interface Models {
   detector: ObjectDetector | null;
 }
 
-let models: Promise<Models> | null = null;
-let failed = false;
+type Kind = keyof Models;
 
-async function load(): Promise<Models> {
-  const mp = await import('@mediapipe/tasks-vision');
-  const files = await mp.FilesetResolver.forVisionTasks(new URL('mediapipe', document.baseURI).href);
-  const make = async <T>(f: (delegate: 'GPU' | 'CPU') => Promise<T>): Promise<T | null> => {
-    try {
-      return await f('GPU');
-    } catch {
-      try {
-        return await f('CPU');
-      } catch {
-        return null;
-      }
-    }
-  };
-  const segmenter = await make((delegate) =>
-    mp.ImageSegmenter.createFromOptions(files, {
-      baseOptions: { modelAssetPath: new URL('models/selfie_segmenter.tflite', document.baseURI).href, delegate },
-      runningMode: 'VIDEO',
-      outputCategoryMask: false,
-      outputConfidenceMasks: true,
-    }),
-  );
-  const detector = await make((delegate) =>
-    mp.ObjectDetector.createFromOptions(files, {
-      baseOptions: { modelAssetPath: new URL('models/efficientdet_lite0.tflite', document.baseURI).href, delegate },
-      runningMode: 'VIDEO',
-      categoryAllowlist: ['person'],
-      scoreThreshold: 0.35,
-      maxResults: 8,
-    }),
-  );
-  return { segmenter, detector };
+let failed = false;
+const loading: Partial<Record<Kind, Promise<unknown>>> = {};
+const loaded: Models = { segmenter: null, detector: null };
+/** Each model was tried (true: done, with or without success). */
+const tried: Record<Kind, boolean> = { segmenter: false, detector: false };
+
+let fileset: Promise<{
+  mp: typeof import('@mediapipe/tasks-vision');
+  files: Awaited<ReturnType<typeof import('@mediapipe/tasks-vision').FilesetResolver.forVisionTasks>>;
+}> | null = null;
+function mediapipe() {
+  fileset ??= (async () => {
+    const mp = await import('@mediapipe/tasks-vision');
+    const files = await mp.FilesetResolver.forVisionTasks(new URL('mediapipe', document.baseURI).href);
+    return { mp, files };
+  })();
+  return fileset;
 }
 
-/** The models, loading them the first time (null while loading, or if they can't run here). */
-function ready(): Models | null {
+async function make<T>(f: (delegate: 'GPU' | 'CPU') => Promise<T>): Promise<T | null> {
+  try {
+    return await f('GPU');
+  } catch {
+    try {
+      return await f('CPU');
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
+ * The first call to a model sets it up on the graphics card, which takes a
+ * moment: it is done once on a tiny blank picture right after loading, so it
+ * never lands on a live frame (and never counts as the computer being busy).
+ */
+function warmUp(run: (c: HTMLCanvasElement) => void): void {
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    c.getContext('2d')?.fillRect(0, 0, 64, 64);
+    run(c);
+  } catch {
+    // A model that fails here fails on a real frame too, and is left alone then.
+  }
+}
+
+async function load(kind: Kind): Promise<void> {
+  const { mp, files } = await mediapipe();
+  if (kind === 'segmenter') {
+    const m = await make((delegate) =>
+      mp.ImageSegmenter.createFromOptions(files, {
+        baseOptions: { modelAssetPath: new URL('models/selfie_segmenter.tflite', document.baseURI).href, delegate },
+        runningMode: 'VIDEO',
+        outputCategoryMask: false,
+        outputConfidenceMasks: true,
+      }),
+    );
+    if (m) warmUp((c) => m.segmentForVideo(c, stamp()).close());
+    loaded.segmenter = m;
+  } else {
+    const m = await make((delegate) =>
+      mp.ObjectDetector.createFromOptions(files, {
+        baseOptions: { modelAssetPath: new URL('models/efficientdet_lite0.tflite', document.baseURI).href, delegate },
+        runningMode: 'VIDEO',
+        categoryAllowlist: ['person'],
+        scoreThreshold: 0.35,
+        maxResults: 8,
+      }),
+    );
+    if (m) warmUp((c) => m.detectForVideo(c, stamp()));
+    loaded.detector = m;
+  }
+}
+
+/**
+ * A model, loading it the first time it is wanted (null while loading, or if
+ * it can't run here). Only the models in use are loaded: background removal
+ * alone never loads the person finder, and the other way around.
+ */
+function ready(kind: Kind): ImageSegmenter | ObjectDetector | null {
   if (failed) return null;
-  if (!models) {
-    models = load();
-    models.then(
-      (m) => (loaded = m),
-      () => (failed = true),
+  if (!loading[kind]) {
+    loading[kind] = load(kind).then(
+      () => (tried[kind] = true),
+      () => {
+        tried[kind] = true;
+        failed = true;
+      },
     );
   }
-  return loaded;
+  return loaded[kind];
 }
-let loaded: Models | null = null;
 
 /**
  * The safety net: when the models take too long (the computer is too busy),
@@ -166,7 +211,9 @@ let pausedUntil = 0;
 export const visionPaused = (now = performance.now()) => now < pausedUntil;
 /** Note how long one model call took; too long on average pauses them all. */
 export function noteCost(ms: number, now = performance.now()): void {
-  cost = cost * 0.9 + ms * 0.1;
+  // One slow call (a new picture size, the graphics card busy for a moment)
+  // never pauses them by itself: only calls that stay slow do.
+  cost = cost * 0.9 + Math.min(ms, BUSY_MS * 3) * 0.1;
   if (cost > BUSY_MS) {
     pausedUntil = now + PAUSE_MS;
     cost = 0;
@@ -224,8 +271,11 @@ export class InputVision {
       this.shot = WIDE;
       return;
     }
-    const m = ready();
-    if (!m) return;
+    const m = {
+      segmenter: bg.mode !== 'keep' ? (ready('segmenter') as ImageSegmenter | null) : null,
+      detector: af.enabled ? (ready('detector') as ObjectDetector | null) : null,
+    };
+    if (!m.segmenter && !m.detector) return;
     const still = moving === undefined ? !(el instanceof HTMLVideoElement) : !moving;
     try {
       // The mask, up to 30 times a second (a still picture: once); half as often while the computer is very busy.
@@ -292,4 +342,4 @@ export class InputVision {
 export const usesVision = (bg: Background | undefined, af: AutoFrame | undefined) => (bg?.mode ?? 'keep') !== 'keep' || !!af?.enabled;
 
 /** The models can't run on this computer (shown to the operator). */
-export const visionFailed = () => failed || (loaded !== null && !loaded.segmenter && !loaded.detector);
+export const visionFailed = () => failed || (tried.segmenter && !loaded.segmenter) || (tried.detector && !loaded.detector);

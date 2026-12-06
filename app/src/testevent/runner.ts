@@ -391,11 +391,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
     opts.userDrive,
     async ({ folder, undo, replays }) => {
       const rec0 = bc();
-      // The provider's own copy of the settings follows the test's (and comes back after).
-      undo.add('reload the recording settings', async () => {
-        const s = await client.captureSettings();
-        await deps.broadcast()?.saveSettings(s);
-      });
+      // The provider's own copy of the settings follows the test's; it is
+      // reloaded after the person's settings are put back (afterRestore).
       await bc().saveSettings(await client.captureSettings());
       if (rec0.rehearsal) rec0.setRehearsal(false);
 
@@ -1049,7 +1046,10 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
       if (!recording.probe && !recording.error) recording.error = steps.at(-1)?.error ?? 'The recording could not be checked';
     },
     async () => {
-      // After the event is back: let the screens catch up.
+      // After the event is back: the settings screen gets the person's own
+      // settings again (a stale test copy saved later would put the test's
+      // destination in place of theirs), then the screens catch up.
+      await deps.broadcast()?.saveSettings(await client.captureSettings());
       await new Promise((r) => setTimeout(r, 300));
     },
   );

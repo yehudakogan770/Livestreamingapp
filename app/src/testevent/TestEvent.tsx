@@ -68,7 +68,7 @@ export function TestEventDialog({ show, client, onClose }: { show: Show; client:
   const blocked = !isInsideLumora()
     ? 'The test event runs in Lumora itself, not in the browser demo.'
     : (unifiedBlocksTestEvent() ?? cannotStart(broadcast?.status));
-  const ownDestinations = (broadcast?.settings.destinations ?? []).filter((d) => d.enabled && d.url.trim() && !d.vertical);
+  const ownDestinations = (broadcast?.settings.destinations ?? []).filter((d) => d.enabled && d.url.trim() && !d.vertical && !d.id.startsWith('lumora-test'));
   const realReady = !opts.realDestination || confirmReal;
 
   const start = useCallback(async () => {

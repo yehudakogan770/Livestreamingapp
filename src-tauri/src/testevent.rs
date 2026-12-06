@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use lumora_engine::persist::{load_json, save_json};
 use lumora_engine::Show;
@@ -23,6 +24,25 @@ static RESTORED_AT_START: AtomicBool = AtomicBool::new(false);
 /// a port nothing listens on). A rehearsal sends nothing anyway; this makes
 /// sure the person's real destinations can never be reached by the test.
 pub const LOCAL_SINK: &str = "rtmp://127.0.0.1:1/lumora-test";
+
+/// A destination the test event made (its local sink or a receiver on this
+/// computer), never one of the person's own.
+fn is_test_sink(d: &Destination) -> bool {
+    d.id.starts_with("lumora-test") && d.url.starts_with("rtmp://127.0.0.1:")
+}
+
+/// The settings without any destination the test made. Outside a test they
+/// must never be saved: an older Lumora could leave the test's destination in
+/// place of the person's own.
+pub fn without_test_sinks(mut s: CaptureSettings) -> CaptureSettings {
+    s.destinations.retain(|d| !is_test_sink(d));
+    s
+}
+
+/// True while a test event is running (its restore marker is there).
+pub fn running(dir: &Path) -> bool {
+    te::read_marker(dir).is_some()
+}
 
 /// The recording settings while the test runs: the person's picture quality
 /// and bitrates, the test folder, no NDI, and only the local sink as a
@@ -121,7 +141,7 @@ pub fn test_event_begin(
     if te::read_marker(&state.dir).is_some() {
         return Err("A test event is already running.".to_owned());
     }
-    let own_settings = state.capture.settings();
+    let own_settings = without_test_sinks(state.capture.settings());
     let base = if user_drive {
         state.capture.folder()
     } else {
@@ -260,9 +280,12 @@ pub fn test_event_cleanup(
 
 // ----- the stream test: local receivers -----
 
+/// A local receiver: FFmpeg listening on a port, started again each time a
+/// stream ends (an RTMP listener takes one connection), so a stream that
+/// reconnects is still received. Each connection writes its own part.
 struct Receiver {
-    child: std::process::Child,
-    file: PathBuf,
+    stop: Arc<Mutex<Option<std::time::Instant>>>,
+    thread: std::thread::JoinHandle<()>,
 }
 
 static RECEIVERS: std::sync::Mutex<Vec<Receiver>> = std::sync::Mutex::new(Vec::new());
@@ -271,6 +294,81 @@ fn receivers() -> std::sync::MutexGuard<'static, Vec<Receiver>> {
     RECEIVERS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The file for the n-th connection: the first is `file` itself.
+fn part_path(file: &Path, n: usize) -> PathBuf {
+    if n <= 1 {
+        return file.to_path_buf();
+    }
+    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = file.extension().unwrap_or_default().to_string_lossy();
+    file.with_file_name(format!("{stem}-part{n}.{ext}"))
+}
+
+/// After the receiver stops: the biggest part (the longest connection) ends
+/// up as `file`, the one the test checks; the other parts are removed.
+fn keep_biggest(file: &Path, parts: usize) {
+    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    let best = (1..=parts)
+        .map(|n| part_path(file, n))
+        .max_by_key(|p| size(p))
+        .unwrap_or_else(|| file.to_path_buf());
+    if best != file && size(&best) > size(file) {
+        let _ = std::fs::rename(&best, file);
+    }
+    for n in 2..=parts {
+        let _ = std::fs::remove_file(part_path(file, n));
+    }
+}
+
+fn start_receiver(ffmpeg: PathBuf, port: u16, file: PathBuf) -> Result<Receiver, String> {
+    let spawn = move |out: &Path| {
+        crate::capture::quiet(&ffmpeg)
+            .args(te::receiver_args(port, out))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+    };
+    let mut child = spawn(&file).map_err(|e| format!("The test receiver could not start: {e}"))?;
+    let stop: Arc<Mutex<Option<std::time::Instant>>> = Arc::new(Mutex::new(None));
+    let flag = stop.clone();
+    let thread = std::thread::spawn(move || {
+        let mut parts = 1;
+        loop {
+            let deadline = *flag
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let exited = matches!(child.try_wait(), Ok(Some(_)));
+            match deadline {
+                // Stopping: let FFmpeg finish its file, up to the deadline.
+                Some(d) => {
+                    // Still waiting for a connection that never came: nothing to finish.
+                    let idle = !part_path(&file, parts).exists();
+                    if !exited && (idle || std::time::Instant::now() >= d) {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                    if exited || idle || std::time::Instant::now() >= d {
+                        break;
+                    }
+                }
+                // The stream ended (or dropped): listen again for the next connection.
+                None if exited => {
+                    parts += 1;
+                    match spawn(&part_path(&file, parts)) {
+                        Ok(c) => child = c,
+                        Err(_) => break,
+                    }
+                }
+                None => {}
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        keep_biggest(&file, parts);
+    });
+    Ok(Receiver { stop, thread })
 }
 
 /// A local stream receiver: where Lumora streams to, and where it keeps what it got.
@@ -307,17 +405,7 @@ pub fn test_event_receivers(
         } else {
             "received.flv"
         });
-        let child = crate::capture::quiet(&ffmpeg)
-            .args(te::receiver_args(port, &file))
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|e| format!("The test receiver could not start: {e}"))?;
-        receivers().push(Receiver {
-            child,
-            file: file.clone(),
-        });
+        receivers().push(start_receiver(ffmpeg.clone(), port, file.clone())?);
         let (url, key) = te::receiver_url(port);
         destinations.push(Destination {
             id: format!("lumora-test-{port}"),
@@ -356,19 +444,14 @@ pub fn test_event_receivers(
 /// Waits (up to `wait`) for the receivers to finish their files, then stops them.
 fn stop_receivers(wait: std::time::Duration) {
     let deadline = std::time::Instant::now() + wait;
-    let mut all = std::mem::take(&mut *receivers());
-    for r in &mut all {
-        while std::time::Instant::now() < deadline {
-            if matches!(r.child.try_wait(), Ok(Some(_))) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(200));
-        }
-        if !matches!(r.child.try_wait(), Ok(Some(_))) {
-            let _ = r.child.kill();
-            let _ = r.child.wait();
-        }
-        let _ = &r.file;
+    let all = std::mem::take(&mut *receivers());
+    for r in &all {
+        *r.stop
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(deadline);
+    }
+    for r in all {
+        let _ = r.thread.join();
     }
 }
 
@@ -626,6 +709,38 @@ fn open_command(p: &Path, reveal: bool) -> std::process::Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stream_that_reconnected_keeps_its_longest_part() {
+        let dir = std::env::temp_dir().join(format!("lumora-te-parts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("received.flv");
+        std::fs::write(&file, b"short").unwrap();
+        std::fs::write(part_path(&file, 2), b"the longer connection").unwrap();
+        std::fs::write(part_path(&file, 3), b"x").unwrap();
+        assert_eq!(part_path(&file, 2), dir.join("received-part2.flv"));
+        keep_biggest(&file, 3);
+        assert_eq!(std::fs::read(&file).unwrap(), b"the longer connection");
+        assert!(!part_path(&file, 2).exists() && !part_path(&file, 3).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_test_destination_left_in_the_settings_is_taken_out() {
+        let own = CaptureSettings {
+            destinations: vec![Destination {
+                id: "yt".into(),
+                url: "rtmp://a.rtmp.youtube.com/live2".into(),
+                ..Destination::default()
+            }],
+            ..CaptureSettings::default()
+        };
+        let leaked = test_settings(&own, Path::new("/rec/x"));
+        assert!(without_test_sinks(leaked).destinations.is_empty());
+        let kept = without_test_sinks(own);
+        assert_eq!(kept.destinations.len(), 1);
+        assert_eq!(kept.destinations[0].id, "yt");
+    }
 
     #[test]
     fn the_test_never_reaches_real_destinations() {

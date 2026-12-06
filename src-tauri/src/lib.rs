@@ -642,6 +642,13 @@ fn set_capture_settings(
     settings: capture::CaptureSettings,
     state: State<'_, AppState>,
 ) -> capture::CaptureSettings {
+    // Outside a test event, a destination the test made is never saved (a
+    // screen still holding the test's copy must not replace the person's own).
+    let settings = if testevent::running(&state.dir) {
+        settings
+    } else {
+        testevent::without_test_sinks(settings)
+    };
     state.capture.set_settings(settings)
 }
 
@@ -1449,6 +1456,15 @@ pub fn run() {
             if lumora_testevent::read_marker(&dir).is_some() {
                 testevent::restore_at_start(&dir, &mut show, &capture);
                 store.save(show.clone(), 0);
+            }
+            // An older Lumora could leave the test's destination in the settings.
+            let settings = capture.settings();
+            if settings
+                .destinations
+                .iter()
+                .any(|d| d.id.starts_with("lumora-test"))
+            {
+                capture.set_settings(testevent::without_test_sinks(settings));
             }
             let library = library::Library::new(&dir);
             let media = media::Media::new(&dir);
