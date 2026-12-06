@@ -89,7 +89,8 @@ jobs:
   windows:
     name: Windows installer
     runs-on: windows-latest
-    needs: checks
+    # Built while the checks run (about 12 minutes sooner); nothing is
+    # published unless the checks pass (the release needs them).
     env:
       # Each build is a new version, so the app's Update button sees it.
       LUMORA_VERSION: 0.1.${{ github.run_number }}
@@ -151,7 +152,8 @@ jobs:
   windows-edit:
     name: Lumora Studio installer
     runs-on: windows-latest
-    needs: checks
+    # Built while the checks run (about 12 minutes sooner); nothing is
+    # published unless the checks pass (the release needs them).
     env:
       LUMORA_VERSION: 0.1.${{ github.run_number }}
       SIGNING_KEY_AS_PASTED: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -186,7 +188,8 @@ jobs:
   windows-titler:
     name: Lumora Titler installer
     runs-on: windows-latest
-    needs: checks
+    # Built while the checks run (about 12 minutes sooner); nothing is
+    # published unless the checks pass (the release needs them).
     env:
       LUMORA_VERSION: 0.1.${{ github.run_number }}
       SIGNING_KEY_AS_PASTED: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -221,7 +224,8 @@ jobs:
   windows-photo:
     name: Lumora Photo installer
     runs-on: windows-latest
-    needs: checks
+    # Built while the checks run (about 12 minutes sooner); nothing is
+    # published unless the checks pass (the release needs them).
     env:
       LUMORA_VERSION: 0.1.${{ github.run_number }}
       SIGNING_KEY_AS_PASTED: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -352,7 +356,7 @@ jobs:
   release:
     name: Public download and update
     runs-on: ubuntu-latest
-    needs: [windows, windows-edit, windows-titler, windows-photo]
+    needs: [checks, windows, windows-edit, windows-titler, windows-photo]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/festive-curie-637ic2')
     permissions:
       contents: write

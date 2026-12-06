@@ -140,7 +140,20 @@ function ControlApp() {
   useEffect(() => saveJewishTools(jewish), [jewish]);
   const [showMouse, setShowMouse] = useState(loadShowMouse);
   useEffect(() => saveShowMouse(showMouse), [showMouse]);
-  useEffect(() => applyTextSize(textSize), [textSize]);
+  useEffect(() => {
+    void applyTextSize(textSize);
+    // Fit (and every size) follows the window as it is resized or moved to another screen.
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      clearTimeout(t);
+      t = setTimeout(() => void applyTextSize(textSize), 120);
+    };
+    window.addEventListener('resize', again);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('resize', again);
+    };
+  }, [textSize]);
   // Find a command (Ctrl + K).
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Ctrl + / Ctrl − / Ctrl 0, like any app.
@@ -150,7 +163,7 @@ function ControlApp() {
       if ((e.key === 'k' || e.key === 'K') && !e.shiftKey && !e.altKey) setPaletteOpen((o) => !o);
       else if (e.key === '=' || e.key === '+') setTextSize((t) => stepTextSize(t, 1));
       else if (e.key === '-') setTextSize((t) => stepTextSize(t, -1));
-      else if (e.key === '0') setTextSize('large');
+      else if (e.key === '0') setTextSize('auto');
       else return;
       e.preventDefault();
     };
