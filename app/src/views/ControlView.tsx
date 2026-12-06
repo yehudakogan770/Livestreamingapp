@@ -456,33 +456,36 @@ export function ControlView({
               }}
             />
           )}
-          {pesukimOut && (
-            <div className="control__pesukim">
-              <PesukimCard show={show} act={act} screen={screen} client={client} wide />
-            </div>
-          )}
           {screen !== 'monitor' && (
             <section className="inputs-area" ref={bottomRef}>
-              <div className="inputs-area__grid" style={{ order: bottomOrder('inputs') }}>
-                {arr('bottom', 'inputs', 'Inputs')}
-                <div className="phead">
-                  <LayoutGrid aria-hidden="true" />
-                  <span className="phead__title">Inputs</span>
-                  <span className="phead__meta">{screenInputs(show, screen).length}</span>
-                  <span className="phead__hint">Click: line up in Next · Double-click: straight to air</span>
+              {/* The Pesukim panel (when out) sits above the inputs, half as wide as the window: the mixer beside them runs up past it. */}
+              <div className="inputs-area__col" style={{ order: bottomOrder('inputs') }}>
+                {pesukimOut && (
+                  <div className="control__pesukim">
+                    <PesukimCard show={show} act={act} screen={screen} client={client} wide />
+                  </div>
+                )}
+                <div className="inputs-area__grid">
+                  {arr('bottom', 'inputs', 'Inputs')}
+                  <div className="phead">
+                    <LayoutGrid aria-hidden="true" />
+                    <span className="phead__title">Inputs</span>
+                    <span className="phead__meta">{screenInputs(show, screen).length}</span>
+                    <span className="phead__hint">Click: line up in Next · Double-click: straight to air</span>
+                  </div>
+                  <PresetButtons show={show} act={act} showAll={showAll} onShowAll={setShowAll} />
+                  <InputGrid
+                    show={show}
+                    screen={screen}
+                    client={client}
+                    act={act}
+                    onAdd={() => {
+                      setAddStart({});
+                      setAdding(true);
+                    }}
+                    only={onlyInputs}
+                  />
                 </div>
-                <PresetButtons show={show} act={act} showAll={showAll} onShowAll={setShowAll} />
-                <InputGrid
-                  show={show}
-                  screen={screen}
-                  client={client}
-                  act={act}
-                  onAdd={() => {
-                    setAddStart({});
-                    setAdding(true);
-                  }}
-                  only={onlyInputs}
-                />
               </div>
               {arranging && (
                 <Splitter
@@ -691,8 +694,8 @@ function useFitLayout() {
       // width allows, with the TAKE column `centreW` wide.
       const monH = (centreW: number) => padV + chrome + Math.max(0, monW + (centre.offsetWidth - centreW) / 2) * (9 / 16);
       const inputsMin = Math.min(260, Math.max(150, H * 0.26));
-      // The Pesukim panel (when out) sits between the top and the inputs.
-      const pesukim = w.querySelector<HTMLElement>(':scope > .control__pesukim')?.offsetHeight ?? 0;
+      // The Pesukim panel (when out) sits above the inputs: they need its room too.
+      const pesukim = w.querySelector<HTMLElement>('.control__pesukim')?.offsetHeight ?? 0;
       const room = H - inputsMin - pesukim;
       // The card (countdown, slides…) never makes the top taller than the
       // monitors need: it scrolls in the room there is. Only a short top
@@ -715,6 +718,11 @@ function useFitLayout() {
         w.style.setProperty('--stage-h', `${h}px`);
         w.classList.toggle('is-side', useSide);
       }
+      // On short windows the overlay buttons under the on-air monitor can
+      // run below the top: the mixer starts under them, never over them.
+      const ov = stage.querySelector<HTMLElement>('.mon--pgm .ovbar');
+      const spill = ov ? Math.max(0, Math.ceil(ov.getBoundingClientRect().bottom - stage.getBoundingClientRect().bottom)) : 0;
+      if (`${spill}px` !== w.style.getPropertyValue('--stage-spill')) w.style.setProperty('--stage-spill', `${spill}px`);
     };
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);

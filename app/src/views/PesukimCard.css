@@ -369,11 +369,8 @@
 /* ---- in the strip above the inputs: everything in one row ---- */
 .control__pesukim {
   flex: 0 0 auto;
-  /* Half the window wide, so it takes no more room than it needs. */
-  width: 50%;
-  min-width: 620px;
-  max-width: 100%;
-  padding: 8px 8px 0;
+  /* Above the inputs, as wide as they are (about half the window): the mixer runs up beside it. */
+  min-width: 0;
 }
 .pk--wide {
   display: grid;
