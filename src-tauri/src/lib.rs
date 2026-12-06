@@ -22,6 +22,7 @@ mod outputs;
 mod perf;
 mod ptz;
 mod remote;
+mod rollback;
 mod seats;
 mod selftest;
 mod speaker;
@@ -1242,6 +1243,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(rollback::Rollback::default())
         .plugin(tauri_plugin_process::init())
         .on_window_event(|window, event| {
             // A web page's window stays open while its input exists (closing it
@@ -1405,6 +1407,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_ready,
+            rollback::update_previous_find,
+            rollback::update_previous_install,
             titler_host::cmd::titler_library_dir,
             titler_host::cmd::titler_library_list,
             titler_host::cmd::titler_read,

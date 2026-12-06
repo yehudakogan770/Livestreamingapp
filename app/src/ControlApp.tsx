@@ -13,7 +13,7 @@ import { AboutHost, openAbout } from './components/About';
 import { CircleHelp, Layers, LibraryBig, ListChecks, Radio, Search, SquarePlus, Spotlight, Type } from 'lucide-react';
 import { CommandPalette, menuEntries, showEntries } from './views/CommandPalette';
 import { Gate, useAccess, useFeature } from './auth/Gate';
-import { UpdateBar, checkForUpdates } from './components/UpdateBar';
+import { UpdateBar, checkForUpdates, goBackAVersion } from './components/UpdateBar';
 import { jewishToolsOn, loadJewishTools, saveJewishTools } from './engine/jewishTools';
 import { TEXT_SIZES, applyTextSize, loadTextSize, stepTextSize, type TextSize } from './components/textSize';
 import { ScreenSelector } from './components/ScreenSelector';
@@ -466,6 +466,7 @@ function ControlApp() {
       { label: 'How to use Lumora', onClick: () => sendCommand({ type: 'help' }) },
       { label: 'Keyboard shortcuts', onClick: () => sendCommand({ type: 'shortcuts' }) },
       { label: 'Check for updates…', onClick: checkForUpdates },
+      { label: 'Go back to the previous version…', onClick: goBackAVersion },
       { label: 'Check this computer…', hint: 'Can this computer handle a live event?', onClick: openSystemCheck },
       null,
       ...(reportFeature ? [{ label: 'Report a problem…', hint: 'Tell the Lumora team what went wrong', onClick: openProblemReport }, null] : []),

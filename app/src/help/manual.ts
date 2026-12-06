@@ -564,6 +564,7 @@ export const MANUAL: Topic[] = [
       '• Ctrl + / Ctrl −: bigger / smaller text · Esc: close a window without saving',
       'Help → Keyboard shortcuts has the full list.',
       'Help → Check for updates: when a new Lumora is out, click Update now (not during an event). It installs and opens again by itself. Lumora also checks a few seconds after it opens.',
+      'Help → Go back to the previous version: if something stopped working after an update, Lumora installs the version before it (checked the same way as an update) and opens again. Update again any time.',
     ],
   },
 ];
