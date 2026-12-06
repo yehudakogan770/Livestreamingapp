@@ -1280,6 +1280,7 @@ function apply(s: Show, a: Action, now: number) {
       if (p.showClock !== undefined) m.showClock = p.showClock;
       if (p.showTimer !== undefined) m.showTimer = p.showTimer;
       if (p.showLyrics !== undefined) m.showLyrics = p.showLyrics;
+      if (p.showVideo !== undefined) m.showVideo = p.showVideo;
       if (p.textSize !== undefined) m.textSize = p.textSize;
       if (p.clock24h !== undefined) m.clock24h = p.clock24h;
       if (p.wrapUpS !== undefined) m.wrapUpS = Math.min(3600, Math.max(0, Math.round(p.wrapUpS)));

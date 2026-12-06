@@ -98,7 +98,7 @@ export function BrowserCard({ show, source, act, client, onClose }: { show: Show
               </button>
             </form>
             <div className="brc__stage" style={{ aspectRatio: `${page.width} / ${page.height}` }}>
-              <BrowserView id={source.id} page={page} client={client} fit="contain" />
+              <BrowserView id={source.id} page={page} client={client} fit="contain" clickable />
             </div>
             <div className="brc__status">
               <span>
@@ -120,7 +120,7 @@ export function BrowserCard({ show, source, act, client, onClose }: { show: Show
                 <button type="button" className={`btn${clicking ? ' is-on' : ''}`} onClick={() => click(!clicking)} disabled={page.viewOnly}>
                   {clicking ? 'Done — send the page window back' : 'Bring the page window to the front'}
                 </button>
-                <span className="field__note">Log in, scroll or click on the page in its own window. The screens follow what it shows.</span>
+                <span className="field__note">Click and scroll on the page above. To type or log in, bring its window to the front. With “Show the mouse on the screens” on (Settings), its buttons can be pressed on the screen too.</span>
               </>
             ) : (
               <span className="field__note">Click and scroll on the page above.</span>

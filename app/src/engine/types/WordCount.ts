@@ -3,4 +3,4 @@
 /**
  * A word sent to a word cloud and how many phones sent it.
  */
-export type WordCount = { text: string; count: number };
+export type WordCount = { text: string, count: number, };

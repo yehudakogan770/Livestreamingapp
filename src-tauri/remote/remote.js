@@ -341,6 +341,19 @@
       $('vis-looks').innerHTML = v.looks.map((l, i) => (l ? `<button type="button" class="btn" data-look="${i}">Look ${i + 1}</button>` : '')).join('');
     }
 
+    // A web page on air (or in Next) here: its picture to tap, scroll, back, reload.
+    const webId = webTarget();
+    const web = source(webId);
+    $('web').hidden = web?.kind.type !== 'browser';
+    if (web?.kind.type === 'browser') {
+      $('web-tag').textContent = webId === sc.program ? 'ON AIR' : 'NEXT';
+      $('web-tag').className = webId === sc.program ? 'tag tag--air' : 'tag tag--next';
+      $('web-name').textContent = web.name;
+      $('web-note').hidden = !web.kind.viewOnly;
+      $('web-keys').hidden = web.kind.viewOnly;
+    }
+    refreshWebPicture();
+
     // The 12 Pesukim, when on air (or in Next) here: one big button for the next word.
     const pesId = pesukimOf(sc.program) ? sc.program : pesukimOf(sc.preview) ? sc.preview : null;
     const pes = pesukimOf(pesId);
@@ -387,6 +400,47 @@
           return `<button type="button" class="${cls}" data-source="${esc(s.id)}"${sw}><span class="tile__kind">${kindLabel(s)}</span>${esc(s.name)}</button>`;
         })
         .join('') || '<div class="note">No inputs yet. Add them on the computer.</div>';
+  }
+
+  /** The web page input on air (or else in Next) on the screen controlled here. */
+  function webTarget() {
+    const sc = show?.screens[screen];
+    if (!sc) return null;
+    return kindOf(sc.program) === 'browser' ? sc.program : kindOf(sc.preview) === 'browser' ? sc.preview : null;
+  }
+
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let webTimer = null;
+  /** Keep the web page's picture fresh (about once a second) while it shows here. */
+  function refreshWebPicture() {
+    const id = webTarget();
+    const load = () => {
+      const now = webTarget();
+      if (!now || document.hidden) return;
+      /** @type {HTMLImageElement} */ ($('web-pic')).src = `/api/picture?id=${encodeURIComponent(now)}&pin=${encodeURIComponent(pin)}&t=${Date.now()}`;
+    };
+    if (id && !webTimer) {
+      load();
+      webTimer = setInterval(load, 1000);
+    } else if (!id && webTimer) {
+      clearInterval(webTimer);
+      webTimer = null;
+    }
+  }
+
+  /** A web page command (tap, scroll, back, reload): the computer does it on the page. @param {Record<string, unknown>} command */
+  async function pageCommand(command) {
+    const id = webTarget();
+    if (!id) return;
+    try {
+      const res = await call('/api/app', { method: 'POST', body: JSON.stringify({ ...command, id }) });
+      if (res.ok) return;
+      const err = await res.json().catch(() => ({}));
+      if (res.status === 401 || res.status === 429) return needPin(describe(err));
+      toast(typeof err.error === 'string' ? err.error : 'The page did not take that.');
+    } catch {
+      toast('Could not reach the computer. Check the Wi-Fi.');
+    }
   }
 
   /** @param {Source} s */
@@ -533,6 +587,24 @@
       const o = show?.overlays[ch];
       if (o) void send({ type: 'setOverlayOn', channel: ch, value: !o.on });
     });
+    $('web-pic').addEventListener('click', (e) => {
+      // The picture shows the page fitted inside it (bars around a page of another shape).
+      const r = /** @type {HTMLElement} */ (e.currentTarget).getBoundingClientRect();
+      const src = source(webTarget());
+      const page = src?.kind;
+      if (page?.type !== 'browser' || !r.width || !r.height) return;
+      const scale = (src?.fit === 'cover' ? Math.max : Math.min)(r.width / page.width, r.height / page.height);
+      const w = page.width * scale;
+      const h = page.height * scale;
+      const x = (e.clientX - r.left - (r.width - w) / 2) / w;
+      const y = (e.clientY - r.top - (r.height - h) / 2) / h;
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) void pageCommand({ command: 'page', x, y });
+    });
+    on('web-up', () => void pageCommand({ command: 'page', x: 0.5, y: 0.5, scroll: -400 }));
+    on('web-down', () => void pageCommand({ command: 'page', x: 0.5, y: 0.5, scroll: 400 }));
+    on('web-back', () => void pageCommand({ command: 'pageNav', how: 'back' }));
+    on('web-reload', () => void pageCommand({ command: 'pageNav', how: 'reload' }));
+    document.addEventListener('visibilitychange', refreshWebPicture);
     const sliId = () => {
       const sc = show?.screens[screen];
       if (!sc) return null;

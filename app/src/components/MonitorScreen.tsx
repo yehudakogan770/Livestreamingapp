@@ -9,6 +9,7 @@ import { mainCountdown } from '../engine/countdowns';
 import { clockTime, hasPlace, zmanimOn } from '../engine/zmanim';
 import { PrompterView } from './PrompterView';
 import { monitorPesukim } from '../engine/pesukim';
+import { monitorVideo } from '../engine/monitorWords';
 import './MonitorScreen.css';
 
 const SIZE: Record<TextSize, number> = { s: 0.55, m: 0.75, l: 1, xl: 1.3 };
@@ -105,6 +106,14 @@ export function MonitorScreen({ show }: { show: Show }) {
       )}
     </div>
   );
+  // A video on air on the Live Screen: how long it has left.
+  const vid = monitorVideo(show, now);
+  const video = vid && (
+    <div className={`mscreen__cell mscreen__timer${vid.urgent ? ' is-urgent' : vid.paused ? ' is-paused' : ''}`} data-video-left>
+      <span className="mscreen__tag">{vid.tag}</span>
+      <span className="mscreen__num">{vid.text}</span>
+    </div>
+  );
   const msg = (
     <div ref={msgBox} className={`mscreen__msgbox${nextLines ? ' mscreen__msgbox--song' : ''}`}>
       <div ref={msgText} className="mscreen__message" dir="auto" style={{ ['--size' as string]: SIZE[m.textSize], whiteSpace: song ? 'pre-line' : undefined }}>
@@ -124,10 +133,11 @@ export function MonitorScreen({ show }: { show: Show }) {
     body = message ? (
       <div className="mscreen__full">
         {msg}
-        {(clock || timer) && (
+        {(clock || timer || video) && (
           <div className="mscreen__strip">
             {clock}
             {timer}
+            {video}
           </div>
         )}
       </div>
@@ -135,16 +145,18 @@ export function MonitorScreen({ show }: { show: Show }) {
       <div className="mscreen__full mscreen__full--idle">
         {clock}
         {timer}
+        {video}
       </div>
     );
   } else {
     body = (
       <div className={`mscreen__${m.layout}`}>
         <div className="mscreen__area">{msg}</div>
-        {(clock || timer) && (
+        {(clock || timer || video) && (
           <div className="mscreen__side">
             {clock}
             {timer}
+            {video}
           </div>
         )}
       </div>

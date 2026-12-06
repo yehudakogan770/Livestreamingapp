@@ -3,4 +3,4 @@
 /**
  * What a poll asks for.
  */
-export type PollKind = 'choice' | 'words' | 'rating';
+export type PollKind = "choice" | "words" | "rating";

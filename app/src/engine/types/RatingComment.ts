@@ -3,11 +3,8 @@
 /**
  * A comment sent with a rating (seen by the operator, and in the export).
  */
-export type RatingComment = {
-  /**
-   * 1 – 5.
-   */
-  stars: number;
-  text: string;
-  at: number;
-};
+export type RatingComment = { 
+/**
+ * 1 – 5.
+ */
+stars: number, text: string, at: number, };

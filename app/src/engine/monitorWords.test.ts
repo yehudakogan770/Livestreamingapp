@@ -102,3 +102,30 @@ test('the 12 Pesukim on air show on the monitor: the word, how it sounds and wha
   expect(monitorModel(s, 1_000_000).message).toBe('Two minutes');
   expect(monitorModel(s, 1_000_000).nextTag).toBe('NEXT');
 });
+
+test('a video on air shows how long it has left on the monitor (not when it loops or is turned off)', () => {
+  const s = show();
+  s.monitor.messageOn = false;
+  s.sources.push({
+    id: 'v',
+    name: 'Opening film',
+    looping: false,
+    kind: { type: 'video', path: 'a.mp4', durationS: 95, playback: { playing: true, posS: 0, at: 1_000_000 } },
+  } as never);
+  expect(monitorModel(s, 1_000_000).video).toBe(null);
+  s.screens.live.program = 'v';
+  const m = monitorModel(s, 1_010_000);
+  expect(m.video).toMatchObject({ text: '1:25', tag: 'VIDEO LEFT', urgent: false });
+  expect(monitorModel(s, 1_085_000).video?.urgent).toBe(true);
+  for (const layout of ['full', 'stack', 'split'] as const) {
+    s.monitor.layout = layout;
+    const { ctx, words } = recorder();
+    drawMonitorWords(ctx, 1920, 1080, s, 1_010_000);
+    expect(words).toEqual(expect.arrayContaining(['VIDEO LEFT', '1:25']));
+  }
+  (s.sources.at(-1) as { looping: boolean }).looping = true;
+  expect(monitorModel(s, 1_010_000).video).toBe(null);
+  (s.sources.at(-1) as { looping: boolean }).looping = false;
+  s.monitor.showVideo = false;
+  expect(monitorModel(s, 1_010_000).video).toBe(null);
+});

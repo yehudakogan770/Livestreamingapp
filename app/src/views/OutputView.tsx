@@ -11,7 +11,7 @@ import { ProgramView } from '../components/ScreenView';
 import { SafeBoundary } from '../components/SafeBoundary';
 import { StageContext } from '../engine/CountdownContext';
 import { useTestProbe } from '../testevent/outputProbe';
-import { useOutputMouse } from '../engine/outputMouse';
+import { ScreenMouse, useOutputMouse } from '../engine/outputMouse';
 import './OutputView.css';
 
 /**
@@ -53,32 +53,34 @@ export function OutputView({ screen }: { screen: ScreenId }) {
   const mouse = useOutputMouse();
   const show = snapshot?.show;
   return (
-    <div className={`output${mouse ? ' is-mouse' : ''}`} onDoubleClick={toggleFull}>
-      <SafeBoundary audience>
-        <StageContext.Provider
-          value={
-            show
-              ? {
-                  event: show.event,
-                  mediaUrl: (p) => client.mediaUrl(p),
-                  sources: show.sources,
-                  visuals: show.visuals,
-                  data: dataValues(show.data),
-                  screens: show.screens,
-                  noSignal: show.noSignal,
-                }
-              : null
-          }
-        >
-          {show &&
-            (screen === 'monitor' ? (
-              <MonitorScreen show={show} />
-            ) : (
-              // Only the Live output plays sound; it is the one that goes to the stream.
-              <ProgramView show={show} screen={screen} client={client} audience />
-            ))}
-        </StageContext.Provider>
-      </SafeBoundary>
+    <div className={`output${mouse.show ? ' is-mouse' : ''}`} onDoubleClick={toggleFull}>
+      <ScreenMouse.Provider value={mouse.allowed && screen !== 'monitor'}>
+        <SafeBoundary audience>
+          <StageContext.Provider
+            value={
+              show
+                ? {
+                    event: show.event,
+                    mediaUrl: (p) => client.mediaUrl(p),
+                    sources: show.sources,
+                    visuals: show.visuals,
+                    data: dataValues(show.data),
+                    screens: show.screens,
+                    noSignal: show.noSignal,
+                  }
+                : null
+            }
+          >
+            {show &&
+              (screen === 'monitor' ? (
+                <MonitorScreen show={show} />
+              ) : (
+                // Only the Live output plays sound; it is the one that goes to the stream.
+                <ProgramView show={show} screen={screen} client={client} audience />
+              ))}
+          </StageContext.Provider>
+        </SafeBoundary>
+      </ScreenMouse.Provider>
     </div>
   );
 }

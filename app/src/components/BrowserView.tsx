@@ -1,7 +1,8 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useContext, useEffect, useState, type CSSProperties } from 'react';
 import type { EngineClient } from '../engine/client';
 import type { BrowserInput } from '../engine/types/BrowserInput';
-import { browserInfo, servedUrl, type BrowserInfo } from '../engine/browser';
+import { browserInfo, pageSpot, servedUrl, type BrowserInfo } from '../engine/browser';
+import { ScreenMouse } from '../engine/outputMouse';
 
 const fill: CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%' };
 
@@ -30,6 +31,7 @@ export function BrowserView({
   fit,
   thumb = false,
   audience = false,
+  clickable = false,
 }: {
   id: string;
   page: BrowserInput;
@@ -37,11 +39,37 @@ export function BrowserView({
   fit: 'cover' | 'contain';
   thumb?: boolean;
   audience?: boolean;
+  /** Clicks and scrolling on the picture go to the page (the web page card). */
+  clickable?: boolean;
 }) {
   const info = useBrowserInfo(client);
+  // On a screen with "Show the mouse on the screens" on, the page's buttons can be pressed there.
+  const onScreen = useContext(ScreenMouse);
   const blank = page.url === 'https://';
   if (!info || blank) return <div style={{ ...fill, background: audience ? 'transparent' : '#121212' }} data-kind="browser" />;
-  if (info.captured && info.port) return <FramePicture info={info} id={id} fit={fit} kind="browser" />;
+  if (info.captured && info.port) {
+    const picture = <FramePicture info={info} id={id} fit={fit} kind="browser" />;
+    if (page.viewOnly || !(clickable || (audience && onScreen))) return picture;
+    const at = (e: { currentTarget: Element; clientX: number; clientY: number }) =>
+      pageSpot(e.currentTarget.getBoundingClientRect(), page.width, page.height, fit, e.clientX, e.clientY);
+    const send = (spot: { x: number; y: number } | null, scroll: number) => {
+      if (spot) void client.browserPointer(id, spot.x, spot.y, scroll).catch(() => {});
+    };
+    return (
+      <div
+        style={fill}
+        data-page-clicks
+        onClick={(e) => {
+          e.stopPropagation();
+          send(at(e), 0);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onWheel={(e) => send(at(e), e.deltaY)}
+      >
+        {picture}
+      </div>
+    );
+  }
   if (thumb) {
     const host = page.url.replace(/^[a-z]+:\/\//i, '').split('/')[0];
     return (

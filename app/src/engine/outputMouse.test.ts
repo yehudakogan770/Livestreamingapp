@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MOUSE_SHOW_MS, loadAlwaysHide, saveAlwaysHide, useOutputMouse } from './outputMouse';
+import { MOUSE_SHOW_MS, loadShowMouse, saveShowMouse, useOutputMouse } from './outputMouse';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -8,25 +8,25 @@ afterEach(() => {
 });
 
 describe('the mouse on the output screens', () => {
-  it('is hidden, shows for a moment when moved, then hides again', () => {
-    vi.useFakeTimers();
+  it('is never seen, even when moved across the screen', () => {
+    expect(loadShowMouse()).toBe(false);
     const { result } = renderHook(() => useOutputMouse());
-    expect(result.current).toBe(false);
     act(() => void window.dispatchEvent(new Event('pointermove')));
-    expect(result.current).toBe(true);
-    act(() => void vi.advanceTimersByTime(MOUSE_SHOW_MS + 10));
-    expect(result.current).toBe(false);
+    expect(result.current.show).toBe(false);
   });
 
-  it('never shows with "Always hide" on, and follows the setting at once', () => {
-    expect(loadAlwaysHide()).toBe(false);
-    saveAlwaysHide(true);
+  it('with "Show the mouse" on: shows while moving, hides after a moment, and follows the setting at once', () => {
+    vi.useFakeTimers();
     const { result } = renderHook(() => useOutputMouse());
+    saveShowMouse(true);
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'lumora.showMouse' })));
     act(() => void window.dispatchEvent(new Event('pointermove')));
-    expect(result.current).toBe(false);
-    saveAlwaysHide(false);
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'lumora.hideMouse' })));
+    expect(result.current.show).toBe(true);
+    act(() => void vi.advanceTimersByTime(MOUSE_SHOW_MS + 10));
+    expect(result.current.show).toBe(false);
+    saveShowMouse(false);
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'lumora.showMouse' })));
     act(() => void window.dispatchEvent(new Event('pointermove')));
-    expect(result.current).toBe(true);
+    expect(result.current.show).toBe(false);
   });
 });

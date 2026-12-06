@@ -708,6 +708,36 @@ pub fn navigate(app: &AppHandle, id: &str, how: &str) -> Result<(), String> {
     w.eval(js).map_err(|e| e.to_string())
 }
 
+/// The script that passes a click (or, with `scroll`, a turn of the mouse
+/// wheel) on the page's picture to the page itself. `x` and `y` are where on
+/// the picture, 0 – 1 across and down. None for a spot that is not on it.
+pub fn pointer_script(x: f64, y: f64, scroll: f64) -> Option<String> {
+    if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) || !scroll.is_finite() {
+        return None;
+    }
+    let scroll = scroll.clamp(-5000.0, 5000.0);
+    Some(format!(
+        "(()=>{{const x={x}*innerWidth,y={y}*innerHeight,dy={scroll};\
+         const el=document.elementFromPoint(x,y)||document.body;if(!el)return;\
+         if(dy){{let s=el;while(s&&s!==document.body&&!(s.scrollHeight>s.clientHeight&&/(auto|scroll)/.test(getComputedStyle(s).overflowY)))s=s.parentElement;\
+         if(s&&s!==document.body)s.scrollBy(0,dy);else scrollBy(0,dy);return;}}\
+         const o={{bubbles:true,cancelable:true,composed:true,clientX:x,clientY:y,view:window,button:0}};\
+         for(const t of['pointerdown','mousedown','pointerup','mouseup'])\
+         el.dispatchEvent(t.startsWith('pointer')?new PointerEvent(t,{{...o,pointerType:'mouse',isPrimary:true}}):new MouseEvent(t,o));\
+         if(el.focus)el.focus();el.click();}})()"
+    ))
+}
+
+/// A click or scroll on a web page's picture (from the control window, a
+/// screen or the remote), passed to the page.
+pub fn pointer(app: &AppHandle, id: &str, x: f64, y: f64, scroll: f64) -> Result<(), String> {
+    let w = app
+        .get_webview_window(&label(id))
+        .ok_or("That web page isn't open.")?;
+    let js = pointer_script(x, y, scroll).ok_or("That spot isn't on the page.")?;
+    w.eval(&js).map_err(|e| e.to_string())
+}
+
 // ---------------------------------------------------------------------------
 // Capture
 
@@ -1065,6 +1095,19 @@ mod tests {
         thread::sleep(Duration::from_millis(100));
         frames.put("p", vec![0], "image/jpeg");
         assert_eq!(t.join().unwrap(), Some(1));
+    }
+
+    #[test]
+    fn clicks_and_scrolls_reach_the_spot_on_the_page() {
+        let click = pointer_script(0.25, 0.5, 0.0).unwrap();
+        assert!(click.contains("x=0.25*innerWidth,y=0.5*innerHeight,dy=0;"));
+        assert!(click.contains("el.click()"));
+        let scroll = pointer_script(1.0, 0.0, 120.0).unwrap();
+        assert!(scroll.contains("dy=120;"));
+        assert_eq!(pointer_script(1.2, 0.5, 0.0), None, "off the page");
+        assert_eq!(pointer_script(f64::NAN, 0.5, 0.0), None);
+        assert_eq!(pointer_script(0.5, 0.5, f64::INFINITY), None);
+        assert!(pointer_script(0.5, 0.5, 1e9).unwrap().contains("dy=5000;"));
     }
 
     #[test]

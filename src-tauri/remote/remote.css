@@ -542,6 +542,19 @@ main {
   font-size: 1.4em;
 }
 
+/* ---- web page ---- */
+.web__pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-top: 10px;
+  border-radius: var(--radius);
+  background: #000;
+  object-fit: contain;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
 /* ---- countdown ---- */
 .cd__head {
   display: flex;

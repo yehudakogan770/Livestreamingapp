@@ -970,6 +970,53 @@ async fn browser_page(id: String, front: bool, app: tauri::AppHandle) -> Result<
     browser::show_page(&app, &id, front)
 }
 
+/// A web page command from a phone or the control API (a tap, a swipe,
+/// back / reload), done here; None for other commands. A page set to "view
+/// only" takes none.
+fn page_command(
+    app: &tauri::AppHandle,
+    command: &remote::AppCommand,
+) -> Option<Result<(), String>> {
+    let id = match command {
+        remote::AppCommand::Page { id, .. } | remote::AppCommand::PageNav { id, .. } => id,
+        _ => return None,
+    };
+    let view_only = app.try_state::<AppState>().map(|state| {
+        let engine = lock(&state);
+        engine
+            .show()
+            .sources
+            .iter()
+            .find(|s| s.id.as_str() == id)
+            .map(|s| match &s.kind {
+                lumora_engine::SourceKind::Browser(b) => b.view_only,
+                _ => true,
+            })
+    });
+    match view_only {
+        Some(Some(false)) => {}
+        Some(Some(true)) => return Some(Err("That web page is set to view only.".to_owned())),
+        _ => return Some(Err("That web page isn't open.".to_owned())),
+    }
+    Some(match command {
+        remote::AppCommand::Page { x, y, scroll, .. } => browser::pointer(app, id, *x, *y, *scroll),
+        remote::AppCommand::PageNav { how, .. } => browser::navigate(app, id, how),
+        _ => unreachable!(),
+    })
+}
+
+/// A click or scroll on a web page's picture, passed to the page.
+#[tauri::command]
+async fn browser_pointer(
+    id: String,
+    x: f64,
+    y: f64,
+    scroll: f64,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    browser::pointer(&app, &id, x, y, scroll)
+}
+
 /// Back, forward or reload a web page.
 #[tauri::command]
 async fn browser_nav(id: String, how: String, app: tauri::AppHandle) -> Result<(), String> {
@@ -1065,6 +1112,9 @@ impl remote::Backend for RemoteBackend {
     }
 
     fn app_command(&self, command: remote::AppCommand) -> Result<(), String> {
+        if let Some(done) = page_command(&self.0, &command) {
+            return done;
+        }
         // Recording, streaming and replay run in the control window.
         self.0
             .emit_to("control", "remote-command", command)
@@ -1176,6 +1226,9 @@ impl api::ApiBackend for ApiLink {
     }
 
     fn app_command(&self, command: remote::AppCommand) -> Result<(), String> {
+        if let Some(done) = page_command(&self.0, &command) {
+            return done;
+        }
         // Recording, streaming and replay run in the control window.
         self.0
             .emit_to("control", "remote-command", command)
@@ -1537,6 +1590,7 @@ pub fn run() {
             browser_info,
             browser_page,
             browser_nav,
+            browser_pointer,
             stream_status,
             capture_choices,
             ptz_command,

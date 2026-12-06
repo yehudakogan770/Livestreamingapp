@@ -35,3 +35,25 @@ export function browserInfo(get: () => Promise<BrowserInfo>) {
   info ??= get().catch(() => ({ port: null, captured: false }));
   return info;
 }
+
+/**
+ * Where a point on a web page's picture falls on the page (0 – 1 across and
+ * down), for a picture of `pageW` × `pageH` drawn in `box` with `fit`.
+ * Null when the point is outside the page (the bars around it).
+ */
+export function pageSpot(
+  box: { left: number; top: number; width: number; height: number },
+  pageW: number,
+  pageH: number,
+  fit: 'cover' | 'contain',
+  clientX: number,
+  clientY: number,
+): { x: number; y: number } | null {
+  if (box.width <= 0 || box.height <= 0 || pageW <= 0 || pageH <= 0) return null;
+  const scale = (fit === 'contain' ? Math.min : Math.max)(box.width / pageW, box.height / pageH);
+  const w = pageW * scale;
+  const h = pageH * scale;
+  const x = (clientX - box.left - (box.width - w) / 2) / w;
+  const y = (clientY - box.top - (box.height - h) / 2) / h;
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+}

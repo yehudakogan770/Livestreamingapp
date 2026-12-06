@@ -254,6 +254,10 @@ export function MonitorPanel({ show, act }: { show: Show; act: Act }) {
             <input type="checkbox" checked={m.showLyrics ?? true} onChange={(e) => act({ type: 'updateMonitor', patch: { showLyrics: e.target.checked } })} />{' '}
             Song words
           </label>
+          <label className="check" title="When a video is on air on the Live Screen, how long it has left shows here">
+            <input type="checkbox" checked={m.showVideo ?? true} onChange={(e) => act({ type: 'updateMonitor', patch: { showVideo: e.target.checked } })} />{' '}
+            Video time left
+          </label>
         </div>
         {m.showTimer && (
           <div className="mpanel__row" role="group" aria-label="Speaker timing">

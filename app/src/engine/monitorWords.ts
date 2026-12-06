@@ -10,7 +10,7 @@ import { sections } from './lyrics';
 import type { Show } from './types/Show';
 import type { Prompter } from './types/Prompter';
 import type { TextSize } from './types/TextSize';
-import { FLASH_MS, countdownFinished, countdownRemaining, fadeAmount, formatCountdown } from './timing';
+import { FLASH_MS, countdownFinished, countdownRemaining, fadeAmount, formatCountdown, sourcePosition } from './timing';
 import { mainCountdown } from './countdowns';
 import { clockTime, hasPlace, zmanimOn } from './zmanim';
 import { prompterAt } from '../components/PrompterView';
@@ -25,6 +25,8 @@ export interface MonitorModel {
   layout: 'full' | 'stack' | 'split';
   clock: { time: string; period: string | null } | null;
   timer: { text: string; tag: string; urgent: boolean; paused: boolean } | null;
+  /** A video on air on the Live Screen: how long it has left. */
+  video: { text: string; tag: string; urgent: boolean; paused: boolean } | null;
   message: string | null;
   /** A song on air: its words keep their line breaks. */
   song: boolean;
@@ -37,6 +39,16 @@ export interface MonitorModel {
   /** Blank and PANIC (0.6): black over everything. */
   dark: number;
   flash: boolean;
+}
+
+/** How long the video on air on the Live Screen has left (when it plays once, to an end). */
+export function monitorVideo(show: Show, now: number): { text: string; tag: string; urgent: boolean; paused: boolean } | null {
+  if (!(show.monitor.showVideo ?? true)) return null;
+  const src = show.sources.find((x) => x.id === show.screens.live.program);
+  if (src?.kind.type !== 'video' || src.looping || !(src.kind.durationS > 0)) return null;
+  const left = Math.max(0, (src.kind.durationS - sourcePosition(src, now)) / (src.speed ?? 1)) * 1000;
+  const paused = !src.kind.playback.playing;
+  return { text: formatCountdown(left, 'minSec'), tag: paused ? 'VIDEO · PAUSED' : 'VIDEO LEFT', urgent: !paused && left < 15_000, paused };
 }
 
 export function monitorModel(show: Show, now: number): MonitorModel {
@@ -84,6 +96,7 @@ export function monitorModel(show: Show, now: number): MonitorModel {
             paused: c.endsAt === null,
           }
         : null,
+    video: monitorVideo(show, now),
     message,
     song: !!song,
     nextLines,
@@ -128,6 +141,8 @@ export function wrapText(ctx: CanvasRenderingContext2D, text: string, max: numbe
   return out;
 }
 
+type Cell = 'clock' | 'timer' | 'video';
+
 /** Draw the stage monitor for `show` at `now` on a canvas `W` × `H`. */
 export function drawMonitorWords(ctx: CanvasRenderingContext2D, W: number, H: number, show: Show, now: number): void {
   const m = monitorModel(show, now);
@@ -142,9 +157,10 @@ export function drawMonitorWords(ctx: CanvasRenderingContext2D, W: number, H: nu
   const top = m.shabbos && !m.prompter ? 10 * ch : 0;
 
   /** A clock or countdown cell centered at (x, y): its tag above its number. */
-  const cell = (kind: 'clock' | 'timer', x: number, y: number, num: number, tagPx = 3.2 * ch) => {
-    const tag = kind === 'clock' ? 'TIME' : (m.timer?.tag ?? '');
-    const text = kind === 'clock' ? (m.clock?.time ?? '') : (m.timer?.text ?? '');
+  const cell = (kind: Cell, x: number, y: number, num: number, tagPx = 3.2 * ch) => {
+    const t = kind === 'video' ? m.video : m.timer;
+    const tag = kind === 'clock' ? 'TIME' : (t?.tag ?? '');
+    const text = kind === 'clock' ? (m.clock?.time ?? '') : (t?.text ?? '');
     const small = kind === 'clock' ? m.clock?.period : null;
     const total = tagPx * 1.25 + num;
     const y0 = y - total / 2;
@@ -152,7 +168,7 @@ export function drawMonitorWords(ctx: CanvasRenderingContext2D, W: number, H: nu
     ctx.fillStyle = '#8e9096';
     ctx.fillText(tag, x, y0 + tagPx * 0.6);
     ctx.font = `700 ${num}px ${MONO}`;
-    ctx.fillStyle = kind === 'timer' && m.timer?.urgent ? '#ff5a4f' : kind === 'timer' && m.timer?.paused ? '#a9abb0' : '#fff';
+    ctx.fillStyle = kind !== 'clock' && t?.urgent ? '#ff5a4f' : kind !== 'clock' && t?.paused ? '#a9abb0' : '#fff';
     const ny = y0 + tagPx * 1.25 + num / 2;
     if (small) {
       const big = ctx.measureText(text).width;
@@ -168,7 +184,7 @@ export function drawMonitorWords(ctx: CanvasRenderingContext2D, W: number, H: nu
       ctx.textAlign = 'center';
     } else ctx.fillText(text, x, ny);
   };
-  const cells = (): ('clock' | 'timer')[] => [...(m.clock ? ['clock' as const] : []), ...(m.timer ? ['timer' as const] : [])];
+  const cells = (): Cell[] => [...(m.clock ? ['clock' as const] : []), ...(m.timer ? ['timer' as const] : []), ...(m.video ? ['video' as const] : [])];
 
   /** The message (and a song's next lines) in a box, shrunk to fit. */
   const messageBox = (x: number, y: number, w: number, h: number, base: number) => {

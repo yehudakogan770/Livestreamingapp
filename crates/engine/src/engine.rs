@@ -2329,6 +2329,9 @@ fn update_monitor(s: &mut Show, p: MonitorPatch) {
     if let Some(v) = p.show_lyrics {
         m.show_lyrics = v;
     }
+    if let Some(v) = p.show_video {
+        m.show_video = v;
+    }
     if let Some(v) = p.text_size {
         m.text_size = v;
     }

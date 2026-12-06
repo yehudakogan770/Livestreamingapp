@@ -396,6 +396,8 @@ export interface EngineClient {
   /** Bring a web page's window to the front to click on it (or send it back). */
   browserPage(id: string, front: boolean): Promise<void>;
   browserNav(id: string, how: 'back' | 'forward' | 'reload'): Promise<void>;
+  /** A click (or with `scroll`, a turn of the wheel) at a spot on a web page's picture (0 – 1 across and down), passed to the page. */
+  browserPointer(id: string, x: number, y: number, scroll: number): Promise<void>;
   /** How each stream input is doing. */
   streamStatus(): Promise<Record<string, { live: boolean; problem: string | null }>>;
   /** Move, zoom or recall a PTZ camera. */
@@ -498,6 +500,7 @@ export function emptyShow(): Show {
       showClock: true,
       showTimer: true,
       showLyrics: true,
+      showVideo: true,
       textSize: 'l',
       clock24h: false,
       wrapUpS: 120,
@@ -980,6 +983,14 @@ class TauriClient implements EngineClient {
     }
   }
 
+  async browserPointer(id: string, x: number, y: number, scroll: number): Promise<void> {
+    try {
+      await invoke('browser_pointer', { id, x, y, scroll });
+    } catch (e) {
+      throw new Error(String(e));
+    }
+  }
+
   async importLibrary(): Promise<LibraryItem[]> {
     const { open } = await import('@tauri-apps/plugin-dialog');
     const path = await open({ multiple: false, directory: false, filters: [{ name: 'Lumora library', extensions: ['lumora-library', 'json'] }] });
@@ -1415,6 +1426,11 @@ export class DemoClient implements EngineClient {
   }
 
   browserNav(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  browserPointer(): Promise<void> {
+    // In the browser the page is shown directly and takes its own clicks.
     return Promise.resolve();
   }
 

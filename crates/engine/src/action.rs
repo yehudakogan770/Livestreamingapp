@@ -141,6 +141,9 @@ pub struct MonitorPatch {
     pub show_lyrics: Option<bool>,
     #[serde(default)]
     #[ts(optional)]
+    pub show_video: Option<bool>,
+    #[serde(default)]
+    #[ts(optional)]
     pub text_size: Option<TextSize>,
     #[serde(default)]
     #[ts(optional)]

@@ -673,3 +673,23 @@ fn the_event_remembers_its_name_logo_and_emergency_plan() {
     assert_eq!(loaded.event.panic_shows, SafeScreen::Logo);
     assert!(loaded.event.set_up);
 }
+
+#[test]
+fn the_monitor_shows_a_videos_time_left_unless_turned_off() {
+    let mut e = engine();
+    assert!(e.show().monitor.show_video, "on at first");
+    apply(
+        &mut e,
+        Action::UpdateMonitor {
+            patch: MonitorPatch {
+                show_video: Some(false),
+                ..Default::default()
+            },
+        },
+        0,
+    );
+    assert!(!e.show().monitor.show_video);
+    // Shows saved before the setting existed have it on.
+    let m: Monitor = serde_json::from_str(r#"{"message":"Hi"}"#).unwrap();
+    assert!(m.show_video);
+}

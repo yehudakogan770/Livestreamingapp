@@ -3,31 +3,29 @@
 /**
  * Where the operator is.
  */
-export type PesukimPlace = {
-  /**
-   * 0 – 11.
-   */
-  pasuk: number;
-  word: number;
-  /**
-   * Showing the whole pasuk (until the next word).
-   */
-  whole: boolean;
-  /**
-   * Words hidden; the background stays.
-   */
-  blank: boolean;
-  /**
-   * The child's name, before the first word of their pasuk.
-   */
-  intro: boolean;
-  /**
-   * Words added after the word being said ("Add next word"), shown with
-   * it; 0: just the one. The next word moves on to the last one added.
-   */
-  added: number;
-  /**
-   * When the word last changed (for the word animation and auto-advance).
-   */
-  changedAt: number;
-};
+export type PesukimPlace = { 
+/**
+ * 0 – 11.
+ */
+pasuk: number, word: number, 
+/**
+ * Showing the whole pasuk (until the next word).
+ */
+whole: boolean, 
+/**
+ * Words hidden; the background stays.
+ */
+blank: boolean, 
+/**
+ * The child's name, before the first word of their pasuk.
+ */
+intro: boolean, 
+/**
+ * Words added after the word being said ("Add next word"), shown with
+ * it; 0: just the one. The next word moves on to the last one added.
+ */
+added: number, 
+/**
+ * When the word last changed (for the word animation and auto-advance).
+ */
+changedAt: number, };

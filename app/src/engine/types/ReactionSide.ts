@@ -3,4 +3,4 @@
 /**
  * The side of the picture reactions rise on.
  */
-export type ReactionSide = 'right' | 'left';
+export type ReactionSide = "right" | "left";

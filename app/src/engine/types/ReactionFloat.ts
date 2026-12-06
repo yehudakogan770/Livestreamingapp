@@ -3,14 +3,12 @@
 /**
  * One reaction floating up.
  */
-export type ReactionFloat = {
-  /**
-   * 0 Love, 1 Haha, 2 Wow, 3 Yes.
-   */
-  kind: number;
-  at: number;
-  /**
-   * Where it rises and how it sways (the same on every screen).
-   */
-  seed: number;
-};
+export type ReactionFloat = { 
+/**
+ * 0 Love, 1 Haha, 2 Wow, 3 Yes.
+ */
+kind: number, at: number, 
+/**
+ * Where it rises and how it sways (the same on every screen).
+ */
+seed: number, };

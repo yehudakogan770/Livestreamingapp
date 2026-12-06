@@ -121,7 +121,7 @@ impl Pictures {
 /// What a control surface may ask of the control window: recording,
 /// streaming, rehearsal and instant replay. Kept apart from the engine's
 /// actions because these run in the control window, not in the show.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "camelCase", deny_unknown_fields)]
 pub enum AppCommand {
     /// Start (`on`) or stop the recording.
@@ -140,6 +140,17 @@ pub enum AppCommand {
     },
     /// Mark this moment in the recording (for editing later).
     Mark,
+    /// A tap (or with `scroll`, a swipe) on a web page input's picture,
+    /// passed to the page: `x`, `y` are where on it, 0 – 1.
+    Page {
+        id: String,
+        x: f64,
+        y: f64,
+        #[serde(default)]
+        scroll: f64,
+    },
+    /// Back, forward or reload a web page input.
+    PageNav { id: String, how: String },
 }
 
 impl AppCommand {
@@ -149,6 +160,12 @@ impl AppCommand {
     fn valid(&self) -> bool {
         match self {
             AppCommand::Replay { seconds, .. } => (1..=Self::MAX_REPLAY_S).contains(seconds),
+            AppCommand::Page { x, y, scroll, .. } => {
+                (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y) && scroll.is_finite()
+            }
+            AppCommand::PageNav { how, .. } => {
+                matches!(how.as_str(), "back" | "forward" | "reload")
+            }
             _ => true,
         }
     }
@@ -2339,6 +2356,31 @@ mod tests {
             .map(|(_, b)| b.to_owned())
             .unwrap_or_default();
         (status, body)
+    }
+
+    #[test]
+    fn a_phone_can_tap_scroll_and_reload_a_web_page_input() {
+        let tap: AppCommand =
+            serde_json::from_str(r#"{"command":"page","id":"web","x":0.5,"y":0.25}"#).unwrap();
+        assert_eq!(
+            tap,
+            AppCommand::Page {
+                id: "web".into(),
+                x: 0.5,
+                y: 0.25,
+                scroll: 0.0
+            }
+        );
+        assert!(tap.valid());
+        let off: AppCommand =
+            serde_json::from_str(r#"{"command":"page","id":"web","x":1.5,"y":0.25}"#).unwrap();
+        assert!(!off.valid(), "off the page");
+        let nav: AppCommand =
+            serde_json::from_str(r#"{"command":"pageNav","id":"web","how":"reload"}"#).unwrap();
+        assert!(nav.valid());
+        let bad: AppCommand =
+            serde_json::from_str(r#"{"command":"pageNav","id":"web","how":"close"}"#).unwrap();
+        assert!(!bad.valid());
     }
 
     #[test]
