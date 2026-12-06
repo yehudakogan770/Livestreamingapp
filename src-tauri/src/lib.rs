@@ -26,6 +26,7 @@ mod perf;
 mod ptz;
 mod remote;
 mod rollback;
+mod rustlog;
 mod seats;
 mod selftest;
 mod speaker;
@@ -1534,6 +1535,8 @@ pub fn run() {
             STARTED.get_or_init(std::time::Instant::now);
             place_splash(app.handle());
             let dir = app.path().app_data_dir()?;
+            let _ = std::fs::create_dir_all(&dir);
+            rustlog::start(&dir, &app.package_info().version.to_string());
             // A crash leaves a note for an (opt-in) error report next time.
             lumora_crash::install(dir.clone(), app.package_info().version.to_string());
             // Back after a crash: Windows starts Lumora again, and the screens reopen.
@@ -1743,6 +1746,10 @@ pub fn run() {
             testevent::test_event_fullscreen,
             testevent::test_event_system,
             testevent::test_event_save_report,
+            testevent::test_event_screen_start,
+            testevent::test_event_screen_stop,
+            testevent::test_event_log_mark,
+            testevent::test_event_log_since,
             testevent::test_event_open_report,
             take_crash_reports,
             came_back,

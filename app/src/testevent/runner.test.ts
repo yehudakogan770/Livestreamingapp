@@ -67,6 +67,7 @@ describe('stopping the test', () => {
     const consoleError = console.error;
     const call = vi.fn(async (cmd: string) => {
       calls.push(cmd);
+      if (cmd === 'test_event_log_mark') return 0;
       if (cmd === 'test_event_begin') {
         show = { ...show, event: { ...show.event, name: 'Lumora test event' } };
         ctrl.abort();
@@ -107,10 +108,14 @@ describe('stopping the test', () => {
       call: call as RunnerDeps['call'],
     };
     const r = await runTestEvent({ ...defaultOptions(env), length: 'quick' }, env, deps);
-    expect(calls[0]).toBe('test_event_begin');
-    expect(calls).toContain('test_event_end');
-    expect(calls.at(-1)).toBe('test_event_cleanup');
-    expect(calls.indexOf('test_event_end')).toBeLessThan(calls.indexOf('test_event_cleanup'));
+    // Lumora's own log is marked before the test and read after it.
+    expect(calls[0]).toBe('test_event_log_mark');
+    expect(calls).toContain('test_event_log_since');
+    const own = calls.filter((c) => !c.startsWith('test_event_log_') && !c.startsWith('test_event_screen_'));
+    expect(own[0]).toBe('test_event_begin');
+    expect(own).toContain('test_event_end');
+    expect(own.at(-1)).toBe('test_event_cleanup');
+    expect(own.indexOf('test_event_end')).toBeLessThan(own.indexOf('test_event_cleanup'));
     expect(show.event.name).toBe('My gala');
     expect(r.measured.stopped).toBe(true);
     expect(r.measured.restored).toBe(true);
@@ -203,5 +208,17 @@ describe('an output window checks itself', () => {
     expect(inspect('monitor', show).inSync).toBe(true);
     document.body.innerHTML = '<div class="mv__box mv__box--pgm"></div>';
     expect(inspect('multiview', show).tally).toBe(true);
+  });
+});
+
+describe('the step running at a moment', () => {
+  test('the latest step started by then, with its round', async () => {
+    const { stepAt } = await import('./runner');
+    const rec = (label: string, at: number, round = 0) => ({ kind: 'cuts' as const, label, round, at, ms: 1000, ok: true, notes: [] });
+    const steps = [rec('Setup', 0), rec('Cuts', 10_000), rec('Cuts', 40_000, 1)];
+    expect(stepAt(steps, -5)).toBeNull();
+    expect(stepAt(steps, 5000)).toBe('Setup');
+    expect(stepAt(steps, 39_999)).toBe('Cuts');
+    expect(stepAt(steps, 50_000)).toBe('Cuts (round 2)');
   });
 });

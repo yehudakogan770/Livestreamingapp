@@ -32,6 +32,8 @@ export interface TestOptions {
   userDrive: boolean;
   /** Also a short test to one of the person's own destinations (confirmed). */
   realDestination: string | null;
+  /** Record the whole screen while it runs, with stills of every sudden change. */
+  screen?: boolean;
 }
 
 export function defaultOptions(env?: Pick<TestEnv, 'cameras' | 'mics'>): TestOptions {
@@ -42,6 +44,7 @@ export function defaultOptions(env?: Pick<TestEnv, 'cameras' | 'mics'>): TestOpt
     stream: true,
     userDrive: true,
     realDestination: null,
+    screen: true,
   };
 }
 

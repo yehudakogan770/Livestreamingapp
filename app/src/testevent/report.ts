@@ -258,6 +258,46 @@ export function buildMarkdown(d: ReportData): string {
       : `No recording: ${clean(m.recording.error ?? 'unknown')}`,
   );
 
+  const sc = m.screen;
+  if (sc) {
+    h('## Screen recording');
+    if (sc.error && !sc.bytes) out.push(`Not recorded: ${clean(sc.error)}`);
+    else {
+      const base = (f: string) => clean(f.split(/[\\/]/).pop() ?? f);
+      out.push(
+        `The whole screen was recorded (${Math.round(sc.bytes / 1e6)} MB): ${clean(sc.folder ?? sc.file ?? '')}. ` +
+          `To show it to the Lumora team, send the contact sheets (sheet-01.jpg and on) and the sudden-change stills (jump-001.jpg and on) from that folder, and screen.mp4 if it is small enough.`,
+      );
+      out.push(
+        '',
+        `Each contact sheet covers ${sc.sheetSeconds} s: ${sc.sheetSeconds / sc.everySeconds} stills, ${sc.everySeconds} s apart, left to right then top to bottom.`,
+      );
+      if (sc.sheets.length)
+        out.push(
+          '',
+          table(
+            ['Sheet', 'From', 'Step then'],
+            sc.sheets.map((x) => [base(x.file), clock(x.at), clean(x.step ?? '–')]),
+          ),
+        );
+      out.push(
+        '',
+        sc.jumps.length
+          ? `Sudden big changes on the screen (${sc.jumps.length}${sc.jumps.length >= 60 ? ', the first 60' : ''}). The test's own cuts and transitions show up here too; anything during a step that does not change the picture is worth a look:`
+          : 'No sudden big changes on the screen were found.',
+      );
+      if (sc.jumps.length)
+        out.push(
+          '',
+          table(
+            ['Still', 'Time', 'Step then'],
+            sc.jumps.map((x) => [base(x.file), clock(x.at), clean(x.step ?? '–')]),
+          ),
+        );
+      for (const e of [...(sc.error ? [sc.error] : []), ...sc.errors]) out.push('', `Could not finish: ${clean(e, LIMITS.stack)}`);
+    }
+  }
+
   out.push('', '---', '', '# Technical details (for the developer)');
 
   h('## App and computer');
@@ -407,7 +447,13 @@ export function buildMarkdown(d: ReportData): string {
   if (!p && !m.streams.some((s) => s.probe)) out.push('None.');
 
   h('## Rust log');
-  out.push('Lumora’s own log (the Rust side) is not collected by the test; run Lumora from a terminal to see it.');
+  out.push(
+    m.rustLog === undefined || m.rustLog === null
+      ? 'Lumora’s own log (the Rust side) could not be read.'
+      : m.rustLog.trim()
+        ? code(clean(m.rustLog.trim(), 60_000))
+        : 'Nothing was written (when Lumora is started from a terminal, its log goes there instead).',
+  );
   out.push('');
   return out.join('\n');
 }

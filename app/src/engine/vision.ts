@@ -237,6 +237,10 @@ export interface Mask {
  * One input's picture smarts: its person mask and its auto-framed shot,
  * kept up to date as frames come.
  */
+/** How wide a frame the person mask and the person finder are given. */
+const MASK_IN_W = 512;
+const LOOK_IN_W = 640;
+
 export class InputVision {
   mask: Mask | null = null;
   shot: Shot = WIDE;
@@ -252,6 +256,34 @@ export class InputVision {
   private stillDone = false;
   /** A frame failed: this input is left alone from now on. */
   broken = false;
+  /** Small copies of the frame the models look at (see `shrink`). */
+  private smalls: Partial<Record<'mask' | 'look', HTMLCanvasElement>> = {};
+
+  /**
+   * The frame made small first. The models work on small pictures anyway
+   * (the person mask at 256 wide, the person finder at 320); handing them a
+   * full camera frame made each call copy all of it to the graphics card on
+   * the drawing thread, which is what made the show drop frames. Falls back
+   * to the frame itself where a canvas can't be drawn on.
+   */
+  private shrink(which: 'mask' | 'look', el: Picture, w: number, h: number, maxW: number): { pic: Picture; w: number; h: number } {
+    if (w <= maxW) return { pic: el, w, h };
+    const sw = maxW;
+    const sh = Math.max(1, Math.round((h * maxW) / w));
+    let c = this.smalls[which];
+    if (!c) {
+      c = document.createElement('canvas');
+      this.smalls[which] = c;
+    }
+    if (c.width !== sw || c.height !== sh) {
+      c.width = sw;
+      c.height = sh;
+    }
+    const g = c.getContext('2d');
+    if (!g) return { pic: el, w, h };
+    g.drawImage(el, 0, 0, sw, sh);
+    return { pic: c, w: sw, h: sh };
+  }
 
   /** Where auto-framing aims now (the shot moves toward it). */
   get aim(): Shot {
@@ -286,7 +318,7 @@ export class InputVision {
         this.lastMask = now;
         this.stillDone = still;
         const t0 = performance.now();
-        const r = m.segmenter.segmentForVideo(el, stamp());
+        const r = m.segmenter.segmentForVideo(this.shrink('mask', el, w, h, MASK_IN_W).pic, stamp());
         const conf = r.confidenceMasks?.[0];
         if (conf) {
           const f = conf.getAsFloat32Array();
@@ -310,13 +342,14 @@ export class InputVision {
         if (now - this.lastLook >= (isLean() ? 400 : 200)) {
           this.lastLook = now;
           const t0 = performance.now();
-          const found = m.detector.detectForVideo(el, stamp()).detections;
+          const small = this.shrink('look', el, w, h, LOOK_IN_W);
+          const found = m.detector.detectForVideo(small.pic, stamp()).detections;
           // Looked for 5 times a second, so it may take longer than a mask.
           noteCost((performance.now() - t0) / 3, now);
           const people: Box[] = [];
           for (const d of found) {
             const b = d.boundingBox;
-            if (b) people.push({ x: b.originX / w, y: b.originY / h, w: b.width / w, h: b.height / h });
+            if (b) people.push({ x: b.originX / small.w, y: b.originY / small.h, w: b.width / small.w, h: b.height / small.h });
           }
           // Nobody for a moment (someone turned away): hold the shot 3 s, then go wide.
           this.people = people;
@@ -386,6 +419,9 @@ export function sharedVision(key: string): { vision: InputVision; release: () =>
     },
   };
 }
+
+/** An input's picture smarts if a view holds them now (the test event checks they work). */
+export const peekVision = (key: string): InputVision | null => shared.get(key)?.v ?? null;
 
 /** Does this input need the picture smarts at all? */
 export const usesVision = (bg: Background | undefined, af: AutoFrame | undefined) => (bg?.mode ?? 'keep') !== 'keep' || !!af?.enabled;

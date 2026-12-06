@@ -170,3 +170,57 @@ describe('the encoders', () => {
     expect(judge({ ...goodRun(), encoders }).findings.some((f) => f.area === 'Encoder')).toBe(false);
   });
 });
+
+describe('the screen recording and Lumora’s own log in the report', () => {
+  test('every sudden change is listed with its time and the step running then', () => {
+    const md = buildMarkdown(
+      data(
+        goodRun({
+          screen: {
+            folder: 'C:\\Users\\a\\Documents\\Lumora\\Test reports\\Lumora test report 2026-10-06 14.05 screen',
+            file: 'C:\\x\\screen.mp4',
+            bytes: 42e6,
+            startedAt: 0,
+            sheetSeconds: 40,
+            everySeconds: 2,
+            sheets: [{ file: 'C:\\x\\sheet-01.jpg', at: 0, step: 'Switch to the test show' }],
+            jumps: [{ file: 'C:\\x\\jump-001.jpg', at: 65_000, step: 'Background removal' }],
+            errors: [],
+          },
+          rustLog: 'lumora: Record 1 stopped: disk full\n',
+        }),
+      ),
+    );
+    expect(md).toContain('## Screen recording');
+    expect(md).toContain('42 MB');
+    expect(md).toMatch(/\| sheet-01\.jpg \| 00:00 \| Switch to the test show \|/);
+    expect(md).toMatch(/\| jump-001\.jpg \| 01:05 \| Background removal \|/);
+    // The summary part (before the developer's details).
+    expect(md.indexOf('## Screen recording')).toBeLessThan(md.indexOf('# Technical details'));
+    expect(md).toContain('lumora: Record 1 stopped: disk full');
+  });
+
+  test('says plainly when it could not record, and when the log was empty', () => {
+    const md = buildMarkdown(
+      data(
+        goodRun({
+          screen: {
+            folder: null,
+            file: null,
+            bytes: 0,
+            startedAt: 0,
+            sheetSeconds: 40,
+            everySeconds: 2,
+            sheets: [],
+            jumps: [],
+            errors: [],
+            error: 'FFmpeg was not found',
+          },
+          rustLog: '',
+        }),
+      ),
+    );
+    expect(md).toContain('Not recorded: FFmpeg was not found');
+    expect(md).toContain('Nothing was written');
+  });
+});

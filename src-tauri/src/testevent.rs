@@ -235,6 +235,147 @@ pub fn test_event_begin(
     })
 }
 
+/// Where Lumora's own log is now (the test reads what came after it at the end).
+#[tauri::command]
+pub fn test_event_log_mark(state: State<'_, AppState>) -> u64 {
+    eprintln!("lumora: test event started, {} ms since 1970", now_ms());
+    crate::rustlog::mark(&state.dir)
+}
+
+/// Lumora's own log since `offset` (the last 60 KB at most).
+#[tauri::command]
+pub fn test_event_log_since(offset: u64, state: State<'_, AppState>) -> String {
+    eprintln!("lumora: test event finished, {} ms since 1970", now_ms());
+    crate::rustlog::since(&state.dir, offset, 60_000)
+}
+
+/// The whole-screen recording while the test runs.
+struct ScreenRec {
+    child: std::process::Child,
+    file: PathBuf,
+}
+
+fn screen_rec() -> std::sync::MutexGuard<'static, Option<ScreenRec>> {
+    static REC: Mutex<Option<ScreenRec>> = Mutex::new(None);
+    REC.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Where the screen recording went.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenStarted {
+    pub folder: String,
+    pub file: String,
+    /// When it started (ms since 1970), to line its times up with the steps.
+    pub started_at: u64,
+}
+
+/// Records the whole desktop (every screen) while the test runs, into its own
+/// folder next to the reports, so a glitch the numbers miss can be seen. It
+/// runs at a lower priority than Lumora and stops by itself after `max_s`.
+#[tauri::command]
+pub async fn test_event_screen_start(
+    name: String,
+    max_s: u32,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<ScreenStarted, String> {
+    let ffmpeg = state.ffmpeg.clone().ok_or("FFmpeg was not found")?;
+    let folder = reports_folder(&app)?.join(te::safe_name(&format!("{name} screen")));
+    tauri::async_runtime::spawn_blocking(move || start_screen(&ffmpeg, &folder, max_s))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn start_screen(ffmpeg: &Path, folder: &Path, max_s: u32) -> Result<ScreenStarted, String> {
+    stop_screen();
+    std::fs::create_dir_all(folder)
+        .map_err(|e| format!("Could not make the screen recording folder: {e}"))?;
+    let file = folder.join("screen.mp4");
+    let mut cmd = crate::capture::quiet(ffmpeg);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // No window, below-normal priority: Lumora always comes first.
+        cmd.creation_flags(0x0800_0000 | 0x0000_4000);
+    }
+    let mut child = cmd
+        .args(te::screen_args(&file, max_s.clamp(60, 4 * 3600)))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("The screen recording could not start: {e}"))?;
+    let started_at = now_ms();
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    if let Ok(Some(status)) = child.try_wait() {
+        return Err(format!("The screen recording stopped at once ({status})."));
+    }
+    *screen_rec() = Some(ScreenRec {
+        child,
+        file: file.clone(),
+    });
+    Ok(ScreenStarted {
+        folder: folder.to_string_lossy().into_owned(),
+        file: file.to_string_lossy().into_owned(),
+        started_at,
+    })
+}
+
+/// Asks FFmpeg to finish the screen recording (waits up to 10 s, then stops it).
+fn stop_screen() -> Option<PathBuf> {
+    let ScreenRec { mut child, file } = screen_rec().take()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        use std::io::Write;
+        let _ = stdin.write_all(b"q");
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return Some(file);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    Some(file)
+}
+
+/// What the screen recording kept.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenDone {
+    pub file: String,
+    pub bytes: u64,
+    #[serde(flatten)]
+    pub stills: te::Stills,
+}
+
+/// Stops the screen recording and makes its contact sheets and the stills of
+/// every sudden change. None: it was not recording.
+#[tauri::command]
+pub async fn test_event_screen_stop(
+    state: State<'_, AppState>,
+) -> Result<Option<ScreenDone>, String> {
+    let ffmpeg = state.ffmpeg.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = stop_screen()?;
+        let bytes = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
+        let stills = match (&ffmpeg, bytes > 0) {
+            (Some(f), true) => te::screen_stills(f, &file),
+            _ => te::Stills::default(),
+        };
+        Some(ScreenDone {
+            file: file.to_string_lossy().into_owned(),
+            bytes,
+            stills,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Puts the person's show and settings back. False: there was nothing to put back.
 #[tauri::command]
 pub fn test_event_end(state: State<'_, AppState>, app: tauri::AppHandle) -> Result<bool, String> {
@@ -765,7 +906,13 @@ pub fn test_event_open_report(
 ) -> Result<(), String> {
     let folder = reports_folder(&app)?;
     let p = PathBuf::from(&path);
-    if p.parent() != Some(folder.as_path()) {
+    // A report, or its screen recording folder and stills.
+    let inside = p.starts_with(&folder)
+        && p != folder
+        && !p
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir));
+    if !inside {
         return Err("Not a test report".to_owned());
     }
     let mut cmd = open_command(&p, reveal);

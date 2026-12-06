@@ -133,6 +133,34 @@ export interface Measured {
   stopped: boolean;
   /** The unified engine's own numbers (when it drew the screens and recorded). */
   engine?: EngineMeasured | null;
+  /** The whole-screen recording and the stills made from it. */
+  screen?: ScreenMeasured | null;
+  /** Lumora's own log (the Rust side) written while the test ran. */
+  rustLog?: string | null;
+}
+
+/** A still from the screen recording: when it was (ms into the test) and the step running then. */
+export interface ScreenStill {
+  file: string;
+  at: number;
+  step: string | null;
+}
+
+export interface ScreenMeasured {
+  folder: string | null;
+  file: string | null;
+  bytes: number;
+  /** When it started, ms into the test. */
+  startedAt: number;
+  /** Seconds each contact sheet covers, and between its stills. */
+  sheetSeconds: number;
+  everySeconds: number;
+  sheets: ScreenStill[];
+  /** Sudden big changes on the screen (cuts the test made, and anything else). */
+  jumps: ScreenStill[];
+  errors: string[];
+  /** Why it did not record. */
+  error?: string;
 }
 
 export interface FeatureStats {

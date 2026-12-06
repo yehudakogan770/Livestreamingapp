@@ -87,6 +87,7 @@ export function TestEventDialog({ show, client, onClose }: { show: Show; client:
         problems: () => problems?.snapshot() ?? [],
         onProgress: (p) => setStage((s) => (s.kind === 'running' ? { kind: 'running', progress: p } : s)),
         signal: ctrl.signal,
+        name: reportName(new Date(startedAt)),
       });
       const judged = judge(r.measured);
       const s = r.settings;
@@ -193,6 +194,9 @@ export function TestEventDialog({ show, client, onClose }: { show: Show; client:
               </Check>
               <Check on={opts.userDrive} set={(v) => setOpts({ ...opts, userDrive: v })}>
                 Record to the drive I record to <span className="te__dim">(measures its real speed; the test file is removed after)</span>
+              </Check>
+              <Check on={opts.screen !== false} set={(v) => setOpts({ ...opts, screen: v })} disabled={!env.ffmpeg}>
+                Record the whole screen <span className="te__dim">(a video and stills saved with the report, to see any glitch the numbers miss)</span>
               </Check>
               {opts.stream && ownDestinations.length > 0 && (
                 <div className="te__real">

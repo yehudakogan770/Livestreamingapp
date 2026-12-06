@@ -24,6 +24,8 @@ import type { NewSource } from '../engine/types/NewSource';
 import type { Show } from '../engine/types/Show';
 import type { TransitionKind } from '../engine/types/TransitionKind';
 import type { Problem } from '../problems/problems';
+import type { ScreenMeasured, ScreenStill } from './verdict';
+import { peekVision, visionFailed, visionPaused } from '../engine/vision';
 import { scrub } from '../reports/scrub';
 import { PROBE_EVENT, PROBE_RESULT, type ProbeAnswer } from './outputProbe';
 import { refreshEngineInfo, unifiedOn } from '../engine/unified';
@@ -60,6 +62,8 @@ export interface RunnerDeps {
   /** What has a picture, and what the backup lineup did (a test can replace them). */
   health?: InputHealth;
   backupLog?: BackupLog;
+  /** The report's name (the screen recording's folder is named after it). */
+  name?: string;
 }
 
 export interface Progress {
@@ -155,6 +159,17 @@ export function notEnoughSpace(
   return `The recording drive has ${gb(freeBytes)} GB free, and this test needs about ${gb(need)} GB. Free up space or choose a shorter test.`;
 }
 
+/** Contact sheets from the screen recording: a still every 2 s, 20 to a sheet. */
+export const SHEET_EVERY_S = 2;
+export const SHEET_SECONDS = 40;
+
+/** The step that was running `t` ms into the test (the latest one started by then). */
+export function stepAt(steps: StepRecord[], t: number): string | null {
+  let found: StepRecord | null = null;
+  for (const s of steps) if (s.at <= t && (!found || s.at >= found.at)) found = s;
+  return found ? (found.round ? `${found.label} (round ${found.round + 1})` : found.label) : null;
+}
+
 /** The longest one step may take before the test moves on (the longest, checking the recording, waits up to 2 minutes). */
 export const STEP_LIMIT_MS = 4 * 60_000;
 /** How long opening or arranging one window may take. */
@@ -202,6 +217,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
     encoders.failed = st.hwFailed ?? encoders.failed;
   };
   const problemsBefore = new Set(deps.problems().map((p) => p.key));
+  let screen: ScreenMeasured | null = null;
+  const logMark = await call<number>('test_event_log_mark').catch(() => null);
 
   const progress = () =>
     deps.onProgress({ done: Math.min(0.99, at() / plannedMs), elapsedMs: at(), plannedMs, current, steps: [...steps], sample: samples.at(-1) ?? null });
@@ -355,12 +372,19 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
       if (signal.aborted && !always) throw new Stopped();
       // A planned step may run its own length on top.
       const planned = plan.find((p) => p.label === label && p.round === round)?.seconds ?? 0;
+      const errorsBefore = new Set(deps.problems().map((p) => p.key));
       await within(
         run((s) => rec.notes.push(s)),
         STEP_LIMIT_MS + planned * 1000,
         `“${label}”`,
         always,
       );
+      // A new error in the problem center while it ran (what the audience
+      // sees or hears went wrong) is written on the step that caused it. A
+      // camera lost on purpose (the backup lineup) is expected.
+      if (kind !== 'backup')
+        for (const p of deps.problems())
+          if (p.level === 'error' && !errorsBefore.has(p.key) && !problemsBefore.has(p.key)) rec.notes.push(`problem: ${p.title}`);
       rec.ok = true;
     } catch (e) {
       if (e instanceof Stopped) {
@@ -386,6 +410,21 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
   let error: string | null = null;
   let stopped = false;
   ownSettings = deps.broadcast()?.settings ?? null;
+
+  // The whole screen is recorded from the very start, so a glitch the numbers
+  // miss (a window flashing, the picture jumping) can be seen afterwards.
+  if (opts.screen !== false && env.ffmpeg) {
+    const name = deps.name ?? `Lumora test report ${new Date(t0).toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}`;
+    screen = { folder: null, file: null, bytes: 0, startedAt: 0, sheetSeconds: SHEET_SECONDS, everySeconds: SHEET_EVERY_S, sheets: [], jumps: [], errors: [] };
+    try {
+      const s = await call<{ folder: string; file: string; startedAt: number }>('test_event_screen_start', { name, maxS: Math.round(plannedMs / 1000) + 900 });
+      screen.folder = s.folder;
+      screen.file = s.file;
+      screen.startedAt = s.startedAt - t0;
+    } catch (e) {
+      screen.error = e instanceof Error ? e.message : String(e);
+    }
+  }
 
   const session = await withTestSession(
     api,
@@ -691,9 +730,14 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
               const id = await bc().makeReplay(5, 1);
               await act({ type: 'take', screen: 'live', transition: 'fade', durationMs: 400 });
               await act({ type: 'play', id }).catch(() => {});
-              await sleep(5000);
+              // Played to its end: every piece of it must open and play.
+              const made = show().sources.find((x) => x.id === id);
+              const total = made?.playlist?.items.reduce((sum, x) => sum + (x.durationS ?? 0), 0) ?? 5;
+              await sleep(Math.min(9000, Math.max(5000, total * 1000 + 1000)));
               const src = show().sources.find((x) => x.id === id);
               if (src?.kind.type === 'video') replays.push(src.kind.path, ...(src.playlist?.items.map((x) => x.path) ?? []));
+              const broken = deps.problems().find((p) => p.level === 'error' && p.sourceId === id);
+              if (broken) throw new Error(`The replay did not play: ${broken.title}${broken.detail ? ` (${broken.detail})` : ''}`);
               await act({ type: 'cutTo', screen: 'live', sourceId: nextPic(id) });
               note(unifiedOn() ? 'the last 5 seconds were replayed (kept, encoded and played by the engine)' : 'the last 5 seconds were replayed');
               break;
@@ -712,7 +756,32 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
                   : { autoFrame: { ...defaultAutoFrame(), enabled: true } };
               await act({ type: 'updateSource', id: cam.id, patch });
               try {
-                await sleep(s.seconds * 1000 - 3000);
+                // Watch it work: a person mask made, people looked for.
+                let masked = false;
+                let looked = 0;
+                let most = 0;
+                let paused = false;
+                const until = Date.now() + s.seconds * 1000 - 3000;
+                while (Date.now() < until) {
+                  await sleep(Math.min(500, Math.max(0, until - Date.now())));
+                  const v = peekVision(cam.id);
+                  if (v?.mask) masked = true;
+                  if (v && v.lookedAt) {
+                    looked++;
+                    most = Math.max(most, v.people.length);
+                  }
+                  if (visionPaused()) paused = true;
+                }
+                if (!unifiedOn()) {
+                  if (visionFailed()) throw new Error('The person-finding models could not run on this computer.');
+                  if (paused) note('paused for a while: the computer was too busy');
+                  if (s.kind === 'background') {
+                    if (masked) note('a person mask was made');
+                    else if (!paused) throw new Error('Background removal never made a person mask.');
+                  } else if (looked)
+                    note(most ? `found ${most} ${most === 1 ? 'person' : 'people'} in the picture` : 'looked for people (nobody in front of the camera)');
+                  else if (!paused) throw new Error('Auto-framing never looked for people.');
+                }
                 // The engine runs the models in its vision worker: say how it did.
                 const v = unifiedOn() ? (await refreshEngineInfo().catch(() => null))?.stats?.vision : null;
                 if (v)
@@ -1068,6 +1137,33 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
 
   sampling = false;
   await sampleLoop;
+  const rustLog = logMark === null ? null : await call<string>('test_event_log_since', { offset: logMark }).catch(() => null);
+  if (screen?.file) {
+    current = 'Making stills from the screen recording';
+    progress();
+    try {
+      const done = await call<{
+        file: string;
+        bytes: number;
+        sheets: { file: string; atS: number }[];
+        jumps: { file: string; atS: number }[];
+        errors: string[];
+      } | null>('test_event_screen_stop');
+      if (done) {
+        const place = (x: { file: string; atS: number }): ScreenStill => {
+          const t = screen!.startedAt + x.atS * 1000;
+          return { file: x.file, at: Math.round(t), step: stepAt(steps, t) };
+        };
+        screen.bytes = done.bytes;
+        screen.sheets = done.sheets.map(place);
+        screen.jumps = done.jumps.map(place);
+        screen.errors = done.errors.map((e) => scrub(e, 400));
+        if (!done.bytes) screen.error = 'The screen recording came out empty.';
+      }
+    } catch (e) {
+      screen.errors.push(e instanceof Error ? e.message : String(e));
+    }
+  }
   console.error = original.error;
   console.warn = original.warn;
   window.removeEventListener('error', onError);
@@ -1099,6 +1195,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
     captureFailures,
     encoders: (noteEncoders(), encoders),
     engine,
+    screen,
+    rustLog,
     restored: session.restored,
     stopped,
   };

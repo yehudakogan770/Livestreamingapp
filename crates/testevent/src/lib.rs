@@ -603,6 +603,163 @@ pub fn safe_name(name: &str) -> String {
     }
 }
 
+/// The whole-screen recording's frames per second (enough to catch a flicker
+/// that lasts a few frames, light enough not to change what the test measures).
+pub const SCREEN_FPS: u32 = 10;
+/// Seconds between the stills on a contact sheet, and stills per sheet (5 × 4).
+pub const SHEET_EVERY_S: u32 = 2;
+pub const SHEET_TILES: (u32, u32) = (5, 4);
+/// At most this many "sudden change" stills are kept.
+pub const MAX_JUMPS: usize = 60;
+
+/// `FFmpeg` arguments that record the whole desktop (every screen) to `out`
+/// for at most `max_s` seconds. The file is written in pieces as it goes, so
+/// it still plays if Lumora closes mid-test; it stops by itself at `max_s`,
+/// so a crash never leaves it recording.
+pub fn screen_args(out: &Path, max_s: u32) -> Vec<String> {
+    let mut a = s(&["-hide_banner", "-y", "-f", "gdigrab", "-framerate"]);
+    a.push(SCREEN_FPS.to_string());
+    a.extend(s(&["-draw_mouse", "1", "-i", "desktop", "-t"]));
+    a.push(max_s.to_string());
+    a.extend(s(&[
+        "-vf",
+        "scale='trunc(min(1920,iw)/2)*2':-2",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "30",
+        "-pix_fmt",
+        "yuv420p",
+        "-g",
+        "50",
+        "-movflags",
+        "+frag_keyframe+empty_moov+default_base_moof",
+    ]));
+    a.push(out.to_string_lossy().into_owned());
+    a
+}
+
+/// `FFmpeg` arguments for contact sheets: one still every `SHEET_EVERY_S`
+/// seconds, 20 to a sheet, left to right then top to bottom.
+pub fn sheet_args(video: &Path, folder: &Path) -> Vec<String> {
+    let mut a = s(&["-hide_banner", "-nostdin", "-y", "-i"]);
+    a.push(video.to_string_lossy().into_owned());
+    a.push("-vf".to_owned());
+    a.push(format!(
+        "fps=1/{SHEET_EVERY_S},scale=384:-2,tile={}x{}:padding=4:margin=4",
+        SHEET_TILES.0, SHEET_TILES.1
+    ));
+    a.extend(s(&["-fps_mode", "passthrough", "-q:v", "4"]));
+    a.push(folder.join("sheet-%02d.jpg").to_string_lossy().into_owned());
+    a
+}
+
+/// `FFmpeg` arguments that keep a still of every sudden big change on the
+/// screen (a cut, a flash, a window jumping), with its time in the log.
+pub fn jump_args(video: &Path, folder: &Path) -> Vec<String> {
+    let mut a = s(&["-hide_banner", "-nostdin", "-y", "-i"]);
+    a.push(video.to_string_lossy().into_owned());
+    a.extend(s(&[
+        "-vf",
+        "select='gt(scene,0.4)',showinfo,scale=960:-2",
+        "-fps_mode",
+        "vfr",
+        "-q:v",
+        "4",
+        "-frames:v",
+    ]));
+    a.push(MAX_JUMPS.to_string());
+    a.push(folder.join("jump-%03d.jpg").to_string_lossy().into_owned());
+    a
+}
+
+/// The times (seconds into the recording) `showinfo` printed, in order.
+pub fn parse_jump_times(log: &str) -> Vec<f64> {
+    log.lines()
+        .filter(|l| l.contains("Parsed_showinfo") && l.contains(" n:"))
+        .filter_map(|l| {
+            let rest = &l[l.find("pts_time:")? + 9..];
+            rest.split_whitespace().next()?.parse().ok()
+        })
+        .collect()
+}
+
+/// A still kept from the screen recording.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Still {
+    pub file: String,
+    /// Seconds into the recording.
+    pub at_s: f64,
+}
+
+/// The stills made from a screen recording.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stills {
+    /// Contact sheets, each covering `SHEET_EVERY_S × 20` seconds.
+    pub sheets: Vec<Still>,
+    /// Sudden big changes on the screen.
+    pub jumps: Vec<Still>,
+    /// Why some could not be made.
+    pub errors: Vec<String>,
+}
+
+/// Makes the contact sheets and the sudden-change stills next to `video`.
+pub fn screen_stills(ffmpeg: &Path, video: &Path) -> Stills {
+    let folder = video.parent().unwrap_or(Path::new("."));
+    let mut out = Stills::default();
+    let per_sheet = f64::from(SHEET_EVERY_S * SHEET_TILES.0 * SHEET_TILES.1);
+    match Command::new(ffmpeg)
+        .args(sheet_args(video, folder))
+        .stdin(Stdio::null())
+        .output()
+    {
+        Ok(o) if o.status.success() => {}
+        Ok(o) => out.errors.push(format!(
+            "contact sheets: {}",
+            tail(&String::from_utf8_lossy(&o.stderr), 300)
+        )),
+        Err(e) => out.errors.push(format!("contact sheets: {e}")),
+    }
+    for n in 1..=999u32 {
+        let f = folder.join(format!("sheet-{n:02}.jpg"));
+        if !f.exists() {
+            break;
+        }
+        out.sheets.push(Still {
+            file: f.to_string_lossy().into_owned(),
+            at_s: f64::from(n - 1) * per_sheet,
+        });
+    }
+    match Command::new(ffmpeg)
+        .args(jump_args(video, folder))
+        .stdin(Stdio::null())
+        .output()
+    {
+        Ok(o) => {
+            let log = String::from_utf8_lossy(&o.stderr);
+            if !o.status.success() {
+                out.errors
+                    .push(format!("sudden changes: {}", tail(&log, 300)));
+            }
+            for (i, t) in parse_jump_times(&log).into_iter().enumerate() {
+                let f = folder.join(format!("jump-{:03}.jpg", i + 1));
+                if f.exists() {
+                    out.jumps.push(Still {
+                        file: f.to_string_lossy().into_owned(),
+                        at_s: t,
+                    });
+                }
+            }
+        }
+        Err(e) => out.errors.push(format!("sudden changes: {e}")),
+    }
+    out
+}
+
 /// Where the report went: the Markdown file and its JSON twin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -649,6 +806,31 @@ mod tests {
             capture: serde_json::json!({ "folder": null, "destinations": [{ "key": "k" }] }),
             folder: Some("x".into()),
         }
+    }
+
+    #[test]
+    fn screen_recording_is_light_and_stops_by_itself() {
+        let a = screen_args(Path::new("screen.mp4"), 900);
+        let at = |k: &str| a.iter().position(|x| x == k).unwrap();
+        assert_eq!(a[at("-f") + 1], "gdigrab");
+        assert_eq!(a[at("-i") + 1], "desktop");
+        assert_eq!(a[at("-t") + 1], "900");
+        assert_eq!(a[at("-preset") + 1], "ultrafast");
+        assert!(a[at("-movflags") + 1].contains("frag_keyframe"));
+        assert_eq!(a.last().unwrap(), "screen.mp4");
+    }
+
+    #[test]
+    fn jump_times_come_from_showinfo() {
+        let log = "[Parsed_showinfo_1 @ 0x1] config in time_base: 1/10\n\
+            [Parsed_showinfo_1 @ 0x1] n:   0 pts:    123 pts_time:12.3    duration:1\n\
+            [Parsed_showinfo_1 @ 0x1] n:   1 pts:    456 pts_time:45.6 duration:1\n\
+            frame=    2 fps=0.0";
+        assert_eq!(parse_jump_times(log), vec![12.3, 45.6]);
+        let j = jump_args(Path::new("v.mp4"), Path::new("d"));
+        assert!(j.iter().any(|x| x.contains("scene")));
+        let sh = sheet_args(Path::new("v.mp4"), Path::new("d"));
+        assert!(sh.iter().any(|x| x.contains("tile=5x4")));
     }
 
     #[test]
