@@ -38,6 +38,7 @@ pub fn test_settings(own: &CaptureSettings, folder: &Path) -> CaptureSettings {
         vertical,
         captions_url: String::new(),
         video_kbps: None,
+        quality: None,
         backup_url: String::new(),
         account: None,
     };
@@ -326,6 +327,7 @@ pub fn test_event_receivers(
             vertical: v,
             captions_url: String::new(),
             video_kbps: None,
+            quality: None,
             backup_url: String::new(),
             account: None,
         });

@@ -154,6 +154,8 @@ export interface Destination {
   captionsUrl?: string;
   /** Its own video bitrate, kbit/s (null or missing: the stream's). */
   videoKbps?: number | null;
+  /** Its own picture size and frame rate (null or missing: the stream's). Never bigger than the picture, never vertical. */
+  quality?: Quality | null;
   /** A second server for the same stream; when one fails, the next try goes to the other. */
   backupUrl?: string;
   /** Set up through a connected YouTube or Facebook account: the address and key are filled in each time Lumora goes live. */

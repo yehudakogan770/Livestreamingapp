@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { defaultCaptureSettings, type CaptureSettings, type EngineClient } from '../engine/client';
-import { addressProblem, BroadcastDialog } from './BroadcastDialog';
+import { addressProblem, BroadcastDialog, destinationQualities } from './BroadcastDialog';
 
 const saveSettings = vi.fn(async (_s: CaptureSettings) => {});
 vi.mock('./BroadcastContext', () => ({
@@ -74,5 +74,24 @@ describe('Recording and streaming settings', () => {
     const backup = await screen.findByRole('textbox', { name: 'Backup server for YouTube' });
     fireEvent.change(backup, { target: { value: 'srt://10.0.0.9' } });
     expect(screen.getByText(/An SRT address needs a port/)).toBeInTheDocument();
+  });
+
+  it('gives one destination its own smaller picture', async () => {
+    saveSettings.mockClear();
+    render(<BroadcastDialog client={client} onClose={() => {}} />);
+    const picture = await screen.findByRole('combobox', { name: 'Picture for YouTube' });
+    expect(picture).toHaveValue('');
+    fireEvent.change(picture, { target: { value: '720p' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(saveSettings.mock.calls[0]![0].destinations[0]!.quality).toBe('720p');
+  });
+});
+
+describe('a destination’s own picture', () => {
+  it('is never bigger or smoother than the picture, never vertical, never the stream’s own', () => {
+    expect(destinationQualities({ quality: '1080p' })).toEqual(['720p']);
+    expect(destinationQualities({ quality: '1080p60' })).toEqual(['720p', '720p60', '1080p']);
+    expect(destinationQualities({ quality: '2160p', streamQuality: '1080p' })).toEqual(['720p', '1440p', '2160p']);
+    expect(destinationQualities({ quality: 'vertical' })).toEqual([]);
   });
 });

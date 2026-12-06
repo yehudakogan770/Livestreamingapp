@@ -77,6 +77,9 @@ pub struct Destination {
     pub captions_url: String,
     /// Its own video bitrate in kbit/s (`None`: the stream's).
     pub video_kbps: Option<u32>,
+    /// Its own picture size and frame rate (`None`: the stream's). Never
+    /// bigger or smoother than the picture, never vertical.
+    pub quality: Option<Quality>,
     /// A second server for the same stream (YouTube's backup ingest, a
     /// second SRT listener…). When the stream to one server fails, the next
     /// try goes to the other.
@@ -98,6 +101,7 @@ impl Default for Destination {
             vertical: false,
             captions_url: String::new(),
             video_kbps: None,
+            quality: None,
             backup_url: String::new(),
             account: None,
         }
@@ -342,7 +346,20 @@ impl CaptureSettings {
         if self.ndi_name.is_empty() {
             "Lumora".clone_into(&mut self.ndi_name);
         }
+        let stream = self.stream_quality.unwrap_or(picture);
+        let (_, ph, pfps) = picture.size();
         for (i, d) in self.destinations.iter_mut().enumerate() {
+            // Its own picture: smaller or less smooth than the picture, never vertical
+            // (mirrors destinationQualities in app/src/broadcast/BroadcastDialog.tsx).
+            d.quality = d.quality.filter(|q| {
+                let (_, h, fps) = q.size();
+                *q != Quality::Vertical
+                    && picture != Quality::Vertical
+                    && !d.vertical
+                    && *q != stream
+                    && h <= ph
+                    && fps <= pfps
+            });
             if d.id.is_empty() {
                 d.id = format!("dest-{}", i + 1);
             }
@@ -1070,14 +1087,14 @@ impl Capture {
         if !rehearse {
             self.preflight_or_backup(&dests)?;
         }
-        let targets: Vec<(String, String, Option<u32>)> = if rehearse {
+        let targets: Vec<Target> = if rehearse {
             Vec::new()
         } else {
             dests
                 .iter()
                 .map(|d| {
                     let backup = self.failover.on_backup(&d.id);
-                    (d.name.clone(), d.target_at(backup), d.video_kbps)
+                    (d.name.clone(), d.target_at(backup), d.video_kbps, d.quality)
                 })
                 .collect()
         };
@@ -1800,9 +1817,17 @@ impl StreamPlan {
     /// The encoder in use, for the operator.
     fn label(&self) -> String {
         let encodes = self.groups.iter().filter(|(_, e)| e.is_some()).count();
+        let mut pictures: Vec<_> = self
+            .groups
+            .iter()
+            .filter_map(|(_, e)| e.map(|e| (e.size, e.fps)))
+            .collect();
+        pictures.dedup();
         let mut parts = Vec::new();
         if encodes > 0 {
-            let more = if encodes > 1 {
+            let more = if encodes > 1 && pictures.len() > 1 {
+                format!(", {encodes} versions")
+            } else if encodes > 1 {
                 format!(", {encodes} bitrates")
             } else {
                 String::new()
@@ -1825,14 +1850,21 @@ impl StreamPlan {
     }
 }
 
-/// Plan a stream (`Kind::Stream` or `Kind::Vertical`) to these destinations
-/// (name, address, own bitrate); none: a rehearsal.
+/// A destination as a stream session sends to it: name, address, own
+/// bitrate and own picture.
+type Target = (String, String, Option<u32>, Option<Quality>);
+
+/// Destinations sharing one picture: name, address and own bitrate.
+type SamePicture = (Quality, Vec<(String, String, Option<u32>)>);
+
+/// Plan a stream (`Kind::Stream` or `Kind::Vertical`) to these destinations;
+/// none: a rehearsal. One FFmpeg per picture and bitrate.
 fn plan_stream(
     settings: &CaptureSettings,
     kind: Kind,
     mime: &str,
     family: Family,
-    targets: &[(String, String, Option<u32>)],
+    targets: &[Target],
 ) -> StreamPlan {
     let picture = if kind == Kind::Vertical {
         Quality::Vertical
@@ -1840,37 +1872,56 @@ fn plan_stream(
         settings.quality
     };
     let (pw, ph, pfps) = picture.size();
-    let out = match kind {
+    let stream = match kind {
         Kind::Stream => settings.stream_quality.unwrap_or(picture),
         _ => picture,
     };
-    let (ow, oh, ofps) = out.size();
-    let fps = ofps.min(pfps);
-    let smaller = (ow, oh) != (pw, ph);
     let mut base = settings.stream_kbps.unwrap_or(settings.video_kbps);
     if kind == Kind::Vertical {
         base = base.min(Quality::Vertical.kbps());
     }
-    let groups = if targets.is_empty() {
-        vec![encode::Group {
-            kbps: base,
-            names: Vec::new(),
-            targets: Vec::new(),
-        }]
-    } else {
-        encode::group_by_bitrate(targets, base)
-    };
-    let need = StreamNeed {
-        input_h264: is_h264(mime),
-        resized: smaller || fps != pfps,
-        own_bitrate: false,
-    };
-    let groups: Vec<_> = groups
-        .into_iter()
-        .map(|g| {
+    // The destinations by picture, in order (a destination's own picture only on the wide stream).
+    let mut pictures: Vec<SamePicture> = Vec::new();
+    for (name, target, kbps, own) in targets {
+        let q = match kind {
+            Kind::Stream => own.unwrap_or(stream),
+            _ => stream,
+        };
+        let entry = (name.clone(), target.clone(), *kbps);
+        match pictures.iter_mut().find(|(p, _)| *p == q) {
+            Some((_, list)) => list.push(entry),
+            None => pictures.push((q, vec![entry])),
+        }
+    }
+    if pictures.is_empty() {
+        pictures.push((stream, Vec::new()));
+    }
+    let input_h264 = is_h264(mime);
+    let mut groups = Vec::new();
+    for (out, list) in pictures {
+        let (ow, oh, ofps) = out.size();
+        let fps = ofps.min(pfps);
+        let smaller = (ow, oh) != (pw, ph);
+        // A smaller picture of its own needs no more than suits it.
+        let own_base = if out == stream {
+            base
+        } else {
+            base.min(out.kbps())
+        };
+        let found = if list.is_empty() {
+            vec![encode::Group {
+                kbps: own_base,
+                names: Vec::new(),
+                targets: Vec::new(),
+            }]
+        } else {
+            encode::group_by_bitrate(&list, own_base)
+        };
+        for g in found {
             let need = StreamNeed {
+                input_h264,
+                resized: smaller || fps != pfps,
                 own_bitrate: g.kbps != base,
-                ..need
             };
             let enc = encode::must_encode(need, family, settings.encoder).then_some(VideoEncode {
                 family,
@@ -1880,9 +1931,9 @@ fn plan_stream(
                 fps,
                 size: smaller.then_some((ow, oh)),
             });
-            (g, enc)
-        })
-        .collect();
+            groups.push((g, enc));
+        }
+    }
     // Sent as it is somewhere: the WebView encodes at the stream's bitrate.
     // Otherwise well above it, so the second encode loses next to nothing.
     let source_kbps = if groups.iter().any(|(_, e)| e.is_none()) {
@@ -2385,8 +2436,8 @@ mod tests {
         a.windows(2).any(|w| w[0] == pair[0] && w[1] == pair[1])
     }
 
-    fn t(name: &str, url: &str, kbps: Option<u32>) -> (String, String, Option<u32>) {
-        (name.to_owned(), url.to_owned(), kbps)
+    fn t(name: &str, url: &str, kbps: Option<u32>) -> Target {
+        (name.to_owned(), url.to_owned(), kbps, None)
     }
 
     /// Each FFmpeg's arguments for a wide stream.
@@ -2394,7 +2445,7 @@ mod tests {
         s: &CaptureSettings,
         mime: &str,
         family: Family,
-        targets: &[(String, String, Option<u32>)],
+        targets: &[Target],
     ) -> Vec<Vec<String>> {
         let s = s.clone().cleaned();
         plan_stream(&s, Kind::Stream, mime, family, targets)
@@ -2492,6 +2543,67 @@ mod tests {
             &[t("A", "rtmp://a", None)],
         );
         assert_eq!(plan.groups[0].1.map(|e| e.family), Some(Family::Software));
+    }
+
+    #[test]
+    fn a_destination_with_its_own_picture_gets_its_own_ffmpeg() {
+        let s = CaptureSettings {
+            quality: Quality::P1080x60,
+            video_kbps: 9000,
+            destinations: vec![
+                Destination {
+                    name: "YouTube".into(),
+                    url: "rtmp://y".into(),
+                    ..Destination::default()
+                },
+                Destination {
+                    name: "Church site".into(),
+                    url: "rtmp://c".into(),
+                    quality: Some(Quality::P720),
+                    ..Destination::default()
+                },
+                // Bigger than the picture: not allowed, so it gets the stream's.
+                Destination {
+                    name: "Vimeo".into(),
+                    url: "rtmp://v".into(),
+                    quality: Some(Quality::P2160),
+                    ..Destination::default()
+                },
+            ],
+            ..CaptureSettings::default()
+        }
+        .cleaned();
+        assert_eq!(s.destinations[2].quality, None);
+        let targets: Vec<Target> = s
+            .destinations
+            .iter()
+            .map(|d| (d.name.clone(), d.target(), d.video_kbps, d.quality))
+            .collect();
+        let plan = plan_stream(&s, Kind::Stream, H264, Family::Nvenc, &targets);
+        assert_eq!(plan.groups.len(), 2);
+        let (wide, small) = (&plan.groups[0], &plan.groups[1]);
+        assert_eq!(wide.0.names, ["YouTube", "Vimeo"]);
+        assert_eq!(small.0.names, ["Church site"]);
+        let e = small.1.expect("smaller and less smooth, so encoded");
+        // Its own size and frame rate, at the bitrate that suits 720p.
+        assert_eq!((e.size, e.fps, small.0.kbps), (Some((1280, 720)), 30, 3000));
+        let a = stream_args(&small.0, Some(&e), 160);
+        assert!(has(&a, ["-r", "30"]) && has(&a, ["-b:v", "3000k"]), "{a:?}");
+        assert!(plan.label().contains("2 versions"), "{}", plan.label());
+        // The vertical stream ignores it: the vertical picture is its own.
+        let tall = plan_stream(&s, Kind::Vertical, H264, Family::Nvenc, &targets);
+        assert_eq!(tall.groups.len(), 1);
+        // A vertical destination never has a wide picture of its own.
+        let v = CaptureSettings {
+            destinations: vec![Destination {
+                vertical: true,
+                quality: Some(Quality::P720),
+                ..Destination::default()
+            }],
+            ..CaptureSettings::default()
+        }
+        .cleaned();
+        assert_eq!(v.destinations[0].quality, None);
     }
 
     #[test]

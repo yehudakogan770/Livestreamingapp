@@ -91,6 +91,16 @@ export function addressProblem(url: string): string | null {
   return null;
 }
 
+/** The pictures one destination can have of its own: never bigger or smoother than the picture, never vertical, not the stream's own (mirrors cleaned() in src-tauri/src/capture.rs). */
+export function destinationQualities(s: Pick<CaptureSettings, 'quality' | 'streamQuality'>): Quality[] {
+  const picture = QUALITIES[s.quality];
+  const stream = s.streamQuality ?? s.quality;
+  if (s.quality === 'vertical') return [];
+  return (Object.keys(QUALITIES) as Quality[]).filter(
+    (q) => q !== 'vertical' && q !== stream && QUALITIES[q].height <= picture.height && QUALITIES[q].fps <= picture.fps,
+  );
+}
+
 const BITRATES = [
   { kbps: 3000, name: '3 Mbps — slow internet' },
   { kbps: 4500, name: '4.5 Mbps' },
@@ -557,21 +567,40 @@ export function BroadcastDialog({ client, onClose }: { client: EngineClient; onC
                       </button>
                     </span>
                     <span className="field__note">Stream key: {service.keyHelp}. It stays on this computer.</span>
-                    <label className="field">
-                      <span className="field__label">Bitrate for {d.name || 'this destination'}</span>
-                      <select
-                        value={d.videoKbps ?? ''}
-                        onChange={(e) => setDest(d.id, { videoKbps: e.target.value ? Number(e.target.value) : null })}
-                        aria-label={`Bitrate for ${d.name}`}
-                      >
-                        <option value="">Same as the stream</option>
-                        {BITRATES.map((r) => (
-                          <option key={r.kbps} value={r.kbps}>
-                            {r.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="bcd__row">
+                      <label className="field bcd__grow">
+                        <span className="field__label">Bitrate for {d.name || 'this destination'}</span>
+                        <select
+                          value={d.videoKbps ?? ''}
+                          onChange={(e) => setDest(d.id, { videoKbps: e.target.value ? Number(e.target.value) : null })}
+                          aria-label={`Bitrate for ${d.name}`}
+                        >
+                          <option value="">Same as the stream</option>
+                          {BITRATES.map((r) => (
+                            <option key={r.kbps} value={r.kbps}>
+                              {r.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {!d.vertical && draft.quality !== 'vertical' && (
+                        <label className="field bcd__grow">
+                          <span className="field__label">Picture for {d.name || 'this destination'}</span>
+                          <select
+                            value={d.quality && destinationQualities(draft).includes(d.quality) ? d.quality : ''}
+                            onChange={(e) => setDest(d.id, { quality: (e.target.value || null) as Quality | null })}
+                            aria-label={`Picture for ${d.name}`}
+                          >
+                            <option value="">Same as the stream</option>
+                            {destinationQualities(draft).map((q) => (
+                              <option key={q} value={q}>
+                                {QUALITIES[q].name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
                     <label className="field">
                       <span className="field__label">Backup server (optional)</span>
                       <span className="bcd__row">
