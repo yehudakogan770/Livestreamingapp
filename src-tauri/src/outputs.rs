@@ -159,6 +159,20 @@ pub fn close_multiview(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Make an open output fill the display it is on, or a window again.
+/// Returns whether it fills the screen now (false when it isn't open).
+pub fn toggle_full(app: &AppHandle, screen: ScreenId) -> tauri::Result<bool> {
+    let Some(w) = app.get_webview_window(&label(screen)) else {
+        return Ok(false);
+    };
+    let now = !w.is_fullscreen()?;
+    w.set_fullscreen(now)?;
+    if now {
+        w.set_focus()?;
+    }
+    Ok(now)
+}
+
 pub fn close(app: &AppHandle, screen: ScreenId) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window(&label(screen)) {
         w.close()?;

@@ -125,6 +125,8 @@ struct Inner {
     error: Option<String>,
     /// Screens shown in the engine's own windows.
     native: Vec<ScreenId>,
+    /// Engine windows the crew made fill the main display (no display chosen).
+    full: Vec<ScreenId>,
     /// Recordings and streams the engine encodes, with their ISO files.
     captures: std::collections::HashMap<u64, Vec<u64>>,
     /// The engine shows the multiview in its own window (on this display: None, a window).
@@ -432,11 +434,13 @@ impl Live {
     /// Where a screen's window goes (its assigned display, else a window).
     fn placement(&self, app: &AppHandle, show: &Show, screen: ScreenId) -> Placement {
         let wanted = show.settings.displays.get(screen).as_deref();
-        let display = wanted
-            .and_then(|id| {
-                crate::outputs::displays(app)
-                    .into_iter()
-                    .find(|d| d.id == id)
+        let full = lock(&self.inner).full.contains(&screen);
+        let display = crate::outputs::displays(app)
+            .into_iter()
+            .find(|d| match wanted {
+                Some(id) => d.id == id,
+                // "Full screen" on a windowed output fills the main display.
+                None => full && d.primary,
             })
             .map(|d| (d.x, d.y, d.width, d.height));
         lock(&self.inner).options.placement(
@@ -472,12 +476,40 @@ impl Live {
         Ok(true)
     }
 
+    /// Make an engine window fill the main display, or a window again.
+    /// None: not the engine's window. Some(true): it fills the screen now.
+    ///
+    /// # Errors
+    /// The window could not be moved.
+    pub fn toggle_full(
+        &self,
+        app: &AppHandle,
+        show: &Show,
+        screen: ScreenId,
+    ) -> Result<Option<bool>, String> {
+        let now = {
+            let mut inner = lock(&self.inner);
+            if !inner.native.contains(&screen) {
+                return Ok(None);
+            }
+            let now = !inner.full.contains(&screen);
+            inner.full.retain(|s| *s != screen);
+            if now {
+                inner.full.push(screen);
+            }
+            now
+        };
+        self.open_output(app, show, screen)?;
+        Ok(Some(now))
+    }
+
     /// Close a screen's engine window. False: it wasn't one.
     pub fn close_output(&self, app: &AppHandle, screen: ScreenId) -> bool {
         let was = {
             let mut inner = lock(&self.inner);
             let was = inner.native.contains(&screen);
             inner.native.retain(|s| *s != screen);
+            inner.full.retain(|s| *s != screen);
             was
         };
         if was {

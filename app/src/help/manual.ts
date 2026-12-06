@@ -36,7 +36,7 @@ export const MANUAL: Topic[] = [
     keywords: 'event setup save open file new logo name backup',
     body: [
       '1. Event → Event setup…: the event’s name and logo, and what the screens show if something breaks.',
-      '2. Outputs (bottom bar): choose which screen or projector shows the Live Screen, the Back Screen and the Monitor.',
+      '2. Outputs (bottom bar): choose which screen or projector shows the Live Screen, the Back Screen and the Monitor. A screen shown in a window gets a Full screen button there; on the screen itself, F11 or a double-click does the same and Esc leaves it.',
       '3. Speakers… (in the audio mixer): where the sound goes — the stream, the hall speakers, the recording, headphones.',
       '4. Event → Save event as…: keep everything (inputs, titles, looks, cameras’ settings) in one file. Event → Open event… brings it back next time.',
       'Tip: Lumora keeps working without the internet. Only streaming and the audience internet link need it.',

@@ -40,6 +40,13 @@ export function OutputsDialog({
     return () => window.removeEventListener('keydown', esc);
   }, [onClose]);
 
+  // Screens the crew made fill the display from here (their window is "Window").
+  const [full, setFull] = useState<ScreenId[]>([]);
+  const toggleFull = (screen: ScreenId) =>
+    void client
+      .toggleOutputFull(screen)
+      .then((now) => setFull((f) => (now ? [...f.filter((s) => s !== screen), screen] : f.filter((s) => s !== screen))), onError);
+
   const used = (id: string, except: ScreenId) => SCREENS.some((s) => s.id !== except && chosenAll[s.id] === id);
 
   return (
@@ -56,7 +63,7 @@ export function OutputsDialog({
         </header>
         <p className="outputs__intro">
           Pick the display each screen goes to. Lumora remembers it for next time. With a display chosen, the output fills it; with “Window” it opens as a
-          normal window you can move and resize.
+          normal window you can move and resize, and Full screen makes it fill the display it is on.
         </p>
         <div className="outputs__rows">
           {SCREENS.map((s) => {
@@ -85,6 +92,13 @@ export function OutputsDialog({
                   {missing && <option value={chosen}>{chosen} (not connected)</option>}
                 </select>
                 <span className={`outputs__state${isOpen ? ' is-open' : ''}`}>{isOpen ? 'Open' : 'Closed'}</span>
+                {client.live && isOpen && !chosen ? (
+                  <button type="button" className="btn" aria-pressed={full.includes(s.id)} onClick={() => toggleFull(s.id)}>
+                    {full.includes(s.id) ? 'Window' : 'Full screen'}
+                  </button>
+                ) : (
+                  <span />
+                )}
                 <button
                   type="button"
                   className={`btn${isOpen ? '' : ' btn--primary'}`}
@@ -174,6 +188,7 @@ function MultiviewRow({
         </select>
       </span>
       <span className={`outputs__state${isOpen ? ' is-open' : ''}`}>{isOpen ? 'Open' : 'Closed'}</span>
+      <span />
       <button
         type="button"
         className={`btn${isOpen ? '' : ' btn--primary'}`}

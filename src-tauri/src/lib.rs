@@ -482,6 +482,20 @@ fn multiview_open(app: tauri::AppHandle) -> bool {
         || app.state::<live::Live>().multiview_open()
 }
 
+/// The Outputs window's "Full screen": fill the display, or a window again.
+#[tauri::command]
+async fn toggle_output_full(
+    screen: ScreenId,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<bool, String> {
+    let show = lock(&state).show().clone();
+    if let Some(now) = app.state::<live::Live>().toggle_full(&app, &show, screen)? {
+        return Ok(now);
+    }
+    outputs::toggle_full(&app, screen).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn close_output(screen: ScreenId, app: tauri::AppHandle) -> Result<(), String> {
     if app.state::<live::Live>().close_output(&app, screen) {
@@ -1544,6 +1558,7 @@ pub fn run() {
             open_outputs,
             open_output,
             close_output,
+            toggle_output_full,
             open_multiview,
             open_planner,
             open_site_page,

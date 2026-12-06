@@ -1708,7 +1708,7 @@ select option {
 }
 .outputs__row {
   display: grid;
-  grid-template-columns: 170px minmax(0, 1fr) 64px 90px;
+  grid-template-columns: 170px minmax(0, 1fr) 64px 100px 90px;
   align-items: center;
   gap: 12px;
   padding: 8px 0;

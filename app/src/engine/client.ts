@@ -279,6 +279,8 @@ export interface EngineClient {
   listDisplays(): Promise<Display[]>;
   openOutput(screen: ScreenId): Promise<void>;
   closeOutput(screen: ScreenId): Promise<void>;
+  /** Make an open output fill its display, or a window again; resolves to whether it fills it now. */
+  toggleOutputFull(screen: ScreenId): Promise<boolean>;
   /** The multiview window (every input and the screens, for the crew). */
   openMultiview(): Promise<void>;
   closeMultiview(): Promise<void>;
@@ -611,6 +613,10 @@ class TauriClient implements EngineClient {
 
   async closeOutput(screen: ScreenId): Promise<void> {
     await invoke('close_output', { screen });
+  }
+
+  toggleOutputFull(screen: ScreenId): Promise<boolean> {
+    return invoke<boolean>('toggle_output_full', { screen });
   }
 
   async openMultiview(): Promise<void> {
@@ -1079,6 +1085,10 @@ export class DemoClient implements EngineClient {
 
   closeOutput(): Promise<void> {
     return Promise.resolve();
+  }
+
+  toggleOutputFull(): Promise<boolean> {
+    return Promise.reject(new EngineError({ code: 'unavailable' }));
   }
 
   openMultiview(): Promise<void> {
