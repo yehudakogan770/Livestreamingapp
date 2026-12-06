@@ -39,8 +39,13 @@ mod tunnel;
 /// The same browser settings for every Lumora window (Windows needs them to
 /// match): sound and video may play without a click first — the screens,
 /// web pages and guests have nobody to click them.
-pub const BROWSER_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+///
+/// No video overlays: Windows can hand camera and video pictures to the
+/// screen's overlay planes, which on laptops with two graphics cards shows as
+/// flicker and pieces of picture jumping about. They are drawn with
+/// everything else instead.
+pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+--autoplay-policy=no-user-gesture-required --disable-direct-composition-video-overlays";
 
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -2055,4 +2060,11 @@ mod tests {
             }
         }
     }
+}
+
+#[test]
+fn every_window_has_the_same_browser_settings() {
+    // Windows refuses a window whose browser settings differ from the others'.
+    let conf = include_str!("../tauri.conf.json");
+    assert!(conf.contains(&format!("\"additionalBrowserArgs\": \"{BROWSER_ARGS}\"")));
 }
