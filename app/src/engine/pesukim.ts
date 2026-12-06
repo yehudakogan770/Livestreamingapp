@@ -205,9 +205,8 @@ export function barLayout(look: PesukimLook) {
   // The Hebrew and how it sounds share the first line; the English is under them.
   const he = 7.4 * k;
   const h = (3.2 + 1.6) * k + he * 1.3 + (en ? 4.4 * k * 1.3 : 0);
-  // Always half the screen wide, in the middle (a 16:9 frame is 177.8 wide):
-  // the size changes the words and the bar's height, never its width.
-  const side = 177.8 / 4;
+  // Not the width of the screen: half of it, in the middle (a 16:9 frame is 177.8 wide).
+  const side = 7 + ((177.8 - 14) * (1 - k)) / 2;
   return {
     left: side,
     right: side,

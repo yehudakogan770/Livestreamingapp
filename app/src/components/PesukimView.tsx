@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { effectAt, effectStyle, STILL, useEffectClock, WORD_OUT_MS, WORD_SPEED, wordEffect } from '../engine/effects';
 import {
   barDesign,
@@ -117,13 +117,13 @@ function PesukimBar({ data, url }: { data: PesukimData; url?: (path: string) => 
     const en = glossesOf(ps.english);
     // How it sounds and the Hebrew side by side; the English under them.
     return (
-      <Fit>
+      <>
         <div className="pes__pair" style={{ gap: `${L.sep}cqh` }}>
           {look.showTranslit && tr.length > 0 && line(tr, 'pes__tr', L.tr, 'ltr')}
           {line(wordsOf(ps.text), 'pes__he', L.he, 'rtl', `"${look.font}", "Frank Ruhl Libre", serif`)}
         </div>
         {look.showEnglish && en.length > 0 && line(en, 'pes__en', L.en, 'ltr')}
-      </Fit>
+      </>
     );
   };
 
@@ -237,26 +237,5 @@ function PesukimBig({ data }: { data: PesukimData }) {
         </div>
       )}
     </>
-  );
-}
-
-/**
- * The words at their size, made smaller evenly when they are wider than the
- * bar (it is always half the screen wide): never cut off, never squashed.
- */
-function Fit({ children }: { children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    const room = el?.closest('.pes__lines')?.clientWidth ?? 0;
-    if (!el || !room) return;
-    el.style.transform = '';
-    const wide = el.scrollWidth;
-    el.style.transform = wide > room ? `scale(${room / wide})` : '';
-  });
-  return (
-    <div ref={box} className="pes__fit">
-      {children}
-    </div>
   );
 }
