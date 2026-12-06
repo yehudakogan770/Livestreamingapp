@@ -14,8 +14,11 @@ use crate::gpu::SurfaceOut;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Placement {
     /// The display's rectangle (x, y, width, height in physical pixels):
-    /// the window covers it. None: a 960 × 540 window the operator can move.
+    /// the window covers it. None: a window the operator can move, at `window`.
     pub display: Option<(i32, i32, u32, u32)>,
+    /// Where a window (no display) goes: x, y, width, height. Each screen has
+    /// its own spot, so windows never open stacked exactly on top of each other.
+    pub window: (i32, i32, u32, u32),
     pub title: String,
     /// Presented by the graphics card its display hangs off (the engine
     /// copies the picture across) rather than the engine's own card (Windows
@@ -167,7 +170,7 @@ mod win {
     fn rect(p: &Placement) -> (i32, i32, i32, i32) {
         match p.display {
             Some((x, y, w, h)) => (x, y, w as i32, h as i32),
-            None => (120, 120, 960, 540),
+            None => (p.window.0, p.window.1, p.window.2 as i32, p.window.3 as i32),
         }
     }
 

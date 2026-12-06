@@ -835,7 +835,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
           Object.assign(c, { fps: a.fps, inSync: a.inSync, black: a.black, overlays: a.overlays, tally: a.tally });
         }
         // Full screen once on the main display (an output that is not on its own screen).
-        const win = outputs.find((x) => x.opened && !x.ownDisplay && x.output !== 'monitor');
+        // (The unified engine's windows are its own: full screen there is its screen choice.)
+        const win = unifiedOn() ? undefined : outputs.find((x) => x.opened && !x.ownDisplay && x.output !== 'monitor');
         if (win) {
           const label = `output-${win.output}`;
           try {

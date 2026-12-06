@@ -96,6 +96,43 @@ impl Default for EngineOptions {
     }
 }
 
+/// A window's place: x, y, width, height (physical pixels).
+pub type Spot = (i32, i32, u32, u32);
+
+/// Where each engine window goes when it is not on a screen of its own, set
+/// by the test event to tile them (empty: each screen's usual spot).
+static WINDOW_SPOTS: Mutex<Vec<(String, Spot)>> = Mutex::new(Vec::new());
+
+/// Set (or, with none, clear) the windows' spots. Takes effect when they are next placed.
+pub fn set_window_spots(spots: &[(&str, Spot)]) {
+    *WINDOW_SPOTS.lock().unwrap_or_else(PoisonError::into_inner) =
+        spots.iter().map(|(n, r)| ((*n).to_owned(), *r)).collect();
+}
+
+/// The engine's name for a screen's window (as `window_spot` knows it).
+pub fn screen_spot_name(screen: ScreenId) -> &'static str {
+    live_engine::engine::screen_name(screen)
+}
+
+/// Where window `name` goes when it is not on a screen of its own: each
+/// screen a little further down and right, so none hides another.
+fn window_spot(name: &str) -> (i32, i32, u32, u32) {
+    if let Some((_, r)) = WINDOW_SPOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .find(|(n, _)| n == name)
+    {
+        return *r;
+    }
+    let i = ["live", "back", "monitor", "multiview"]
+        .iter()
+        .position(|n| *n == name)
+        .unwrap_or(0);
+    let step = i32::try_from(i).unwrap_or(0) * 60;
+    (120 + step, 120 + step, 960, 540)
+}
+
 impl EngineOptions {
     /// How output `name`'s window is placed: on `display`, with `title`.
     fn placement(
@@ -106,6 +143,7 @@ impl EngineOptions {
     ) -> Placement {
         Placement {
             display,
+            window: window_spot(name),
             title,
             own_card: self.own_card.iter().any(|o| o == name),
             hdr_white: self
@@ -429,6 +467,17 @@ impl Live {
     /// Screens open in the engine's windows.
     pub fn open_screens(&self) -> Vec<ScreenId> {
         lock(&self.inner).native.clone()
+    }
+
+    /// Place the engine's open windows again (after their spots changed).
+    pub fn replace_windows(&self, app: &AppHandle, show: &Show) {
+        let Some(r) = self.runner() else { return };
+        for screen in self.open_screens() {
+            let _ = r.set_output(screen, Some(self.placement(app, show, screen)));
+        }
+        if self.multiview_open() {
+            let _ = self.open_multiview(app, show);
+        }
     }
 
     /// Where a screen's window goes (its assigned display, else a window).

@@ -83,6 +83,49 @@ pub fn test_show(current: &Show) -> Show {
     show
 }
 
+/// Every connected screen gets something to show in the test: an output with
+/// no screen of its own (none chosen, or the chosen one isn't connected) goes
+/// on a free extra screen, in order Live, Back, Monitor, multiview. `extra`
+/// is the extra screens' ids (not the main one). Only the test show changes.
+pub fn fill_displays(show: &mut Show, extra: &[String]) {
+    let mut used: Vec<String> = lumora_engine::ScreenId::ALL
+        .iter()
+        .filter_map(|s| show.settings.displays.get(*s).clone())
+        .chain(show.settings.multiview.display.clone())
+        .filter(|id| extra.contains(id))
+        .collect();
+    let mut free = extra
+        .iter()
+        .filter(|id| !used.contains(id))
+        .cloned()
+        .collect::<Vec<_>>()
+        .into_iter();
+    for screen in lumora_engine::ScreenId::ALL {
+        let has = show
+            .settings
+            .displays
+            .get(screen)
+            .as_ref()
+            .is_some_and(|id| extra.contains(id));
+        if !has {
+            let Some(id) = free.next() else { return };
+            used.push(id.clone());
+            *show.settings.displays.get_mut(screen) = Some(id);
+        }
+    }
+    let mv = show
+        .settings
+        .multiview
+        .display
+        .as_ref()
+        .is_some_and(|id| extra.contains(id));
+    if !mv {
+        if let Some(id) = free.next() {
+            show.settings.multiview.display = Some(id);
+        }
+    }
+}
+
 /// The person's show and settings from a marker (None: the marker is unreadable).
 pub fn from_marker(m: &Marker) -> Option<(Show, CaptureSettings)> {
     let show = load_json(&m.show).ok()?;
@@ -167,7 +210,13 @@ pub fn test_event_begin(
         .set_settings(test_settings(&own_settings, &folder));
     // The event's own file must never get the test show.
     state.store.set_target(None);
-    let show = test_show(engine.show());
+    let mut show = test_show(engine.show());
+    let extra: Vec<String> = crate::outputs::displays(&app)
+        .into_iter()
+        .filter(|d| !d.primary)
+        .map(|d| d.id)
+        .collect();
+    fill_displays(&mut show, &extra);
     engine.replace(show);
     publish(&app, &state, &engine);
     Ok(Begun {
@@ -186,6 +235,7 @@ pub fn test_event_end(state: State<'_, AppState>, app: tauri::AppHandle) -> Resu
     let (show, settings) = from_marker(&m)
         .ok_or("The saved event could not be read back. It is still kept in the restore file.")?;
     state.capture.set_settings(settings);
+    crate::live::set_window_spots(&[]);
     let mut engine = lock(&state);
     engine.replace(show);
     let target = state
@@ -582,6 +632,42 @@ pub async fn test_event_arrange_outputs(app: tauri::AppHandle) -> Arranged {
         }
         windows.push((label, full));
     }
+    // Settings → Engine → Unified (beta): its screens are the engine's own
+    // windows; the ones not on a screen of their own are set out the same way.
+    if let (Some(live), Some(state)) = (
+        app.try_state::<crate::live::Live>(),
+        app.try_state::<AppState>(),
+    ) {
+        let show = lock(&state).show().clone();
+        let ids: Vec<String> = displays.iter().map(|d| d.id.clone()).collect();
+        let on_own = |id: &Option<String>| id.as_ref().is_some_and(|id| ids.contains(id));
+        let mut spots = Vec::new();
+        for screen in live.open_screens() {
+            let label = crate::outputs::label(screen);
+            if windows.iter().any(|(l, _)| *l == label) {
+                continue;
+            }
+            let full = on_own(show.settings.displays.get(screen));
+            if !full {
+                let (x, y) = tile(n, main);
+                n += 1;
+                spots.push((crate::live::screen_spot_name(screen), (x, y, 640, 360)));
+            }
+            windows.push((label, full));
+        }
+        if live.multiview_open() && !windows.iter().any(|(l, _)| l == crate::outputs::MULTIVIEW) {
+            let full = on_own(&show.settings.multiview.display);
+            if !full {
+                let (x, y) = tile(n, main);
+                spots.push(("multiview", (x, y, 640, 360)));
+            }
+            windows.push((crate::outputs::MULTIVIEW.to_owned(), full));
+        }
+        if !spots.is_empty() {
+            crate::live::set_window_spots(&spots);
+            live.replace_windows(&app, &show);
+        }
+    }
     Arranged {
         extra_displays: displays.len().saturating_sub(1),
         windows,
@@ -803,6 +889,35 @@ mod tests {
             ..m
         };
         assert!(from_marker(&broken).is_none());
+    }
+
+    #[test]
+    fn every_connected_screen_gets_an_output_in_the_test() {
+        let extra = vec!["P1".to_owned(), "P2".to_owned(), "P3".to_owned()];
+        let mut show = Show::default();
+        // Back already has P2; Monitor's screen is not connected.
+        *show
+            .settings
+            .displays
+            .get_mut(lumora_engine::ScreenId::Back) = Some("P2".into());
+        *show
+            .settings
+            .displays
+            .get_mut(lumora_engine::ScreenId::Monitor) = Some("gone".into());
+        fill_displays(&mut show, &extra);
+        let d = |s| show.settings.displays.get(s).clone();
+        assert_eq!(d(lumora_engine::ScreenId::Live).as_deref(), Some("P1"));
+        assert_eq!(d(lumora_engine::ScreenId::Back).as_deref(), Some("P2"));
+        assert_eq!(d(lumora_engine::ScreenId::Monitor).as_deref(), Some("P3"));
+        // No screen left for the multiview: it stays a window.
+        assert_eq!(show.settings.multiview.display, None);
+        // No extra screens: nothing changes.
+        let mut plain = Show::default();
+        fill_displays(&mut plain, &[]);
+        assert_eq!(
+            plain.settings.displays.get(lumora_engine::ScreenId::Live),
+            &None
+        );
     }
 
     #[test]
