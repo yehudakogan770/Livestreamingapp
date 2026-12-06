@@ -1,7 +1,8 @@
 // The Jewish event tools (12 Pesukim, Tanach & Tehillim, Hebrew date and
 // zmanim) are hidden until switched on in Settings, so Lumora looks like any
 // event app. Remembered on this computer. An event that already uses one of
-// them shows them anyway, so nothing in it is ever out of reach.
+// them shows them anyway, so nothing in it is ever out of reach, and the
+// Lumora team's own (admin) account always sees everything.
 
 import type { Show } from './types/Show';
 
@@ -27,7 +28,14 @@ export function saveJewishTools(on: boolean): void {
   }
 }
 
-/** Whether to show them: switched on, or this event already uses one. */
+let admin = false;
+/** Signed in as the Lumora team (admin): nothing is hidden. Set by the control window as the sign-in changes. */
+export function setAdminSeesAll(on: boolean): void {
+  admin = on;
+}
+export const adminSeesAll = () => admin;
+
+/** Whether to show them: switched on, the Lumora team signed in, or this event already uses one. */
 export function jewishToolsOn(show?: Pick<Show, 'sources'> | null, on = loadJewishTools()): boolean {
-  return on || !!show?.sources.some((s) => JEWISH_KINDS.includes(s.kind.type));
+  return on || admin || !!show?.sources.some((s) => JEWISH_KINDS.includes(s.kind.type));
 }

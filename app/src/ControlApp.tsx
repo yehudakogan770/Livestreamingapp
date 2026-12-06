@@ -14,7 +14,7 @@ import { CircleHelp, Layers, LibraryBig, ListChecks, Radio, Search, SquarePlus, 
 import { CommandPalette, menuEntries, showEntries } from './views/CommandPalette';
 import { Gate, useAccess, useFeature } from './auth/Gate';
 import { UpdateBar, checkForUpdates, goBackAVersion } from './components/UpdateBar';
-import { jewishToolsOn, loadJewishTools, saveJewishTools } from './engine/jewishTools';
+import { jewishToolsOn, loadJewishTools, saveJewishTools, setAdminSeesAll } from './engine/jewishTools';
 import { TEXT_SIZES, applyTextSize, loadTextSize, stepTextSize, type TextSize } from './components/textSize';
 import { ScreenSelector } from './components/ScreenSelector';
 import { ControlView } from './views/ControlView';
@@ -221,6 +221,8 @@ function ControlApp() {
     () => void client.saveEventAs().then((p) => p && setNotice(`Saved. Lumora keeps “${baseName(p)}” up to date from now on.`), fail),
     [client, fail],
   );
+  // The Lumora team's account sees every tool, the Jewish ones too (set before anything asks).
+  setAdminSeesAll(!!access?.admin);
   const jewishOn = jewishToolsOn(show, jewish);
   const menus = useMemo(() => {
     const event: MenuItem[] = [
@@ -330,8 +332,10 @@ function ControlApp() {
       ...TEXT_SIZES.map((t) => ({ label: `${t.id === textSize ? '● ' : '    '}Text size: ${t.name}`, onClick: () => setTextSize(t.id) })),
       null,
       {
-        label: `${jewish ? '● ' : '    '}Jewish event tools`,
-        hint: '12 Pesukim, Tanach & Tehillim, the Hebrew date and zmanim (hidden when off)',
+        label: `${jewish || access?.admin ? '● ' : '    '}Jewish event tools`,
+        hint: access?.admin
+          ? '12 Pesukim, Tanach & Tehillim, the Hebrew date and zmanim (always shown for the Lumora team’s account)'
+          : '12 Pesukim, Tanach & Tehillim, the Hebrew date and zmanim (hidden when off)',
         onClick: () => setJewish((j) => !j),
       },
       {
