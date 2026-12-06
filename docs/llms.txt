@@ -1,0 +1,12 @@
+# Lumora
+
+> Lumora is a free family of production apps: Lumora (live switching and
+> streaming for Windows), Lumora Studio (video editor), Lumora Titler
+> (broadcast graphics), Lumora Photo (image editor) and Lumora Planner
+> (run-of-show planning).
+
+## Docs
+
+- [How to use Lumora](https://lumoraproduction.com/manual.md): the full manual for the live app, step by step
+- [Manual web page](https://lumoraproduction.com/manual.html): the same, as a web page
+- [Website](https://lumoraproduction.com/): features and downloads

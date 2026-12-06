@@ -39,6 +39,16 @@ jobs:
         run: npm run typecheck
       - name: UI tests
         run: npm test
+      # The online manual (docs/manual.html, manual.md, llms.txt) is built from
+      # the app's own manual and must match what is committed.
+      - name: Online manual (docs/manual.html is up to date)
+        run: |
+          npm run manual:build
+          if [ -n "$(git status --porcelain -- docs/manual.html docs/manual.md docs/llms.txt)" ]; then
+            git status --short -- docs/manual.html docs/manual.md docs/llms.txt
+            echo "::error::The online manual is out of date: run npm run manual:build and commit docs/manual.html, docs/manual.md and docs/llms.txt"
+            exit 1
+          fi
       # The website serves the Planner from docs/planner (GitHub Pages, from
       # the repository): it is built here and must match what is committed.
       - name: Lumora Planner build (docs/planner is up to date)

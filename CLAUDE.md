@@ -79,6 +79,9 @@ Lumora is a free family of production apps, all in this one repo
   git**; CI fails if they don't match the build. Rebuild with
   `npm run planner:build`, `npm run titler:build`, `npm run photo:build`
   and commit the output.
+- The online manual (`docs/manual.html`, `docs/manual.md`, `docs/llms.txt`) is
+  built from `app/src/help/manual.ts`: after changing the manual, run
+  `npm run manual:build` and commit the output (CI checks it).
 - Windows file names are case-insensitive: never have two files differing only
   by case (guarded by `app/src/fileNames.test.ts`).
 - Database changes: a new numbered `supabase/update-N-*.sql` that is safe to

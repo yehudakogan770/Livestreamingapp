@@ -1,0 +1,625 @@
+<!doctype html>
+<!-- Built by scripts/build-manual.mjs from app/src/help/manual.ts. Don't edit by hand: run npm run manual:build. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How to use Lumora · Lumora</title>
+    <meta name="description" content="The Lumora manual: step-by-step help for every part of the live production app, from the first input to going live." />
+    <meta name="theme-color" content="#0b0c0f" />
+    <link rel="canonical" href="https://lumoraproduction.com/manual.html" />
+    <link rel="alternate" type="text/markdown" href="manual.md" title="The manual as plain text" />
+    <link rel="icon" href="img/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="img/lumora-mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="img/apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="site.css" />
+    <style>
+      .manual__find { width: 100%; margin: 0 0 20px; padding: 10px 12px; font: inherit; border: 1px solid #c9ccd2; border-radius: 6px; background: #fff; color: inherit; }
+      .manual__topic { padding: 0; scroll-margin-top: 90px; }
+      .manual__topic:first-of-type h2 { margin-top: 0; }
+      .manual__topic[hidden] { display: none; }
+      .manual__tip { padding: 10px 12px; border-left: 3px solid #c9ccd2; background: rgba(0, 0, 0, 0.03); }
+      .manual__none { color: #6b7079; }
+    </style>
+  </head>
+  <body>
+    <header class="top is-solid">
+      <div class="wrap top__in">
+        <a class="brand" href="./" aria-label="Lumora home"><img src="img/lumora-mark.svg" alt="" width="28" height="28" />Lumora</a>
+        <nav class="nav" aria-label="Site">
+          <a href="./#features">Features</a>
+          <a href="./#feedback">Contact us</a>
+          <a href="planner/">Planner</a>
+          <a href="manual.html" aria-current="page">Manual</a>
+        </nav>
+        <a class="btn btn--red" href="./#download">Download free</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="legal-hero">
+        <div class="wrap">
+          <p class="eyebrow">Help</p>
+          <h1>How to use Lumora</h1>
+          <p>Step by step, in plain words. The same manual is inside the app under Help, and works without the internet.</p>
+        </div>
+      </section>
+
+      <section class="light legal">
+        <div class="wrap legal__in">
+          <nav class="legal__toc" aria-label="Topics">
+            <p>Topics</p>
+            <ol>
+              <li><a href="#start">Start here: the main screen</a></li>
+              <li><a href="#setup">Before the event: setup and saving</a></li>
+              <li><a href="#inputs">Adding inputs (cameras, videos, pictures…)</a></li>
+              <li><a href="#switching">Going on air: TAKE, CUT and the fader</a></li>
+              <li><a href="#cameras">Cameras: switching, Auto and camera control</a></li>
+              <li><a href="#titles">Titles and the event look</a></li>
+              <li><a href="#data">Titles from a spreadsheet or Google Sheet</a></li>
+              <li><a href="#overlays">Overlays: logos and titles over the picture</a></li>
+              <li><a href="#titler">Lumora Titler: animated lower thirds, bugs, tickers and scoreboards</a></li>
+              <li><a href="#countdown">Countdown timer</a></li>
+              <li><a href="#slides">Slideshows, songs and credits</a></li>
+              <li><a href="#speaker-slides">Let the speaker change slides</a></li>
+              <li><a href="#sound">Sound and the audio mixer</a></li>
+              <li><a href="#stream">Streaming and recording</a></li>
+              <li><a href="#accounts">Going live with YouTube and Facebook accounts</a></li>
+              <li><a href="#encoders">Encoders and quality</a></li>
+              <li><a href="#audience">The audience’s phones</a></li>
+              <li><a href="#monitor">Stage monitor and teleprompter</a></li>
+              <li><a href="#remote">Remote control: phone, Stream Deck, clicker, MIDI</a></li>
+              <li><a href="#control-api">Control API: Companion, OSC and tally lights</a></li>
+              <li><a href="#operators">Run a show with two operators</a></li>
+              <li><a href="#blackmagic-cards">Blackmagic capture cards: SDI and HDMI</a></li>
+              <li><a href="#atem">ATEM switchers</a></li>
+              <li><a href="#macros">Macros: several steps with one button</a></li>
+              <li><a href="#presets">Presets, cues and the run of show</a></li>
+              <li><a href="#templates">Starting from an event template</a></li>
+              <li><a href="#triggers">Triggers: when this happens, do that</a></li>
+              <li><a href="#chat">Live chat comments on screen</a></li>
+              <li><a href="#drawing">Drawing on screen (telestrator)</a></li>
+              <li><a href="#marks">Marking moments while recording</a></li>
+              <li><a href="#safety">When something goes wrong</a></li>
+              <li><a href="#backup">Backup lineup: if a camera goes out</a></li>
+              <li><a href="#keys">Keyboard shortcuts</a></li>
+            </ol>
+          </nav>
+          <article class="legal__body">
+            <input class="manual__find" type="search" placeholder="Find in the manual (for example: stream, captions, timer)" aria-label="Find in the manual" />
+            <p class="manual__none" hidden>Nothing matches. Try other words, or <a href="./#feedback">ask us</a>.</p>
+            <section class="manual__topic" id="start" data-words="start here: the main screen overview begin first time layout next on air keyboard ctrl k command find search • settings → arrange the screen…: drag a part (next, on air, the take buttons, the inputs, the mixer) onto another to swap them, drag the dividers to resize, and put presets left, right or away. lumora remembers it. lumora runs up to three screens at once: the live screen (the stream and recording), the back screen (the projector behind the stage) and the monitor (text for the people on stage). the tabs at the top choose which one you are controlling (or press f1, f2, f3). • next (left, green) is what you are getting ready. nobody sees it yet. • on air (right, red) is what everyone sees now. • in the middle: take and cut send next to on air, with the fader and the transitions under them. • under the monitors: your inputs (every camera, video, picture and title), the audio mixer, and the controls for whatever is in next or on air. • the bottom bar: all good (the health check), outputs, back = live, rec, go live, replay, and on the right blank and panic. tip: the first time, event → event setup… walks you through the kind of event, its name, logo and screens. tip: press ctrl + k to find any command by typing what you want to do (“lower third”, “stage camera”, “go live”), then enter. everything in lumora can be run from the keyboard this way.">
+              <h2>Start here: the main screen</h2>
+              <ul>
+              <li>Settings → Arrange the screen…: drag a part (Next, On air, the TAKE buttons, the inputs, the mixer) onto another to swap them, drag the dividers to resize, and put Presets left, right or away. Lumora remembers it.</li>
+              </ul>
+              <p>Lumora runs up to three screens at once: the Live Screen (the stream and recording), the Back Screen (the projector behind the stage) and the Monitor (text for the people on stage). The tabs at the top choose which one you are controlling (or press F1, F2, F3).</p>
+              <ul>
+              <li>Next (left, green) is what you are getting ready. Nobody sees it yet.</li>
+              <li>On air (right, red) is what everyone sees now.</li>
+              <li>In the middle: TAKE and CUT send Next to On air, with the fader and the transitions under them.</li>
+              <li>Under the monitors: your inputs (every camera, video, picture and title), the audio mixer, and the controls for whatever is in Next or on air.</li>
+              <li>The bottom bar: All good (the health check), Outputs, Back = Live, REC, GO LIVE, REPLAY, and on the right Blank and PANIC.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> The first time, Event → Event setup… walks you through the kind of event, its name, logo and screens.</p>
+              <p class="manual__tip"><strong>Tip:</strong> Press Ctrl + K to find any command by typing what you want to do (“lower third”, “stage camera”, “go live”), then Enter. Everything in Lumora can be run from the keyboard this way.</p>
+            </section>
+            <section class="manual__topic" id="setup" data-words="before the event: setup and saving event setup save open file new logo name backup 1. event → event setup…: the event’s name and logo, and what the screens show if something breaks. 2. outputs (bottom bar): choose which screen or projector shows the live screen, the back screen and the monitor. a screen shown in a window gets a full screen button there; on the screen itself, f11 or a double-click does the same and esc leaves it. 3. speakers… (in the audio mixer): where the sound goes — the stream, the hall speakers, the recording, headphones. plugging in a feed from the hall’s sound desk? add it as a microphone and tick “a feed from the hall’s sound desk”: only the stream and the recording get it. 4. event → save event as…: keep everything (inputs, titles, looks, cameras’ settings) in one file. event → open event… brings it back next time. tip: lumora keeps working without the internet. only streaming and the audience internet link need it.">
+              <h2>Before the event: setup and saving</h2>
+              <ol>
+              <li>Event → Event setup…: the event’s name and logo, and what the screens show if something breaks.</li>
+              <li>Outputs (bottom bar): choose which screen or projector shows the Live Screen, the Back Screen and the Monitor. A screen shown in a window gets a Full screen button there; on the screen itself, F11 or a double-click does the same and Esc leaves it.</li>
+              <li>Speakers… (in the audio mixer): where the sound goes — the stream, the hall speakers, the recording, headphones. Plugging in a feed from the hall’s sound desk? Add it as a Microphone and tick “A feed from the hall’s sound desk”: only the stream and the recording get it.</li>
+              <li>Event → Save event as…: keep everything (inputs, titles, looks, cameras’ settings) in one file. Event → Open event… brings it back next time.</li>
+              </ol>
+              <p class="manual__tip"><strong>Tip:</strong> Lumora keeps working without the internet. Only streaming and the audience internet link need it.</p>
+            </section>
+            <section class="manual__topic" id="inputs" data-words="adding inputs (cameras, videos, pictures…) add input camera video picture color webcam capture card phone ip camera screen capture web page music microphone 1. click + add input (under the monitors) or inputs → add input…. 2. choose what it is: camera, video file, picture, color, countdown, text / title, slideshow, song lyrics, microphone, sound / music file, web page, screen capture, stream / ip camera, guest by link, and the audience features (poll, raffle, fundraiser, messages wall, auction, trivia, table finder). 3. give it a name and click add input. it is lined up in next. each input’s ⋯ menu has its settings: crop, colors, green screen, delay, playlist, and remove. tip: keys 1 – 9 and 0 line up input 1 – 10 in next.">
+              <h2>Adding inputs (cameras, videos, pictures…)</h2>
+              <ol>
+              <li>Click + Add input (under the monitors) or Inputs → Add input….</li>
+              <li>Choose what it is: Camera, Video file, Picture, Color, Countdown, Text / title, Slideshow, Song lyrics, Microphone, Sound / music file, Web page, Screen capture, Stream / IP camera, Guest by link, and the audience features (poll, raffle, fundraiser, messages wall, auction, trivia, table finder).</li>
+              <li>Give it a name and click Add input. It is lined up in Next.</li>
+              </ol>
+              <p>Each input’s ⋯ menu has its settings: crop, colors, green screen, delay, playlist, and remove.</p>
+              <p class="manual__tip"><strong>Tip:</strong> Keys 1 – 9 and 0 line up input 1 – 10 in Next.</p>
+            </section>
+            <section class="manual__topic" id="switching" data-words="going on air: take, cut and the fader take cut transition fade wipe fader t-bar switch preview program 1. click an input to line it up in next. 2. press take (or enter) to send it on air with the chosen transition (fade, dip, wipe, slide… and how long). 3. cut (shift + enter) switches straight away, with no transition. 4. the fader: drag it from the left to mix by hand. once the mix is complete it springs back to the left, ready for the next one. • ftb (fade to black) fades the screen slowly out (and back up). • back = live makes the back screen follow the live screen. tip: ctrl + 1 – 4 takes with your favorite transitions.">
+              <h2>Going on air: TAKE, CUT and the fader</h2>
+              <ol>
+              <li>Click an input to line it up in Next.</li>
+              <li>Press TAKE (or Enter) to send it on air with the chosen transition (Fade, Dip, Wipe, Slide… and how long).</li>
+              <li>CUT (Shift + Enter) switches straight away, with no transition.</li>
+              <li>The fader: drag it from the left to mix by hand. Once the mix is complete it springs back to the left, ready for the next one.</li>
+              </ol>
+              <ul>
+              <li>FTB (fade to black) fades the screen slowly out (and back up).</li>
+              <li>Back = Live makes the Back Screen follow the Live Screen.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> Ctrl + 1 – 4 takes with your favorite transitions.</p>
+            </section>
+            <section class="manual__topic" id="cameras" data-words="cameras: switching, auto and camera control camera switch auto director zoom focus exposure white balance pan tilt ptz shot preset tally under the next monitor there is a button for each camera. click one to put it straight on air. right-click to line it up in next instead. red = on air, green = in next. auto goes through the cameras by itself: 1. click ⚙ → switching. 2. tick the cameras to use, how long each shot lasts (for example 6 to 10 seconds), in order or mixed up, and cut or quick mix. 3. click start switching by itself (or the auto button under next). it only switches while one of those cameras is on the live screen. put a video or title on and it waits, then carries on. overlays (like a logo or a title) stay on top. camera control (⚙ → a camera’s tab): zoom, pan and tilt, focus, light and color — whatever that camera lets the computer change. save shots (like “speaker close-up”) and click one to go back to it. it is all kept with the event. network cameras that move (ptz) are set up in the input’s ⋯ menu, with their preset buttons. tip: cameras plugged into the computer must be seen by windows. when running lumora inside wsl, use the windows installer instead for cameras.">
+              <h2>Cameras: switching, Auto and camera control</h2>
+              <p>Under the Next monitor there is a button for each camera. Click one to put it straight on air. Right-click to line it up in Next instead. Red = on air, green = in Next.</p>
+              <p>Auto goes through the cameras by itself:</p>
+              <ol>
+              <li>Click ⚙ → Switching.</li>
+              <li>Tick the cameras to use, how long each shot lasts (for example 6 to 10 seconds), In order or Mixed up, and Cut or Quick mix.</li>
+              <li>Click Start switching by itself (or the Auto button under Next).</li>
+              </ol>
+              <p>It only switches while one of those cameras is on the Live Screen. Put a video or title on and it waits, then carries on. Overlays (like a logo or a title) stay on top.</p>
+              <p>Camera control (⚙ → a camera’s tab): zoom, pan and tilt, focus, light and color — whatever that camera lets the computer change. Save shots (like “Speaker close-up”) and click one to go back to it. It is all kept with the event.</p>
+              <p>Network cameras that move (PTZ) are set up in the input’s ⋯ menu, with their preset buttons.</p>
+              <p class="manual__tip"><strong>Tip:</strong> Cameras plugged into the computer must be seen by Windows. When running Lumora inside WSL, use the Windows installer instead for cameras.</p>
+            </section>
+            <section class="manual__topic" id="titles" data-words="titles and the event look title lower third name text ticker font color brand branding look design 1. text → add a lower third… (or a title, ticker or full-screen message). type the words; it goes into next. 2. put it on as an overlay (see overlays) so it sits over the camera. event → event look (branding)… sets the look of every title at once: • ready-made: click a look, then change anything. • words: font, size, thickness, italic, capitals, colors, outline, shadow, spacing, and the second line’s own color, size and font. • box: design, color, see-through, accent color, corners, room, border. • place &amp; motion: where name titles go, and how they come on — 14 effects: build, fade, slide, rise, drop, pop, zoom, flip, focus, wipe, typewriter, bounce, spin and shine. • fonts: 500 fonts are built in (58 with hebrew), shown in groups with a search. add your own font files too, or type the name of any font on the computer. apply to everything changes every title now, and new titles come in that look.">
+              <h2>Titles and the event look</h2>
+              <ol>
+              <li>Text → Add a lower third… (or a title, ticker or full-screen message). Type the words; it goes into Next.</li>
+              <li>Put it on as an overlay (see Overlays) so it sits over the camera.</li>
+              </ol>
+              <p>Event → Event look (branding)… sets the look of every title at once:</p>
+              <ul>
+              <li>Ready-made: click a look, then change anything.</li>
+              <li>Words: font, size, thickness, italic, CAPITALS, colors, outline, shadow, spacing, and the second line’s own color, size and font.</li>
+              <li>Box: design, color, see-through, accent color, corners, room, border.</li>
+              <li>Place &amp; motion: where name titles go, and how they come on — 14 effects: build, fade, slide, rise, drop, pop, zoom, flip, focus, wipe, typewriter, bounce, spin and shine.</li>
+              <li>Fonts: 500 fonts are built in (58 with Hebrew), shown in groups with a search. Add your own font files too, or type the name of any font on the computer.</li>
+              </ul>
+              <p>Apply to everything changes every title now, and new titles come in that look.</p>
+            </section>
+            <section class="manual__topic" id="data" data-words="titles from a spreadsheet or google sheet data csv json spreadsheet excel google sheet sheets column row scores names speakers list scoreboard refresh titles and scoreboards can take their words from a spreadsheet: a list of speakers, scores, prices, anything. change the sheet and the screen changes a moment later. 1. inputs → data file (spreadsheet)…. 2. choose a csv file (in excel: file → save as → csv), or paste a google sheet link and press use this link. the first row names the columns. 3. in a title, type a column name in curly brackets, like {name} or {role}. the buttons in the data window copy them for you. 4. pick the row the titles show: click it, use previous row and next row, or press [ and ] on the keyboard. the stream deck, companion, the phone remote and macros can change the row too. • google sheets: share the sheet with “anyone with the link” and paste its link (lumora reads the tab in the link), or use file → share → publish to web → csv. published sheets can take a few minutes to show changes; shared links are quicker. • read every: how often lumora looks for changes. a file can be read every half second; a web link every 5 seconds or slower. • a scoreboard can follow columns too (home score, away score, period), set at the bottom of the data window. tip: keep one row per speaker or per moment of the event, in order, so ] moves the titles along with the program.">
+              <h2>Titles from a spreadsheet or Google Sheet</h2>
+              <p>Titles and scoreboards can take their words from a spreadsheet: a list of speakers, scores, prices, anything. Change the sheet and the screen changes a moment later.</p>
+              <ol>
+              <li>Inputs → Data file (spreadsheet)….</li>
+              <li>Choose a CSV file (in Excel: File → Save As → CSV), or paste a Google Sheet link and press Use this link. The first row names the columns.</li>
+              <li>In a title, type a column name in curly brackets, like {Name} or {Role}. The buttons in the data window copy them for you.</li>
+              <li>Pick the row the titles show: click it, use Previous row and Next row, or press [ and ] on the keyboard. The Stream Deck, Companion, the phone remote and macros can change the row too.</li>
+              </ol>
+              <ul>
+              <li>Google Sheets: share the sheet with “Anyone with the link” and paste its link (Lumora reads the tab in the link), or use File → Share → Publish to web → CSV. Published sheets can take a few minutes to show changes; shared links are quicker.</li>
+              <li>Read every: how often Lumora looks for changes. A file can be read every half second; a web link every 5 seconds or slower.</li>
+              <li>A scoreboard can follow columns too (home score, away score, period), set at the bottom of the data window.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> Keep one row per speaker or per moment of the event, in order, so ] moves the titles along with the program.</p>
+            </section>
+            <section class="manual__topic" id="overlays" data-words="overlays: logos and titles over the picture overlay logo bug picture in picture lower third on top an overlay sits on top of what is on air: a logo in the corner, a name title, picture-in-picture. 1. overlays → set up overlays… and choose an input for channel 1 – 4, where it goes, and how it comes in and out. 2. click its number (next to overlays under on air), or press shift + 1 – 4, to put it on or take it off. tip: overlays → take every overlay off clears them all at once.">
+              <h2>Overlays: logos and titles over the picture</h2>
+              <p>An overlay sits on top of what is on air: a logo in the corner, a name title, picture-in-picture.</p>
+              <ol>
+              <li>Overlays → Set up overlays… and choose an input for channel 1 – 4, where it goes, and how it comes in and out.</li>
+              <li>Click its number (next to OVERLAYS under On air), or press Shift + 1 – 4, to put it on or take it off.</li>
+              </ol>
+              <p class="manual__tip"><strong>Tip:</strong> Overlays → Take every overlay off clears them all at once.</p>
+            </section>
+            <section class="manual__topic" id="titler" data-words="lumora titler: animated lower thirds, bugs, tickers and scoreboards titler motion graphics lower third name role bug ticker crawl scoreboard card template animation keyframe fields lumtitle design lumora titler designs graphics that animate in and out: lower thirds, logo and live bugs, tickers, scoreboards, countdown, quote and sponsor cards. they take the event look (event → event look) by themselves. 1. text → add a titler graphic… (or overlays → add a titler graphic…): choose a template, then add input. 2. on its tile, ⋯ → fields, take in and out…: type the name, role, scores and other fields. changes show at once, even on air. 3. take in plays its animation in over the screen you control and it holds; take out plays its animation out, then it is gone. the overlay buttons under on air do the same. • scores, the game clock, the countdown, the time of day and data file columns fill fields by themselves when the template asks for them. • text → titler… (or edit in titler… on its card) opens the designer in its own window: layers, keyframes, the timeline with its in, hold and out markers, fields and the look. use in … puts the design back into the graphic; add to lumora makes a new one. • titles saved in the designer go to documents/lumora/titles, shared with lumora studio and the lumora titler app. a .lumtitle file carries its pictures and fonts. tip: the same graphic looks the same on the screens, in the recording and in the stream: it is drawn by the same renderer everywhere.">
+              <h2>Lumora Titler: animated lower thirds, bugs, tickers and scoreboards</h2>
+              <p>Lumora Titler designs graphics that animate in and out: lower thirds, logo and live bugs, tickers, scoreboards, countdown, quote and sponsor cards. They take the event look (Event → Event look) by themselves.</p>
+              <ol>
+              <li>Text → Add a Titler graphic… (or Overlays → Add a Titler graphic…): choose a template, then Add input.</li>
+              <li>On its tile, ⋯ → Fields, take in and out…: type the name, role, scores and other fields. Changes show at once, even on air.</li>
+              <li>Take IN plays its animation in over the screen you control and it holds; Take OUT plays its animation out, then it is gone. The overlay buttons under On air do the same.</li>
+              </ol>
+              <ul>
+              <li>Scores, the game clock, the countdown, the time of day and data file columns fill fields by themselves when the template asks for them.</li>
+              <li>Text → Titler… (or Edit in Titler… on its card) opens the designer in its own window: layers, keyframes, the timeline with its IN, HOLD and OUT markers, fields and the look. Use in … puts the design back into the graphic; Add to Lumora makes a new one.</li>
+              <li>Titles saved in the designer go to Documents/Lumora/Titles, shared with Lumora Studio and the Lumora Titler app. A .lumtitle file carries its pictures and fonts.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> The same graphic looks the same on the screens, in the recording and in the stream: it is drawn by the same renderer everywhere.</p>
+            </section>
+            <section class="manual__topic" id="countdown" data-words="countdown timer countdown timer starting soon clock minutes 1. timer → add a countdown… : how long, the words, the look, and what happens at zero. 2. put it in next: its controls come up (start, pause, add a minute). take it on air. • to go to a time: click the time and type it (3:00, 1:15:00, or just 5 for five minutes), then enter. • at zero it goes to what is in next, so line up the next thing (the opening video, a camera). timer settings can change this: stay on 0, show words, the logo, or black. tip: the stage monitor can show the time left to the people on stage.">
+              <h2>Countdown timer</h2>
+              <ol>
+              <li>Timer → Add a countdown… : how long, the words, the look, and what happens at zero.</li>
+              <li>Put it in Next: its controls come up (Start, pause, add a minute). Take it on air.</li>
+              </ol>
+              <ul>
+              <li>To go to a time: click the time and type it (3:00, 1:15:00, or just 5 for five minutes), then Enter.</li>
+              <li>At zero it goes to what is in Next, so line up the next thing (the opening video, a camera). Timer settings can change this: stay on 0, show words, the logo, or black.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> The stage Monitor can show the time left to the people on stage.</p>
+            </section>
+            <section class="manual__topic" id="slides" data-words="slideshows, songs and credits slideshow powerpoint pdf slides song lyrics credits • slideshow: pictures or a pdf (save powerpoint as pdf first). space or a clicker moves on. • song lyrics: paste the words; each part comes up in turn. • credits / thank-you: names rolling at the end. each one’s controls come up as soon as it is in next, and stay while it is on air.">
+              <h2>Slideshows, songs and credits</h2>
+              <ul>
+              <li>Slideshow: pictures or a PDF (save PowerPoint as PDF first). Space or a clicker moves on.</li>
+              <li>Song lyrics: paste the words; each part comes up in turn.</li>
+              <li>Credits / thank-you: names rolling at the end.</li>
+              </ul>
+              <p>Each one’s controls come up as soon as it is in Next, and stay while it is on air.</p>
+            </section>
+            <section class="manual__topic" id="speaker-slides" data-words="let the speaker change slides speaker presenter clicker remote second device phone tablet laptop ipad notes black screen slides control from another device the speaker can change the slides from their own phone, tablet or laptop. their device shows the slide on the screen, the next one, their notes, a timer and the event’s countdown. it can only change the slides: it can’t switch cameras, go live or change anything else. 1. slideshow → let the speaker change slides… (or control from another device… in a slideshow’s settings). 2. if the phone remote is off, click turn on the phone remote. 3. the speaker connects to the same wi-fi as this computer and points their camera at the code. it connects by itself. or they open the short link and type the speaker pin (it is not the phone remote’s pin). 4. on their device: next and back (big buttons), tap the slide for the next one, swipe left or right, or all slides to jump to any slide. a clicker paired with their laptop works too. • you always win: if you change the slide here, their device follows at once. • pause speaker control stops them changing slides (they still see them). click it again to let them back. • “speaker is controlling slides (iphone)” shows who is connected. disconnect sends that device away until you choose a new speaker pin. • black screen: tick “the speaker may black out the slides” to let them use it. black shows black where the slides are; the next click brings the slides back. • notes: in a slideshow’s settings, type notes beside each slide. only the speaker’s device shows them. • a stage manager can open the same page with the phone remote’s pin (slides, at the bottom of the phone remote). tip: a presentation clicker plugged into this computer works too: settings → presentation clicker controls the slideshow. page down is next, page up is back, and b (or .) blacks out the slides.">
+              <h2>Let the speaker change slides</h2>
+              <p>The speaker can change the slides from their own phone, tablet or laptop. Their device shows the slide on the screen, the next one, their notes, a timer and the event’s countdown. It can only change the slides: it can’t switch cameras, go live or change anything else.</p>
+              <ol>
+              <li>Slideshow → Let the speaker change slides… (or Control from another device… in a slideshow’s settings).</li>
+              <li>If the phone remote is off, click Turn on the phone remote.</li>
+              <li>The speaker connects to the same Wi-Fi as this computer and points their camera at the code. It connects by itself. Or they open the short link and type the speaker PIN (it is not the phone remote’s PIN).</li>
+              <li>On their device: Next and Back (big buttons), tap the slide for the next one, swipe left or right, or All slides to jump to any slide. A clicker paired with their laptop works too.</li>
+              </ol>
+              <ul>
+              <li>You always win: if you change the slide here, their device follows at once.</li>
+              <li>Pause speaker control stops them changing slides (they still see them). Click it again to let them back.</li>
+              <li>“Speaker is controlling slides (iPhone)” shows who is connected. Disconnect sends that device away until you choose a New speaker PIN.</li>
+              <li>Black screen: tick “The speaker may black out the slides” to let them use it. Black shows black where the slides are; the next click brings the slides back.</li>
+              <li>Notes: in a slideshow’s settings, type notes beside each slide. Only the speaker’s device shows them.</li>
+              <li>A stage manager can open the same page with the phone remote’s PIN (Slides, at the bottom of the phone remote).</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> A presentation clicker plugged into this computer works too: Settings → Presentation clicker controls the slideshow. Page Down is next, Page Up is back, and B (or .) blacks out the slides.</p>
+            </section>
+            <section class="manual__topic" id="sound" data-words="sound and the audio mixer audio sound mixer volume microphone music mute speakers headphones ducking loudness lufs lu target ebu r128 eq equalizer gate compressor limiter delay lip sync every input with sound has a fader and a meter in the audio mixer. m mutes it. • the stream, hall and recording mixes each have their own level (speakers… chooses where each is heard). each mix has a limiter, so it never distorts however far the faders go up. • a channel’s settings (the gear button on its strip): low cut, eq (bass, middle, treble), noise gate, compressor, noise removal, and sound delay up to 1 second to line the sound up with a camera that is late. • loudness: the number next to speakers… is how loud the stream mix is, in lufs, over the last 3 seconds. click it to choose a target: −14 for youtube and most streaming, −16 for podcasts, −23 for tv. green means on target; yellow says how many db too quiet or too loud. it also shows the loudness of the whole event so far. • “quieter while someone talks”: music gets quieter while a microphone plugged into this computer is used. • this computer’s sound (+ add input → this computer’s sound, windows 10 version 2004 or later): everything the computer plays, or just one program — a music player, a browser, a video call. lumora’s own sound is always left out, so it never comes back round. a program that closes is picked up again when it starts. tip: when the hall’s own mixing desk runs the microphones, bring its output into the computer as one microphone input.">
+              <h2>Sound and the audio mixer</h2>
+              <p>Every input with sound has a fader and a meter in the audio mixer. M mutes it.</p>
+              <ul>
+              <li>The Stream, Hall and Recording mixes each have their own level (Speakers… chooses where each is heard). Each mix has a limiter, so it never distorts however far the faders go up.</li>
+              <li>A channel’s settings (the gear button on its strip): low cut, EQ (bass, middle, treble), noise gate, compressor, noise removal, and sound delay up to 1 second to line the sound up with a camera that is late.</li>
+              <li>Loudness: the number next to Speakers… is how loud the Stream mix is, in LUFS, over the last 3 seconds. Click it to choose a target: −14 for YouTube and most streaming, −16 for podcasts, −23 for TV. Green means on target; yellow says how many dB too quiet or too loud. It also shows the loudness of the whole event so far.</li>
+              <li>“Quieter while someone talks”: music gets quieter while a microphone plugged into this computer is used.</li>
+              <li>This computer’s sound (+ Add input → This computer’s sound, Windows 10 version 2004 or later): everything the computer plays, or just one program — a music player, a browser, a video call. Lumora’s own sound is always left out, so it never comes back round. A program that closes is picked up again when it starts.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> When the hall’s own mixing desk runs the microphones, bring its output into the computer as one Microphone input.</p>
+            </section>
+            <section class="manual__topic" id="stream" data-words="streaming and recording stream live youtube facebook rtmp record recording replay highlight copy cloud onedrive dropbox google drive backup 1. settings → recording and streaming…: where to stream (youtube, facebook, or any rtmp address) and where recordings go. 2. go live starts the stream; rec starts recording. both show red while running. • replay: play back the last seconds, in slow motion if you like; “★ keep as a highlight” saves it for the highlights reel. with “keep highlights by themselves” on, lumora keeps the moments worth seeing again for you: the room cheering or applauding, the chat suddenly busy, a super chat or a raid (with the build-up before it and the reaction after). • mark (next to rec, or m): marks the moment in the recording for editing later in lumora studio. • you can stream to several places at once. if one of them drops out, the others keep going, and lumora tells you which one stopped. • a copy in the cloud: in settings → recording and streaming…, “also keep a copy in” copies each recording to a second folder when it ends. choose a onedrive, dropbox or google drive folder and the copy goes to the cloud by itself (a usb drive works too). • rtmps (rtmps://, used by facebook and vimeo) is encrypted rtmp. srt (srt://192.168.1.50:9000) holds up better on poor internet and is what many encoders, receivers and cloud services take. for srt, choose srt as the service and put the stream id in the key box if the receiver asks for one. • backup server: under each destination you can add a second server for the same stream. youtube has one built in (press “use youtube’s”). if the stream to one server fails, lumora reconnects to the other with the same key. • if the internet drops, lumora keeps trying by itself: after 2, 4, 8, 15 and then every 30 seconds. the live button shows “reconnecting (3)…” with the try it is on. the recording carries on the whole time; it is saved on this computer and never waits for the internet. press the button to stop trying.">
+              <h2>Streaming and recording</h2>
+              <ol>
+              <li>Settings → Recording and streaming…: where to stream (YouTube, Facebook, or any RTMP address) and where recordings go.</li>
+              <li>GO LIVE starts the stream; REC starts recording. Both show red while running.</li>
+              </ol>
+              <ul>
+              <li>REPLAY: play back the last seconds, in slow motion if you like; “★ Keep as a highlight” saves it for the highlights reel. With “Keep highlights by themselves” on, Lumora keeps the moments worth seeing again for you: the room cheering or applauding, the chat suddenly busy, a Super Chat or a raid (with the build-up before it and the reaction after).</li>
+              <li>Mark (next to REC, or M): marks the moment in the recording for editing later in Lumora Studio.</li>
+              <li>You can stream to several places at once. If one of them drops out, the others keep going, and Lumora tells you which one stopped.</li>
+              <li>A copy in the cloud: in Settings → Recording and streaming…, “Also keep a copy in” copies each recording to a second folder when it ends. Choose a OneDrive, Dropbox or Google Drive folder and the copy goes to the cloud by itself (a USB drive works too).</li>
+              <li>RTMPS (rtmps://, used by Facebook and Vimeo) is encrypted RTMP. SRT (srt://192.168.1.50:9000) holds up better on poor internet and is what many encoders, receivers and cloud services take. For SRT, choose SRT as the service and put the stream ID in the key box if the receiver asks for one.</li>
+              <li>Backup server: under each destination you can add a second server for the same stream. YouTube has one built in (press “Use YouTube’s”). If the stream to one server fails, Lumora reconnects to the other with the same key.</li>
+              <li>If the internet drops, Lumora keeps trying by itself: after 2, 4, 8, 15 and then every 30 seconds. The LIVE button shows “Reconnecting (3)…” with the try it is on. The recording carries on the whole time; it is saved on this computer and never waits for the internet. Press the button to stop trying.</li>
+              </ul>
+            </section>
+            <section class="manual__topic" id="accounts" data-words="going live with youtube and facebook accounts youtube facebook account connect sign in oauth broadcast stream key watch link thumbnail made for kids latency dvr page live video health instead of copying a stream key, connect your youtube or facebook account once. lumora then makes the broadcast, fills in the server and key, takes it live when you press go live and ends it when you stop. destinations with a stream key keep working exactly as before; use whichever you like. 1. settings → recording and streaming → “+ youtube with your account” (or “+ facebook with your account”). 2. click connect. your browser opens youtube’s (google’s) or facebook’s own sign-in page — lumora never sees your password. allow what lumora asks for, then come back to lumora. 3. youtube: choose a broadcast planned in youtube studio, or “a new broadcast each time lumora goes live” with its title, description, who can watch (public, unlisted or private), start time, delay (normal, low or ultra-low) and rewinding (dvr). youtube requires an answer to “is it made for kids?”. 4. facebook: choose the page to go live on, and a title and description. 5. press go live. next to the destination you see where the broadcast is (ready, testing, live, ended), the signal youtube gets (good, ok, poor, no signal yet) and the watch link with a copy button. • “make the broadcast now” makes the youtube broadcast ahead of time, so you can share the watch link before the event. • thumbnail: choose a picture (jpg or png under 2 mb), or “use the live screen now” for a picture of what is on the live screen. custom thumbnails need a verified youtube account (youtube.com/verify). • taking it live: unless you tick “youtube goes live by itself”, lumora moves the broadcast from ready to testing to live as soon as youtube gets the stream. if the internet drops, the broadcast stays open while lumora reconnects; only stopping the stream ends it. • backup: youtube’s backup server is filled in by itself. • facebook keeps a connection for only an hour or two: connect again shortly before the event if lumora says it runs out soon. if the browser ends on a page that says “success”, choose “connect by pasting the address” and paste that page’s address. • the sign-in is kept in windows credential manager on this computer (never in event files). disconnect removes it. tip: “live streaming isn’t turned on for this channel” — turn it on at youtube.com/features (youtube asks to verify a phone number); the first time, youtube takes up to 24 hours. “daily limit used up” — youtube allows each copy of lumora a set amount of work a day; until midnight pacific time, use a destination with a stream key instead. tip: “isn’t set up in this copy of lumora yet” — the person who set up lumora adds the google and meta app registrations once (see docs/live_accounts.md). until then, stream keys work as always.">
+              <h2>Going live with YouTube and Facebook accounts</h2>
+              <p>Instead of copying a stream key, connect your YouTube or Facebook account once. Lumora then makes the broadcast, fills in the server and key, takes it live when you press GO LIVE and ends it when you stop. Destinations with a stream key keep working exactly as before; use whichever you like.</p>
+              <ol>
+              <li>Settings → Recording and streaming → “+ YouTube with your account” (or “+ Facebook with your account”).</li>
+              <li>Click Connect. Your browser opens YouTube’s (Google’s) or Facebook’s own sign-in page — Lumora never sees your password. Allow what Lumora asks for, then come back to Lumora.</li>
+              <li>YouTube: choose a broadcast planned in YouTube Studio, or “A new broadcast each time Lumora goes live” with its title, description, who can watch (public, unlisted or private), start time, delay (normal, low or ultra-low) and rewinding (DVR). YouTube requires an answer to “Is it made for kids?”.</li>
+              <li>Facebook: choose the Page to go live on, and a title and description.</li>
+              <li>Press GO LIVE. Next to the destination you see where the broadcast is (ready, testing, live, ended), the signal YouTube gets (good, OK, poor, no signal yet) and the watch link with a Copy button.</li>
+              </ol>
+              <ul>
+              <li>“Make the broadcast now” makes the YouTube broadcast ahead of time, so you can share the watch link before the event.</li>
+              <li>Thumbnail: choose a picture (JPG or PNG under 2 MB), or “Use the Live Screen now” for a picture of what is on the Live Screen. Custom thumbnails need a verified YouTube account (youtube.com/verify).</li>
+              <li>Taking it live: unless you tick “YouTube goes live by itself”, Lumora moves the broadcast from ready to testing to live as soon as YouTube gets the stream. If the internet drops, the broadcast stays open while Lumora reconnects; only stopping the stream ends it.</li>
+              <li>Backup: YouTube’s backup server is filled in by itself.</li>
+              <li>Facebook keeps a connection for only an hour or two: connect again shortly before the event if Lumora says it runs out soon. If the browser ends on a page that says “Success”, choose “Connect by pasting the address” and paste that page’s address.</li>
+              <li>The sign-in is kept in Windows Credential Manager on this computer (never in event files). Disconnect removes it.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> “Live streaming isn’t turned on for this channel” — turn it on at youtube.com/features (YouTube asks to verify a phone number); the first time, YouTube takes up to 24 hours. “Daily limit used up” — YouTube allows each copy of Lumora a set amount of work a day; until midnight Pacific time, use a destination with a stream key instead.</p>
+              <p class="manual__tip"><strong>Tip:</strong> “isn’t set up in this copy of Lumora yet” — the person who set up Lumora adds the Google and Meta app registrations once (see docs/LIVE_ACCOUNTS.md). Until then, stream keys work as always.</p>
+            </section>
+            <section class="manual__topic" id="encoders" data-words="encoders and quality encoder nvenc nvidia quick sync intel amd amf x264 software hardware gpu graphics card 4k 2160p 1080p60 60fps bitrate cbr keyframe hevc h.265 quality iso camera files fallback an encoder squeezes the picture small enough to stream or save. lumora can use the encoder built into your graphics card (nvidia, intel or amd), which takes the work off the processor, or the processor itself (“software”). 1. open settings → recording and streaming… and find encoder. 2. leave it on automatic. lumora checks your graphics card each time it starts and uses its encoder if it works; the note under the setting says what it found. 3. speed or quality: balanced suits almost everyone. choose speed if the computer struggles, quality if it has plenty to spare. • streams always go out at a steady bitrate with a keyframe every 2 seconds, which is what youtube, facebook and vimeo ask for. • 4k: set picture to 4k and stream picture to 1080p. lumora draws the show once in 4k for the recording, and the graphics card makes the 1080p stream from it. 4k needs a strong computer with a graphics card; run help → check this computer first, and always try it in a rehearsal. • 60 frames a second (1080p60, 4k60) looks smoother but is twice the work. if the frame rate in the bottom bar drops below its target, go back to 30. • each destination can have its own bitrate and its own picture, smaller or less smooth than the stream (under its stream key), for a site that only takes 720p. destinations with the same picture and bitrate share one encode, so keep them the same unless one really needs less. • “encode recordings with this encoder” saves recordings at a constant quality instead of a fixed bitrate. hevc (h.265) makes smaller files but needs a graphics card that can make it. leave this off if you are not sure: the recording is then saved exactly as lumora makes it, which is the safest. • camera files (each camera recorded on its own) can be turned on or off for each input, with their own bitrate. they all start on the same clock as the main recording, so lumora studio lines them up by itself. if the graphics card’s encoder stops in the middle of an event, lumora switches to the processor by itself and carries on. the stream comes back within a few seconds; a recording carries on in a new file next to the first one, and nothing already recorded is lost. a message in the bottom bar says so. restart lumora (and update the graphics driver) to use the graphics card again. you can see which encoder is working in the bottom bar: click the cpu button. the test event report lists it too. tip: the processor’s encoder is fine for one 1080p30 stream on a good computer. for 1080p60, 4k, or several destinations at different bitrates, use a graphics card.">
+              <h2>Encoders and quality</h2>
+              <p>An encoder squeezes the picture small enough to stream or save. Lumora can use the encoder built into your graphics card (NVIDIA, Intel or AMD), which takes the work off the processor, or the processor itself (“Software”).</p>
+              <ol>
+              <li>Open Settings → Recording and streaming… and find Encoder.</li>
+              <li>Leave it on Automatic. Lumora checks your graphics card each time it starts and uses its encoder if it works; the note under the setting says what it found.</li>
+              <li>Speed or quality: Balanced suits almost everyone. Choose Speed if the computer struggles, Quality if it has plenty to spare.</li>
+              </ol>
+              <ul>
+              <li>Streams always go out at a steady bitrate with a keyframe every 2 seconds, which is what YouTube, Facebook and Vimeo ask for.</li>
+              <li>4K: set Picture to 4K and Stream picture to 1080p. Lumora draws the show once in 4K for the recording, and the graphics card makes the 1080p stream from it. 4K needs a strong computer with a graphics card; run Help → Check this computer first, and always try it in a Rehearsal.</li>
+              <li>60 frames a second (1080p60, 4K60) looks smoother but is twice the work. If the frame rate in the bottom bar drops below its target, go back to 30.</li>
+              <li>Each destination can have its own bitrate and its own picture, smaller or less smooth than the stream (under its stream key), for a site that only takes 720p. Destinations with the same picture and bitrate share one encode, so keep them the same unless one really needs less.</li>
+              <li>“Encode recordings with this encoder” saves recordings at a constant quality instead of a fixed bitrate. HEVC (H.265) makes smaller files but needs a graphics card that can make it. Leave this off if you are not sure: the recording is then saved exactly as Lumora makes it, which is the safest.</li>
+              <li>Camera files (each camera recorded on its own) can be turned on or off for each input, with their own bitrate. They all start on the same clock as the main recording, so Lumora Studio lines them up by itself.</li>
+              </ul>
+              <p>If the graphics card’s encoder stops in the middle of an event, Lumora switches to the processor by itself and carries on. The stream comes back within a few seconds; a recording carries on in a new file next to the first one, and nothing already recorded is lost. A message in the bottom bar says so. Restart Lumora (and update the graphics driver) to use the graphics card again.</p>
+              <p>You can see which encoder is working in the bottom bar: click the CPU button. The test event report lists it too.</p>
+              <p class="manual__tip"><strong>Tip:</strong> The processor’s encoder is fine for one 1080p30 stream on a good computer. For 1080p60, 4K, or several destinations at different bitrates, use a graphics card.</p>
+            </section>
+            <section class="manual__topic" id="audience" data-words="the audience’s phones audience phone vote poll question q&amp;a upvote approve word cloud rating stars feedback reactions export csv raffle pledge donation message wall auction trivia seating table qr wifi internet link guests scan the code on the screen with their phone — no app needed. they can vote in polls, add words to a word cloud, rate with stars, react (love, haha, wow, yes), ask questions and vote others’ questions up, enter raffles, pledge, send messages and photos to the wall, bid in the auction, play trivia and find their table. • questions (live chat → questions): the most wanted rise to the top. “hold new questions until i approve them” keeps every question off the phones until you approve it. • word cloud: up to three words from each phone; the most sent are drawn biggest. take any word out of the cloud in the word cloud’s card. • rating: one to five stars, the average on screen; comments come to you only. • reactions: put the reactions input on an overlay and they rise over the cameras. • export results (csv) in each card, and export in questions, keeps the results for after the event. how phones reach lumora (in each feature’s setup): • same wi-fi: phones on the hall’s wi-fi. • anyone with internet: a free internet link, so phones on mobile data work too. • wi-fi code: a second code on screen to join the hall’s wi-fi. you approve what shows on screen (messages, questions) unless you choose to let them through by themselves.">
+              <h2>The audience’s phones</h2>
+              <p>Guests scan the code on the screen with their phone — no app needed. They can vote in polls, add words to a word cloud, rate with stars, react (Love, Haha, Wow, Yes), ask questions and vote others’ questions up, enter raffles, pledge, send messages and photos to the wall, bid in the auction, play trivia and find their table.</p>
+              <ul>
+              <li>Questions (Live chat → Questions): the most wanted rise to the top. “Hold new questions until I approve them” keeps every question off the phones until you approve it.</li>
+              <li>Word cloud: up to three words from each phone; the most sent are drawn biggest. Take any word out of the cloud in the word cloud’s card.</li>
+              <li>Rating: one to five stars, the average on screen; comments come to you only.</li>
+              <li>Reactions: put the Reactions input on an overlay and they rise over the cameras.</li>
+              <li>Export results (CSV) in each card, and Export in Questions, keeps the results for after the event.</li>
+              </ul>
+              <p>How phones reach Lumora (in each feature’s setup):</p>
+              <ul>
+              <li>Same Wi-Fi: phones on the hall’s Wi-Fi.</li>
+              <li>Anyone with internet: a free internet link, so phones on mobile data work too.</li>
+              <li>Wi-Fi code: a second code on screen to join the hall’s Wi-Fi.</li>
+              </ul>
+              <p>You approve what shows on screen (messages, questions) unless you choose to let them through by themselves.</p>
+            </section>
+            <section class="manual__topic" id="monitor" data-words="stage monitor and teleprompter monitor stage confidence teleprompter prompter message speaker notes timer wrap up amber red overtime over time progress the monitor is for the people on stage. there are no controls on it: everything is sent from here (f3). • send messages (“2 minutes left”, “speak louder”), the time, the countdown and what is coming next. • speaker timing: the time left turns amber when it is time to wrap up (choose when, under the countdown check box), and red in the last minute. after zero it shows the time over in red (+1:05), so a speaker knows how far over they are. a bar under the time shows how much has gone. each can be turned off. • the speaker’s own phone or tablet (slideshow → let the speaker change slides…) shows the same countdown, in the same colors, and the message you send to the monitor. • teleprompter: paste the script, then start, pause and change the speed; mirror it for glass prompters.">
+              <h2>Stage monitor and teleprompter</h2>
+              <p>The Monitor is for the people on stage. There are no controls on it: everything is sent from here (F3).</p>
+              <ul>
+              <li>Send messages (“2 minutes left”, “Speak louder”), the time, the countdown and what is coming next.</li>
+              <li>Speaker timing: the time left turns amber when it is time to wrap up (choose when, under the Countdown check box), and red in the last minute. After zero it shows the time over in red (+1:05), so a speaker knows how far over they are. A bar under the time shows how much has gone. Each can be turned off.</li>
+              <li>The speaker’s own phone or tablet (Slideshow → Let the speaker change slides…) shows the same countdown, in the same colors, and the message you send to the Monitor.</li>
+              <li>Teleprompter: paste the script, then start, pause and change the speed; mirror it for glass prompters.</li>
+              </ul>
+            </section>
+            <section class="manual__topic" id="remote" data-words="remote control: phone, stream deck, clicker, midi remote phone stream deck companion clicker presenter midi controller keyboard • settings → phone remote…: control lumora from a phone (with a pin). • stream deck / companion: buttons for takes, overlays, slides, the teleprompter, the backup lineup and more. input keys show what each input shows (framed red on air, green in next), and ptz keys recall a camera’s saved shots or move it while held. • presenter clickers move the slides (and the words of anything shown a part at a time). • settings → midi controller…: faders and buttons on a midi desk. help → keyboard shortcuts lists every key.">
+              <h2>Remote control: phone, Stream Deck, clicker, MIDI</h2>
+              <ul>
+              <li>Settings → Phone remote…: control Lumora from a phone (with a PIN).</li>
+              <li>Stream Deck / Companion: buttons for takes, overlays, slides, the teleprompter, the backup lineup and more. Input keys show what each input shows (framed red on air, green in Next), and PTZ keys recall a camera’s saved shots or move it while held.</li>
+              <li>Presenter clickers move the slides (and the words of anything shown a part at a time).</li>
+              <li>Settings → MIDI controller…: faders and buttons on a MIDI desk.</li>
+              </ul>
+              <p>Help → Keyboard shortcuts lists every key.</p>
+            </section>
+            <section class="manual__topic" id="control-api" data-words="control api: companion, osc and tally lights api companion bitfocus stream deck x-keys loupedeck osc udp websocket http tally light token script show control automation vmix atem qlab the control api lets other gear and programs run lumora: bitfocus companion (for stream deck, x-keys and loupedeck), tally lights, show-control systems like qlab, and your own scripts. 1. open settings → control api (companion, osc, tally)…. 2. turn on http and websocket. the addresses other computers use are listed under it. 3. press copy next to the token and paste it into companion or your script. every request must carry it. 4. in companion, add the lumora connection (in the companion folder that comes with lumora), type this computer’s address, the port and the token. drag the ready-made buttons from presets: inputs light red when on air and green when in next. • what it can do: take, cut, put an input in next or on air by number or name, overlays, black, recording, going live, replays, slides, presets, macros, the countdown and panic. • tally: lumora tells companion and any websocket client the moment what is on air changes. a simple tally light can ask http://this-computer:8095/api/tally/3 and get program, preview or off. • osc (for show-control systems): turn on osc (udp) and send /lumora/cut or /lumora/preview 3 to port 8096. osc carries no token, so lumora listens only to this computer unless you turn off “only from this computer”. do that only on a network you trust. tip: making a new token stops everything that used the old one. do it if the token was shared with someone who should no longer have it. every command is listed in docs/api.md, which comes with lumora.">
+              <h2>Control API: Companion, OSC and tally lights</h2>
+              <p>The control API lets other gear and programs run Lumora: Bitfocus Companion (for Stream Deck, X-keys and Loupedeck), tally lights, show-control systems like QLab, and your own scripts.</p>
+              <ol>
+              <li>Open Settings → Control API (Companion, OSC, tally)….</li>
+              <li>Turn on HTTP and WebSocket. The addresses other computers use are listed under it.</li>
+              <li>Press Copy next to the token and paste it into Companion or your script. Every request must carry it.</li>
+              <li>In Companion, add the Lumora connection (in the companion folder that comes with Lumora), type this computer’s address, the port and the token. Drag the ready-made buttons from Presets: inputs light red when on air and green when in Next.</li>
+              </ol>
+              <ul>
+              <li>What it can do: Take, Cut, put an input in Next or on air by number or name, overlays, black, recording, going live, replays, slides, presets, macros, the countdown and PANIC.</li>
+              <li>Tally: Lumora tells Companion and any WebSocket client the moment what is on air changes. A simple tally light can ask http://this-computer:8095/api/tally/3 and get program, preview or off.</li>
+              <li>OSC (for show-control systems): turn on OSC (UDP) and send /lumora/cut or /lumora/preview 3 to port 8096. OSC carries no token, so Lumora listens only to this computer unless you turn off “Only from this computer”. Do that only on a network you trust.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> Making a new token stops everything that used the old one. Do it if the token was shared with someone who should no longer have it.</p>
+              <p>Every command is listed in docs/API.md, which comes with Lumora.</p>
+            </section>
+            <section class="manual__topic" id="operators" data-words="run a show with two operators operators seats second operator two computers join show network graphics audio replay cameras director role laptop multi-operator team lan pair code one computer runs the show: the cameras, the screens, the recording and the stream. this is the show computer. other computers with lumora on the same network can join it as seats, so one person runs the graphics, another the mixer, another the replays, while the show computer stays in charge. on the show computer: 1. settings → operators…, then turn on “let other computers join this show”. 2. when someone asks to join, lumora shows their computer’s name and a 6-digit code. read the code to them (or let them see it). 3. choose their seat and click let in. they join as soon as they type the code. on the other computer: 1. settings → join a show on this network…. 2. click join next to the show. if it isn’t listed, type the show computer’s address (shown in its operators window, like 192.168.1.20). 3. type the code shown on the show computer. once you are let in, the seat window opens: “connected to &lt;show&gt; as graphics”, with leave at the top right. the seats: • director: everything a seat can do. • graphics: overlays, titles and lower thirds, scoreboards, countdowns, song lyrics, slides and data titles. no camera cuts, going live or recording. • audio: the mixer only, with its level meters. • replay: instant replay only. • cameras: ptz moves and presets, and what is lined up in next. • custom: tick exactly what this seat may do. a seat sees the whole show. what its seat can’t do is greyed out; hold the pointer over it to see “your seat can’t do this”. the show computer checks every request itself, so a seat can never do more than its role. in settings → operators… you see each seat with its delay (a few milliseconds on a wired network). change its role at any time. lock stops a seat from changing anything (it keeps watching); unlock lets it carry on. remove disconnects it, and it has to join again with a new code. • nobody at a seat can open or close the show computer’s screens, change where it records, open files or change its settings. • if a seat’s network drops, nothing happens to the show. the seat reconnects by itself and catches up, with no new code. • everything between the computers is encrypted, and it works on the venue network with no internet. • the pictures at a seat are small copies, a few times a second: good for knowing what is on air, not for judging focus. with the unified engine (settings → engine…) the seat gets every input’s picture; with the standard engine it gets what the show computer is showing on its own screen. tip: use a wired network or a dedicated router for the show computer and the seats. guest wi-fi often keeps computers from seeing each other; if the show isn’t listed, type its address. tip: if the show computer’s firewall asks whether lumora may use the network, allow it on private networks, or seats can’t join.">
+              <h2>Run a show with two operators</h2>
+              <p>One computer runs the show: the cameras, the screens, the recording and the stream. This is the show computer. Other computers with Lumora on the same network can join it as seats, so one person runs the graphics, another the mixer, another the replays, while the show computer stays in charge.</p>
+              <p>On the show computer:</p>
+              <ol>
+              <li>Settings → Operators…, then turn on “Let other computers join this show”.</li>
+              <li>When someone asks to join, Lumora shows their computer’s name and a 6-digit code. Read the code to them (or let them see it).</li>
+              <li>Choose their seat and click Let in. They join as soon as they type the code.</li>
+              </ol>
+              <p>On the other computer:</p>
+              <ol>
+              <li>Settings → Join a show on this network….</li>
+              <li>Click Join next to the show. If it isn’t listed, type the show computer’s address (shown in its Operators window, like 192.168.1.20).</li>
+              <li>Type the code shown on the show computer. Once you are let in, the seat window opens: “Connected to &lt;show&gt; as Graphics”, with Leave at the top right.</li>
+              </ol>
+              <p>The seats:</p>
+              <ul>
+              <li>Director: everything a seat can do.</li>
+              <li>Graphics: overlays, titles and lower thirds, scoreboards, countdowns, song lyrics, slides and data titles. No camera cuts, going live or recording.</li>
+              <li>Audio: the mixer only, with its level meters.</li>
+              <li>Replay: instant replay only.</li>
+              <li>Cameras: PTZ moves and presets, and what is lined up in Next.</li>
+              <li>Custom: tick exactly what this seat may do.</li>
+              </ul>
+              <p>A seat sees the whole show. What its seat can’t do is greyed out; hold the pointer over it to see “Your seat can’t do this”. The show computer checks every request itself, so a seat can never do more than its role.</p>
+              <p>In Settings → Operators… you see each seat with its delay (a few milliseconds on a wired network). Change its role at any time. Lock stops a seat from changing anything (it keeps watching); Unlock lets it carry on. Remove disconnects it, and it has to join again with a new code.</p>
+              <ul>
+              <li>Nobody at a seat can open or close the show computer’s screens, change where it records, open files or change its settings.</li>
+              <li>If a seat’s network drops, nothing happens to the show. The seat reconnects by itself and catches up, with no new code.</li>
+              <li>Everything between the computers is encrypted, and it works on the venue network with no internet.</li>
+              <li>The pictures at a seat are small copies, a few times a second: good for knowing what is on air, not for judging focus. With the Unified engine (Settings → Engine…) the seat gets every input’s picture; with the Standard engine it gets what the show computer is showing on its own screen.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> Use a wired network or a dedicated router for the show computer and the seats. Guest Wi-Fi often keeps computers from seeing each other; if the show isn’t listed, type its address.</p>
+              <p class="manual__tip"><strong>Tip:</strong> If the show computer’s firewall asks whether Lumora may use the network, allow it on private networks, or seats can’t join.</p>
+            </section>
+            <section class="manual__topic" id="blackmagic-cards" data-words="blackmagic capture cards: sdi and hdmi blackmagic decklink ultrastudio intensity sdi hdmi capture card desktop video embedded audio channels timecode interlaced 1080i program out playout projector recorder blackmagic decklink, ultrastudio and intensity cards bring professional cameras into lumora over sdi or hdmi, with the sound carried on the cable. 1. install blackmagic desktop video (free from blackmagicdesign.com/support, under capture and playback), restart the computer, and check the card shows in blackmagic desktop video setup. lumora uses it directly; nothing else is needed. 2. add input → blackmagic capture card. lumora lists the cards in this computer. a card with two or more inputs (a decklink duo, for example) shows each as its own card. 3. choose the input (sdi or hdmi) when the card has both, and the pair of audio channels to hear. sdi can carry 16 channels: a sound desk often sends its mix on channels 1 and 2. 4. press add input. the picture appears as soon as the camera is on. the card finds the format by itself: 1080i, 1080p, 720p or 4k, at any frame rate. • the input’s settings (edit on its tile) show the format the card sees, the audio channels, and the timecode when the camera sends one. • if lumora says desktop video isn’t installed, install it as in step 1. if it says the card is in use, close blackmagic media express, obs or any other program using it. • no signal: check the cable, that the camera is on, and that the camera sends a format the card takes (an older card may need the camera set to 1080i59.94). • program out: with the unified engine on (settings → engine), settings → blackmagic program out… plays the live screen on a card’s sdi or hdmi output, for a projector, a recorder or a switcher. choose the card and the format, then start program out. tip: each card input is opened once, however many screens and previews show it, in both engines.">
+              <h2>Blackmagic capture cards: SDI and HDMI</h2>
+              <p>Blackmagic DeckLink, UltraStudio and Intensity cards bring professional cameras into Lumora over SDI or HDMI, with the sound carried on the cable.</p>
+              <ol>
+              <li>Install Blackmagic Desktop Video (free from blackmagicdesign.com/support, under Capture and Playback), restart the computer, and check the card shows in Blackmagic Desktop Video Setup. Lumora uses it directly; nothing else is needed.</li>
+              <li>Add input → Blackmagic capture card. Lumora lists the cards in this computer. A card with two or more inputs (a DeckLink Duo, for example) shows each as its own card.</li>
+              <li>Choose the input (SDI or HDMI) when the card has both, and the pair of audio channels to hear. SDI can carry 16 channels: a sound desk often sends its mix on channels 1 and 2.</li>
+              <li>Press Add input. The picture appears as soon as the camera is on. The card finds the format by itself: 1080i, 1080p, 720p or 4K, at any frame rate.</li>
+              </ol>
+              <ul>
+              <li>The input’s settings (Edit on its tile) show the format the card sees, the audio channels, and the timecode when the camera sends one.</li>
+              <li>If Lumora says Desktop Video isn’t installed, install it as in step 1. If it says the card is in use, close Blackmagic Media Express, OBS or any other program using it.</li>
+              <li>No signal: check the cable, that the camera is on, and that the camera sends a format the card takes (an older card may need the camera set to 1080i59.94).</li>
+              <li>Program out: with the Unified engine on (Settings → Engine), Settings → Blackmagic program out… plays the Live Screen on a card’s SDI or HDMI output, for a projector, a recorder or a switcher. Choose the card and the format, then Start program out.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> Each card input is opened once, however many screens and previews show it, in both engines.</p>
+            </section>
+            <section class="manual__topic" id="atem" data-words="atem switchers atem blackmagic switcher mini constellation television studio vision mixer cut auto preview program fade to black ftb dsk usk keyer macro tally follow drive mapping ip address lumora can work with a blackmagic atem switcher on the same network: switch it from lumora, or follow it and light its cameras’ tally. 1. find the switcher’s ip address: on the switcher (settings → network) or in atem setup on a computer connected to it. 2. settings → atem switcher…. type the address and press connect. lumora shows the switcher’s name when it is connected, and connects again by itself if the switcher restarts or the network drops. 3. under lumora input and atem input, choose which atem input each lumora input is. match by name pairs inputs with the same name (camera 1 with camera 1). • the switcher’s own buttons are in the dialog: program, preview, cut, auto, the transition (mix, dip, wipe, dve, stinger) and its length, fade to black, the keyers and the macros. • lumora drives the atem: take, cut and next on lumora’s live screen switch the atem too, for the inputs in the table. the atem uses its own transition at lumora’s length (a fade becomes a mix, a dip a dip, a wipe a wipe), or always a cut if you choose that. lumora’s fade to black can fade the atem too. • follow the atem’s tally: what the atem has on program and preview lights lumora’s inputs of the same cameras, for tally lights, companion and the control api. • when the atem’s program output comes into lumora on a capture card, choose that input under “the atem’s program comes into lumora on”. the atem’s cameras then count as on air only while that input is on air in lumora. • stream deck and companion: the control api’s atem command, for example /api/do/atem?do=cut, do=auto, do=program&amp;input=2, do=ftb, do=dsk&amp;keyer=1, do=macro&amp;number=3 or do=macro&amp;name=intro. tip: an atem takes a limited number of connections at once. if lumora says the switcher is full, close atem software control on another computer.">
+              <h2>ATEM switchers</h2>
+              <p>Lumora can work with a Blackmagic ATEM switcher on the same network: switch it from Lumora, or follow it and light its cameras’ tally.</p>
+              <ol>
+              <li>Find the switcher’s IP address: on the switcher (Settings → Network) or in ATEM Setup on a computer connected to it.</li>
+              <li>Settings → ATEM switcher…. Type the address and press Connect. Lumora shows the switcher’s name when it is connected, and connects again by itself if the switcher restarts or the network drops.</li>
+              <li>Under Lumora input and ATEM input, choose which ATEM input each Lumora input is. Match by name pairs inputs with the same name (Camera 1 with Camera 1).</li>
+              </ol>
+              <ul>
+              <li>The switcher’s own buttons are in the dialog: Program, Preview, Cut, Auto, the transition (Mix, Dip, Wipe, DVE, Stinger) and its length, Fade to black, the keyers and the macros.</li>
+              <li>Lumora drives the ATEM: TAKE, CUT and Next on Lumora’s Live Screen switch the ATEM too, for the inputs in the table. The ATEM uses its own transition at Lumora’s length (a fade becomes a mix, a dip a dip, a wipe a wipe), or always a cut if you choose that. Lumora’s fade to black can fade the ATEM too.</li>
+              <li>Follow the ATEM’s tally: what the ATEM has on program and preview lights Lumora’s inputs of the same cameras, for tally lights, Companion and the control API.</li>
+              <li>When the ATEM’s program output comes into Lumora on a capture card, choose that input under “The ATEM’s program comes into Lumora on”. The ATEM’s cameras then count as on air only while that input is on air in Lumora.</li>
+              <li>Stream Deck and Companion: the control API’s atem command, for example /api/do/atem?do=cut, do=auto, do=program&amp;input=2, do=ftb, do=dsk&amp;keyer=1, do=macro&amp;number=3 or do=macro&amp;name=Intro.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> An ATEM takes a limited number of connections at once. If Lumora says the switcher is full, close ATEM Software Control on another computer.</p>
+            </section>
+            <section class="manual__topic" id="macros" data-words="macros: several steps with one button macro sequence automation steps wait delay hotkey shortcut schedule time of day record stream companion a macro is a list of steps run one after another, with waits in between. for example: start recording, wait 2 seconds, go live, put the countdown on air. 1. cues → macros (several steps with one button)…. 2. add a macro and give it a name. 3. add its steps, or press record steps and do the steps yourself: everything you do is written down, with the time between each step, until you press stop recording. 4. run it with run now, its key (for example ctrl+1 or f7), a preset button, the stream deck (lumora’s macro key, or companion), the control api, or every day at a set time. • a step can switch inputs, show overlays and titles, change sound, run a preset, start or stop recording and the stream, make a replay, or run another macro. • a macro can have up to 50 steps, and each wait can be up to 10 minutes. tip: try a new macro in a rehearsal before the event.">
+              <h2>Macros: several steps with one button</h2>
+              <p>A macro is a list of steps run one after another, with waits in between. For example: start recording, wait 2 seconds, go live, put the countdown on air.</p>
+              <ol>
+              <li>Cues → Macros (several steps with one button)….</li>
+              <li>Add a macro and give it a name.</li>
+              <li>Add its steps, or press Record steps and do the steps yourself: everything you do is written down, with the time between each step, until you press Stop recording.</li>
+              <li>Run it with Run now, its key (for example Ctrl+1 or F7), a preset button, the Stream Deck (Lumora’s Macro key, or Companion), the control API, or every day at a set time.</li>
+              </ol>
+              <ul>
+              <li>A step can switch inputs, show overlays and titles, change sound, run a preset, start or stop recording and the stream, make a replay, or run another macro.</li>
+              <li>A macro can have up to 50 steps, and each wait can be up to 10 minutes.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> Try a new macro in a Rehearsal before the event.</p>
+            </section>
+            <section class="manual__topic" id="presets" data-words="presets, cues and the run of show preset cue run of show order program schedule trigger automatic • presets: one button that sets several things at once (the camera, titles, sound). presets → add a preset…. • cues → run of show…: the order of the evening; n goes to the next cue. • cues → triggers: when something happens (a countdown ends, a camera goes out, someone starts talking, a time comes), do something by itself.">
+              <h2>Presets, cues and the run of show</h2>
+              <ul>
+              <li>Presets: one button that sets several things at once (the camera, titles, sound). Presets → Add a preset….</li>
+              <li>Cues → Run of show…: the order of the evening; N goes to the next cue.</li>
+              <li>Cues → Triggers: when something happens (a countdown ends, a camera goes out, someone starts talking, a time comes), do something by itself.</li>
+              </ul>
+            </section>
+            <section class="manual__topic" id="templates" data-words="starting from an event template template kind of event conference concert wedding sports panel webinar ready start new event setup wizard a new event starts with event setup. its first question is what kind of event it is: conference, concert, wedding, sports, panel or webinar (or start empty). • a template adds the inputs that kind of event needs, such as a countdown, titles with placeholder names, a scoreboard with its game clock, stage visuals, messages from guests, a table finder, a remote guest or an audience poll. • it also fills the stage monitor’s eight quick messages with ones that fit (“5 minutes left”, “last song”, “halftime in 2 minutes”…) and sets out a run of show to fill in (cues → run of show…). • the webinar template adds a trigger too: when the stream starts, the countdown goes on air and starts. • nothing is added until you press done. everything a template adds can be renamed, changed or removed like anything you made yourself. tip: replace the words in [square brackets] with your own before the event.">
+              <h2>Starting from an event template</h2>
+              <p>A new event starts with Event setup. Its first question is what kind of event it is: Conference, Concert, Wedding, Sports, Panel or Webinar (or Start empty).</p>
+              <ul>
+              <li>A template adds the inputs that kind of event needs, such as a countdown, titles with placeholder names, a scoreboard with its game clock, stage visuals, messages from guests, a table finder, a remote guest or an audience poll.</li>
+              <li>It also fills the stage monitor’s eight quick messages with ones that fit (“5 minutes left”, “Last song”, “Halftime in 2 minutes”…) and sets out a run of show to fill in (Cues → Run of show…).</li>
+              <li>The Webinar template adds a trigger too: when the stream starts, the countdown goes on air and starts.</li>
+              <li>Nothing is added until you press Done. Everything a template adds can be renamed, changed or removed like anything you made yourself.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> Replace the words in [square brackets] with your own before the event.</p>
+            </section>
+            <section class="manual__topic" id="triggers" data-words="triggers: when this happens, do that trigger automatic automation rule if then when sound level talking quiet silence lost signal camera down video ends about to end stream starts recording starts clock time cues → triggers… runs steps by itself when something happens, while you run the show. the steps are the same ones preset buttons and macros use. 1. press “+ add a trigger” and give it a name. 2. under when, choose what sets it off, then the input or time it watches. 3. under then do, add the steps: put an input on air, a message on the stage monitor, an overlay, start recording, run a macro, and more. 4. press “try it now” to see the steps run. the check box next to a trigger turns it on or off. what can set a trigger off: • a video ends, or is about to end (a few seconds before, to line up the next camera or start a title). • an input goes on air or leaves the air (on the live screen, the back screen, or either). • an input loses its picture (a camera unplugged, a stream that stops coming in) or gets it back. • sound gets loud or goes quiet: an input’s sound stays louder (or quieter) than a level for as long as you choose. for example, when the lectern microphone is louder than −30 db for half a second, cut to the lectern camera; or when the room has been quieter than −50 db for 20 seconds, put the logo up. it goes off once, and again only after the sound has been the other way for 2 seconds. • a countdown reaches zero. • recording or the stream starts or stops (for example, when the stream starts, put the opening video on air). • a clock time, every day. • every few minutes, over and over (for example, the sponsor logo as an overlay every 10 minutes), counted from when you set it. tip: lumora already switches to the next camera in the backup lineup by itself when the one on air goes out. use “an input loses its picture” for anything else you want to happen. tip: to play a recorded show as if it were live, add two triggers: at the start time, put the video on air and go live; when the video ends, end the stream.">
+              <h2>Triggers: when this happens, do that</h2>
+              <p>Cues → Triggers… runs steps by itself when something happens, while you run the show. The steps are the same ones preset buttons and macros use.</p>
+              <ol>
+              <li>Press “+ Add a trigger” and give it a name.</li>
+              <li>Under When, choose what sets it off, then the input or time it watches.</li>
+              <li>Under Then do, add the steps: put an input on air, a message on the stage monitor, an overlay, start recording, run a macro, and more.</li>
+              <li>Press “Try it now” to see the steps run. The check box next to a trigger turns it on or off.</li>
+              </ol>
+              <p>What can set a trigger off:</p>
+              <ul>
+              <li>A video ends, or is about to end (a few seconds before, to line up the next camera or start a title).</li>
+              <li>An input goes on air or leaves the air (on the Live Screen, the Back Screen, or either).</li>
+              <li>An input loses its picture (a camera unplugged, a stream that stops coming in) or gets it back.</li>
+              <li>Sound gets loud or goes quiet: an input’s sound stays louder (or quieter) than a level for as long as you choose. For example, when the lectern microphone is louder than −30 dB for half a second, cut to the lectern camera; or when the room has been quieter than −50 dB for 20 seconds, put the logo up. It goes off once, and again only after the sound has been the other way for 2 seconds.</li>
+              <li>A countdown reaches zero.</li>
+              <li>Recording or the stream starts or stops (for example, when the stream starts, put the opening video on air).</li>
+              <li>A clock time, every day.</li>
+              <li>Every few minutes, over and over (for example, the sponsor logo as an overlay every 10 minutes), counted from when you set it.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> Lumora already switches to the next camera in the backup lineup by itself when the one on air goes out. Use “An input loses its picture” for anything else you want to happen.</p>
+              <p class="manual__tip"><strong>Tip:</strong> To play a recorded show as if it were live, add two triggers: at the start time, put the video on air and go live; when the video ends, end the stream.</p>
+            </section>
+            <section class="manual__topic" id="chat" data-words="live chat comments on screen chat comments youtube twitch facebook viewers social questions show comment on screen super chat member subscriber bits raid alert thank the live chat panel shows what viewers write on youtube, twitch and facebook, all in one list. pick a comment and press show: it appears on screen with the viewer’s name. 1. open the live chat panel and connect: type the twitch channel, paste the youtube live video’s address, or press connect next to facebook. 2. if there is no chat comments input yet, press “+ make a chat comments input”. put that input on air or on an overlay. 3. press show on a comment. take off removes it. find… narrows the list. • twitch needs no account. • youtube needs a free api key, entered once (the panel says how to get one). • facebook reads the comments of the live video lumora makes through the connected facebook account (settings → recording and streaming). until you go live there, it waits and says so. • the questions tab holds questions sent from phones in the room; show puts one on the same card. • support from viewers is marked in the list: super chats and super stickers, new members (youtube), new subscribers, gift subscriptions, bits and raids (twitch). show puts the name with what they sent on the card. • “thank supporters on screen by themselves”: each new one shows on the first chat comments card for 8 seconds, one after another, then goes off. tip: plain comments never go on screen by themselves. you choose every one, so nothing unwanted is ever shown.">
+              <h2>Live chat comments on screen</h2>
+              <p>The Live chat panel shows what viewers write on YouTube, Twitch and Facebook, all in one list. Pick a comment and press Show: it appears on screen with the viewer’s name.</p>
+              <ol>
+              <li>Open the Live chat panel and connect: type the Twitch channel, paste the YouTube live video’s address, or press Connect next to Facebook.</li>
+              <li>If there is no chat comments input yet, press “+ Make a chat comments input”. Put that input on air or on an overlay.</li>
+              <li>Press Show on a comment. Take off removes it. Find… narrows the list.</li>
+              </ol>
+              <ul>
+              <li>Twitch needs no account.</li>
+              <li>YouTube needs a free API key, entered once (the panel says how to get one).</li>
+              <li>Facebook reads the comments of the live video Lumora makes through the connected Facebook account (Settings → Recording and streaming). Until you go live there, it waits and says so.</li>
+              <li>The Questions tab holds questions sent from phones in the room; Show puts one on the same card.</li>
+              <li>Support from viewers is marked in the list: Super Chats and Super Stickers, new members (YouTube), new subscribers, gift subscriptions, bits and raids (Twitch). Show puts the name with what they sent on the card.</li>
+              <li>“Thank supporters on screen by themselves”: each new one shows on the first chat comments card for 8 seconds, one after another, then goes off.</li>
+              </ul>
+              <p class="manual__tip"><strong>Tip:</strong> Plain comments never go on screen by themselves. You choose every one, so nothing unwanted is ever shown.</p>
+            </section>
+            <section class="manual__topic" id="drawing" data-words="drawing on screen (telestrator) draw drawing telestrator pen arrow annotate point mark up sports play line circle draw lines and arrows over the picture, live: point out a play in a game, a part of a slide, a place on a map. 1. + add input → drawing on screen. it goes on an overlay, ready, so the cameras keep switching underneath. 2. its card opens under the take buttons with a pad showing the picture on air. draw on the pad with the mouse, a pen or a finger. 3. press “put on screen” to show the drawing (or put the overlay on as usual). each line goes on screen as soon as it is finished. • choose the color and thickness; arrow ends each line with an arrowhead. • undo line takes the last line away; clear all takes them all away. take off hides the drawing and keeps it. • the drawing is in the same place on every screen and in the recording.">
+              <h2>Drawing on screen (telestrator)</h2>
+              <p>Draw lines and arrows over the picture, live: point out a play in a game, a part of a slide, a place on a map.</p>
+              <ol>
+              <li>+ Add input → Drawing on screen. It goes on an overlay, ready, so the cameras keep switching underneath.</li>
+              <li>Its card opens under the TAKE buttons with a pad showing the picture on air. Draw on the pad with the mouse, a pen or a finger.</li>
+              <li>Press “Put on screen” to show the drawing (or put the overlay on as usual). Each line goes on screen as soon as it is finished.</li>
+              </ol>
+              <ul>
+              <li>Choose the color and thickness; Arrow ends each line with an arrowhead.</li>
+              <li>Undo line takes the last line away; Clear all takes them all away. Take off hides the drawing and keeps it.</li>
+              <li>The drawing is in the same place on every screen and in the recording.</li>
+              </ul>
+            </section>
+            <section class="manual__topic" id="marks" data-words="marking moments while recording mark marker bookmark highlight moment clip edit later studio timeline while lumora is recording, a mark button appears next to rec. press it (or press m) at a moment you will want to find again: a great answer, a mistake to cut, the start of a speech. • each mark is saved straight away in the event file next to the recording, so it is kept even if the computer stops. • “★ keep as a highlight” under replay marks the moment the highlight starts too. • macros, triggers, the stream deck and the control api (/api/do/mark) can mark moments as well (the step “mark this moment in the recording”). • in lumora studio, open the .lumora file next to the recording: every mark shows on the timeline with its name, ready for cutting a highlights video.">
+              <h2>Marking moments while recording</h2>
+              <p>While Lumora is recording, a Mark button appears next to REC. Press it (or press M) at a moment you will want to find again: a great answer, a mistake to cut, the start of a speech.</p>
+              <ul>
+              <li>Each mark is saved straight away in the event file next to the recording, so it is kept even if the computer stops.</li>
+              <li>“★ Keep as a highlight” under REPLAY marks the moment the highlight starts too.</li>
+              <li>Macros, triggers, the Stream Deck and the control API (/api/do/mark) can mark moments as well (the step “Mark this moment in the recording”).</li>
+              <li>In Lumora Studio, open the .lumora file next to the recording: every mark shows on the timeline with its name, ready for cutting a highlights video.</li>
+              </ul>
+            </section>
+            <section class="manual__topic" id="safety" data-words="when something goes wrong problem error panic blank black help broken frozen cpu all good • panic (double-click): the audience sees nothing (black). one click brings it back. your on-air picture shows a small “panic on” tag. • if a camera or video stops working, the screen shows the logo (the event’s, or lumora’s until you choose one) instead of freezing. • if the camera on air goes out, the backup lineup switches to the next camera by itself (see “backup lineup: if a camera goes out”). • blank live / back / monitor: that screen goes black (b for the one you control). • all good (bottom left) turns yellow or red when something needs attention; click it to see what. • when the computer can’t keep up, lumora runs background removal and auto-framing less often (the audience sees the same show), says “the computer is very busy” there with the heaviest inputs to turn off, and goes back to normal by itself once the picture is smooth. • cpu and graphics use are shown at the bottom; if they are high, close other programs.">
+              <h2>When something goes wrong</h2>
+              <ul>
+              <li>PANIC (double-click): the audience sees nothing (black). One click brings it back. Your on-air picture shows a small “PANIC on” tag.</li>
+              <li>If a camera or video stops working, the screen shows the logo (the event’s, or Lumora’s until you choose one) instead of freezing.</li>
+              <li>If the camera on air goes out, the backup lineup switches to the next camera by itself (see “Backup lineup: if a camera goes out”).</li>
+              <li>Blank Live / Back / Monitor: that screen goes black (B for the one you control).</li>
+              <li>All good (bottom left) turns yellow or red when something needs attention; click it to see what.</li>
+              <li>When the computer can’t keep up, Lumora runs background removal and auto-framing less often (the audience sees the same show), says “The computer is very busy” there with the heaviest inputs to turn off, and goes back to normal by itself once the picture is smooth.</li>
+              <li>CPU and graphics use are shown at the bottom; if they are high, close other programs.</li>
+              </ul>
+            </section>
+            <section class="manual__topic" id="backup" data-words="backup lineup: if a camera goes out backup lineup failover camera lost unplugged no signal frozen dropped stream ndi spare switch automatic if the camera on air goes out (it is unplugged, stops sending pictures, or a stream or ndi source drops), lumora switches to the next camera in your backup lineup by itself, in about a second and a half. it skips any that are out too. if none has a picture, the audience sees your logo. it is on from the start. with two or more cameras the lineup is automatic: your cameras in the order of your inputs, then the logo. 1. settings → backup lineup… (also in a camera’s ⋯ menu, and in adjust picture…). 2. to choose the order yourself, pick my own order. move inputs up and down, take them out, or add another one, such as a wide shot or a slide. 3. choose the screens it looks after (live, back, monitor), how long without a picture counts as lost, and a cut or a quick fade. when it switches, a notice at the top says so, for example “camera 1 lost: switched to camera 2”, with the time. the camera’s tile says no signal, and the problem light lists it. when the camera comes back, lumora does not switch back by itself. the notice says “camera 1 is back”; click take camera 1 when you are ready. turn on switch back by itself when it returns if you prefer. • your own take always wins: right after you take something, the lineup waits, and it never switches back and forth. • if the camera in next goes out, its tile and the next monitor say no signal. • try it (in the backup lineup window) pretends the camera on air lost its picture for 6 seconds. use it during a rehearsal. the test event checks it too. • a stream deck key turns the lineup on and off.">
+              <h2>Backup lineup: if a camera goes out</h2>
+              <p>If the camera on air goes out (it is unplugged, stops sending pictures, or a stream or NDI source drops), Lumora switches to the next camera in your backup lineup by itself, in about a second and a half. It skips any that are out too. If none has a picture, the audience sees your logo.</p>
+              <p>It is on from the start. With two or more cameras the lineup is automatic: your cameras in the order of your inputs, then the logo.</p>
+              <ol>
+              <li>Settings → Backup lineup… (also in a camera’s ⋯ menu, and in Adjust picture…).</li>
+              <li>To choose the order yourself, pick My own order. Move inputs up and down, take them out, or add another one, such as a wide shot or a slide.</li>
+              <li>Choose the screens it looks after (Live, Back, Monitor), how long without a picture counts as lost, and a cut or a quick fade.</li>
+              </ol>
+              <p>When it switches, a notice at the top says so, for example “Camera 1 lost: switched to Camera 2”, with the time. The camera’s tile says No signal, and the problem light lists it.</p>
+              <p>When the camera comes back, Lumora does not switch back by itself. The notice says “Camera 1 is back”; click Take Camera 1 when you are ready. Turn on Switch back by itself when it returns if you prefer.</p>
+              <ul>
+              <li>Your own take always wins: right after you take something, the lineup waits, and it never switches back and forth.</li>
+              <li>If the camera in Next goes out, its tile and the Next monitor say No signal.</li>
+              <li>Try it (in the Backup lineup window) pretends the camera on air lost its picture for 6 seconds. Use it during a rehearsal. The test event checks it too.</li>
+              <li>A Stream Deck key turns the lineup on and off.</li>
+              </ul>
+            </section>
+            <section class="manual__topic" id="keys" data-words="keyboard shortcuts keys shortcuts keyboard hotkeys • 1 – 9, 0: line up input 1 – 10 in next · enter: take · shift + enter: cut • f1 · f2 · f3: control the live screen · back screen · monitor • number pad: 1 – 9, 0 line up an input · / * − control the live screen, back screen, monitor · + cut · enter take • shift + 1 – 4: overlay 1 – 4 on / off · b: blank the screen you control • space · → · page down: next slide · ← · page up: back • ctrl + / ctrl −: bigger / smaller text · esc: close a window without saving help → keyboard shortcuts has the full list. help → check for updates: when a new lumora is out, click update now (not during an event). it installs and opens again by itself. lumora also checks a few seconds after it opens. help → go back to the previous version: if something stopped working after an update, lumora installs the version before it (checked the same way as an update) and opens again. update again any time.">
+              <h2>Keyboard shortcuts</h2>
+              <ul>
+              <li>1 – 9, 0: line up input 1 – 10 in Next · Enter: TAKE · Shift + Enter: CUT</li>
+              <li>F1 · F2 · F3: control the Live Screen · Back Screen · Monitor</li>
+              <li>Number pad: 1 – 9, 0 line up an input · / * − control the Live Screen, Back Screen, Monitor · + CUT · Enter TAKE</li>
+              <li>Shift + 1 – 4: overlay 1 – 4 on / off · B: blank the screen you control</li>
+              <li>Space · → · Page Down: next slide · ← · Page Up: back</li>
+              <li>Ctrl + / Ctrl −: bigger / smaller text · Esc: close a window without saving</li>
+              </ul>
+              <p>Help → Keyboard shortcuts has the full list.</p>
+              <p>Help → Check for updates: when a new Lumora is out, click Update now (not during an event). It installs and opens again by itself. Lumora also checks a few seconds after it opens.</p>
+              <p>Help → Go back to the previous version: if something stopped working after an update, Lumora installs the version before it (checked the same way as an update) and opens again. Update again any time.</p>
+            </section>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot__in">
+        <span class="brand"><img src="img/lumora-mark.svg" alt="" width="20" height="20" />Lumora</span>
+        <nav aria-label="Footer">
+          <a href="./#features">Features</a>
+          <a href="./#feedback">Feedback</a>
+          <a href="planner/">Planner</a>
+          <a href="manual.html" aria-current="page">Manual</a>
+          <a href="terms.html">Terms of Use</a>
+          <a href="privacy.html">Privacy Policy</a>
+        </nav>
+        <span>© 2026 Lumora</span>
+      </div>
+    </footer>
+    <script>
+      (function () {
+        var find = document.querySelector('.manual__find');
+        var none = document.querySelector('.manual__none');
+        var topics = Array.prototype.slice.call(document.querySelectorAll('.manual__topic'));
+        find.addEventListener('input', function () {
+          var words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+          var shown = 0;
+          topics.forEach(function (t) {
+            var hit = words.every(function (w) { return t.dataset.words.indexOf(w) >= 0; });
+            t.hidden = !hit;
+            if (hit) shown++;
+          });
+          none.hidden = shown > 0;
+        });
+      })();
+    </script>
+  </body>
+</html>
