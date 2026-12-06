@@ -7,7 +7,7 @@
 import { engineRows } from './engineReport';
 import { LIMITS, scrub } from '../reports/scrub';
 import { LENGTHS, lengthText, stepLabel, type PlannedInput, type Skipped, type TestOptions } from './plan';
-import { OUTPUT_NAMES, VERDICT_WORDS, type Finding, type Measured, type Sample, type Stats, type Verdict, type Phase } from './verdict';
+import { OUTPUT_NAMES, VERDICT_WORDS, type Finding, type Measured, type Sample, type Stats, type Verdict, type Phase, intervals, droppedIn } from './verdict';
 
 export interface SystemInfo {
   os: string;
@@ -104,34 +104,25 @@ export function perStep(
   samples: Sample[],
 ): { step: Phase; seconds: number; fpsAvg: number | null; fpsMin: number | null; cpuMax: number | null; recSpeedMin: number | null; dropped: number }[] {
   const order: Phase[] = [];
-  const by = new Map<Phase, Sample[]>();
-  for (const s of samples) {
-    if (!by.has(s.step)) {
-      by.set(s.step, []);
-      order.push(s.step);
-    }
-    by.get(s.step)!.push(s);
-  }
+  for (const s of samples) if (!order.includes(s.step)) order.push(s.step);
   return order.map((step) => {
-    const xs = by.get(step)!;
+    const xs = samples.filter((s) => s.step === step);
+    // Every round of a step adds up: only the time and drops between its own
+    // measurements count, never the rounds of other steps in between.
+    const pairs = intervals(samples, (s) => s.step === step);
     const v = (f: (s: Sample) => number | null) => xs.map(f).filter((x): x is number => x !== null);
     const fps = v((s) => s.fps);
     const cpu = v((s) => s.cpu);
     const sp = v((s) => s.recSpeed);
-    let dropped = 0;
-    for (let i = 1; i < xs.length; i++) {
-      const a = xs[i - 1]!.dropped;
-      const b = xs[i]!.dropped;
-      if (a !== null && b !== null) dropped += b >= a ? b - a : b;
-    }
+    const ms = pairs.reduce((sum, [a, b]) => sum + (b.t - a.t), 0);
     return {
       step,
-      seconds: xs.length > 1 ? Math.round((xs.at(-1)!.t - xs[0]!.t) / 1000) : 1,
+      seconds: Math.max(1, Math.round(ms / 1000)),
       fpsAvg: fps.length ? Math.round((fps.reduce((a, b) => a + b, 0) / fps.length) * 10) / 10 : null,
       fpsMin: fps.length ? Math.min(...fps) : null,
       cpuMax: cpu.length ? Math.round(Math.max(...cpu)) : null,
       recSpeedMin: sp.length ? Math.round(Math.min(...sp) * 100) / 100 : null,
-      dropped,
+      dropped: pairs.reduce((sum, p) => sum + (droppedIn(p) ?? 0), 0),
     };
   });
 }

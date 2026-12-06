@@ -33,6 +33,20 @@ describe('measurements', () => {
     const bg = st.features.find((f) => f.step === 'background')!;
     expect(bg.fpsAvg).toBe(18);
     expect(st.baseline.fpsAvg).toBe(30);
+    // The drops while background removal ran are not put on the rest of the show.
+    expect(st.baseline.droppedPct).toBe(0);
+  });
+
+  test('the test’s own file checks are not counted as the show keeping the processor busy', () => {
+    const m = goodRun();
+    m.samples = m.samples.map((s, i) => (i >= 110 ? { ...s, step: 'finish' as const, cpu: 98 } : s));
+    expect(analyze(m).cpuMax).toBeLessThan(90);
+  });
+
+  test('memory that rises and falls as the page tidies up is not counted as growth', () => {
+    const m = goodRun();
+    m.samples = m.samples.map((s, i) => ({ ...s, appMemMb: 63, jsHeapMb: 30 + (i % 10) * 6 }));
+    expect(analyze(m).memGrowthMb).toBe(0);
   });
 });
 

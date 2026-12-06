@@ -135,7 +135,17 @@ describe('the report', () => {
     const p = perStep(s);
     expect(p.map((x) => x.step)).toEqual(['cuts', 'background']);
     expect(p[0]!.dropped).toBe(9);
-    expect(p[1]!.seconds).toBe(10);
+    expect(p[1]!.seconds).toBe(11);
+  });
+
+  test('a step that comes back every round counts only its own time and drops', () => {
+    // cuts 0–4 s, background 5–9 s (20 drops), cuts again 10–14 s.
+    const s = Array.from({ length: 15 }, (_, i) =>
+      sample(i * 1000, { step: i >= 5 && i < 10 ? 'background' : 'cuts', dropped: i < 5 ? 0 : i < 10 ? (i - 4) * 4 : 20 }),
+    );
+    const p = perStep(s);
+    expect(p[0]).toMatchObject({ step: 'cuts', seconds: 9, dropped: 0 });
+    expect(p[1]).toMatchObject({ step: 'background', seconds: 5, dropped: 20 });
   });
 
   test('the file name', () => {

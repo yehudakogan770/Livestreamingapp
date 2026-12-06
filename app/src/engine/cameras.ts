@@ -24,11 +24,42 @@ export function fullResolution(holder: string, deviceId: string, on: boolean): v
   if (set.size) fullRes.set(deviceId, set);
   else fullRes.delete(deviceId);
   if (before === set.size > 0) return;
-  // Change an open camera without closing it (it keeps showing meanwhile).
-  void cameras.get(deviceId)?.stream.then(
-    (st) => st.getVideoTracks().forEach((t) => void t.applyConstraints({ ...t.getConstraints(), ...size(deviceId) }).catch(() => {})),
-    () => {},
+  clearTimeout(settle.get(deviceId));
+  // Changing a camera's size makes Windows restart it, which can freeze the
+  // picture for a moment. Going back to the smaller size waits a while (auto-
+  // framing turned off and on again, or a camera moving between views, never
+  // changes it at all).
+  settle.set(
+    deviceId,
+    setTimeout(
+      () => {
+        settle.delete(deviceId);
+        void cameras.get(deviceId)?.stream.then(
+          (st) => st.getVideoTracks().forEach((t) => resize(t, deviceId)),
+          () => {},
+        );
+      },
+      set.size ? 0 : SMALLER_AFTER_MS,
+    ),
   );
+}
+
+/** How long a camera stays at full resolution after the last zoom lets go. */
+export const SMALLER_AFTER_MS = 60_000;
+const settle = new Map<string, ReturnType<typeof setTimeout>>();
+
+/**
+ * Give an open camera the size wanted now, without closing it (it keeps
+ * showing meanwhile), and only when that changes anything: most built-in and
+ * USB webcams already run at their largest size, and asking again would
+ * still restart them.
+ */
+export function resize(t: MediaStreamTrack, deviceId: string): void {
+  const want = size(deviceId).width.ideal;
+  const now = t.getSettings().width ?? 0;
+  const most = t.getCapabilities?.().width?.max ?? Infinity;
+  if (Math.min(want, most) === now) return;
+  void t.applyConstraints({ ...t.getConstraints(), ...size(deviceId) }).catch(() => {});
 }
 
 /** Why each camera last failed to open, in plain words. */

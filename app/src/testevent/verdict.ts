@@ -168,24 +168,48 @@ const min = (xs: number[]) => (xs.length ? Math.min(...xs) : null);
 const max = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
 export const round1 = (x: number | null) => (x === null ? null : Math.round(x * 10) / 10);
 
-/** Dropped frames as a share of the frames wanted, %, over these samples. */
-export function droppedPct(samples: Sample[]): number | null {
+/**
+ * The intervals between measurements, each counted for the step of the
+ * measurement that ends it. Steps come back every round, so a step's own
+ * measurements are not one run: pairing them up directly would count the
+ * rounds in between too.
+ */
+export function intervals(all: Sample[], keep: (s: Sample) => boolean = () => true): [Sample, Sample][] {
+  const out: [Sample, Sample][] = [];
+  for (let i = 1; i < all.length; i++) if (keep(all[i]!)) out.push([all[i - 1]!, all[i]!]);
+  return out;
+}
+
+/** Dropped frames in one interval (drawing started again when the count went back: all new). */
+export const droppedIn = ([a, b]: [Sample, Sample]): number | null =>
+  a.dropped === null || b.dropped === null ? null : b.dropped >= a.dropped ? b.dropped - a.dropped : b.dropped;
+
+/** Dropped frames as a share of the frames wanted, %, over these intervals. */
+export function droppedPctOf(pairs: [Sample, Sample][]): number | null {
   let dropped = 0;
   let wanted = 0;
-  for (let i = 1; i < samples.length; i++) {
-    const a = samples[i - 1]!;
-    const b = samples[i]!;
-    if (b.dropped === null || b.target === null || a.dropped === null) continue;
-    // Drawing started again (the count went back): what it counts now is all new.
-    dropped += b.dropped >= a.dropped ? b.dropped - a.dropped : b.dropped;
+  for (const [a, b] of pairs) {
+    const d = droppedIn([a, b]);
+    if (d === null || b.target === null) continue;
+    dropped += d;
     wanted += (b.target * (b.t - a.t)) / 1000;
   }
   return wanted > 0 ? (dropped / wanted) * 100 : null;
 }
 
-function featureStats(step: Phase, samples: Sample[]): FeatureStats {
-  return { step, fpsAvg: round1(avg(nums(samples.map((s) => s.fps)))), droppedPct: round1(droppedPct(samples)) };
+/** Dropped frames as a share of the frames wanted, %, over one run of samples. */
+export const droppedPct = (samples: Sample[]): number | null => droppedPctOf(intervals(samples));
+
+function featureStats(step: Phase, all: Sample[], keep: (s: Sample) => boolean): FeatureStats {
+  return { step, fpsAvg: round1(avg(nums(all.filter(keep).map((s) => s.fps)))), droppedPct: round1(droppedPctOf(intervals(all, keep))) };
 }
+
+/**
+ * Steps where the test itself works the processor hard (FFmpeg reading back
+ * the stream and the recording far faster than real time): not counted as
+ * the show keeping the computer busy.
+ */
+const CHECKING: Phase[] = ['setup', 'streamStop', 'finish'];
 
 /** Heavier features, compared with the rest of the show. */
 export const FEATURES: Phase[] = ['background', 'autoframe', 'captions', 'replay'];
@@ -199,32 +223,31 @@ export function analyze(m: Measured): Stats {
   const appMem = nums(s.map((x) => x.appMemMb));
   const micPeaks: Record<string, number> = {};
   for (const x of s) for (const [id, v] of Object.entries(x.mics)) micPeaks[id] = Math.max(micPeaks[id] ?? 0, v);
-  const show = s.filter((x) => x.step !== 'setup' && x.step !== 'finish');
+  const inShow = (x: Sample) => x.step !== 'setup' && x.step !== 'finish';
+  const show = s.filter(inShow);
+  const busy = s.filter((x) => !CHECKING.includes(x.step));
+  // The page's own memory rises and falls as it tidies up: its lowest
+  // readings at the start and the end of the show are what it really keeps.
+  const heap = nums(show.map((x) => x.jsHeapMb));
+  const span = Math.max(5, Math.round(heap.length / 8));
+  const heapGrowth = heap.length >= 10 ? Math.min(...heap.slice(-span)) - Math.min(...heap.slice(0, span)) : 0;
   return {
     seconds: Math.round(m.ms / 1000),
     target: max(nums(s.map((x) => x.target))),
     fpsMin: min(nums(settled.map((x) => x.fps))),
     fpsAvg: round1(avg(nums(show.map((x) => x.fps)))),
-    droppedPct: round1(droppedPct(show)),
-    cpuMax: round1(max(nums(s.map((x) => x.cpu)))),
-    cpuAvg: round1(avg(nums(s.map((x) => x.cpu)))),
+    droppedPct: round1(droppedPctOf(intervals(s, inShow))),
+    cpuMax: round1(max(nums((busy.length ? busy : s).map((x) => x.cpu)))),
+    cpuAvg: round1(avg(nums((busy.length ? busy : s).map((x) => x.cpu)))),
     appMemStart: appMem[0] ?? null,
     appMemEnd: appMem.at(-1) ?? null,
-    memGrowthMb: memVals.length >= 2 ? Math.round(avgTail(memVals) - avgHead(memVals)) : null,
+    memGrowthMb: appMem.length >= 2 ? Math.round(avgTail(appMem) - avgHead(appMem) + heapGrowth) : memVals.length >= 2 ? Math.round(heapGrowth) : null,
     recSpeedMin: round1(min(nums(settled.map((x) => x.recSpeed)))),
     recSpeedAvg: round1(avg(nums(settled.map((x) => x.recSpeed)))),
     streamSpeedMin: round1(min(nums(settled.map((x) => x.streamSpeed)))),
     diskMBps: m.diskMBps === null ? null : Math.round(m.diskMBps),
-    baseline: featureStats(
-      'cuts',
-      show.filter((x) => !FEATURES.includes(x.step)),
-    ),
-    features: FEATURES.map((f) =>
-      featureStats(
-        f,
-        s.filter((x) => x.step === f),
-      ),
-    ).filter((f) => f.fpsAvg !== null),
+    baseline: featureStats('cuts', s, (x) => inShow(x) && !FEATURES.includes(x.step)),
+    features: FEATURES.map((f) => featureStats(f, s, (x) => x.step === f)).filter((f) => f.fpsAvg !== null),
     micPeaks,
   };
 }
