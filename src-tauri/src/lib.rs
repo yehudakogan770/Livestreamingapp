@@ -2071,7 +2071,19 @@ mod tests {
 
 #[test]
 fn every_window_has_the_same_browser_settings() {
-    // Windows refuses a window whose browser settings differ from the others'.
-    let conf = include_str!("../tauri.conf.json");
-    assert!(conf.contains(&format!("\"additionalBrowserArgs\": \"{BROWSER_ARGS}\"")));
+    // Windows refuses a window whose browser settings differ from the ones
+    // already open, and Lumora then cannot start: every window in the config
+    // (the start box too, which otherwise gets the WebView defaults) must
+    // name exactly the same settings.
+    let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    let windows = conf["app"]["windows"].as_array().unwrap();
+    assert!(windows.len() >= 2);
+    for w in windows {
+        assert_eq!(
+            w["additionalBrowserArgs"].as_str(),
+            Some(BROWSER_ARGS),
+            "window {}",
+            w["label"]
+        );
+    }
 }

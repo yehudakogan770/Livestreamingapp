@@ -21,7 +21,8 @@
         "decorations": false,
         "center": true,
         "alwaysOnTop": true,
-        "backgroundColor": "#15171b"
+        "backgroundColor": "#15171b",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-direct-composition-video-overlays"
       },
       {
         "label": "control",
