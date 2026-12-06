@@ -109,9 +109,10 @@ test('add next word: words said together show together, Next moves past them, Ba
   expect(p.place.added).toBe(MAX_ADDED);
   backWord(p, 5);
   expect([p.place.word, p.place.added]).toEqual([0, MAX_ADDED - 1]);
+  // Words 0 to MAX_ADDED - 1 were said together: Next goes to the word after them.
   nextWord(p, 6);
-  expect([p.place.word, p.place.added]).toEqual([MAX_ADDED - 1, 0]);
-  expect(shownText(p).text).toBe(he[MAX_ADDED - 1]);
+  expect([p.place.word, p.place.added]).toEqual([MAX_ADDED, 0]);
+  expect(shownText(p).text).toBe(he[MAX_ADDED]);
   // Not with the whole pasuk, the name or the words hidden.
   p.place.whole = true;
   expect(addWord(p, 7)).toBe(false);

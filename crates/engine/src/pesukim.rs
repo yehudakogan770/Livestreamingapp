@@ -182,7 +182,7 @@ pub struct PesukimPlace {
     /// The child's name, before the first word of their pasuk.
     pub intro: bool,
     /// Words added after the word being said ("Add next word"), shown with
-    /// it; 0: just the one. The next word moves on to the last one added.
+    /// it; 0: just the one. The next word skips them (they were said).
     pub added: usize,
     /// When the word last changed (for the word animation and auto-advance).
     #[ts(type = "number")]
@@ -237,14 +237,11 @@ impl Pesukim {
         let intro = self.intro_for(self.place.pasuk + 1);
         let p = &mut self.place;
         let len = self.pesukim.get(p.pasuk).map_or(0, |x| x.words().len());
-        if p.added > 0 {
-            // The word added last is now the word being said, on its own.
+        // Words said together are done: the next word is the one after them.
+        let cleared = p.added > 0;
+        if cleared {
             p.word = (p.word + p.added).min(len.saturating_sub(1));
             p.added = 0;
-            p.whole = false;
-            p.blank = false;
-            p.changed_at = now;
-            return true;
         }
         let moved = if p.word + 1 < len {
             p.word += 1;
@@ -257,12 +254,12 @@ impl Pesukim {
         } else {
             false
         };
-        if moved || p.whole || p.blank {
+        if moved || cleared || p.whole || p.blank {
             p.whole = false;
             p.blank = false;
             p.changed_at = now;
         }
-        moved
+        moved || cleared
     }
 
     /// Back a word; before the first word, the last word of the pasuk before.

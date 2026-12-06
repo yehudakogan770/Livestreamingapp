@@ -322,10 +322,9 @@ fn add_next_word_shows_words_said_together_then_next_moves_past_them() {
     apply(&mut e, Action::PesukimNext { id: id("p") }, 5);
     assert_eq!(
         (place(&e), added(&e)),
-        ((0, 1), 0),
-        "next: the word added last, on its own"
+        ((0, 2), 0),
+        "next: the word after the ones said together"
     );
-    apply(&mut e, Action::PesukimNext { id: id("p") }, 6);
     apply(&mut e, add_word, 7);
     assert_eq!(
         (place(&e), added(&e)),

@@ -221,14 +221,11 @@ export function nextWord(p: PesukimData, now: number): boolean {
     pl.changedAt = now;
     return true;
   }
-  if (pl.added > 0) {
-    // The word added last is now the word being said, on its own.
+  // Words said together are done: the next word is the one after them.
+  const cleared = pl.added > 0;
+  if (cleared) {
     pl.word = Math.min(pl.word + pl.added, Math.max(0, count(p, pl.pasuk) - 1));
     pl.added = 0;
-    pl.whole = false;
-    pl.blank = false;
-    pl.changedAt = now;
-    return true;
   }
   let moved = true;
   if (pl.word + 1 < count(p, pl.pasuk)) pl.word++;
@@ -237,12 +234,12 @@ export function nextWord(p: PesukimData, now: number): boolean {
     pl.word = 0;
     pl.intro = introFor(p, pl.pasuk);
   } else moved = false;
-  if (moved || pl.whole || pl.blank) {
+  if (moved || cleared || pl.whole || pl.blank) {
     pl.whole = false;
     pl.blank = false;
     pl.changedAt = now;
   }
-  return moved;
+  return moved || cleared;
 }
 
 export function backWord(p: PesukimData, now: number): void {

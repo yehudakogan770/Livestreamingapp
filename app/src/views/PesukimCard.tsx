@@ -81,7 +81,8 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
   const { pasuk, word, whole, blank, intro } = data.place;
   const added = data.place.added || 0;
   const words = wordsOf(data.pesukim[pasuk]?.text ?? '');
-  const atEnd = !intro && added === 0 && word >= words.length - 1;
+  // Next skips the words added (they were said with this one).
+  const atEnd = !intro && word + added >= words.length - 1;
   // "Add next word": the word that would join the ones on screen.
   const toAdd = intro || whole || blank || added >= MAX_ADDED ? undefined : words[word + added + 1];
   const nextChild = data.pesukim[pasuk + 1]?.child.trim();
@@ -91,7 +92,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
       ? pasuk + 1 < PESUKIM
         ? `(pasuk ${pasuk + 2}${data.look.showName && nextChild ? ` · ${nextChild}’s name` : ''})`
         : '(the end)'
-      : words[word + 1 + (added ? added - 1 : 0)];
+      : words[word + 1 + added];
   const { sound, meaning } = soundAndMeaning(data, whole);
   const child = data.pesukim[pasuk]?.child;
   const filled = data.pesukim.filter((p) => p.text.trim()).length;
