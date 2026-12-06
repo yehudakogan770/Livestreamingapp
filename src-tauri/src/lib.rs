@@ -503,6 +503,56 @@ fn open_privacy_settings(what: String) -> Result<(), String> {
     }
 }
 
+/// The commands that let phones reach Lumora through the Windows firewall:
+/// every rule for this program is removed first (when Windows' question was
+/// missed it adds rules that block it, and a block wins over an allow), then
+/// one that allows it on every kind of network.
+fn firewall_commands(exe: &str) -> String {
+    let exe = exe.replace('"', "");
+    format!(
+        "netsh advfirewall firewall delete rule name=all program=\"{exe}\" & \
+         netsh advfirewall firewall add rule name=\"Lumora\" dir=in action=allow program=\"{exe}\" enable=yes profile=any"
+    )
+}
+
+/// Lets phones and tablets reach Lumora (the phone remote, voting, guests'
+/// pages) through the Windows firewall. Windows asks the person to confirm
+/// (it needs an administrator's yes).
+#[tauri::command]
+async fn allow_through_firewall() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let cmd = firewall_commands(&exe.to_string_lossy());
+    #[cfg(windows)]
+    {
+        // PowerShell asks Windows to run it as administrator (the yes/no box) and waits.
+        let script = format!(
+            "$p = Start-Process -FilePath cmd.exe -ArgumentList '/c {}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
+            cmd.replace('\'', "''")
+        );
+        let out = tauri::async_runtime::spawn_blocking(move || {
+            capture::quiet(std::path::Path::new("powershell.exe"))
+                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .output()
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("Windows could not be asked: {e}"))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(
+                "The firewall was not changed (the Windows question was answered No, or closed)."
+                    .to_owned(),
+            )
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+        Err("Only on Windows.".to_owned())
+    }
+}
+
 /// Opens the web Lumora Planner (the team's shared run of show) in the browser.
 #[tauri::command]
 fn open_planner() -> Result<(), String> {
@@ -1725,6 +1775,7 @@ pub fn run() {
             disconnect_speaker,
             set_audience_internet,
             open_privacy_settings,
+            allow_through_firewall,
             backstage_send,
             read_data_file,
             read_data_url,
@@ -1901,7 +1952,19 @@ fn smoke_test(app: tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{as_mp4, data_url_problem, replay_mp4_args, save_csv_file, snapshot_name};
+    use super::{
+        as_mp4, data_url_problem, firewall_commands, replay_mp4_args, save_csv_file, snapshot_name,
+    };
+
+    #[test]
+    fn the_firewall_lets_this_program_in_after_removing_its_block_rules() {
+        let c = firewall_commands(r"C:\Users\A B\Lumora\Lumora.exe");
+        let delete = c.find("delete rule name=all").unwrap();
+        let add = c.find("add rule").unwrap();
+        assert!(delete < add);
+        assert!(c.contains(r#"program="C:\Users\A B\Lumora\Lumora.exe""#));
+        assert!(c.contains("action=allow") && c.contains("profile=any") && c.contains("dir=in"));
+    }
 
     #[test]
     fn a_replay_piece_goes_into_an_mp4_without_encoding_the_picture_again() {

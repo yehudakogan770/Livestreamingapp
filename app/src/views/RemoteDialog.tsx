@@ -8,6 +8,7 @@ export function RemoteDialog({ client, status, onClose }: { client: EngineClient
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [shown, setShown] = useState(0);
+  const [firewall, setFirewall] = useState<string | null>(null);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', esc);
@@ -70,7 +71,7 @@ export function RemoteDialog({ client, status, onClose }: { client: EngineClient
               )}
               {status.addresses.length > 1 && (
                 <div className="remote__others">
-                  This computer is on more than one network. If the phone can’t connect, try:
+                  This computer is on more than one network. If the page doesn’t open on the phone, choose another address and scan again:
                   {status.addresses.map((a, i) => (
                     <button key={a.url} type="button" className={`btn${i === shown ? ' btn--on' : ''}`} onClick={() => setShown(i)}>
                       {a.url.replace('http://', '')}
@@ -82,9 +83,29 @@ export function RemoteDialog({ client, status, onClose }: { client: EngineClient
                 <span className={`remote__dot${status.phones > 0 ? ' remote__dot--on' : ''}`} />
                 {status.phones === 0 ? 'No phones connected yet' : status.phones === 1 ? '1 phone connected' : `${status.phones} phones connected`}
               </p>
-              <p className="field__note">
-                If Windows asks whether to allow Lumora on the network, choose <strong>Allow access</strong>.
-              </p>
+              <div className="remote__firewall">
+                <span className="field__note">
+                  The page doesn’t open on the phone? Windows may be keeping phones out. Let them in (Windows asks you to confirm):
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy || !client.live}
+                  onClick={() => {
+                    setBusy(true);
+                    setProblem(null);
+                    setFirewall(null);
+                    void client
+                      .allowThroughFirewall()
+                      .then(() => setFirewall('Done: phones can reach Lumora now. Scan the code again.'))
+                      .catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Let phones in
+                </button>
+              </div>
+              {firewall && <p className="field__note">{firewall}</p>}
               {address && <ControlHelp base={address.url.replace(/\/$/, '')} pin={status.pin} />}
             </>
           ) : (

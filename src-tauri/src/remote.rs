@@ -965,20 +965,63 @@ fn valid_pin(pin: &str) -> bool {
     pin.len() == 4 && pin.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// How likely phones are on this network (lower first): the Wi-Fi or cable
+/// with a home or venue address first; networks only this computer has
+/// (virtual machines, WSL, Docker, VPNs, Bluetooth) last, since a QR code
+/// with one of those addresses opens nothing on a phone.
+fn address_rank(name: &str, ip: IpAddr, point_to_point: bool) -> u8 {
+    let n = name.to_ascii_lowercase();
+    const VIRTUAL: [&str; 14] = [
+        "vethernet",
+        "hyper-v",
+        "virtualbox",
+        "vmware",
+        "wsl",
+        "docker",
+        "loopback",
+        "bluetooth",
+        "tap",
+        "tun",
+        "vpn",
+        "tailscale",
+        "zerotier",
+        "hamachi",
+    ];
+    if point_to_point || VIRTUAL.iter().any(|v| n.contains(v)) {
+        return 9;
+    }
+    let real = ["wi-fi", "wifi", "wlan", "wireless", "ethernet", "eth", "en"]
+        .iter()
+        .any(|r| n.starts_with(r));
+    let IpAddr::V4(v4) = ip else { return 8 };
+    let o = v4.octets();
+    let kind = match o {
+        [192, 168, ..] => 0,
+        [10, ..] => 1,
+        [172, b, ..] if (16..32).contains(&b) => 2,
+        _ => 4,
+    };
+    kind + if real { 0 } else { 1 }
+}
+
 /// Addresses on this computer's networks that phones can reach.
 fn addresses(port: u16, speaker_pin: &str) -> Vec<RemoteAddress> {
-    let mut ips: Vec<IpAddr> = if_addrs::get_if_addrs()
+    let mut found: Vec<(u8, IpAddr)> = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
-        .map(|i| i.ip())
-        .filter(|ip| match ip {
+        .filter(|i| !matches!(i.oper_status, if_addrs::IfOperStatus::Down))
+        .filter(|i| match i.ip() {
             IpAddr::V4(v4) => !v4.is_loopback() && !v4.is_link_local() && !v4.is_unspecified(),
             IpAddr::V6(_) => false,
         })
+        .map(|i| (address_rank(&i.name, i.ip(), i.is_p2p), i.ip()))
         .collect();
-    // Home and venue networks (192.168…, 10…) first.
-    ips.sort_by_key(|ip| (!matches!(ip, IpAddr::V4(v4) if v4.is_private()), *ip));
-    ips.dedup();
+    // The Wi-Fi or cable the phones are on first (the QR code shows it),
+    // the computer's virtual networks (Hyper-V, WSL, VPNs) last.
+    found.sort();
+    let mut ips: Vec<IpAddr> = found.into_iter().map(|(_, ip)| ip).collect();
+    let mut seen = std::collections::HashSet::new();
+    ips.retain(|ip| seen.insert(*ip));
     ips.into_iter()
         .map(|ip| {
             let url = format!("http://{ip}:{port}");
@@ -2502,6 +2545,20 @@ fn stream(shared: &Shared, request: Request, access: Access, slides: bool) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_wifi_address_comes_before_the_computers_virtual_networks() {
+        use std::net::Ipv4Addr;
+        let ip = |a, b, c, d| IpAddr::V4(Ipv4Addr::new(a, b, c, d));
+        let wifi = super::address_rank("Wi-Fi", ip(192, 168, 1, 20), false);
+        let hyperv = super::address_rank("vEthernet (Default Switch)", ip(172, 20, 0, 1), false);
+        let wsl = super::address_rank("vEthernet (WSL)", ip(192, 168, 50, 1), false);
+        let vpn = super::address_rank("Office", ip(10, 8, 0, 2), true);
+        let cable = super::address_rank("Ethernet 2", ip(10, 0, 0, 5), false);
+        assert!(wifi < hyperv && wifi < wsl && wifi < vpn);
+        assert!(cable < hyperv && cable < vpn);
+        assert!(wifi < cable);
+    }
     use super::*;
     use lumora_engine::{Engine, ScreenId};
     use std::io::{BufRead, BufReader};

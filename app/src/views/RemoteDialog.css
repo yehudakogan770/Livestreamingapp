@@ -117,3 +117,12 @@
   font-size: 11px;
   word-break: break-all;
 }
+
+.remote__firewall {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.remote__firewall .btn {
+  flex: 0 0 auto;
+}

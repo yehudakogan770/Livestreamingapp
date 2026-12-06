@@ -343,6 +343,8 @@ export interface EngineClient {
   backstageSend(room: string, text: string): Promise<RemoteStatus>;
   /** Open Windows' privacy settings where desktop programs are let use the camera or microphone. */
   openPrivacySettings(what: 'camera' | 'microphone'): Promise<void>;
+  /** Let phones reach Lumora through the Windows firewall (Windows asks the person first). */
+  allowThroughFirewall(): Promise<void>;
   /** A QR code (SVG) for this text. */
   qrCode(text: string): Promise<string>;
 
@@ -775,6 +777,10 @@ class TauriClient implements EngineClient {
 
   async openPrivacySettings(what: 'camera' | 'microphone'): Promise<void> {
     await invoke('open_privacy_settings', { what });
+  }
+
+  async allowThroughFirewall(): Promise<void> {
+    await invoke('allow_through_firewall');
   }
 
   async pickDataFile(): Promise<string | null> {
@@ -1228,6 +1234,10 @@ export class DemoClient implements EngineClient {
   }
 
   openPrivacySettings(): Promise<void> {
+    return Promise.reject(new EngineError({ code: 'unavailable' }));
+  }
+
+  allowThroughFirewall(): Promise<void> {
     return Promise.reject(new EngineError({ code: 'unavailable' }));
   }
 
