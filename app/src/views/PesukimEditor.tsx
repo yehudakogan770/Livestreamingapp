@@ -54,7 +54,7 @@ export function PesukimEditor({ show, id, act, onClose, client }: { show: Show; 
 
   const set = (patch: Partial<PesukimLook>) => setLook((l) => ({ ...l, ...patch }));
   const setPasuk = (i: number, patch: Partial<Pasuk>) => setList((l) => l.map((p, j) => (j === i ? { ...p, ...patch } : p)));
-  const preview: PesukimData = { pesukim: list, look, place: { pasuk: previewAt, word: 1, whole: false, blank: false, intro: false, changedAt: 0 } };
+  const preview: PesukimData = { pesukim: list, look, place: { pasuk: previewAt, word: 1, whole: false, blank: false, intro: false, changedAt: 0, added: 0 } };
   const fill = () => setList((l) => standardPesukim(l.map((p) => p.child)));
   const pickBar = async () => {
     if (!client) return;

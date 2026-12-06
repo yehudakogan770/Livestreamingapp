@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { programLayers, screenMoving, transitionKeyframes } from './ScreenView';
+import { overlaysOn } from '../engine/overlays';
 import { demoApply } from '../engine/demo';
 import { emptyShow } from '../engine/client';
 import type { Action } from '../engine/types/Action';
@@ -70,5 +71,14 @@ describe('transitionKeyframes', () => {
     expect(wipe[wipe.length - 1]!.clipPath).toBe('inset(0.000% 0.000% 0.000% 0.000%)');
     const out = transitionKeyframes('slide', 'out');
     expect(out[out.length - 1]!.transform).toBe('translate(-100%, 0%) scale(1)');
+  });
+});
+
+describe('an overlay made ready in Next', () => {
+  it('never flashes on air while it is being set up', () => {
+    let s = show();
+    s = demoApply(s, { type: 'setOverlaySource', channel: 1, sourceId: 'b' }, 10_000);
+    s = demoApply(s, { type: 'setOverlayInNext', channel: 1, value: true }, 10_000);
+    expect(overlaysOn(s.overlays, 'live', 10_050)).toEqual([]);
   });
 });

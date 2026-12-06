@@ -578,14 +578,14 @@ pub(crate) fn pesukim_bar(s: &mut Show, screen: ScreenId, id: &SourceId, on: boo
     let o = &mut s.overlays[channel];
     if o.source_id.as_ref() != Some(id) {
         o.source_id = Some(id.clone());
+        // Off air with nothing to animate (else it would flash on air going away).
         o.on = false;
-        o.changed_at = now;
+        o.changed_at = 0;
     }
     o.frame = crate::overlays::Frame::default();
     o.opacity = 1.0;
-    if !o.screens.contains(&screen) {
-        o.screens = vec![screen];
-    }
+    // Only the screen it is put on (a channel may have shown on both).
+    o.screens = vec![screen];
     if on {
         o.set_on(true, now);
         o.in_next = false;
@@ -611,8 +611,10 @@ fn apply_overlay(s: &mut Show, action: Action, now: Millis) -> Result<()> {
             if o.source_id != source_id {
                 o.source_id = source_id;
                 // A new input starts off air; an emptied channel goes off.
+                // Nothing to animate: a "just turned off" time would play
+                // the new input's going-away animation on air.
                 o.on = false;
-                o.changed_at = now;
+                o.changed_at = 0;
             }
             o.repair();
         }

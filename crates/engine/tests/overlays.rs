@@ -325,3 +325,28 @@ fn an_overlay_in_next_goes_on_air_with_the_camera_and_hides_by_itself() {
     assert_eq!(e.tick(7000), Outcome::Changed);
     assert!(!on(&e, 0));
 }
+
+#[test]
+fn a_channel_given_a_new_input_never_flashes_it_on_air() {
+    let mut e = setup();
+    // Ready in Next on channel 2 at 10 s: nothing may be animating on air.
+    apply(
+        &mut e,
+        Action::SetOverlaySource {
+            channel: 1,
+            source_id: Some(id("cam")),
+        },
+        10_000,
+    );
+    apply(
+        &mut e,
+        Action::SetOverlayInNext {
+            channel: 1,
+            value: true,
+        },
+        10_000,
+    );
+    let o = &e.show().overlays[1];
+    assert!(!o.on && o.in_next);
+    assert!(10_000 - o.changed_at >= u64::from(o.anim_ms));
+}

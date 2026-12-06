@@ -69,12 +69,14 @@ export function pesukimBarIn(s: Show, screen: ScreenId, id: string, on: boolean,
   const o = s.overlays[ch]!;
   if (o.sourceId !== id) {
     o.sourceId = id;
+    // Off air with nothing to animate (else it would flash on air going away).
     o.on = false;
-    o.changedAt = now;
+    o.changedAt = 0;
   }
   o.frame = { x: 0, y: 0, w: 100, h: 100 };
   o.opacity = 1;
-  if (!o.screens.includes(screen)) o.screens = [screen];
+  // Only the screen it is put on (a channel may have shown on both).
+  o.screens = [screen];
   if (on) {
     setOverlayOn(o, true, now);
     o.inNext = false;

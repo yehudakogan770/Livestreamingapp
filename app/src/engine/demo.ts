@@ -322,7 +322,7 @@ function apply(s: Show, a: Action, now: number) {
             ? {
                 ...structuredClone(a.source.kind),
                 look: { ...a.source.kind.look, behind: null },
-                place: { pasuk: 0, word: 0, whole: false, blank: false, intro: false, changedAt: 0 },
+                place: { pasuk: 0, word: 0, whole: false, blank: false, intro: false, changedAt: 0, added: 0 },
               }
             : a.source.kind;
       if (kind.type === 'pesukim') repairPesukim(kind);
@@ -1526,8 +1526,10 @@ function apply(s: Show, a: Action, now: number) {
       const o = channelOf(s, a.channel);
       if (o.sourceId !== a.sourceId) {
         o.sourceId = a.sourceId;
+        // A new input starts off air, with nothing to animate: a "just
+        // turned off" time would play its going-away animation on air.
         o.on = false;
-        o.changedAt = now;
+        o.changedAt = 0;
       }
       repairOverlay(o);
       return;

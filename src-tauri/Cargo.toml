@@ -49,10 +49,14 @@ windows-capture = "2"
 keyring = { version = "3", features = ["windows-native"] }
 # Keeping the computer awake while recording or streaming (awake.rs).
 windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
+# Taking back a camera or microphone "Block" (devices.rs): the same WebView2
+# bindings as Tauri.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [lints.rust]
-# Only ndi.rs (the NDI library is C) and awake.rs (one Windows call) may use
-# unsafe, with a reason each time.
+# Only ndi.rs (the NDI library is C), awake.rs (one Windows call) and
+# devices.rs (WebView2's COM API) may use unsafe, with a reason each time.
 unsafe_code = "deny"
 
 [lints.clippy]

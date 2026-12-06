@@ -11,6 +11,7 @@ mod computer_sound;
 mod control;
 mod decklink;
 mod desktop;
+mod devices;
 mod encode;
 mod events;
 mod export;
@@ -1246,6 +1247,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(rollback::Rollback::default())
         .plugin(tauri_plugin_process::init())
+        // Lumora's own windows use the camera and microphone without asking.
+        .on_permission_request(|webview, kind| devices::answer(webview.label(), kind))
         .on_window_event(|window, event| {
             // A web page's window stays open while its input exists (closing it
             // would stop the picture); it goes away when the input is removed.
@@ -1395,6 +1398,10 @@ pub fn run() {
                 state.capture.set_hw_encoders(working);
             });
             live::start_saved(app.handle());
+            // A camera or microphone "Block" chosen by mistake is taken back.
+            if let Some(w) = app.get_webview_window("control") {
+                devices::clear_blocks(&w);
+            }
             // No sleep or dark screens while recording or streaming.
             awake::start(app.handle().clone());
             accounts::load_names(app.handle());
