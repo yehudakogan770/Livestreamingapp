@@ -10,6 +10,7 @@ mod capture;
 mod comeback;
 mod computer_sound;
 mod control;
+mod crashwatch;
 mod decklink;
 mod desktop;
 mod devices;
@@ -1496,6 +1497,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             bring_forward(app, &["control", "splash"]);
         }))
+        .plugin(crashwatch::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(rollback::Rollback::default())
@@ -1545,6 +1547,8 @@ pub fn run() {
             rustlog::start(&dir, &app.package_info().version.to_string());
             // A crash leaves a note for an (opt-in) error report next time.
             lumora_crash::install(dir.clone(), app.package_info().version.to_string());
+            // And what Windows or the WebView stopped (not Lumora's own code).
+            crashwatch::install();
             // Back after a crash: Windows starts Lumora again, and the screens reopen.
             let came_back = comeback::start(&dir);
             let note_dir = dir.clone();

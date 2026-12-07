@@ -49,7 +49,7 @@ windows-capture = "2"
 # Connected YouTube and Facebook accounts keep their token in Windows Credential Manager.
 keyring = { version = "3", features = ["windows-native"] }
 # Keeping the computer awake while recording or streaming (awake.rs).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Power", "Win32_System_Recovery", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Recovery", "Win32_UI_WindowsAndMessaging"] }
 # Taking back a camera or microphone "Block" (devices.rs): the same WebView2
 # bindings as Tauri.
 webview2-com = "0.39"
@@ -58,7 +58,7 @@ windows-core = "0.62"
 [lints.rust]
 # Only ndi.rs (the NDI library is C), awake.rs, comeback.rs and rustlog.rs
 # (one or two Windows calls each) and
-# devices.rs (WebView2's COM API) may use unsafe, with a reason each time.
+# devices.rs and crashwatch.rs (WebView2's COM API) may use unsafe, with a reason each time.
 unsafe_code = "deny"
 
 [lints.clippy]
