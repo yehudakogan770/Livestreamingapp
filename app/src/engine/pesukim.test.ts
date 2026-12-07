@@ -104,6 +104,28 @@ describe('word meanings', () => {
     expect(TWELVE_PESUKIM[3]!.english).toMatch(/^All Israel there-is for-them a-share/);
   });
 
+  it('a show saved with the commas and periods gets just the words, keeping the child', () => {
+    const old = {
+      child: 'Levi',
+      text: 'שְׁמַע יִשְׂרָאֵל, ה׳ אֱלֹקֵינוּ, ה׳ אֶחָד.',
+      translit: 'Shema Yisrael, Hashem Elokeinu, Hashem Echad.',
+      english: 'Hear, O-Israel: G-d is-our-G-d, G-d is-One.',
+      translation: 'Hear, O Israel: G-d is our G-d, G-d is One.',
+    };
+    const [p] = withFixedMeanings([old])!;
+    expect(p).toEqual({ ...old, text: TWELVE_PESUKIM[1]!.text, translit: TWELVE_PESUKIM[1]!.translit, english: TWELVE_PESUKIM[1]!.english });
+    // A pasuk typed in by hand is left as it is.
+    expect(withFixedMeanings([{ ...old, text: 'מִשֶּׁלִּי, שֶׁלִּי.' }])).toBeNull();
+  });
+
+  it('the words are just the words: no commas, periods or end-of-pasuk marks', () => {
+    const n = (s: string) => s.split(' ').length;
+    for (const p of TWELVE_PESUKIM) {
+      for (const line of [p.text, p.translit, p.english]) expect(line, p.translit).not.toMatch(/[,.:;׃׀—–!?]/);
+      expect([n(p.translit), n(p.english)], p.translit).toEqual([n(p.text), n(p.text)]);
+    }
+  });
+
   it('Pesukim made with an earlier version get the meanings they were missing', () => {
     // The first version (a word with no meaning) and the one after it both become today's.
     const old = standardPesukim().map((p, i) => ({

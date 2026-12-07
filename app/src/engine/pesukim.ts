@@ -73,18 +73,35 @@ const FIXED_ENGLISH: [string, string][] = [
   ['should _ rejoice in-the-joy-of', 'it-is-for him to-rejoice in-the-joy-of'],
 ];
 
+/** Just the words: no commas, periods, colons or end-of-pasuk marks. */
+export const bareWords = (s: string) =>
+  s
+    .replace(/[,.:;׃׀—–!?]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Which of the twelve this is (by its words, whatever punctuation an earlier version had), or -1. */
+const twelveIndex = (text: string) => {
+  const words = bareWords(text);
+  return TWELVE_PESUKIM.findIndex((t) => t.text === words);
+};
+
 /** The list with the earlier versions' missing word meanings filled in, or null when nothing changes. */
 export function withFixedMeanings(list: Pasuk[]): Pasuk[] | null {
   let changed = false;
   const out = list.map((p) => {
     let english = p.english;
     for (const [old, now] of FIXED_ENGLISH) english = english.replace(old, now);
+    const i = twelveIndex(p.text);
     // An earlier version's word meanings for one of the twelve: today's, which read better.
-    const i = TWELVE_PESUKIM.findIndex((t) => t.text === p.text);
     if (i >= 0 && english === OLD_ENGLISH[i]) english = TWELVE_PESUKIM[i]!.english;
-    if (english === p.english) return p;
+    // One of the twelve shows just the words (earlier versions had commas and periods).
+    const text = i >= 0 ? TWELVE_PESUKIM[i]!.text : p.text;
+    const translit = i >= 0 ? bareWords(p.translit) : p.translit;
+    if (i >= 0) english = bareWords(english);
+    if (english === p.english && text === p.text && translit === p.translit) return p;
     changed = true;
-    return { ...p, english };
+    return { ...p, text, translit, english };
   });
   return changed ? out : null;
 }
@@ -106,7 +123,7 @@ const introFor = (p: PesukimData, n: number) => p.look.showName && !!p.pesukim[n
 export const glossesOf = (english: string) => wordsOf(english).map((w) => (w === '_' ? '' : w));
 
 /** The plain-English meanings of words said together, for one of the twelve (none for a pasuk typed in). */
-const phrasesOf = (pasuk: Pasuk) => PHRASES[TWELVE_PESUKIM.findIndex((t) => t.text === pasuk.text)] ?? [];
+const phrasesOf = (pasuk: Pasuk) => PHRASES[twelveIndex(pasuk.text)] ?? [];
 
 /**
  * What each word means, with the words from `from` to `to` (said together)
