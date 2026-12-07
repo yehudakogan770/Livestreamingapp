@@ -177,6 +177,7 @@ impl Default for PesukimLook {
 }
 
 /// Where the operator is.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
