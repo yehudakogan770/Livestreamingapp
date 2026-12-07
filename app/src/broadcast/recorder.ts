@@ -597,8 +597,22 @@ export class Broadcaster {
 
   /** Start a camera's or microphone's own recording, noting when it began. */
   private keep(live: Live, iso: Iso & { recorder: MediaRecorder }) {
+    // A camera that stops sending pictures leaves a hole in its file: noted
+    // (the test event's report lists it) with how long it lasted.
+    let lastData = Date.now();
+    let stalled = false;
+    const watch = setInterval(() => {
+      if (iso.recorder.state === 'inactive') return clearInterval(watch);
+      if (!stalled && Date.now() - lastData > 10_000) {
+        stalled = true;
+        console.warn(`${iso.name}: its own recording has had nothing for 10 seconds (the ${iso.kind} sent nothing)`);
+      }
+    }, 5000);
     iso.recorder.ondataavailable = (e) => {
       if (!e.data.size) return;
+      if (stalled) console.warn(`${iso.name}: its own recording carried on after ${Math.round((Date.now() - lastData) / 1000)} seconds without anything`);
+      stalled = false;
+      lastData = Date.now();
       iso.sending = iso.sending
         .then(() => e.data.arrayBuffer())
         .then((b) => this.client.isoChunk(iso.id, b))

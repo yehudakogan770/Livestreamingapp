@@ -811,7 +811,10 @@ fn iso_start(
 
 /// More of a camera's recording: the bytes are the body, the id a header.
 #[tauri::command]
-fn iso_chunk(request: tauri::ipc::Request<'_>, state: State<'_, AppState>) -> Result<(), String> {
+async fn iso_chunk(
+    request: tauri::ipc::Request<'_>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("expected bytes".to_owned());
     };

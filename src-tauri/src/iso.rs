@@ -82,7 +82,10 @@ impl Isos {
     pub fn chunk(&self, id: u64, bytes: &[u8]) -> Result<(), String> {
         let mut files = lock(&self.files);
         let f = files.get_mut(&id).ok_or("not recording")?;
+        // On disk at once (a chunk is about a second): if Lumora or the
+        // computer stops suddenly, the file keeps everything up to then.
         f.write_all(bytes)
+            .and_then(|()| f.flush())
             .map_err(|e| format!("The camera file could not be written: {e}"))
     }
 
@@ -129,6 +132,8 @@ mod tests {
             .unwrap();
         assert_ne!(a, b);
         isos.chunk(a, b"abc").unwrap();
+        // Already on disk before it is stopped (a crash keeps it).
+        assert_eq!(fs::read(&pa).unwrap(), b"abc");
         isos.stop(a);
         assert!(isos.chunk(a, b"x").is_err());
         assert_eq!(fs::read(&pa).unwrap(), b"abc");
