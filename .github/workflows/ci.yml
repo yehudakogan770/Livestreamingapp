@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    # The team-reports branch only fetches reports (team-reports.yml).
+    branches-ignore: [claude/team-reports]
   pull_request:
   workflow_dispatch:
 

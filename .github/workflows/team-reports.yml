@@ -1,0 +1,86 @@
+name: Team test reports
+
+# For the people building Lumora (the owner allowed this): the newest test
+# event reports and problem reports from the Lumora team's database,
+# encrypted to a one-time public key (request/key.pem) whose private key only
+# the person asking holds. The repository is public, so nothing leaves this
+# job unencrypted. Runs only when the claude/team-reports branch is pushed.
+# If request/apply.txt names a supabase/update-N-*.sql file, that update is
+# run first (each one is safe to run again).
+#
+# Secret (repo Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL   the Supabase "Session pooler" connection string (port 5432)
+
+on:
+  push:
+    branches: [claude/team-reports]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: team-reports
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    name: Fetch the newest reports (encrypted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # Only true/false reaches this step, never the secret itself.
+      - name: Check the secret is set
+        env:
+          HAS_URL: ${{ secrets.SUPABASE_DB_URL != '' }}
+        run: |
+          if [ "$HAS_URL" != "true" ]; then
+            echo "::error title=No database secret::Add SUPABASE_DB_URL (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          test -s request/key.pem
+
+      - name: Install the PostgreSQL client
+        run: sudo apt-get install -y -q postgresql-client > /dev/null
+
+      - name: Run an update (if asked)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          [ -f request/apply.txt ] || exit 0
+          f=$(head -n1 request/apply.txt | tr -d '\r')
+          case "$f" in
+            supabase/update-[0-9]*-*.sql) ;;
+            *) echo "::error::Not an update file: $f"; exit 1 ;;
+          esac
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f "$f"
+          echo "Ran $f"
+
+      - name: Fetch and encrypt
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          umask 077
+          problems="(select coalesce(json_agg(p), '[]'::json) from (
+              select created_at, kind, app, version, os, message, stack, logs, description
+              from public.problem_reports order by created_at desc limit 30) p)"
+          tests="(select coalesce(json_agg(r), '[]'::json) from (
+              select id, created_at, name, version, kind, markdown, json, log
+              from public.test_reports order by created_at desc limit 5) r)"
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -At \
+              -c "select json_build_object('test_reports', $tests, 'problem_reports', $problems)" > reports.json \
+            || psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -At \
+              -c "select json_build_object('test_reports', '[]'::json, 'problem_reports', $problems)" > reports.json
+          mkdir out
+          openssl rand -hex 32 > key.txt
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in reports.json -out out/reports.enc -pass file:key.txt
+          openssl pkeyutl -encrypt -pubin -inkey request/key.pem -pkeyopt rsa_padding_mode:oaep -in key.txt -out out/key.enc
+          shred -u reports.json key.txt
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: team-reports
+          path: out/
+          retention-days: 1
