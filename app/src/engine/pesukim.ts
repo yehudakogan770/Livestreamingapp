@@ -8,7 +8,7 @@ import type { ScreenId } from './types/ScreenId';
 import type { Show } from './types/Show';
 import type { Pasuk } from './types/Pasuk';
 import type { Action } from './types/Action';
-import { TWELVE_PESUKIM } from './pesukimText';
+import { OLD_ENGLISH, PHRASES, TWELVE_PESUKIM } from './pesukimText';
 
 export const PESUKIM = 12;
 
@@ -79,6 +79,9 @@ export function withFixedMeanings(list: Pasuk[]): Pasuk[] | null {
   const out = list.map((p) => {
     let english = p.english;
     for (const [old, now] of FIXED_ENGLISH) english = english.replace(old, now);
+    // An earlier version's word meanings for one of the twelve: today's, which read better.
+    const i = TWELVE_PESUKIM.findIndex((t) => t.text === p.text);
+    if (i >= 0 && english === OLD_ENGLISH[i]) english = TWELVE_PESUKIM[i]!.english;
     if (english === p.english) return p;
     changed = true;
     return { ...p, english };
@@ -101,6 +104,34 @@ const introFor = (p: PesukimData, n: number) => p.look.showName && !!p.pesukim[n
 
 /** What each word means, in step with the Hebrew ("_": none, shown as nothing). */
 export const glossesOf = (english: string) => wordsOf(english).map((w) => (w === '_' ? '' : w));
+
+/** The plain-English meanings of words said together, for one of the twelve (none for a pasuk typed in). */
+const phrasesOf = (pasuk: Pasuk) => PHRASES[TWELVE_PESUKIM.findIndex((t) => t.text === pasuk.text)] ?? [];
+
+/**
+ * What each word means, with the words from `from` to `to` (said together)
+ * as plain English: the Hebrew puts words in another order, so their word
+ * meanings one after another don't read well. Each stretch that has a
+ * meaning of its own shows it on its first word (the others show nothing).
+ */
+export function meaningsFor(pasuk: Pasuk, from: number, to: number): string[] {
+  const out = glossesOf(pasuk.english);
+  if (to - from < 2) return out;
+  const phrases = phrasesOf(pasuk);
+  let i = from;
+  while (i < to) {
+    let best: [number, number, string] | null = null;
+    for (const f of phrases) if (f[0] === i && f[1] <= to && f[1] > i + 1 && (!best || f[1] > best[1])) best = f;
+    if (!best) {
+      i++;
+      continue;
+    }
+    out[i] = best[2];
+    for (let k = i + 1; k < best[1]; k++) out[k] = '';
+    i = best[1];
+  }
+  return out;
+}
 
 /** Hebrew letters only (no vowels or marks), to judge how wide words are. */
 const letters = (w: string) => w.replace(/[\u0591-\u05C7]/g, '').length;
@@ -476,10 +507,9 @@ export function soundAndMeaning(p: PesukimData, whole: boolean): { sound: string
   const pasuk = p.pesukim[p.place.pasuk];
   if (!pasuk) return { sound: '', meaning: '' };
   const tr = wordsOf(pasuk.translit);
-  const en = glossesOf(pasuk.english);
-  if (whole) return { sound: tr.join(' '), meaning: pasuk.translation?.trim() || en.filter(Boolean).join(' ') };
+  if (whole) return { sound: tr.join(' '), meaning: pasuk.translation?.trim() || glossesOf(pasuk.english).filter(Boolean).join(' ') };
   const [a, z] = [p.place.word, p.place.word + 1 + (p.place.added || 0)];
-  return { sound: tr.slice(a, z).join(' '), meaning: en.slice(a, z).filter(Boolean).join(' ') };
+  return { sound: tr.slice(a, z).join(' '), meaning: meaningsFor(pasuk, a, z).slice(a, z).filter(Boolean).join(' ') };
 }
 
 /** Parse a paste of all the pesukim: one per line; "Name: text" sets the child's name. */

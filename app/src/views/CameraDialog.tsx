@@ -26,7 +26,7 @@ export function CameraDialog({ show, act, client, onClose }: { show: Show; act: 
   const cam = cams.find((c) => c.id === tab);
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label="Camera control" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal__box camd">
+      <div className={`modal__box camd${cam ? '' : ' camd--small'}`}>
         <header className="modal__head">
           <h2>
             <Camera className="modal__icon" aria-hidden="true" />

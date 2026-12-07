@@ -76,6 +76,17 @@
   width: min(1100px, calc(100vw - 48px));
   height: min(760px, calc(100vh - 58px));
 }
+/* Switching by itself: just a few settings, so the window is only as big as they are. */
+.camd.camd--small {
+  width: min(620px, calc(100vw - 48px));
+  height: auto;
+  max-height: calc(100vh - 58px);
+}
+.camd--small .camd__body {
+  flex: 0 1 auto;
+  grid-template-rows: auto;
+  overflow-y: auto;
+}
 .camd__tabs {
   display: flex;
   flex-wrap: wrap;

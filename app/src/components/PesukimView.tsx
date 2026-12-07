@@ -6,6 +6,7 @@ import {
   latinFont,
   barRange,
   glossesOf,
+  meaningsFor,
   isNow,
   shownText,
   soundAndMeaning,
@@ -114,7 +115,8 @@ function PesukimBar({ data, url }: { data: PesukimData; url?: (path: string) => 
       </div>
     );
     const tr = wordsOf(ps.translit);
-    const en = glossesOf(ps.english);
+    // Words said together: what they mean together, in plain English.
+    const en = look.barWords !== 'line' ? meaningsFor(ps, a, z) : glossesOf(ps.english);
     // How it sounds and the Hebrew side by side; the English under them.
     return (
       <>

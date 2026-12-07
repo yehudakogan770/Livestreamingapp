@@ -23,6 +23,7 @@ import {
   latinFont,
   barRange,
   glossesOf,
+  meaningsFor,
   isNow,
   pesukimOf,
   shownText,
@@ -3151,7 +3152,8 @@ export class ProgramCompositor {
     type Group = { words: string[]; font: string; size: number; rtl: boolean };
     const heG: Group = { words: he, font: `700 ${L.he * u}px "${look.font}", "Frank Ruhl Libre", serif`, size: L.he, rtl: true };
     const tr = wordsOf(pasuk.translit);
-    const en = glossesOf(pasuk.english);
+    // Words said together: what they mean together, in plain English (as PesukimView).
+    const en = look.barWords !== 'line' ? meaningsFor(pasuk, from, to) : glossesOf(pasuk.english);
     const lines: Group[][] = [
       look.showTranslit && tr.length ? [{ words: tr, font: `italic 600 ${L.tr * u}px ${latinFont(look)}`, size: L.tr, rtl: false }, heG] : [heG],
     ];

@@ -19,8 +19,9 @@ import {
   standardPesukim,
   withFixedMeanings,
   wordsOf,
+  meaningsFor,
 } from './pesukim';
-import { TWELVE_PESUKIM } from './pesukimText';
+import { OLD_ENGLISH, PHRASES, TWELVE_PESUKIM } from './pesukimText';
 
 describe('the 12 Pesukim', () => {
   it('come filled in, the three lines word for word', () => {
@@ -100,14 +101,42 @@ describe('the bar', () => {
 describe('word meanings', () => {
   it('every word of the 12 Pesukim has its meaning', () => {
     for (const p of TWELVE_PESUKIM) expect(p.english.split(' ').filter((w) => w === '_').length, p.translit).toBeLessThanOrEqual(1);
-    expect(TWELVE_PESUKIM[3]!.english).toMatch(/^All Israel there-is to-them a-share/);
+    expect(TWELVE_PESUKIM[3]!.english).toMatch(/^All Israel there-is for-them a-share/);
   });
 
   it('Pesukim made with an earlier version get the meanings they were missing', () => {
-    const old = standardPesukim().map((p, i) => (i === 3 ? { ...p, english: p.english.replace('there-is to-them', 'have _') } : p));
+    // The first version (a word with no meaning) and the one after it both become today's.
+    const old = standardPesukim().map((p, i) => ({
+      ...p,
+      english: i === 3 ? OLD_ENGLISH[3]!.replace('there-is to-them', 'have _') : OLD_ENGLISH[i]!,
+    }));
     const fixed = withFixedMeanings(old)!;
-    expect(fixed[3]!.english).toBe(TWELVE_PESUKIM[3]!.english);
+    fixed.forEach((p, i) => expect(p.english).toBe(TWELVE_PESUKIM[i]!.english));
     expect(withFixedMeanings(fixed)).toBeNull();
+    // A pasuk typed in by hand keeps its own meanings.
+    expect(withFixedMeanings([{ child: '', text: 'שלום', translit: 'Shalom', english: 'Peace', translation: '' }])).toBeNull();
+  });
+
+  it('words said together read as plain English', () => {
+    const p = defaultPesukim();
+    // "Torah tzivah lanu Moshe": not "The Torah commanded us Moshe".
+    p.place.added = 3;
+    expect(soundAndMeaning(p, false).meaning).toBe('The Torah that Moshe commanded us');
+    const en = meaningsFor(p.pesukim[0]!, 0, 4);
+    expect(en.slice(0, 4)).toEqual(['The Torah that Moshe commanded us', '', '', '']);
+    // Words with no meaning of their own together: each word's meaning.
+    expect(meaningsFor(p.pesukim[7]!, 1, 3).slice(1, 3)).toEqual(['to your children', 'and speak']);
+    // One word: its own meaning.
+    p.place.added = 0;
+    expect(soundAndMeaning(p, false).meaning).toBe('The Torah');
+    // Every meaning of words together is for words that are there.
+    PHRASES.forEach((list, i) => {
+      const n = wordsOf(TWELVE_PESUKIM[i]!.text).length;
+      for (const [a, z, t] of list) {
+        expect(a < z - 1 && z <= n && t.trim().length > 0, `${i + 1}: ${a}-${z}`).toBe(true);
+        expect(z - a, `${i + 1}: ${a}-${z}`).toBeLessThanOrEqual(MAX_ADDED + 1);
+      }
+    });
   });
 });
 

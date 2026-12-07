@@ -464,15 +464,32 @@ export function BroadcastProvider({ show, client, children }: { show: Show; clie
       : null,
   );
   const slow = status.streaming?.speed != null && status.streaming.speed < 0.93;
+  // The stream falls behind either because the internet can't carry it or
+  // because the computer isn't making the pictures fast enough (it was busy):
+  // only the first is the internet. A stream to this computer (the test
+  // event's receiver) never uses the internet at all.
+  const frames = slow ? broadcaster?.frameStats() : null;
+  const computerBehind = !!frames && frames.target > 0 && frames.fps < frames.target * 0.95;
+  const on = settings.destinations.filter((d) => d.enabled);
+  const onlyHere = on.every((d) => !d.account && /^[a-z]+:\/\/(localhost|127\.|\[::1\])/i.test(d.url.trim()));
+  const pct = Math.round((status.streaming?.speed ?? 0) * 100);
   useReportProblem(
     slow
-      ? {
-          key: 'stream:slow',
-          level: 'warning',
-          title: 'The internet is too slow for this stream',
-          detail: `The stream is only getting ${Math.round((status.streaming?.speed ?? 0) * 100)}% of the speed it needs, so viewers may see it stop and start.`,
-          fix: 'Use a wired connection, or choose a lower quality in Settings → Recording and streaming (for the next stream).',
-        }
+      ? computerBehind || onlyHere
+        ? {
+            key: 'stream:slow',
+            level: 'warning',
+            title: 'The computer is falling behind on the stream',
+            detail: `The stream is getting ${pct}% of the pictures it needs because the computer is busy (not the internet), so viewers may see it stutter.`,
+            fix: 'Close other programs, turn off background removal or auto-framing, or choose a lower quality in Settings → Recording and streaming.',
+          }
+        : {
+            key: 'stream:slow',
+            level: 'warning',
+            title: 'The internet is too slow for this stream',
+            detail: `The stream is only getting ${pct}% of the speed it needs, so viewers may see it stop and start.`,
+            fix: 'Use a wired connection, or choose a lower quality in Settings → Recording and streaming (for the next stream).',
+          }
       : null,
   );
   // A failed start is news, not a lasting state: it clears after a while.
