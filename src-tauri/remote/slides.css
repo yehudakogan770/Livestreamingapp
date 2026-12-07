@@ -120,10 +120,18 @@ select {
 }
 .login form {
   display: grid;
+  /* The boxes take the width of the screen, never their text's. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-top: 20px;
 }
 .pin {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  /* The spacing after the last digit, matched before the first: centered. */
+  padding: 0 0 0 0.3em;
+  font-variant-numeric: tabular-nums;
   height: 64px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
