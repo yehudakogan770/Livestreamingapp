@@ -2758,6 +2758,9 @@ button.strip__name:hover {
   gap: 8px;
   min-width: 0;
   min-height: 26px;
+  /* Never squeezed: when its buttons wrap to a second line, the picture
+     above gets smaller instead (else they spill over the inputs). */
+  flex-shrink: 0;
 }
 .mon__foot > :first-child {
   min-width: 0;
