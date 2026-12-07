@@ -55,6 +55,36 @@ function useFitText(box: RefObject<HTMLDivElement | null>, text: HTMLDivElement 
   }, [box, text, key]);
 }
 
+/**
+ * Shrinks the clocks in each group (the strip, the side, or the whole screen
+ * when there are no words) together until they fit side by side: three
+ * clocks at once (time, overtime, video left) never run into each other.
+ */
+function useFitTimes(root: RefObject<HTMLDivElement | null>, key: string) {
+  useLayoutEffect(() => {
+    const r = root.current;
+    if (!r) return;
+    const fit = () => {
+      for (const g of r.querySelectorAll<HTMLElement>('.mscreen__strip, .mscreen__full--idle, .mscreen__side')) {
+        g.style.setProperty('--nfit', '1');
+        const nums = [...g.querySelectorAll<HTMLElement>('.mscreen__num')];
+        if (!nums.length || g.clientWidth === 0) continue;
+        const widths = nums.map((n) => n.getBoundingClientRect().width);
+        const row = getComputedStyle(g).flexDirection.startsWith('row');
+        // Room for the gaps between them and at the edges.
+        const need = row ? widths.reduce((a, b) => a + b, 0) : Math.max(...widths);
+        const room = g.getBoundingClientRect().width * (row ? 0.92 - 0.04 * nums.length : 0.9);
+        if (need > room) g.style.setProperty('--nfit', String(Math.max(0.2, room / need)));
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(r);
+    return () => ro.disconnect();
+  }, [root, key]);
+}
+
 /** The stage monitor: large, readable text for the people on stage. */
 export function MonitorScreen({ show }: { show: Show }) {
   const sc = show.screens.monitor;
@@ -120,6 +150,8 @@ export function MonitorScreen({ show }: { show: Show }) {
       <span className="mscreen__num">{vid.text}</span>
     </div>
   );
+  const screen = useRef<HTMLDivElement>(null);
+  useFitTimes(screen, `${m.layout}|${!!message}|${time}${period ?? ''}|${(m.showTimer && st?.text.length) || 0}|${vid?.text.length ?? 0}|${m.showClock}`);
   const msg = (
     <div ref={msgBox} className={`mscreen__msgbox${nextLines ? ' mscreen__msgbox--song' : ''}`}>
       <div ref={msgText} className="mscreen__message" dir="auto" style={{ ['--size' as string]: SIZE[m.textSize], whiteSpace: song ? 'pre-line' : undefined }}>
@@ -184,7 +216,7 @@ export function MonitorScreen({ show }: { show: Show }) {
   if (m.prompter?.on) body = <PrompterView p={m.prompter} />;
 
   return (
-    <div className={`mscreen${flash ? ' mscreen--flash' : ''}${shabbos ? ' mscreen--shabbos' : ''}`} data-monitor>
+    <div ref={screen} className={`mscreen${flash ? ' mscreen--flash' : ''}${shabbos ? ' mscreen--shabbos' : ''}`} data-monitor>
       {shabbos}
       {body}
       {dark > 0 && <div className="mscreen__dark" style={{ opacity: dark }} />}
