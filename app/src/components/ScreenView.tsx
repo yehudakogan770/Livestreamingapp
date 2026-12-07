@@ -1,4 +1,4 @@
-import { useLayoutEffect, useReducer, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { EngineClient } from '../engine/client';
 import type { ScreenId } from '../engine/types/ScreenId';
 import type { Show } from '../engine/types/Show';
@@ -200,6 +200,54 @@ const box: CSSProperties = {
   background: '#000',
 };
 
+/** The longest the last picture is held while the new one loads (then black, as before). */
+export const HOLD_MAX_MS = 1500;
+
+/** A layer has its first picture: each video in it has a frame, each picture has loaded. */
+export function layerReady(layer: Element | null): boolean {
+  if (!layer) return false;
+  for (const v of layer.querySelectorAll('video')) if (v.readyState < 2) return false;
+  for (const i of layer.querySelectorAll('img')) if (!i.complete) return false;
+  return true;
+}
+
+/**
+ * A cut to an input whose picture isn't ready yet (a video still opening,
+ * a backup, an instant replay) keeps the last picture on the screen until
+ * the new one has its first frame, instead of a flash of black.
+ */
+function useHeldPicture(root: React.RefObject<HTMLDivElement | null>, program: string | null, layerIds: string[], exists: (id: string) => boolean) {
+  const last = useRef(program);
+  const held = useRef<{ id: string; since: number } | null>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  if (program !== last.current) {
+    const prev = last.current;
+    last.current = program;
+    // Only for a picture that just left the screen with nothing in between (a cut).
+    held.current = prev !== null && program !== null && exists(prev) && !layerIds.includes(prev) ? { id: prev, since: Date.now() } : null;
+  }
+  if (held.current && (layerIds.includes(held.current.id) || !exists(held.current.id))) held.current = null;
+  const holding = held.current?.id ?? null;
+  useEffect(() => {
+    if (!holding || program === null) return;
+    let frame = 0;
+    const check = () => {
+      const h = held.current;
+      if (!h) return;
+      const layer = root.current?.querySelector(`[data-layer="${CSS.escape(program)}"]`) ?? null;
+      if (layerReady(layer) || Date.now() - h.since > HOLD_MAX_MS) {
+        held.current = null;
+        redraw();
+        return;
+      }
+      frame = requestAnimationFrame(check);
+    };
+    frame = requestAnimationFrame(check);
+    return () => cancelAnimationFrame(frame);
+  }, [holding, program, root]);
+  return holding;
+}
+
 /** What one screen shows on air (program), with transitions, blank and panic. */
 export function ProgramView({
   show,
@@ -224,8 +272,16 @@ export function ProgramView({
   useNow(moving);
   // The ticker above only asks for redraws; each one is drawn for this very moment.
   const now = Date.now();
-  const { layers, black, white, stinger } = programLayers(show, screen, now);
+  const { layers: live, black, white, stinger } = programLayers(show, screen, now);
   const sc = show.screens[screen];
+  const holding = useHeldPicture(
+    ref,
+    sc.program,
+    live.map((l) => l.id),
+    (id) => show.sources.some((s) => s.id === id),
+  );
+  // The held picture stays under the new one (the same element, so it keeps its last frame).
+  const layers: Layer[] = holding ? [{ id: holding, opacity: 1 }, ...live] : live;
   const blank = fadeAmount(sc.blank, sc.blankChangedAt, now, sc.blankFadeMs);
   // PANIC shows black or the event logo, as chosen in the event setup.
   const panic = fadeAmount(show.panic, show.panicChangedAt, now);
@@ -238,6 +294,7 @@ export function ProgramView({
           <div
             key={l.id}
             data-layer={l.id}
+            data-held={l.id === holding || undefined}
             style={{
               ...box,
               background: 'transparent',
