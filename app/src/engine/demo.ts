@@ -1894,12 +1894,21 @@ function playBetween(s: Show, id: string, vid: string, now: number): boolean {
   if (!src || src.kind.type !== 'video') return false;
   const speed = Math.max(0.05, src.speed ?? 1);
   const d = src.kind.durationS;
-  const until = d > 0 ? now + Math.trunc((d / speed) * 1000) + BETWEEN_FADE_MS : 0;
+  const until = d > 0 ? now + Math.trunc((d / speed) * 1000) : 0;
   const backTo = s.screens[screen].program;
   src.kind.playback = { playing: true, posS: 0, at: now };
   if (backTo !== vid) putOnAir(s, screen, vid, now);
   p.between = { video: vid, screen, backTo, until };
   return true;
+}
+
+/** The video between pesukim has reached its end (watched on the video too, in case its length came late): straight on to the pasuk. */
+function betweenEnded(s: Show, b: NonNullable<PesukimData['between']>, now: number): boolean {
+  if (b.until > 0 && now >= b.until) return true;
+  const v = s.sources.find((x) => x.id === b.video);
+  if (!v || v.kind.type !== 'video') return true;
+  const { durationS, playback } = v.kind;
+  return durationS > 0 && playback.playing && playback.posS + ((now - playback.at) / 1000) * (v.speed ?? 1) >= durationS - 0.05;
 }
 
 /** The video between pesukim is over (or skipped): what was on air comes back, and the bar with it. */
@@ -2028,7 +2037,7 @@ export function demoTick(show: Show, now: number): Show | null {
   const slidesDue = show.sources.filter((x) => onAir.includes(x.id) && x.kind.type === 'slideshow' && slideDue(x.kind, now)).map((x) => x.id);
   const cue = cueDue(show.run, now) ?? cueAfterVideo(show, now);
   const betweenOver = show.sources
-    .filter((x) => x.kind.type === 'pesukim' && x.kind.between !== null && x.kind.between.until > 0 && now >= x.kind.between.until)
+    .filter((x) => x.kind.type === 'pesukim' && x.kind.between !== null && betweenEnded(show, x.kind.between, now))
     .map((x) => x.id);
   const videosOver = (['live', 'back'] as const).filter((sc) => videoOver(show, sc, now));
   const visualsDue = vis.visualsDue(show.visuals, now);

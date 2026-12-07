@@ -697,3 +697,47 @@ fn several_children_and_their_schools_are_kept_and_cleaned_up() {
     let old: Pasuk = serde_json::from_str(r#"{"child":"Mendel","text":"a"}"#).unwrap();
     assert_eq!((old.school.as_str(), old.more.len()), ("", 0));
 }
+
+#[test]
+fn a_video_whose_length_comes_late_still_goes_straight_on_to_the_pasuk() {
+    let mut e = with_video_between();
+    // Its length isn't known yet when it starts.
+    add(
+        &mut e,
+        "new",
+        SourceKind::Video {
+            path: "/new.mp4".into(),
+            duration_s: 0.0,
+            playback: Playback::default(),
+        },
+    );
+    let mut list = e.show().pesukim(&id("p")).unwrap().pesukim.clone();
+    list[1].child.clear();
+    list[1].video_before = Some(id("new"));
+    apply(
+        &mut e,
+        Action::UpdatePesukim {
+            id: id("p"),
+            pesukim: Some(list),
+            look: None,
+        },
+        0,
+    );
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 1_000);
+    assert_eq!(on_air(&e), Some(id("new")));
+    // The player finds out it is 4 seconds long.
+    apply(
+        &mut e,
+        Action::SetDuration {
+            id: id("new"),
+            duration_s: 4.0,
+        },
+        1_200,
+    );
+    assert_eq!(e.tick(4_000), Outcome::Unchanged);
+    // At its end: straight back to the camera and the pasuk, not left on the last frame.
+    assert_eq!(e.tick(5_000), Outcome::Changed);
+    assert_eq!(on_air(&e), Some(id("cam")));
+    assert!(e.show().pesukim(&id("p")).unwrap().between.is_none());
+    assert_eq!(place(&e), (1, 0));
+}

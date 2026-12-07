@@ -113,7 +113,7 @@ impl Engine {
             .sources
             .iter()
             .filter(|src| {
-                matches!(&src.kind, SourceKind::Pesukim(p) if p.between.as_ref().is_some_and(|b| b.until > 0 && now >= b.until))
+                matches!(&src.kind, SourceKind::Pesukim(p) if p.between.as_ref().is_some_and(|b| between_ended(&self.show, b, now)))
             })
             .map(|src| src.id.clone())
             .collect();
@@ -872,7 +872,7 @@ fn play_between(s: &mut Show, id: &SourceId, video: SourceId, now: Millis) -> Re
     let speed = f64::from(src.speed.unwrap_or(1.0)).max(0.05);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let until = if *duration_s > 0.0 {
-        now + (duration_s / speed * 1000.0) as Millis + u64::from(BETWEEN_FADE_MS)
+        now + (duration_s / speed * 1000.0) as Millis
     } else {
         0
     };
@@ -894,6 +894,30 @@ fn play_between(s: &mut Show, id: &SourceId, video: SourceId, now: Millis) -> Re
         until,
     });
     Ok(true)
+}
+
+/// The video between pesukim has reached its end: straight on to the pasuk.
+/// Watched on the video itself too, so a video whose length was not known
+/// when it started still ends on time (never left paused on its last frame).
+fn between_ended(s: &Show, b: &Between, now: Millis) -> bool {
+    if b.until > 0 && now >= b.until {
+        return true;
+    }
+    s.source(&b.video).is_some_and(|v| match &v.kind {
+        SourceKind::Video {
+            duration_s,
+            playback,
+            ..
+        } => {
+            *duration_s > 0.0 && playback.playing && {
+                // Unwrapped (a video set to loop still ends here).
+                #[allow(clippy::cast_precision_loss)]
+                let ran = now.saturating_sub(playback.at) as f64 / 1000.0;
+                playback.pos_s + ran * f64::from(v.speed.unwrap_or(1.0)) >= duration_s - 0.05
+            }
+        }
+        _ => true,
+    })
 }
 
 /// The video between pesukim is over (or skipped): what was on air comes
