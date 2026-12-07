@@ -33,6 +33,18 @@ fn setup() -> Engine {
     e
 }
 
+/// Credits roll only on air: put them there at `at`.
+fn on_air(e: &mut Engine, at: Millis) {
+    e.apply(
+        Action::CutTo {
+            screen: ScreenId::Live,
+            source_id: id("c"),
+        },
+        at,
+    )
+    .unwrap();
+}
+
 fn credits(e: &Engine) -> Credits {
     match &e.show().source(&id("c")).unwrap().kind {
         SourceKind::Credits(c) => (**c).clone(),
@@ -46,6 +58,20 @@ fn blank_names_are_dropped_and_it_waits_until_on_air() {
     let c = credits(&e);
     assert_eq!(c.names, ["Mendel K. — Chazzan", "Chaya S."]);
     assert!(!c.playing);
+}
+
+#[test]
+fn play_does_nothing_until_on_air() {
+    let mut e = setup();
+    e.apply(
+        Action::CreditsPlay {
+            id: id("c"),
+            value: true,
+        },
+        0,
+    )
+    .unwrap();
+    assert!(!credits(&e).playing, "waits off air");
 }
 
 #[test]
@@ -67,6 +93,7 @@ fn it_rolls_from_the_top_when_taken_to_air() {
 #[test]
 fn pause_speed_and_restart_never_jump() {
     let mut e = setup();
+    on_air(&mut e, 0);
     e.apply(
         Action::CreditsPlay {
             id: id("c"),
@@ -110,6 +137,7 @@ fn pause_speed_and_restart_never_jump() {
 #[test]
 fn editing_the_names_keeps_where_it_is() {
     let mut e = setup();
+    on_air(&mut e, 0);
     e.apply(
         Action::CreditsPlay {
             id: id("c"),

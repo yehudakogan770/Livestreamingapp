@@ -78,6 +78,7 @@ impl Engine {
         follow_live(&mut next, &live_before, was_following, now);
         fire_triggers(&self.show, &mut next, now);
         pause_taken_off(&self.show, &mut next, now);
+        roll_credits_on_air(&self.show, &mut next, now);
         if next == self.show {
             return Ok(Outcome::Unchanged);
         }
@@ -190,6 +191,7 @@ impl Engine {
         follow_live(&mut next, &live_before, was_following, now);
         fire_triggers(&self.show, &mut next, now);
         pause_taken_off(&self.show, &mut next, now);
+        roll_credits_on_air(&self.show, &mut next, now);
         if next == self.show {
             return Outcome::Unchanged;
         }
@@ -214,6 +216,25 @@ fn pause_taken_off(before: &Show, next: &mut Show, now: Millis) {
                 && !is.contains(&src.id)
             {
                 timer.pause(now);
+            }
+        }
+    }
+}
+
+/// Credits roll only while the audience sees them: from the top when they
+/// go on air (a take, a cut, an overlay, the Back Screen following), and
+/// they stop when they come off, so they never roll unseen in Next.
+fn roll_credits_on_air(before: &Show, next: &mut Show, now: Millis) {
+    let was = crate::media::seen_ids(before, false);
+    let is = crate::media::seen_ids(next, false);
+    for src in &mut next.sources {
+        if let SourceKind::Credits(c) = &mut src.kind {
+            let seen = is.contains(&src.id);
+            if seen && !was.contains(&src.id) {
+                c.restart(now);
+                c.play(true, now);
+            } else if !seen && c.playing {
+                c.play(false, now);
             }
         }
     }

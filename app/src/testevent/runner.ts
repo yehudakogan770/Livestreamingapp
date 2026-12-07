@@ -761,19 +761,26 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
               break;
             }
             case 'credits': {
-              await act({ type: 'cutTo', screen: 'live', sourceId: 'test-credits' });
-              await act({ type: 'creditsRestart', id: 'test-credits' });
-              await act({ type: 'creditsPlay', id: 'test-credits', value: true });
               const c = () => {
                 const k = kindOf('test-credits');
                 return k?.type === 'credits' ? k : null;
               };
-              if (!c()?.playing) throw new Error('The credits did not start rolling');
+              // Waiting in Next they stay still; on air they roll from the top.
+              await act({ type: 'setPreview', screen: 'live', sourceId: 'test-credits' });
+              await sleep(1000);
+              if (c()?.playing) throw new Error('The credits started rolling in Next, before they were on air');
+              await act({ type: 'take', screen: 'live' });
+              if (!c()?.playing) throw new Error('The credits did not start rolling when they went on air');
+              if ((c()?.posMs ?? 0) > 0) throw new Error('The credits did not start from the top');
               await sleep(5000);
               await act({ type: 'creditsPlay', id: 'test-credits', value: false });
               if (c()?.playing) throw new Error('The credits did not stop');
               if ((c()?.posMs ?? 0) < 2000) throw new Error('The credits did not move while rolling');
-              note('rolled and stopped');
+              // Off air they stop.
+              await act({ type: 'creditsPlay', id: 'test-credits', value: true });
+              await act({ type: 'cutTo', screen: 'live', sourceId: nextPic(null) });
+              if (c()?.playing) throw new Error('The credits kept rolling after they came off air');
+              note('still in Next, rolled from the top on air, paused, and stopped off air');
               break;
             }
             case 'lyrics': {

@@ -100,6 +100,14 @@ fn slideshow_next_and_previous() {
 fn credits_roll_and_stop() {
     let mut e = Engine::new();
     add(&mut e, "c", SourceKind::Credits(Box::default()));
+    apply(
+        &mut e,
+        Action::CutTo {
+            screen: ScreenId::Live,
+            source_id: id("c"),
+        },
+        1_000,
+    );
     apply(&mut e, Action::CreditsRestart { id: id("c") }, 1_000);
     apply(
         &mut e,
@@ -363,4 +371,65 @@ fn countdown_counts_pauses_adds_and_resets() {
     apply(&mut e, Action::ResetCountdown { id: t }, 5_500);
     let c = timer(&e);
     assert_eq!(c.remaining(9_000), c.length_ms, "back to the full time");
+}
+
+#[test]
+fn credits_roll_only_while_on_air() {
+    let mut e = Engine::new();
+    add(&mut e, "c", SourceKind::Credits(Box::default()));
+    add(&mut e, "p", SourceKind::Pattern);
+    let credits = |e: &Engine| match kind(e, "c") {
+        SourceKind::Credits(c) => (**c).clone(),
+        _ => panic!(),
+    };
+    apply(
+        &mut e,
+        Action::CutTo {
+            screen: ScreenId::Live,
+            source_id: id("p"),
+        },
+        0,
+    );
+    apply(
+        &mut e,
+        Action::SetPreview {
+            screen: ScreenId::Live,
+            source_id: Some(id("c")),
+        },
+        1_000,
+    );
+    assert!(!credits(&e).playing, "waiting in Next, not rolling");
+    apply(
+        &mut e,
+        Action::CutTo {
+            screen: ScreenId::Live,
+            source_id: id("c"),
+        },
+        5_000,
+    );
+    let c = credits(&e);
+    assert!(c.playing, "rolls on air");
+    assert_eq!(c.position(5_000), 0, "from the top");
+    apply(
+        &mut e,
+        Action::CutTo {
+            screen: ScreenId::Live,
+            source_id: id("p"),
+        },
+        9_000,
+    );
+    assert!(!credits(&e).playing, "stops off air");
+    apply(
+        &mut e,
+        Action::CutTo {
+            screen: ScreenId::Live,
+            source_id: id("c"),
+        },
+        20_000,
+    );
+    assert_eq!(
+        credits(&e).position(20_000),
+        0,
+        "back on air: from the top again"
+    );
 }

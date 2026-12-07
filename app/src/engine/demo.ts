@@ -1845,6 +1845,7 @@ export function demoTick(show: Show, now: number): Show | null {
   followLive(next, liveBefore, show.backFollowsLive, now);
   fireTriggers(show, next, now);
   pauseTakenOff(show, next, now);
+  rollCreditsOnAir(show, next, now);
   return next;
 }
 
@@ -1896,6 +1897,7 @@ export function demoApply(show: Show, action: Action, now: number): Show {
   followLive(next, liveBefore, wasFollowing, now);
   fireTriggers(show, next, now);
   pauseTakenOff(show, next, now);
+  rollCreditsOnAir(show, next, now);
   return next;
 }
 
@@ -1926,6 +1928,21 @@ function pauseTakenOff(before: Show, next: Show, now: number) {
     if (c && c.endsAt !== null && countdownRemaining(c, now) > 0 && was.has(src.id) && !is.has(src.id)) {
       c.remainingMs = countdownRemaining(c, now);
       c.endsAt = null;
+    }
+  }
+}
+
+/** Credits roll only while seen: from the top as they go on air, stopped when they come off (mirrors roll_credits_on_air). */
+function rollCreditsOnAir(before: Show, next: Show, now: number) {
+  const was = seenIds(before);
+  const is = seenIds(next);
+  for (const src of next.sources) {
+    const k = src.kind;
+    if (k.type !== 'credits') continue;
+    if (is.has(src.id) && !was.has(src.id)) Object.assign(k, { playing: true, posMs: 0, at: now });
+    else if (!is.has(src.id) && k.playing) {
+      creditsAt(k, now);
+      k.playing = false;
     }
   }
 }
