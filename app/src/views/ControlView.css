@@ -2970,6 +2970,59 @@ button.strip__name:hover {
   align-self: flex-start;
 }
 
+/* Side by side, the countdown alone in its column: it fills the column (a
+   big time to read across the room, the buttons under it), no empty space. */
+.control__work.is-side .centre__more > .cdm:only-child:not(:has(.cdm__row + *)) {
+  flex: 1 1 auto;
+  padding: 8px;
+}
+.control__work.is-side .centre__more > .cdm:only-child:not(:has(.cdm__row + *)) > .cdm__row {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'tag icon name name'
+    'time time time time'
+    'go go go more';
+  align-items: center;
+  gap: 6px;
+}
+.is-side .cdm__row > .cd__tag {
+  grid-area: tag;
+}
+.is-side .cdm__row > .cdm__icon {
+  grid-area: icon;
+}
+.is-side .cdm__row > .cdm__name {
+  grid-area: name;
+}
+.is-side .cdm__row > .cdm__time,
+.is-side .cdm__row > form {
+  grid-area: time;
+  align-self: stretch;
+}
+.is-side .cdm__row > .cdm__time {
+  height: auto;
+  min-height: 40px;
+  font-size: 44px;
+  line-height: 1;
+}
+.is-side .cdm__row > form > .cdm__type {
+  width: 100%;
+  height: 100%;
+  font-size: 32px;
+}
+.is-side .cdm__row > .btn:nth-last-child(2) {
+  grid-area: go;
+  height: 32px;
+  justify-content: center;
+}
+.is-side .cdm__row > .btn:last-child {
+  grid-area: more;
+  height: 32px;
+}
+
 /* Short windows: a smaller preview in Add input, so its settings fit without scrolling. */
 @media (max-height: 820px) {
   .addinput__preview {
