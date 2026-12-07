@@ -108,6 +108,54 @@ interface Media {
   /** When a failed camera is tried again. */
   retryAt?: number;
   release?: () => void;
+  /** A video shared with the other drawers in this window (see shareVideo). */
+  shared?: boolean;
+}
+
+/**
+ * Every drawer in this window (the recording, the phone remote's picture of
+ * each screen, the inputs' small pictures) shares one copy of each video
+ * file: each copy is another decode of the whole video, and a few copies of a
+ * 4K video at once make every picture stutter. They all follow the same show,
+ * so a shared copy is always where each of them wants it.
+ */
+const sharedVideos = new Map<string, { el: HTMLVideoElement; users: number }>();
+function shareVideo(input: string, url: string): { el: HTMLVideoElement; release: () => void } {
+  // Per input: two inputs of the same file may be at different places in it.
+  const key = `${input}\n${url}`;
+  let v = sharedVideos.get(key);
+  if (!v) {
+    const el = document.createElement('video');
+    // Same-origin rules: without this the recording would refuse the picture.
+    el.crossOrigin = 'anonymous';
+    el.muted = true;
+    el.playsInline = true;
+    el.preload = 'auto';
+    el.src = url;
+    v = { el, users: 0 };
+    sharedVideos.set(key, v);
+  }
+  const shared = v;
+  shared.users++;
+  let done = false;
+  return {
+    el: shared.el,
+    release: () => {
+      if (done) return;
+      done = true;
+      shared.users--;
+      if (shared.users > 0) return;
+      sharedVideos.delete(key);
+      shared.el.pause();
+      shared.el.removeAttribute('src');
+      shared.el.load();
+    },
+  };
+}
+
+/** How many copies of videos this window holds (for tests). */
+export function sharedVideoCount(): number {
+  return sharedVideos.size;
 }
 
 /** A blurred layer is drawn this many times smaller, blurred, then scaled up. */
@@ -3416,15 +3464,14 @@ export class ProgramCompositor {
     const key = mediaKey(src);
     if (k.type === 'image') return this.image(key, this.client.mediaUrl(k.path));
     if (k.type === 'video') {
-      const el = document.createElement('video');
-      const m: Media = { key, el, failed: false };
-      // Same-origin rules: without this the recording would refuse the picture.
-      el.crossOrigin = 'anonymous';
-      el.muted = true;
-      el.playsInline = true;
-      el.preload = 'auto';
-      el.onerror = () => (m.failed = true);
-      el.src = this.client.mediaUrl(k.path);
+      const { el, release } = shareVideo(src.id, this.client.mediaUrl(k.path));
+      const m: Media = { key, el, failed: el.error !== null, shared: true };
+      const failed = () => (m.failed = true);
+      el.addEventListener('error', failed);
+      m.release = () => {
+        el.removeEventListener('error', failed);
+        release();
+      };
       return m;
     }
     if (k.type === 'camera') {
@@ -3482,6 +3529,8 @@ export class ProgramCompositor {
   }
 
   private drop(m: Media) {
+    // A shared video stays for the other drawers (let go with the last one).
+    if (m.shared) return m.release?.();
     if (m.el instanceof HTMLVideoElement) {
       m.el.pause();
       m.el.removeAttribute('src');

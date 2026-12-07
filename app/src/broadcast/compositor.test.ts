@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { DemoClient } from '../engine/client';
 import type { Action } from '../engine/types/Action';
 import type { Show } from '../engine/types/Show';
-import { ProgramCompositor } from './compositor';
+import { ProgramCompositor, sharedVideoCount } from './compositor';
 
 // A pretend 2D drawing context: every call is accepted, and save/restore are counted.
 let depth: number;
@@ -115,4 +115,25 @@ test('hours of frames and switching keep nothing growing', async () => {
   sizes().forEach((n, i) => expect(n).toBeLessThanOrEqual(Math.max(peak[i]!, ids.length + 2)));
   expect(depth).toBe(0);
   c.dispose();
+});
+
+test('the drawers in a window share one copy of each video (each copy is another decode)', async () => {
+  const client = new DemoClient();
+  await withInputs(client);
+  await client.dispatch({ type: 'cutTo', screen: 'live', sourceId: 'v' });
+  const show = (await client.getShow()).show;
+  const before = sharedVideoCount();
+  // The recording and the phone remote's picture of the screen.
+  const a = new ProgramCompositor(client, 640, 360);
+  const b = new ProgramCompositor(client, 320, 180);
+  a.setShow(show);
+  b.setShow(show);
+  a.draw(1000);
+  b.draw(1000);
+  expect(sharedVideoCount()).toBe(before + 1);
+  // Kept while one still draws it, let go with the last.
+  a.dispose();
+  expect(sharedVideoCount()).toBe(before + 1);
+  b.dispose();
+  expect(sharedVideoCount()).toBe(before);
 });
