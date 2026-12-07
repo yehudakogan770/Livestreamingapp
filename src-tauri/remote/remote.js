@@ -403,7 +403,12 @@
     if (pes && pt) {
       const pl = pes.place;
       const words = wordsOf(pes.pesukim[pl.pasuk]?.text ?? '');
-      const atEnd = pl.word >= words.length - 1;
+      // Words said together ("Add next word"): shown together; Next moves past them.
+      const added = pl.added || 0;
+      const atEnd = !pl.intro && pl.word + added >= words.length - 1;
+      // As on the computer: up to 3 more words, not on the name, the whole pasuk or hidden words.
+      /** @type {HTMLButtonElement} */ ($('pes-add')).disabled =
+        !!pes.between || pl.intro || pl.whole || pl.blank || added >= 3 || pl.word + added + 1 >= words.length;
       $('pes-tag').textContent = pt.where;
       $('pes-tag').className = pt.where === 'ON AIR' ? 'tag tag--air' : 'tag tag--next';
       // As a bar over the picture: turn the bar on and off here too.
@@ -411,8 +416,15 @@
       $('pes-bar').textContent = pt.where === 'ON AIR' ? 'Bar off' : 'Bar on';
       const child = pes.pesukim[pl.pasuk]?.child;
       $('pes-where').textContent = `Pasuk ${pl.pasuk + 1} of 12${child ? ` · ${child}` : ''}`;
-      $('pes-now').textContent = pl.blank ? '(words hidden)' : pl.whole ? words.join(' ') : (words[pl.word] ?? '—');
-      $('pes-next').textContent = `Next: ${atEnd ? (pl.pasuk < 11 ? `(pasuk ${pl.pasuk + 2})` : '(the end)') : words[pl.word + 1]}`;
+      $('pes-now').textContent = pl.blank
+        ? '(words hidden)'
+        : pl.whole
+          ? words.join(' ')
+          : pl.intro
+            ? (child ?? '—')
+            : words.slice(pl.word, pl.word + 1 + added).join(' ') || '—';
+      $('pes-next').textContent =
+        `Next: ${atEnd ? (pl.pasuk < 11 ? `(pasuk ${pl.pasuk + 2})` : '(the end)') : pl.intro ? words[0] : words[pl.word + 1 + added]}`;
       $('pes-go').textContent = pes.between ? 'Skip video ›' : atEnd && pl.pasuk < 11 ? 'Next pasuk ›' : 'Next word ›';
       if (pes.between) $('pes-now').textContent = 'Video playing. The words come back when it ends.';
       $('pes-whole').classList.toggle('btn--on', pl.whole);
@@ -764,6 +776,10 @@
       const id = pesId();
       // While a video plays between pesukim, this button skips it.
       if (id) void send(pesukimOf(id)?.between ? { type: 'pesukimSkipVideo', id } : { type: 'pesukimNext', id });
+    });
+    on('pes-add', () => {
+      const id = pesId();
+      if (id) void send({ type: 'pesukimAddWord', id });
     });
     on('pes-back', () => {
       const id = pesId();
