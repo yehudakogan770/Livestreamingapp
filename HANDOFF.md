@@ -403,6 +403,28 @@ CI green on `e56a9b5`. Next steps for the new session:
 3. Review Lumora Photo end to end in a browser (`npm run photo:dev`) and polish.
 4. Continue closing the gaps in §2 "Still left", keeping the standing rules.
 
+**Dec 7 — 12 Pesukim, second screen, web page sign-in, phone remote.**
+Work branch `claude/lumora-live-updates`, shipped by pushing HEAD to
+`claude/festive-curie-637ic2` after each CI run finishes (version = run number).
+- 12 Pesukim: a video can play before any pasuk, including before the first
+  (plays with the very first Next; engine `PesukimPlace.started`). The English
+  is now proper English phrases over runs of words (`SENSE` in
+  `app/src/engine/pesukimText.ts`, used by `englishFor` in `pesukim.ts`);
+  edited pesukim fall back to word glosses.
+- Second screen: Outputs → "Pictures only on the multiview" (layout
+  `previews`), and the multiview reopens at start if it was open.
+- Problems never pop up; only the corner light with a count opens them.
+- Phone remote: "+ Add next word" for the 12 Pesukim; input tiles keep room
+  for their picture and name (they had spilled over each other).
+- Web page inputs: sign-in popups open as their own window
+  (`page--signin-N`, `browser.rs::sign_in_window`); the page window has a
+  title bar while being controlled and its X sends it back
+  (`lib.rs` CloseRequested, `browser-page-back` event).
+- Still open: 1-frame black flashes on the Live output during the test
+  event's backup-lineup and instant-replay steps; the phone's pictures if
+  they still read black after the layout fix (pictures come from
+  `deckPictures.ts`, or `live.rs::preview_jpeg` with the unified engine).
+
 ---
 
 ## 8. Files in `handoff-files/`
