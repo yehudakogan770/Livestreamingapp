@@ -301,3 +301,93 @@ export const OLD_ENGLISH: string[] = [
   'And-this-is all-of man, and-the-purpose of-his-creation and-the-creation of-all the-worlds, upper and-lower: to-make for-Him a-home this in-the-lowest-world.',
   'Let-rejoice Israel in-its-Maker; this-means, that-everyone who is of-the-children-of Israel, it-is-for him to-rejoice in-the-joy-of G-d, Who is-glad and-rejoices in-His-home in-this-lowest-world.',
 ];
+
+/**
+ * What each pasuk means, a short run of words at a time, in proper English
+ * (the Hebrew puts words in another order, and some words, like אֶת, have
+ * no English of their own): [first word, the word after the last, meaning].
+ * The runs cover every word, in order. The bar shows the run being said.
+ */
+export const SENSE: [number, number, string][][] = [
+  [
+    [0, 4, 'The Torah that Moshe commanded us'],
+    [4, 5, 'is the inheritance'],
+    [5, 7, 'of the congregation of Yaakov.'],
+  ],
+  [
+    [0, 2, 'Hear, O Israel:'],
+    [2, 4, 'G-d is our G-d,'],
+    [4, 6, 'G-d is One.'],
+  ],
+  [
+    [0, 3, 'In every generation'],
+    [3, 5, 'a person must'],
+    [5, 8, 'see himself'],
+    [8, 12, 'as if he went out of Egypt.'],
+  ],
+  [
+    [0, 2, 'All Israel'],
+    [2, 5, 'have a share'],
+    [5, 7, 'in the World to Come,'],
+    [7, 8, 'as it says:'],
+    [8, 11, '“Your people are all righteous;'],
+    [11, 14, 'they will inherit the land forever.'],
+    [14, 16, 'They are the branch of My planting,'],
+    [16, 18, 'the work of My hands,'],
+    [18, 19, 'in which I take pride.”'],
+  ],
+  [
+    [0, 5, 'For the thing is very close to you:'],
+    [5, 7, 'in your mouth and in your heart,'],
+    [7, 8, 'so that you can do it.'],
+  ],
+  [
+    [0, 4, 'And behold, G-d stands over him,'],
+    [4, 8, 'and the whole world is full of His glory,'],
+    [8, 10, 'and He looks at him'],
+    [10, 13, 'and searches his mind and heart'],
+    [13, 16, 'to see if he serves Him as he should.'],
+  ],
+  [
+    [0, 3, 'In the beginning G-d created'],
+    [3, 7, 'the heavens and the earth.'],
+  ],
+  [
+    [0, 2, 'Teach them to your children'],
+    [2, 4, 'and speak of them'],
+    [4, 6, 'when you sit in your home,'],
+    [6, 8, 'when you go on the way,'],
+    [8, 9, 'when you lie down,'],
+    [9, 10, 'and when you get up.'],
+  ],
+  [
+    [0, 3, '“I worked hard but did not succeed”:'],
+    [3, 5, 'don’t believe it.'],
+    [5, 8, '“I did not work hard, yet I succeeded”:'],
+    [8, 10, 'don’t believe it.'],
+    [10, 12, '“I worked hard and I succeeded”:'],
+    [12, 13, 'believe it!'],
+  ],
+  [
+    [0, 3, 'Love your fellow as yourself.'],
+    [3, 6, 'Rabbi Akiva says:'],
+    [6, 10, 'This is a great principle of the Torah.'],
+  ],
+  [
+    [0, 3, 'And this is the whole of man,'],
+    [3, 5, 'and the purpose of his creation'],
+    [5, 8, 'and of the creation of all the worlds,'],
+    [8, 10, 'upper and lower:'],
+    [10, 13, 'for G-d to have a home'],
+    [13, 15, 'here, in the lowest world.'],
+  ],
+  [
+    [0, 3, 'Let Israel rejoice in its Maker.'],
+    [3, 4, 'This means:'],
+    [4, 9, 'everyone who comes from Israel'],
+    [9, 12, 'should rejoice'],
+    [12, 14, 'in the joy of G-d,'],
+    [14, 17, 'Who is happy and rejoices'],
+    [17, 19, 'in His home in the lowest world.'],
+  ],
+];

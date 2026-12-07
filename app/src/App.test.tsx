@@ -447,7 +447,7 @@ describe('12 Pesukim', () => {
     });
     // The twelve come filled in, with how each word sounds and what it means.
     expect(screen.getByTestId('pesukim-now').textContent).toBe('תּוֹרָה');
-    expect(document.querySelector('.pk__sound')?.textContent).toBe('Torah · The Torah');
+    expect(document.querySelector('.pk__sound')?.textContent).toBe('Torah · The Torah that Moshe commanded us');
     fireEvent.click(screen.getByRole('button', { name: 'Edit…' }));
     const ed = screen.getByRole('dialog', { name: '12 Pesukim' });
     fireEvent.click(within(ed).getByRole('button', { name: 'Paste all 12…' }));

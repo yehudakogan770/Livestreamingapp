@@ -1,6 +1,8 @@
 import { describe, expect, it, test } from 'vitest';
 import {
   addWord,
+  englishFor,
+  senseOf,
   pasukName,
   latinFont,
   backWord,
@@ -21,7 +23,7 @@ import {
   wordsOf,
   meaningsFor,
 } from './pesukim';
-import { OLD_ENGLISH, PHRASES, TWELVE_PESUKIM } from './pesukimText';
+import { OLD_ENGLISH, PHRASES, SENSE, TWELVE_PESUKIM } from './pesukimText';
 
 describe('the 12 Pesukim', () => {
   it('come filled in, the three lines word for word', () => {
@@ -149,9 +151,9 @@ describe('word meanings', () => {
     expect(en.slice(0, 4)).toEqual(['The Torah that Moshe commanded us', '', '', '']);
     // Words with no meaning of their own together: each word's meaning.
     expect(meaningsFor(p.pesukim[7]!, 1, 3).slice(1, 3)).toEqual(['to your children', 'and speak']);
-    // One word: its own meaning.
+    // One word: the run of words it is part of, in proper English.
     p.place.added = 0;
-    expect(soundAndMeaning(p, false).meaning).toBe('The Torah');
+    expect(soundAndMeaning(p, false).meaning).toBe('The Torah that Moshe commanded us');
     // Every meaning of words together is for words that are there.
     PHRASES.forEach((list, i) => {
       const n = wordsOf(TWELVE_PESUKIM[i]!.text).length;
@@ -204,4 +206,38 @@ test('the chosen font is used for every word, with a plain font for letters it l
   const p = defaultPesukim();
   p.look.font = 'David Libre';
   expect(latinFont(p.look)).toBe('"David Libre", "Segoe UI", system-ui, sans-serif');
+});
+
+describe('the twelve in proper English', () => {
+  it('cover every word of each pasuk, in order, with no gaps', () => {
+    SENSE.forEach((runs, n) => {
+      const words = wordsOf(TWELVE_PESUKIM[n]!.text).length;
+      let at = 0;
+      for (const [from, to, text] of runs) {
+        expect(from, `pasuk ${n + 1}`).toBe(at);
+        expect(to).toBeGreaterThan(from);
+        expect(text.trim()).not.toBe('');
+        at = to;
+      }
+      expect(at, `pasuk ${n + 1}`).toBe(words);
+    });
+  });
+
+  it('show the run being said, so a word like אֶת is never left without English', () => {
+    const p = standardPesukim([], [])[2]!;
+    // "liros es atzmo": see himself, on the word being said.
+    const at = (word: number) =>
+      englishFor(p, word, word + 1, { pasuk: 2, word, whole: false, blank: false, intro: false, changedAt: 0, added: 0, started: true }, false);
+    expect(at(6)[6]).toBe('see himself');
+    expect(at(0)[0]).toBe('In every generation');
+    // A line of the pasuk: each run once, the one being said on the word being said.
+    const line = englishFor(p, 0, 8, { pasuk: 2, word: 6, whole: false, blank: false, intro: false, changedAt: 0, added: 0, started: true }, true);
+    expect(line.filter(Boolean)).toEqual(['In every generation', 'a person must', 'see himself']);
+    expect(line[6]).toBe('see himself');
+  });
+
+  it('a pasuk typed in, or with its word meanings changed, shows them word by word', () => {
+    const p = { ...standardPesukim([], [])[6]!, english: 'In-the-beginning made G-d _ the-heavens and the-earth' };
+    expect(senseOf(p)).toBeNull();
+  });
 });

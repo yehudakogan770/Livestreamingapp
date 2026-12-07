@@ -8,7 +8,7 @@ import type { ScreenId } from './types/ScreenId';
 import type { Show } from './types/Show';
 import type { Pasuk } from './types/Pasuk';
 import type { Action } from './types/Action';
-import { OLD_ENGLISH, PHRASES, TWELVE_PESUKIM } from './pesukimText';
+import { OLD_ENGLISH, PHRASES, SENSE, TWELVE_PESUKIM } from './pesukimText';
 
 export const PESUKIM = 12;
 
@@ -149,6 +149,35 @@ export function meaningsFor(pasuk: Pasuk, from: number, to: number): string[] {
     out[i] = best[2];
     for (let k = i + 1; k < best[1]; k++) out[k] = '';
     i = best[1];
+  }
+  return out;
+}
+
+/**
+ * The proper-English runs of one of the twelve (none for a pasuk typed in,
+ * or one whose word meanings were changed by hand: those show word by word).
+ */
+export function senseOf(pasuk: Pasuk): [number, number, string][] | null {
+  const i = twelveIndex(pasuk.text);
+  if (i < 0 || pasuk.english.trim() !== TWELVE_PESUKIM[i]!.english) return null;
+  return SENSE[i] ?? null;
+}
+
+/**
+ * The English line under the words from `a` to `z`, in step with them (one
+ * entry per word, "" for none). For the twelve: each run of words in proper
+ * English, put on the word being said when it holds it (so it lights up with
+ * it), else on its first word shown. Otherwise the word meanings (`line`: a
+ * line of the pasuk, word by word; else words said together as one meaning).
+ */
+export function englishFor(pasuk: Pasuk, a: number, z: number, place: PesukimPlace, line: boolean): string[] {
+  const runs = senseOf(pasuk);
+  if (!runs) return line ? glossesOf(pasuk.english) : meaningsFor(pasuk, a, z);
+  const out: string[] = new Array<string>(Math.max(z, wordsOf(pasuk.text).length)).fill('');
+  for (const [from, to, text] of runs) {
+    if (to <= a || from >= z) continue;
+    const at = place.word >= from && place.word < to && place.word >= a && place.word < z ? place.word : Math.max(from, a);
+    out[at] = out[at] ? `${out[at]} ${text}` : text;
   }
   return out;
 }
@@ -539,7 +568,7 @@ export function soundAndMeaning(p: PesukimData, whole: boolean): { sound: string
   const tr = wordsOf(pasuk.translit);
   if (whole) return { sound: tr.join(' '), meaning: pasuk.translation?.trim() || glossesOf(pasuk.english).filter(Boolean).join(' ') };
   const [a, z] = [p.place.word, p.place.word + 1 + (p.place.added || 0)];
-  return { sound: tr.slice(a, z).join(' '), meaning: meaningsFor(pasuk, a, z).slice(a, z).filter(Boolean).join(' ') };
+  return { sound: tr.slice(a, z).join(' '), meaning: englishFor(pasuk, a, z, p.place, false).slice(a, z).filter(Boolean).join(' ') };
 }
 
 /** Parse a paste of all the pesukim: one per line; "Name: text" sets the child's name. */
