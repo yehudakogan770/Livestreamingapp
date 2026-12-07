@@ -288,6 +288,65 @@ fn cameras_in_nv12_are_made_rgb_on_the_gpu() {
 }
 
 #[test]
+fn video_files_come_as_nv12_and_are_drawn_in_their_colors() {
+    let Some(mut g) = gpu() else { return };
+    if std::process::Command::new("ffmpeg")
+        .arg("-version")
+        .output()
+        .is_err()
+    {
+        eprintln!("no FFmpeg here; skipped");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("lumora-file-nv12-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("red.mp4");
+    // An HD video as a phone or camera makes it: BT.709, limited range.
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i"])
+        .arg("color=c=red:size=1280x720:rate=30:duration=1")
+        .args(["-vf", "scale=out_color_matrix=bt709:out_range=tv"])
+        .args([
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-colorspace",
+            "bt709",
+        ])
+        .arg(&file)
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        eprintln!("FFmpeg could not make the test video; skipped");
+        return;
+    }
+    let src = live_engine::source::FfmpegFile::start(std::path::Path::new("ffmpeg"), &file, false);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while src.latest().is_none() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let f = src.latest().expect("a frame");
+    drop(src);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        (f.format, f.width, f.height),
+        (PixelFormat::Nv12, 1280, 720)
+    );
+    g.take_upload_bytes();
+    g.upload(&SourceId::new("file"), &f);
+    let img = draw(
+        &mut g,
+        &ScreenScene {
+            layers: vec![layer("file", 1.0)],
+            ..ScreenScene::default()
+        },
+    );
+    let p = px(&img, 10, 10);
+    assert!(p[0] >= 235 && p[1] <= 20 && p[2] <= 20, "{p:?}");
+    assert_eq!(g.take_upload_bytes(), 1280 * 720 * 3 / 2);
+}
+
+#[test]
 fn a_fade_mixes_the_two_inputs() {
     let Some(mut g) = gpu() else { return };
     setup(&mut g);
@@ -1934,7 +1993,16 @@ fn instant_replay_keeps_pieces_of_the_live_screen_and_plays_them_as_an_input() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let f = clip.latest().expect("a picture from the replay");
+    // Videos come as NV12 (made RGB on the GPU): red is a low Y, a high V.
+    assert_eq!(f.format, live_engine::frame::PixelFormat::Nv12);
     let p = f.data.as_slice();
-    assert!(p[0] > 200 && p[1] < 60 && p[2] < 60, "{:?}", &p[..4]);
+    let uv = (f.width * f.height) as usize;
+    assert!(
+        p[0] < 110 && p[uv + 1] > 200,
+        "Y {} U {} V {}",
+        p[0],
+        p[uv],
+        p[uv + 1]
+    );
     let _ = std::fs::remove_dir_all(&base);
 }

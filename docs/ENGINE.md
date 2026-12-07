@@ -303,7 +303,12 @@ renderer draws it for the multiview alone, at the tile's size
   12 bits a pixel) and are made RGB there; the encoder feeds are made NV12 on
   the GPU and read back at a third of RGBA's bytes (see the cost table).
   Files are decoded with `-hwaccel auto` (D3D11 on Windows; FFmpeg falls back
-  to the processor by itself). Tested: NV12 red (BT.601 and BT.709) drawn red,
+  to the processor by itself) and come out as NV12 too, the decoder's own
+  format, so FFmpeg only copies them out (a 4K frame is 12 MB through the pipe,
+  not 33, with no RGB conversion on the processor); pictures and videos with
+  transparency stay RGBA, HDR videos 10-bit RGB. Each file is decoded once
+  however many screens, previews and feeds show it. Tested: a video file
+  arrives as NV12 and is drawn in its colors, transparent formats stay RGBA; NV12 red (BT.601 and BT.709) drawn red,
   12 bits a pixel uploaded; the feeds' NV12 decoded back by FFmpeg to the
   right colors.
 - **Picture delay** (`delay.rs`): a camera held back by its delay keeps its

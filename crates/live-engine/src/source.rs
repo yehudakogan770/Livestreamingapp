@@ -273,25 +273,51 @@ pub struct FfmpegFile {
 
 /// The picture size FFmpeg's `ffprobe` reports (None when it can't tell).
 pub fn probe_size(ffmpeg: &Path, file: &Path) -> Option<(u32, u32)> {
-    probe(ffmpeg, file).0
+    probe(ffmpeg, file).size
 }
 
-/// `ffprobe`'s line for the first video stream (`width,height,color_transfer`):
-/// its size, and its HDR transfer function when it is HDR.
-pub fn parse_probe(text: &str) -> (Option<(u32, u32)>, Option<crate::hdr::Hdr>) {
+/// What `ffprobe` says about a file's first video stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Probed {
+    /// Its picture size (None when it can't tell).
+    pub size: Option<(u32, u32)>,
+    /// Its HDR transfer function when it is HDR.
+    pub hdr: Option<crate::hdr::Hdr>,
+    /// Its pixels carry transparency (a ProRes 4444, a PNG sequence…).
+    pub alpha: bool,
+}
+
+/// FFmpeg pixel formats with an alpha channel.
+fn has_alpha(pix_fmt: &str) -> bool {
+    let p = pix_fmt.trim();
+    p.starts_with("yuva")
+        || p.starts_with("gbrap")
+        || p.starts_with("ya")
+        || p == "pal8"
+        || ["rgba", "bgra", "argb", "abgr"]
+            .iter()
+            .any(|a| p.contains(a))
+}
+
+/// `ffprobe`'s line for the first video stream
+/// (`width,height,pix_fmt,color_transfer`, ffprobe's own order).
+pub fn parse_probe(text: &str) -> Probed {
     let line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    let mut it = line.split(',');
-    let mut num = || it.next().and_then(|v| v.trim().parse::<u32>().ok());
-    let size = match (num(), num()) {
+    let field = |i: usize| line.split(',').nth(i).unwrap_or("").trim();
+    let num = |i: usize| field(i).parse::<u32>().ok();
+    let size = match (num(0), num(1)) {
         (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
         _ => None,
     };
-    let trc = line.split(',').nth(2).unwrap_or("");
-    (size, crate::hdr::Hdr::from_ffmpeg(trc))
+    Probed {
+        size,
+        hdr: crate::hdr::Hdr::from_ffmpeg(field(3)),
+        alpha: has_alpha(field(2)),
+    }
 }
 
-/// A file's picture size and HDR transfer function (`ffprobe`).
-pub fn probe(ffmpeg: &Path, file: &Path) -> (Option<(u32, u32)>, Option<crate::hdr::Hdr>) {
+/// A file's picture size, HDR transfer function and transparency (`ffprobe`).
+pub fn probe(ffmpeg: &Path, file: &Path) -> Probed {
     let probe = ffmpeg.with_file_name(if cfg!(windows) {
         "ffprobe.exe"
     } else {
@@ -304,7 +330,7 @@ pub fn probe(ffmpeg: &Path, file: &Path) -> (Option<(u32, u32)>, Option<crate::h
             "-select_streams",
             "v:0",
             "-show_entries",
-            "stream=width,height,color_transfer",
+            "stream=width,height,pix_fmt,color_transfer",
             "-of",
             "csv=p=0",
         ])
@@ -312,7 +338,7 @@ pub fn probe(ffmpeg: &Path, file: &Path) -> (Option<(u32, u32)>, Option<crate::h
         .output();
     match out {
         Ok(o) => parse_probe(&String::from_utf8_lossy(&o.stdout)),
-        Err(_) => (None, None),
+        Err(_) => Probed::default(),
     }
 }
 
@@ -373,18 +399,31 @@ const PACED_FPS: f64 = 30.0;
 
 /// FFmpeg's arguments to decode `file` as `clip` says, at `w` × `h` RGBA (`still`: a picture).
 pub fn file_args(file: &Path, still: bool, clip: Clip, w: u32, h: u32) -> Vec<String> {
-    file_args_as(file, still, clip, (w, h), None)
+    file_args_as(file, still, clip, (w, h), PixelFormat::Rgba8)
 }
 
-/// [`file_args`] for a file that may be HDR: an HDR video is decoded as
-/// 10-bit RGB (`x2bgr10le`, its own BT.2020 colors and PQ or HLG signal),
-/// made SDR on the GPU (`hdr.wgsl`) instead of being clipped by FFmpeg.
+/// The pixels a file is decoded to. A video comes as NV12, as cameras do:
+/// the card's decoder's own format, so FFmpeg only copies it out (no
+/// conversion to RGB on the processor) and a 4K frame is 12 MB through the
+/// pipe instead of 33; the GPU makes it RGB once (`yuv.wgsl`), however many
+/// screens show it. Pictures and videos with transparency stay RGBA; an HDR
+/// video is 10-bit RGB (`x2bgr10le`, its own BT.2020 colors and PQ or HLG
+/// signal), made SDR on the GPU (`hdr.wgsl`) instead of being clipped by FFmpeg.
+pub fn file_format(still: bool, probed: &Probed) -> PixelFormat {
+    match probed.hdr {
+        Some(h) if !still => PixelFormat::Rgb10(h),
+        _ if still || probed.alpha => PixelFormat::Rgba8,
+        _ => PixelFormat::Nv12,
+    }
+}
+
+/// [`file_args`] for pixels in `format` (see [`file_format`]).
 pub fn file_args_as(
     file: &Path,
     still: bool,
     clip: Clip,
     (w, h): (u32, u32),
-    hdr: Option<crate::hdr::Hdr>,
+    format: PixelFormat,
 ) -> Vec<String> {
     let mut a: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin"]
         .map(str::to_owned)
@@ -419,9 +458,19 @@ pub fn file_args_as(
     a.extend([
         "-an".to_owned(),
         "-vf".to_owned(),
-        format!("{fps}scale={w}:{h}:flags=bilinear"),
+        // NV12 is limited range, as the GPU's conversion reads it.
+        if format == PixelFormat::Nv12 {
+            format!("{fps}scale={w}:{h}:flags=bilinear:out_range=tv")
+        } else {
+            format!("{fps}scale={w}:{h}:flags=bilinear")
+        },
         "-pix_fmt".to_owned(),
-        if hdr.is_some() { "x2bgr10le" } else { "rgba" }.to_owned(),
+        match format {
+            PixelFormat::Nv12 => "nv12",
+            PixelFormat::Rgb10(_) => "x2bgr10le",
+            _ => "rgba",
+        }
+        .to_owned(),
         "-f".to_owned(),
         "rawvideo".to_owned(),
         "-".to_owned(),
@@ -464,12 +513,11 @@ fn run_file(
     mb: &Mailbox,
     child_slot: &Mutex<Option<Child>>,
 ) {
-    let (size, hdr) = probe(ffmpeg, file);
-    // HDR pictures (still images are always SDR here) come as 10-bit RGB.
-    let hdr = hdr.filter(|_| !still);
-    let (w, h) = delivered_size(size);
+    let probed = probe(ffmpeg, file);
+    let format = file_format(still, &probed);
+    let (w, h) = delivered_size(probed.size);
     let mut cmd = quiet(ffmpeg);
-    cmd.args(file_args_as(file, still, clip, (w, h), hdr));
+    cmd.args(file_args_as(file, still, clip, (w, h), format));
     // A file at another speed is paced here: frame n at its time.
     let pace = (clip.playing && !still && (clip.speed - 1.0).abs() >= 1e-3)
         .then(|| Duration::from_secs_f64(1.0 / (PACED_FPS * f64::from(clip.speed.max(0.05)))));
@@ -485,7 +533,7 @@ fn run_file(
     let mut err = child.stderr.take();
     *lock(child_slot) = Some(child);
     let pool = FramePool::new(4);
-    let len = w as usize * h as usize * 4;
+    let len = format.frame_len(w, h);
     let mut seq = 0u64;
     while !mb.stopped() {
         let mut buf = pool.take(len);
@@ -502,7 +550,7 @@ fn run_file(
         mb.put(VideoFrame {
             width: w,
             height: h,
-            format: hdr.map_or(PixelFormat::Rgba8, PixelFormat::Rgb10),
+            format,
             data: Arc::new(buf),
             seq,
         });
@@ -975,23 +1023,24 @@ mod tests {
     #[test]
     fn hdr_files_are_told_apart_and_decoded_as_10_bit_rgb() {
         use crate::hdr::Hdr;
-        assert_eq!(
-            parse_probe("1920,1080,smpte2084\n"),
-            (Some((1920, 1080)), Some(Hdr::Pq))
-        );
-        assert_eq!(
-            parse_probe("3840,2160,arib-std-b67"),
-            (Some((3840, 2160)), Some(Hdr::Hlg))
-        );
-        assert_eq!(parse_probe("1280,720,bt709"), (Some((1280, 720)), None));
-        assert_eq!(parse_probe("1280,720,unknown"), (Some((1280, 720)), None));
-        assert_eq!(parse_probe(""), (None, None));
+        let p = parse_probe("1920,1080,yuv420p10le,smpte2084\n");
+        assert_eq!((p.size, p.hdr), (Some((1920, 1080)), Some(Hdr::Pq)));
+        let p = parse_probe("3840,2160,yuv420p10le,arib-std-b67");
+        assert_eq!((p.size, p.hdr), (Some((3840, 2160)), Some(Hdr::Hlg)));
+        let p = parse_probe("1280,720,yuv420p,bt709");
+        assert_eq!((p.size, p.hdr, p.alpha), (Some((1280, 720)), None, false));
+        assert_eq!(parse_probe("1280,720,yuv420p,unknown").hdr, None);
+        assert_eq!(parse_probe(""), Probed::default());
+        assert_eq!(file_format(false, &p), PixelFormat::Nv12);
+        let hdr = parse_probe("3840,2160,yuv420p10le,smpte2084");
+        assert_eq!(file_format(false, &hdr), PixelFormat::Rgb10(Hdr::Pq));
+        assert_eq!(file_format(true, &hdr), PixelFormat::Rgba8, "a picture");
         let a = file_args_as(
             Path::new("v.mkv"),
             false,
             Clip::LOOP,
             (64, 36),
-            Some(Hdr::Pq),
+            PixelFormat::Rgb10(Hdr::Pq),
         )
         .join(" ");
         assert!(a.ends_with("-pix_fmt x2bgr10le -f rawvideo -"), "{a}");
@@ -1032,6 +1081,82 @@ mod tests {
         // Full-scale white in the PQ signal: every channel near 1023.
         let w = u32::from_le_bytes(f.data.as_slice()[..4].try_into().unwrap());
         assert!(crate::hdr::rgb10(w).iter().all(|c| *c > 0.95), "{w:#x}");
+    }
+
+    #[test]
+    fn videos_come_as_nv12_and_transparent_ones_stay_rgba() {
+        for (pix, alpha) in [
+            ("yuv420p", false),
+            ("nv12", false),
+            ("yuvj420p", false),
+            ("yuva420p", true),
+            ("yuva444p10le", true),
+            ("rgba", true),
+            ("bgra", true),
+            ("argb", true),
+            ("gbrap", true),
+            ("pal8", true),
+            ("rgb24", false),
+        ] {
+            let p = parse_probe(&format!("1920,1080,{pix},bt709"));
+            assert_eq!(p.alpha, alpha, "{pix}");
+            let want = if alpha {
+                PixelFormat::Rgba8
+            } else {
+                PixelFormat::Nv12
+            };
+            assert_eq!(file_format(false, &p), want, "{pix}");
+        }
+        let a = file_args_as(
+            Path::new("v.mp4"),
+            false,
+            Clip::LOOP,
+            (64, 36),
+            PixelFormat::Nv12,
+        )
+        .join(" ");
+        assert!(
+            a.ends_with("scale=64:36:flags=bilinear:out_range=tv -pix_fmt nv12 -f rawvideo -"),
+            "{a}"
+        );
+        // A real video, when FFmpeg is here: NV12 frames of the right size,
+        // limited-range gray where the file is mid gray.
+        if quiet("ffmpeg").arg("-version").output().is_err() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("lumora-nv12-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("gray.mp4");
+        let made = quiet("ffmpeg")
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg("color=c=0x808080:size=64x36:rate=30:duration=1")
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&file)
+            .status();
+        if !made.is_ok_and(|s| s.success()) {
+            eprintln!("FFmpeg could not make the test video; skipped");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let src = FfmpegFile::start(Path::new("ffmpeg"), &file, false);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while src.latest().is_none() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let f = src.latest().expect("a frame");
+        drop(src);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!((f.format, f.width, f.height), (PixelFormat::Nv12, 64, 36));
+        let px = f.data.as_slice();
+        assert_eq!(px.len(), 64 * 36 * 3 / 2);
+        // Mid gray: Y near 126 (16 + 219 × 0.5), U and V near 128.
+        assert!(
+            (115..=140).contains(&px[64 * 18 + 32]),
+            "Y {}",
+            px[64 * 18 + 32]
+        );
+        let uv = &px[64 * 36..];
+        assert!(uv.iter().all(|c| (120..=136).contains(c)), "UV");
     }
 
     #[test]
