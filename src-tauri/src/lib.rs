@@ -1904,7 +1904,9 @@ pub fn run() {
         .run(|app, event| {
             // A normal close: nothing to bring back next time.
             if let tauri::RunEvent::Exit = event {
-                if let Ok(dir) = app.path().app_data_dir() {
+                // (Not when starting again after the WebView stopped: the screens come back.)
+                let again = crashwatch::RESTARTING.load(std::sync::atomic::Ordering::SeqCst);
+                if let (false, Ok(dir)) = (again, app.path().app_data_dir()) {
                     comeback::closed(&dir);
                 }
             }

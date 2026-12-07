@@ -6,7 +6,7 @@
 //! staying blank.
 
 use tauri::plugin::TauriPlugin;
-use tauri::Runtime;
+use tauri::{Manager, Runtime};
 
 /// Watches every Lumora window's WebView.
 pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
@@ -18,6 +18,31 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
             let _ = webview;
         })
         .build()
+}
+
+/// Lumora is starting again by itself: its screens reopen as after a crash.
+pub static RESTARTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The WebView itself stopped (kind 0): every window is dead and can't be
+/// loaded again, and nothing else notices (Lumora's process carries on, its
+/// windows blank or frozen, until closed by hand). Lumora starts again on its
+/// own instead; the event comes back as it was (`comeback`).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn webview_stopped<R: Runtime>(app: &tauri::AppHandle<R>) {
+    // Every window reports the same failure: start again once.
+    if RESTARTING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    eprintln!("lumora: starting again, as the WebView stopped");
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // A moment for the log line and the event file to be written.
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        if let Some(state) = app.try_state::<crate::AppState>() {
+            state.capture.stop_all();
+        }
+        app.restart();
+    });
 }
 
 /// Notes in the log an exception Windows is about to end Lumora for.
@@ -61,7 +86,7 @@ fn reason_name(reason: i32) -> &'static str {
 )]
 mod win {
     use std::sync::OnceLock;
-    use tauri::Runtime;
+    use tauri::{Manager, Runtime};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2, ICoreWebView2ProcessFailedEventArgs, ICoreWebView2ProcessFailedEventArgs2,
         COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_REASON,
@@ -78,6 +103,7 @@ mod win {
 
     pub fn watch<R: Runtime>(webview: &tauri::Webview<R>) {
         let label = webview.label().to_owned();
+        let app = webview.app_handle().clone();
         let _ = webview.with_webview(move |wv| {
             // SAFETY: COM calls on the live WebView2 objects this window owns.
             unsafe {
@@ -87,7 +113,9 @@ mod win {
                 let handler = ProcessFailedEventHandler::create(Box::new(
                     move |sender: Option<ICoreWebView2>,
                           args: Option<ICoreWebView2ProcessFailedEventArgs>| {
-                        failed(&label, sender, args);
+                        if failed(&label, sender, args) {
+                            super::webview_stopped(&app);
+                        }
                         Ok(())
                     },
                 ));
@@ -97,12 +125,14 @@ mod win {
         });
     }
 
+    /// Notes the failure (and loads a dead page again); true when the whole
+    /// WebView stopped.
     fn failed(
         label: &str,
         sender: Option<ICoreWebView2>,
         args: Option<ICoreWebView2ProcessFailedEventArgs>,
-    ) {
-        let Some(args) = args else { return };
+    ) -> bool {
+        let Some(args) = args else { return false };
         let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND(-1);
         let mut reason = COREWEBVIEW2_PROCESS_FAILED_REASON(0);
         let mut code = 0i32;
@@ -129,6 +159,7 @@ mod win {
                 eprintln!("lumora: window {label} loaded again");
             }
         }
+        kind.0 == 0
     }
 
     static PREVIOUS: OnceLock<LPTOP_LEVEL_EXCEPTION_FILTER> = OnceLock::new();
