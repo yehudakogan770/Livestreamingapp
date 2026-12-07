@@ -1249,7 +1249,9 @@ mod tests {
         let ok = reach("Local", &format!("rtmp://127.0.0.1:{port}/live"), "abc");
         assert!(ok.reachable && ok.has_key);
         drop(l);
-        let none = reach("Gone", &format!("rtmp://127.0.0.1:{port}/live"), "");
+        // Port 1: nothing listens there (a port just let go can be taken
+        // straight away by another test running at the same time).
+        let none = reach("Gone", "rtmp://127.0.0.1:1/live", "");
         assert!(!none.reachable && !none.has_key);
         let path_key = reach("Odd", "srt://x", "");
         assert!(!path_key.reachable);

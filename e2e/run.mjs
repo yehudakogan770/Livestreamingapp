@@ -132,8 +132,13 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const rows = [];
 let failed = false;
 for (const r of runs) {
-  if (!r.app || !existsSync(r.app)) {
-    rows.push(`| ${r.title} | ⚪ not run | no program at \`${r.app ?? 'unset'}\` |`);
+  if (!r.app) {
+    // Not built this time (an installer is only made when its app changed): nothing to check.
+    rows.push(`| ${r.title} | ⚪ not run | not built this time |`);
+    continue;
+  }
+  if (!existsSync(r.app)) {
+    rows.push(`| ${r.title} | ❌ failed | no program at \`${r.app}\` |`);
     failed = true;
     continue;
   }
