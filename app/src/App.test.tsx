@@ -400,8 +400,10 @@ describe('Recording and streaming', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'REC' }));
     });
-    expect(screen.getAllByText(/Recording could not start/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /problem/ })).toBeInTheDocument();
+    // Nothing pops up over the show: the problem light counts it, and its list says what happened.
+    const light = screen.getByRole('button', { name: /problem/ });
+    fireEvent.click(light);
+    expect(within(screen.getByRole('dialog', { name: 'Problems' })).getAllByText(/Recording could not start/).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /^TAKE/ })).toBeInTheDocument();
   });
 

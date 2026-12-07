@@ -34,7 +34,7 @@ import { SlideshowCard } from './SlideshowCard';
 import { Mixer } from './Mixer';
 import { PresetsPanel } from './PresetsPanel';
 import { PresetButtons } from './PresetButtons';
-import { ProblemLight, ProblemToasts } from '../problems/ProblemsUI';
+import { ProblemLight } from '../problems/ProblemsUI';
 import { BroadcastButtons } from '../broadcast/BroadcastButtons';
 import { ComputerSoundWatcher, LoadWatcher, OutputWatcher, RecordingCopyWatcher, SoundWatcher } from '../problems/watchers';
 import { SwitchPanel } from './SwitchPanel';
@@ -48,7 +48,7 @@ import { CloseConfirm } from './CloseConfirm';
 import { VisualsCard } from './VisualsCard';
 import { Timecode } from './Timecode';
 import { Camera, LayoutGrid, OctagonAlert, Monitor, Projector, RadioTower, Link2, MonitorUp, VideoOff } from 'lucide-react';
-import { BackupDialog, BackupNotices, BackupWatcher } from './BackupLineup';
+import { BackupDialog, BackupWatcher } from './BackupLineup';
 import './ControlView.css';
 import { lazyPart } from '../components/lazyPart';
 
@@ -351,7 +351,6 @@ export function ControlView({
           }}
         />
       )}
-      <BackupNotices act={act} />
       <div className={`control__main${arranging ? ' is-arranging' : ''}`}>
         {layout.presets !== 'hidden' && (
           <div className={`part part--presets${layout.presets === 'right' ? ' is-right' : ''}`} style={{ order: layout.presets === 'right' ? 2 : 0 }}>
@@ -573,7 +572,6 @@ export function ControlView({
       <LoadWatcher show={show} />
       <BackupWatcher show={show} client={client} />
       <OutputWatcher show={show} client={client} open={open} onOpenOutputs={openOutputs} />
-      <ProblemToasts />
       <div className="toasts" role="status" aria-live="polite">
         {copying.map((name, i) => (
           <div key={`copy-${i}`} className="toast">

@@ -1,6 +1,6 @@
 import { CircleCheck, OctagonAlert, ShieldCheck, TriangleAlert, Wrench, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useProblemStore, useProblems, type Problem } from './problems';
+import { useProblems, type Problem } from './problems';
 import './problems.css';
 
 /** The light on the bottom bar: all good, or how many problems. Click for the list. */
@@ -18,7 +18,15 @@ export function ProblemLight() {
   const state = problems.length === 0 ? 'ok' : errors ? 'error' : 'warning';
   return (
     <div ref={ref} className="plight">
-      <button type="button" className={`btn plight__btn plight__btn--${state}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+      {/* Problems never pop up over the show: the count here changes, and the list opens on a click. */}
+      <button
+        type="button"
+        className={`btn plight__btn plight__btn--${state}`}
+        aria-expanded={open}
+        aria-live="polite"
+        title={state === 'ok' ? 'Everything is working' : 'Click to see the problems and what to do'}
+        onClick={() => setOpen(!open)}
+      >
         {state === 'ok' ? <CircleCheck aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
         {state === 'ok' ? 'All good' : `${problems.length} problem${problems.length === 1 ? '' : 's'}`}
       </button>
@@ -67,36 +75,6 @@ function ProblemItem({ p }: { p: Problem }) {
           {p.action.label}
         </button>
       )}
-    </div>
-  );
-}
-
-/** A message the moment a new problem appears. */
-export function ProblemToasts() {
-  const store = useProblemStore();
-  const [shown, setShown] = useState<Problem[]>([]);
-  useEffect(() => {
-    if (!store) return;
-    store.onNew = (p) => {
-      setShown((s) => [...s.filter((x) => x.key !== p.key).slice(-2), p]);
-      setTimeout(() => setShown((s) => s.filter((x) => x.key !== p.key || x.since !== p.since)), 7000);
-    };
-    return () => {
-      store.onNew = null;
-    };
-  }, [store]);
-  if (!shown.length) return null;
-  return (
-    <div className="ptoasts" role="alert">
-      {shown.map((p) => (
-        <div key={p.key + p.since} className={`ptoast ptoast--${p.level}`}>
-          <strong>
-            {p.level === 'error' ? <OctagonAlert aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
-            {p.title}
-          </strong>
-          {p.detail && <span>{p.detail}</span>}
-        </div>
-      ))}
     </div>
   );
 }

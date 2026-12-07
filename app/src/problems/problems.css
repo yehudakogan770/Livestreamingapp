@@ -155,61 +155,6 @@
   margin: 2px 0 0 22px;
   height: 28px;
 }
-.ptoast strong {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.ptoast--error strong svg.lucide {
-  color: var(--danger);
-}
-.ptoast--warning strong svg.lucide {
-  color: var(--warning);
-}
-.ptoasts {
-  position: fixed;
-  left: 50%;
-  bottom: 64px;
-  transform: translateX(-50%);
-  z-index: 95;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  pointer-events: none;
-}
-.ptoast {
-  min-width: 360px;
-  max-width: 560px;
-  padding: 8px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-pop);
-  animation: ptoast-in 0.25s ease-out both;
-}
-.ptoast span {
-  font-size: 12px;
-  opacity: 0.9;
-}
-.ptoast--error {
-  background: var(--raised);
-  border: 1px solid var(--border-strong);
-  border-left: 3px solid var(--danger);
-  color: var(--text);
-}
-.ptoast--warning {
-  background: var(--raised);
-  border: 1px solid var(--border-strong);
-  border-left: 3px solid var(--warning);
-  color: var(--text);
-}
-@keyframes ptoast-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-}
 .tile__warn {
   position: absolute;
   left: 34px;
