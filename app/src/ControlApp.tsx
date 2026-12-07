@@ -53,6 +53,7 @@ import { TitlerDataWatcher } from './titler/titlerData';
 // Last: the base styles come after every other style (all windows share one
 // stylesheet; this keeps its order as it was when the app was one part).
 import './styles.css';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 // Windows opened now and then: loaded the first time they open.
 const BrandDialog = lazyPart(() => import('./views/BrandDialog').then((m) => m.BrandDialog));
@@ -160,6 +161,12 @@ function ControlApp() {
   // Ctrl + / Ctrl − / Ctrl 0, like any app.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      // F11: the control window fills the whole screen, and F11 again leaves it.
+      if (e.key === 'F11' && !e.repeat && isInsideLumora()) {
+        e.preventDefault();
+        toggleControlFullScreen();
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey)) return;
       if ((e.key === 'k' || e.key === 'K') && !e.shiftKey && !e.altKey) setPaletteOpen((o) => !o);
       else if (e.key === '=' || e.key === '+') setTextSize((t) => stepTextSize(t, 1));
@@ -389,6 +396,7 @@ function ControlApp() {
           ]
         : []),
       null,
+      ...(isInsideLumora() ? [{ label: 'Full screen (F11)', onClick: toggleControlFullScreen }] : []),
       ...TEXT_SIZES.map((t) => ({ label: `${t.id === textSize ? '● ' : '    '}Text size: ${t.name}`, onClick: () => setTextSize(t.id) })),
       null,
       {
@@ -762,4 +770,10 @@ function ControlApp() {
       )}
     </div>
   );
+}
+
+/** The control window fills the screen, or leaves full screen. */
+function toggleControlFullScreen() {
+  const w = getCurrentWindow();
+  void w.isFullscreen().then((f) => w.setFullscreen(!f));
 }
