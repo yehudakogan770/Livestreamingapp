@@ -205,6 +205,38 @@ textarea {
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
+/* Full screen (the browser's own; on iPhone, from the Home Screen). */
+.top__full {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  touch-action: manipulation;
+}
+.top__full:active {
+  background: var(--border);
+}
+.top__full svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.top__full-out,
+.is-full .top__full-in {
+  display: none;
+}
+.is-full .top__full-out {
+  display: inline;
+}
 .panic {
   position: relative;
   overflow: hidden;

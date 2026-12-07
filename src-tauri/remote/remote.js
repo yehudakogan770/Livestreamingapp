@@ -987,6 +987,33 @@
     if (show) renderTimer();
   }, 200);
 
+  // ---------------------------------------------------------------- full screen
+
+  // The browser's full screen where it has one (Android, tablets). An iPhone
+  // has none for pages: opened from the Home Screen, the remote fills it.
+  {
+    const root = /** @type {HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }} */ (document.documentElement);
+    const doc = /** @type {Document & { webkitFullscreenElement?: Element | null, webkitExitFullscreen?: () => Promise<void> }} */ (document);
+    const full = () => !!(doc.fullscreenElement ?? doc.webkitFullscreenElement);
+    const fromHome =
+      matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || /** @type {{ standalone?: boolean }} */ (navigator).standalone === true;
+    const btn = $('full');
+    // Already filling the screen from the Home Screen: nothing to do.
+    btn.hidden = fromHome && !root.requestFullscreen && !root.webkitRequestFullscreen;
+    const show = () => {
+      document.body.classList.toggle('is-full', full());
+      btn.setAttribute('aria-label', full() ? 'Leave full screen' : 'Full screen');
+    };
+    document.addEventListener('fullscreenchange', show);
+    document.addEventListener('webkitfullscreenchange', show);
+    btn.addEventListener('click', () => {
+      if (full()) return void Promise.resolve((doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc)).catch(() => {});
+      const go = root.requestFullscreen ?? root.webkitRequestFullscreen;
+      if (go) return void Promise.resolve(go.call(root, { navigationUI: 'hide' })).catch(() => toast('This browser would not go full screen.'));
+      toast('On iPhone: tap Share, then Add to Home Screen. Open Lumora from there and it fills the screen.');
+    });
+  }
+
   // ---------------------------------------------------------------- stay awake
 
   // Keeps the phone's or tablet's screen from going dark during the show.
