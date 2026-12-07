@@ -6,6 +6,8 @@ import { useSyncExternalStore } from 'react';
 export type TopPart = 'next' | 'controls' | 'program';
 export type BottomPart = 'inputs' | 'mixer';
 export type PresetsPlace = 'left' | 'right' | 'hidden';
+/** Where the Next and On air pictures are: here, or (while it is open) only on the multiview. */
+export type PreviewsPlace = 'here' | 'multiview';
 
 export interface ScreenLayout {
   /** The monitors and the switch buttons, left to right. */
@@ -17,9 +19,19 @@ export interface ScreenLayout {
   stage: number | null;
   /** The mixer's width in pixels (null: its own). */
   mixer: number | null;
+  /** 'multiview': while the multiview is open, the main screen keeps just the
+      controls (the pictures are on the multiview's screen). */
+  previews: PreviewsPlace;
 }
 
-export const DEFAULT_LAYOUT: ScreenLayout = { top: ['next', 'controls', 'program'], bottom: ['inputs', 'mixer'], presets: 'left', stage: null, mixer: null };
+export const DEFAULT_LAYOUT: ScreenLayout = {
+  top: ['next', 'controls', 'program'],
+  bottom: ['inputs', 'mixer'],
+  presets: 'left',
+  stage: null,
+  mixer: null,
+  previews: 'here',
+};
 
 const KEY = 'lumora.layout';
 const same = <T>(a: T[], b: T[]) => a.length === b.length && b.every((x) => a.includes(x));
@@ -34,6 +46,7 @@ export function cleanLayout(v: unknown): ScreenLayout {
     presets: l.presets === 'right' || l.presets === 'hidden' ? l.presets : 'left',
     stage: num(l.stage, 0.25, 0.85),
     mixer: num(l.mixer, 220, 900),
+    previews: l.previews === 'multiview' ? 'multiview' : 'here',
   };
 }
 

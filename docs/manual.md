@@ -66,6 +66,10 @@ Tip: Closing Lumora yourself during a test stops it (it does not carry on by its
 
 5. Moving to another computer? Event → Collect event into a folder… copies the event and every video, picture, sound and font it uses into one folder (the files go in its media folder). Copy that folder over and open the event file in it.
 
+6. Files not on this computer? When an event opens, Lumora looks for them next to the event file and links any it finds. Anything still missing is listed (Event → Find missing files… opens the list again): “Search a folder…” finds them all by name in one go, or “Locate…” picks one file. Every input keeps its settings.
+
+7. A second computer screen as your monitor: Outputs → Multiview, choose that screen and “Next + On air big, inputs below”, then Open. Tick “Pictures only on the multiview” and the main screen keeps just the controls, with bigger inputs (the Next and On air names and buttons stay). The multiview opens again by itself the next time Lumora starts. (Settings → Arrange the screen has the same choice.)
+
 Tip: Lumora keeps working without the internet. Only streaming and the audience internet link need it.
 
 ## Adding inputs (cameras, videos, pictures…)

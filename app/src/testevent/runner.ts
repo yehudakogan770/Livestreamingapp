@@ -675,6 +675,36 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
         const b = lit && pic ? brightness(pic) : null;
         return b !== null && b < 3 && !pretendLost.has(want) ? 'black on the Program monitor' : null;
       };
+      /**
+       * The same, but a video that reads black is given up to 3 s, and only
+       * counts as black if it really draws no new pictures (reading a playing
+       * video's picture back can come out black on some graphics cards while
+       * the screen shows it). Says what the video was doing when it fails.
+       */
+      const checkProgramSettled = async (want: string): Promise<string | null> => {
+        let bad = checkProgram(want);
+        for (let i = 0; bad && i < 6; i++) {
+          await sleep(500);
+          bad = checkProgram(want);
+        }
+        if (bad !== 'black on the Program monitor') return bad;
+        const v = document.querySelector<HTMLVideoElement>(`.mon--pgm [data-screen="live"] [data-layer="${CSS.escape(want)}"] video`);
+        if (!v) return bad;
+        const frames = await new Promise<number>((done) => {
+          let n = 0;
+          const rvfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (f: () => void) => number }).requestVideoFrameCallback;
+          if (!rvfc) return done(-1);
+          const tick = () => {
+            n++;
+            rvfc.call(v, tick);
+          };
+          rvfc.call(v, tick);
+          setTimeout(() => done(n), 1000);
+        });
+        // New pictures are coming and the video is shown: the screen is not black.
+        if (frames >= 5 && v.readyState >= 2 && v.videoWidth > 0) return null;
+        return `${bad} (video: ${frames < 0 ? 'frames not countable' : `${frames} new frames in 1 s`}, ready ${v.readyState}, ${v.paused ? 'paused' : 'playing'} at ${v.currentTime.toFixed(1)} s, ${v.videoWidth}×${v.videoHeight})`;
+      };
 
       const takeWith = async (kind: TransitionKind, ms: number) => {
         const target = nextPic(show().screens.live.program);
@@ -837,6 +867,7 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
               const dropped = () => deps.broadcast()?.frameStats()?.dropped ?? null;
               const slow: string[] = [];
               const halfway: string[] = [];
+              const failed: string[] = [];
               for (const k of transitions(env)) {
                 const ms = k.startsWith('stinger') ? stingerMs(k) || 1000 : 500;
                 const before = dropped();
@@ -853,13 +884,15 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
                 const after = dropped();
                 if (before !== null && after !== null && after - before >= 2) slow.push(`${k} ${after - before}`);
                 if (show().screens.live.program !== target) throw new Error(`After the ${k} transition the wrong input was on air`);
-                const bad = checkProgram(target) && (await sleep(1000), checkProgram(target));
-                if (bad) throw new Error(`After the ${k} transition ${nameOf(target)} was ${bad}`);
-                ok++;
+                const bad = await checkProgramSettled(target);
+                // Every transition is tried, even after one goes wrong: the report lists them all.
+                if (bad) failed.push(`After the ${k} transition ${nameOf(target)} was ${bad}`);
+                else ok++;
               }
               note(`${ok} transitions, each running half-way and finished`);
               if (halfway.length) note(`half-way, only one picture was drawn for: ${halfway.join(', ')}`);
               note(slow.length ? `dropped frames: ${slow.join(', ')}` : 'none dropped frames');
+              if (failed.length) throw new Error(failed.join(' | '));
               break;
             }
             case 'tbar': {

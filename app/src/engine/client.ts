@@ -326,6 +326,12 @@ export interface EngineClient {
   saveEventAs(): Promise<string | null>;
   /** Choose a folder and copy the event and every file it uses into it; null when no folder was chosen. */
   collectEvent(): Promise<Collected | null>;
+  /** The files the event uses that are not on this computer (where it says). */
+  missingMedia(): Promise<string[]>;
+  /** Choose a folder and look in it (and the folders in it) for the missing files: each found is linked again, its input's settings kept. Null when no folder was chosen. */
+  findMissingMedia(): Promise<{ found: number; still: number } | null>;
+  /** Choose where one missing file is now; every use of it is linked to that file. False when none was chosen. */
+  locateMedia(from: string): Promise<boolean>;
   /** Lumora stopped unexpectedly last time and started again: the screens it reopened (null: it closed normally). Asked once. */
   cameBack(): Promise<ScreenId[] | null>;
 
@@ -659,10 +665,12 @@ class TauriClient implements EngineClient {
 
   async openMultiview(): Promise<void> {
     await invoke('open_multiview');
+    rememberMultiview(true);
   }
 
   async closeMultiview(): Promise<void> {
     await invoke('close_multiview');
+    rememberMultiview(false);
   }
 
   multiviewOpen(): Promise<boolean> {
@@ -739,6 +747,36 @@ class TauriClient implements EngineClient {
     const folder = await this.pickFolder();
     if (!folder) return null;
     return invoke<Collected>('collect_event', { folder });
+  }
+
+  missingMedia(): Promise<string[]> {
+    return invoke<string[]>('missing_media');
+  }
+
+  async findMissingMedia(): Promise<{ found: number; still: number } | null> {
+    const folder = await this.pickFolder();
+    if (!folder) return null;
+    return invoke<{ found: number; still: number }>('find_missing_media', { folder });
+  }
+
+  async locateMedia(from: string): Promise<boolean> {
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const name = from.split(/[\\/]/).pop() ?? '';
+    const ext = name.includes('.') ? name.split('.').pop()! : '';
+    const chosen = await open({
+      multiple: false,
+      directory: false,
+      title: `Where is ${name} now?`,
+      filters: ext
+        ? [
+            { name: `${ext.toUpperCase()} files`, extensions: [ext] },
+            { name: 'All files', extensions: ['*'] },
+          ]
+        : [],
+    });
+    if (typeof chosen !== 'string') return false;
+    await this.dispatch({ type: 'relinkMedia', from, to: chosen });
+    return true;
   }
 
   watchRemote(onChange: (s: RemoteStatus) => void): () => void {
@@ -1198,6 +1236,18 @@ export class DemoClient implements EngineClient {
     return Promise.reject(new EngineError({ code: 'unavailable' }));
   }
 
+  missingMedia(): Promise<string[]> {
+    return Promise.resolve([]);
+  }
+
+  findMissingMedia(): Promise<{ found: number; still: number } | null> {
+    return Promise.reject(new EngineError({ code: 'unavailable' }));
+  }
+
+  locateMedia(): Promise<boolean> {
+    return Promise.reject(new EngineError({ code: 'unavailable' }));
+  }
+
   watchRemote(onChange: (s: RemoteStatus) => void): () => void {
     onChange({
       enabled: false,
@@ -1561,4 +1611,22 @@ export class DemoClient implements EngineClient {
 
 export function createEngineClient(): EngineClient {
   return isInsideLumora() ? new TauriClient() : new DemoClient();
+}
+
+/** Whether the multiview was open when Lumora last closed (this computer only:
+    the displays are this computer's), so it opens again on its screen. */
+const MULTIVIEW_KEY = 'lumora.multiview.open';
+function rememberMultiview(open: boolean): void {
+  try {
+    localStorage.setItem(MULTIVIEW_KEY, open ? '1' : '0');
+  } catch {
+    // Not remembered: it stays closed at the next start.
+  }
+}
+export function multiviewWasOpen(): boolean {
+  try {
+    return localStorage.getItem(MULTIVIEW_KEY) === '1';
+  } catch {
+    return false;
+  }
 }

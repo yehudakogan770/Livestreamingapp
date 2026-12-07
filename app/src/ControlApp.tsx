@@ -5,7 +5,7 @@ import { useEventFonts } from './engine/fonts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dataValues } from './engine/data';
 import { listen } from '@tauri-apps/api/event';
-import { appReady, baseName, createEngineClient, isInsideLumora, type EventFiles, type RemoteStatus } from './engine/client';
+import { appReady, baseName, createEngineClient, isInsideLumora, multiviewWasOpen, type EventFiles, type RemoteStatus } from './engine/client';
 import { useShow } from './engine/useShow';
 import type { ScreenId } from './engine/types/ScreenId';
 import { TitleBar, type MenuItem, type Tool } from './components/TitleBar';
@@ -22,6 +22,7 @@ import { TEXT_SIZES, applyTextSize, loadTextSize, stepTextSize, type TextSize } 
 import { ScreenSelector } from './components/ScreenSelector';
 import { ControlView } from './views/ControlView';
 import { EventSetup } from './views/EventSetup';
+import { MissingFilesDialog } from './views/MissingFilesDialog';
 import { ZmanimDialog } from './views/ZmanimDialog';
 import { ShabbosGuard } from './views/ShabbosGuard';
 import { DataDialog, DataWatcher } from './views/DataDialog';
@@ -201,6 +202,7 @@ function ControlApp() {
   const openBroadcast = useCallback(() => setBroadcastOpen(true), []);
   const [captionsOpen, setCaptionsOpen] = useState(false);
   const [speakersOpen, setSpeakersOpen] = useState(false);
+  const [missingOpen, setMissingOpen] = useState(false);
   const [overlaysOpen, setOverlaysOpen] = useState(false);
   useEffect(() => client.watchRemote(setRemote), [client]);
   useReportProblem(
@@ -249,6 +251,21 @@ function ControlApp() {
     () => void client.saveEventAs().then((p) => p && setNotice(`Saved. Lumora keeps “${baseName(p)}” up to date from now on.`), fail),
     [client, fail],
   );
+  // The multiview was open when Lumora closed: it opens again on its screen.
+  useEffect(() => {
+    if (client.live && multiviewWasOpen()) void client.openMultiview().catch(() => {});
+  }, [client]);
+  // An event opened (or Lumora started) with files that are not on this
+  // computer (brought from another one): say which, once per event.
+  const missingAsked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!client.live || files.current === missingAsked.current) return;
+    missingAsked.current = files.current;
+    void client.missingMedia().then(
+      (m) => m.length > 0 && setMissingOpen(true),
+      () => {},
+    );
+  }, [client, files.current]);
   // An event file double-clicked in Windows: Lumora opens it (or says why not).
   useEffect(() => {
     if (!isInsideLumora()) return;
@@ -302,7 +319,14 @@ function ControlApp() {
       { label: 'Open event…', onClick: () => open() },
       { label: files.current ? 'Save a copy as…' : 'Save event as…', onClick: saveAs },
       ...(client.live
-        ? [{ label: 'Collect event into a folder…', hint: 'Copies its videos, pictures and sounds too, to take it to another computer', onClick: collect }]
+        ? [
+            { label: 'Collect event into a folder…', hint: 'Copies its videos, pictures and sounds too, to take it to another computer', onClick: collect },
+            {
+              label: 'Find missing files…',
+              hint: 'Files the event uses that are not on this computer: link them again, settings kept',
+              onClick: () => setMissingOpen(true),
+            },
+          ]
         : []),
     ];
     if (files.recent.length) {
@@ -662,6 +686,7 @@ function ControlApp() {
                   <ProHardwareHost sources={show.sources} />
                   {broadcastOpen && <BroadcastDialog client={client} onClose={() => setBroadcastOpen(false)} />}
                   {speakersOpen && <SpeakersDialog show={show} client={client} onClose={() => setSpeakersOpen(false)} />}
+                  {missingOpen && <MissingFilesDialog show={show} client={client} onClose={() => setMissingOpen(false)} />}
                   {captionsOpen && (
                     <CaptionsDialog
                       show={show}

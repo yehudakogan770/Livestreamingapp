@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), convertFileSrc: (p: st
  * No check comes back "not tried here" (NotHere) on this test show: it has a
  * video, free overlay channels and no run of show or steps running.
  */
-const DEMO_GAPS: Action['type'][] = ['relinkMedia', 'setCaptions', 'setSpeakerNames'];
+const DEMO_GAPS: Action['type'][] = [];
 
 /** A test show like the test event's: pictures, a video, a picture file, a name title in overlay 1, a preset. */
 async function testShow(): Promise<DemoClient> {

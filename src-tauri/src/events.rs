@@ -116,6 +116,118 @@ fn free_name(taken: &mut std::collections::HashSet<String>, from: &Path) -> Stri
     name
 }
 
+/// A file's own name, from a path written on any computer (Windows or not).
+fn name_of(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// The name of the folder a file is in, from a path written on any computer.
+fn folder_name_of(path: &str) -> &str {
+    let mut parts = path.rsplit(['/', '\\']);
+    parts.next();
+    parts.next().unwrap_or("")
+}
+
+/// The files the show uses that are not on this computer (where it says).
+pub fn missing(show: &Show) -> Vec<String> {
+    lumora_engine::media::paths(show)
+        .into_iter()
+        .filter(|p| !p.contains("://") && !p.starts_with("data:"))
+        .filter(|p| !Path::new(p).exists())
+        .collect()
+}
+
+/// Looks in `folder` (and the folders in it) for the missing files, by
+/// their names: each one found, as (where it was, where it is now). With
+/// two missing files of one name, the one in a folder of the same name wins.
+pub fn search(
+    folder: &Path,
+    missing: &[String],
+    max_depth: usize,
+    max_entries: usize,
+) -> Vec<(String, String)> {
+    let names: std::collections::HashSet<String> =
+        missing.iter().map(|m| name_of(m).to_lowercase()).collect();
+    // Every file of a wanted name (a few of each), then the best one for each missing file.
+    let mut candidates: std::collections::HashMap<String, Vec<PathBuf>> =
+        std::collections::HashMap::new();
+    let mut stack = vec![(folder.to_path_buf(), 0usize)];
+    let mut seen = 0usize;
+    'walk: while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            seen += 1;
+            if seen > max_entries {
+                break 'walk;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                // Not into system and hidden folders.
+                let lower = name.to_lowercase();
+                let skip = name.starts_with('.')
+                    || name.starts_with('$')
+                    || [
+                        "windows",
+                        "program files",
+                        "program files (x86)",
+                        "programdata",
+                        "appdata",
+                        "node_modules",
+                    ]
+                    .contains(&lower.as_str());
+                if depth < max_depth && !skip {
+                    stack.push((entry.path(), depth + 1));
+                }
+            } else if names.contains(&name.to_lowercase()) {
+                let list = candidates.entry(name.to_lowercase()).or_default();
+                if list.len() < 32 {
+                    list.push(entry.path());
+                }
+            }
+        }
+    }
+    let parent_of = |p: &Path| {
+        p.parent()
+            .and_then(Path::file_name)
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default()
+    };
+    let mut used: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    let mut found = Vec::new();
+    // Files whose folder name matches first, so they get their own copy.
+    let mut order: Vec<&String> = missing.iter().collect();
+    order.sort_by_key(|m| {
+        let list = candidates.get(&name_of(m).to_lowercase());
+        !list.is_some_and(|l| {
+            l.iter()
+                .any(|c| parent_of(c) == folder_name_of(m).to_lowercase())
+        })
+    });
+    for m in order {
+        let Some(list) = candidates.get(&name_of(m).to_lowercase()) else {
+            continue;
+        };
+        let free: Vec<&PathBuf> = list.iter().filter(|c| !used.contains(*c)).collect();
+        let pick = free
+            .iter()
+            .find(|c| parent_of(c) == folder_name_of(m).to_lowercase())
+            .or_else(|| free.first())
+            .copied()
+            // (Two missing files of one name and only one copy: both use it.)
+            .or_else(|| list.first());
+        if let Some(c) = pick {
+            used.insert(c.clone());
+            found.push((m.clone(), c.to_string_lossy().into_owned()));
+        }
+    }
+    found
+}
+
 /// Copy every file the event uses (videos, pictures, sounds, fonts, logos…)
 /// into `<folder>/media`, and save `<folder>/<name>.lumora` using the copies,
 /// so the whole event moves to another computer as one folder. This
@@ -209,6 +321,42 @@ fn each_string(v: &mut serde_json::Value, f: &mut impl FnMut(&mut String)) {
 mod tests {
     use super::*;
     use lumora_engine::{Action, Engine, EventPatch};
+
+    #[test]
+    fn missing_files_are_found_by_name_in_a_folder() {
+        let dir = std::env::temp_dir().join(format!("lumora-find-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("media").join("songs")).unwrap();
+        fs::create_dir_all(dir.join("other")).unwrap();
+        fs::write(dir.join("media").join("Intro.MP4"), b"x").unwrap();
+        fs::write(dir.join("media").join("songs").join("a.mp3"), b"x").unwrap();
+        fs::write(dir.join("other").join("a.mp3"), b"x").unwrap();
+        let missing = vec![
+            r"C:\Users\me\Videos\intro.mp4".to_owned(),
+            r"C:\Users\me\songs\a.mp3".to_owned(),
+            r"C:\gone\nowhere.png".to_owned(),
+        ];
+        let found = search(&dir, &missing, 6, 10_000);
+        assert_eq!(found.len(), 2);
+        let to = |from: &str| {
+            found
+                .iter()
+                .find(|(f, _)| f == from)
+                .map(|(_, t)| t.clone())
+                .unwrap()
+        };
+        assert!(to(r"C:\Users\me\Videos\intro.mp4").ends_with("Intro.MP4"));
+        // Two files named a.mp3: the one in a folder named "songs".
+        assert!(to(r"C:\Users\me\songs\a.mp3").contains("songs"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn names_from_any_computer() {
+        assert_eq!(name_of(r"C:\a\b\c.mp4"), "c.mp4");
+        assert_eq!(name_of("/home/a/c.mp4"), "c.mp4");
+        assert_eq!(folder_name_of(r"C:\a\b\c.mp4"), "b");
+    }
 
     #[test]
     fn recent_list_keeps_newest_first_without_repeats() {

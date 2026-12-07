@@ -802,6 +802,18 @@ export function judge(m: Measured, st: Stats = analyze(m)): { verdict: Verdict; 
       'Lumora stopping: src-tauri/src/crashwatch.rs (what stopped, in the log), the log lines before it, and the step that was running.',
     );
 
+  // ----- the guard that starts Lumora again after a crash -----
+  const guard = /the test watchdog could not start: (.*)/.exec(m.rustLog ?? '');
+  if (guard)
+    add(
+      'problem',
+      'App',
+      'The crash guard did not start',
+      `Windows would not start the small helper that opens Lumora again if it stops in the middle of a test (${guard[1]!.trim()}). This test was not affected, but a crash would have ended it.`,
+      'Run the test again after the next update. If it happens again, send the report to the Lumora team.',
+      'The crash guard: src-tauri/src/watchdog.rs (start, launch_flags).',
+    );
+
   // ----- every control, one by one -----
   for (const c of m.controls ?? []) {
     if (c.ok === false)

@@ -6,6 +6,7 @@ import type { Show } from '../engine/types/Show';
 import { SCREENS } from '../components/ScreenSelector';
 import type { Act } from './act';
 import { expectedCloses } from '../problems/watchers';
+import { setLayout, useLayout } from '../engine/layout';
 
 /** Choose which display each screen goes to, and open or close each output. */
 export function OutputsDialog({
@@ -165,11 +166,16 @@ function MultiviewRow({
   }, [client]);
   const mv = show.settings.multiview;
   const set = (p: Partial<typeof mv>) => act({ type: 'setMultiview', multiview: { ...mv, ...p } });
+  const layout = useLayout();
   return (
     <div className="outputs__row">
       <div className="outputs__screen">
         <strong>Multiview</strong>
-        <span>Every input and the screens, for the crew</span>
+        <span>Every input and the screens, for the crew or your second screen</span>
+        <label className="outputs__check" title="While the multiview is open, this screen keeps just the controls">
+          <input type="checkbox" checked={layout.previews === 'multiview'} onChange={(e) => setLayout({ previews: e.target.checked ? 'multiview' : 'here' })} />
+          Pictures only on the multiview
+        </label>
       </div>
       <span className="outputs__mv">
         <select aria-label="Display for the multiview" value={mv.display ?? ''} onChange={(e) => set({ display: e.target.value || null })}>

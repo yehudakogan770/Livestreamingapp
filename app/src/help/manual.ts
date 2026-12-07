@@ -53,7 +53,7 @@ export const MANUAL: Topic[] = [
   {
     id: 'setup',
     title: 'Before the event: setup and saving',
-    keywords: 'event setup save open file new logo name backup',
+    keywords: 'event setup save open file new logo name backup missing files relink locate second screen monitor multiview',
     body: [
       '1. Event → Event setup…: the event’s name and logo, and what the screens show if something breaks.',
       '2. Outputs (bottom bar): choose which screen or projector shows the Live Screen, the Back Screen and the Monitor. A screen shown in a window gets a Full screen button there; on the screen itself, F11 or a double-click does the same and Esc leaves it.',
@@ -61,6 +61,8 @@ export const MANUAL: Topic[] = [
       '3. Speakers… (in the audio mixer): where the sound goes — the stream, the hall speakers, the recording, headphones. Plugging in a feed from the hall’s sound desk? Add it as a Microphone and tick “A feed from the hall’s sound desk”: only the stream and the recording get it.',
       '4. Event → Save event as…: keep everything (inputs, titles, looks, cameras’ settings) in one file. Event → Open event… brings it back next time, and so does double-clicking the event file in Windows.',
       '5. Moving to another computer? Event → Collect event into a folder… copies the event and every video, picture, sound and font it uses into one folder (the files go in its media folder). Copy that folder over and open the event file in it.',
+      '6. Files not on this computer? When an event opens, Lumora looks for them next to the event file and links any it finds. Anything still missing is listed (Event → Find missing files… opens the list again): “Search a folder…” finds them all by name in one go, or “Locate…” picks one file. Every input keeps its settings.',
+      '7. A second computer screen as your monitor: Outputs → Multiview, choose that screen and “Next + On air big, inputs below”, then Open. Tick “Pictures only on the multiview” and the main screen keeps just the controls, with bigger inputs (the Next and On air names and buttons stay). The multiview opens again by itself the next time Lumora starts. (Settings → Arrange the screen has the same choice.)',
       'Tip: Lumora keeps working without the internet. Only streaming and the audience internet link need it.',
     ],
   },

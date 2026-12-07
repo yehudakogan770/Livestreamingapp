@@ -1467,7 +1467,33 @@ function apply(s: Show, a: Action, now: number) {
       return;
     }
     case 'relinkMedia':
+      // Every use of the moved file points at its new place (mirrors media::relink).
+      forEachPath(s, (p) => (p === a.from ? a.to : p));
       return;
+    case 'setCaptions': {
+      const c = structuredClone(a.captions);
+      c.size = Number.isFinite(c.size) ? Math.min(1.6, Math.max(0.6, c.size)) : 1;
+      c.lines = Math.min(3, Math.max(1, Math.round(c.lines)));
+      const code = c.language.trim().toLowerCase();
+      c.language = code === 'auto' || /^[a-z]{2,3}$/.test(code) ? code : 'en';
+      if (c.listen && !s.sources.some((x) => x.id === c.listen)) c.listen = null;
+      s.captions = c;
+      return;
+    }
+    case 'setSpeakerNames': {
+      const sp = structuredClone(a.speakers);
+      const fit = (v: number, lo: number, hi: number, d: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+      sp.channel = Math.min(3, Math.max(0, Math.round(sp.channel)));
+      sp.holdS = fit(sp.holdS, 2, 30, 6);
+      sp.againMin = fit(sp.againMin, 0, 60, 3);
+      const exists = (id: string) => s.sources.some((x) => x.id === id);
+      sp.people = sp.people
+        .filter((x) => exists(x.mic))
+        .map((x) => ({ ...x, name: [...x.name.trim()].slice(0, 80).join(''), title: [...x.title.trim()].slice(0, 80).join('') }));
+      if (sp.titleSource && !exists(sp.titleSource)) sp.titleSource = null;
+      s.speakers = sp;
+      return;
+    }
     case 'setTriggers':
       if (a.triggers.length > 100) throw new Refused({ code: 'invalidValue', field: 'triggers', reason: 'at most 100 triggers' });
       s.triggers = structuredClone(a.triggers).map((t) => {
@@ -1923,6 +1949,25 @@ function pesukimAside(s: Show, now: number) {
     if (aside !== p.aside) {
       p.aside = aside;
       p.asideAt = now;
+    }
+  }
+}
+
+/** Every file path in the show, changed by `f` (mirrors media::for_each_path). */
+function forEachPath(s: Show, f: (p: string) => string) {
+  if (s.event.logo) s.event.logo = f(s.event.logo);
+  for (const st of s.settings.stingers) if (st.path) st.path = f(st.path);
+  for (const src of s.sources) {
+    for (const item of src.playlist?.items ?? []) item.path = f(item.path);
+    const k = src.kind;
+    if (k.type === 'video' || k.type === 'image') {
+      k.path = f(k.path);
+    } else if (k.type === 'countdown') {
+      if (k.logo) k.logo = f(k.logo);
+    } else if (k.type === 'slideshow') {
+      for (const sl of k.slides) if (sl.type === 'image') sl.path = f(sl.path);
+    } else if (k.type === 'logo3d') {
+      if (k.path) k.path = f(k.path);
     }
   }
 }

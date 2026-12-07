@@ -1738,6 +1738,14 @@ select option {
   font-size: 12px;
   color: var(--text-faint);
 }
+.outputs__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-dim, var(--text-faint));
+}
 .outputs__state {
   font-size: 12px;
   color: var(--text-faint);
@@ -2751,6 +2759,14 @@ button.strip__name:hover {
 }
 .mon__fit .mon__screen {
   max-height: none;
+}
+/* The pictures are on the multiview's screen: each monitor keeps its label
+   strip (what is in Next and on air) and its buttons. */
+.stage--nopics .mon__screen {
+  display: none;
+}
+.stage--nopics .mon__fit > .mon__win {
+  width: 100%;
 }
 .mon__foot {
   display: flex;

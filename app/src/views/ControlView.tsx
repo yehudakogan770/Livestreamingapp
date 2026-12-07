@@ -16,6 +16,7 @@ import { PesukimCard } from './PesukimCard';
 import { pesukimTarget } from '../engine/pesukim';
 import { jewishToolsOn } from '../engine/jewishTools';
 import { setLayout, swapped, useLayout, DEFAULT_LAYOUT, type BottomPart, type TopPart } from '../engine/layout';
+import { useMultiviewOpen } from '../engine/multiview';
 import { OverlayBar } from './OverlayBar';
 import { CameraBar } from './CameraBar';
 import { useCommands, type Command } from './commands';
@@ -100,6 +101,10 @@ export function ControlView({
   const [backupOpen, setBackupOpen] = useState<{ input: string | null } | null>(null);
   // Arranging the screen: parts can be swapped and resized (nothing else moves them).
   const layout = useLayout();
+  // The Next and On air pictures can live on the multiview's screen while it
+  // is open: the main screen then keeps the controls, with more room for them.
+  const multiviewOpen = useMultiviewOpen(client, layout.previews === 'multiview');
+  const noPictures = layout.previews === 'multiview' && multiviewOpen;
   const [arranging, setArranging] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   useCommands(
@@ -358,7 +363,7 @@ export function ControlView({
             <MonitorPanel show={show} act={act} />
           ) : (
             <section
-              className="stage"
+              className={`stage${noPictures ? ' stage--nopics' : ''}`}
               style={{ gridTemplateColumns: layout.top.map((p) => (p === 'controls' ? 'var(--centre-w)' : 'minmax(0, 1fr)')).join(' ') }}
             >
               <div className="mon mon--pvw" style={topOrder('next')}>
@@ -692,7 +697,8 @@ function useFitLayout() {
       if (`${chrome}px` !== w.style.getPropertyValue('--mon-chrome')) w.style.setProperty('--mon-chrome', `${chrome}px`);
       // How tall the top must be for the monitors to be as big as their
       // width allows, with the TAKE column `centreW` wide.
-      const monH = (centreW: number) => padV + chrome + Math.max(0, monW + (centre.offsetWidth - centreW) / 2) * (9 / 16);
+      const pics = !stage.classList.contains('stage--nopics');
+      const monH = (centreW: number) => padV + chrome + (pics ? Math.max(0, monW + (centre.offsetWidth - centreW) / 2) * (9 / 16) : 0);
       // The inputs keep room for one whole row of tiles, their pictures the
       // screen's shape (never squeezed to a sliver), up to 42% of the window.
       const grid = w.querySelector<HTMLElement>('.inputs-area__grid');
@@ -722,7 +728,8 @@ function useFitLayout() {
       // Side by side: the card beside the switch buttons (shorter).
       // (the card column starts 28px down, level with the switch buttons)
       const side = Math.max(monH(col * 2 + 10), padV + Math.max(switchH, cardMin + 28));
-      const useSide = cardH > 0 && stacked > room && side < stacked;
+      // (With no pictures, whichever is shorter: the inputs get the room.)
+      const useSide = cardH > 0 && (stacked > room || !pics) && side < stacked;
       // Chosen by hand (Arrange the screen), or worked out from what is shown.
       const fixed = Number(w.dataset.stage);
       // (Never taller than the monitors can use: no empty band under them.)
@@ -854,6 +861,15 @@ function ArrangeBar({ onDone }: { onDone: () => void }) {
             {p === 'left' ? 'Left' : p === 'right' ? 'Right' : 'Hidden'}
           </button>
         ))}
+      </span>
+      <span className="arrange-bar__group" title="While the multiview is open on another screen, the Next and On air pictures are only there">
+        Pictures
+        <button type="button" className="seg" aria-pressed={layout.previews === 'here'} onClick={() => setLayout({ previews: 'here' })}>
+          Here
+        </button>
+        <button type="button" className="seg" aria-pressed={layout.previews === 'multiview'} onClick={() => setLayout({ previews: 'multiview' })}>
+          On the multiview
+        </button>
       </span>
       <button type="button" className="btn" onClick={() => setLayout({ ...DEFAULT_LAYOUT })}>
         Reset

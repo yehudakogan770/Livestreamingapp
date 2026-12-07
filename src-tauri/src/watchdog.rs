@@ -15,17 +15,44 @@ pub fn start(dir: &Path) {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
-    let mut cmd = Command::new(exe);
-    cmd.arg(FLAG).arg(std::process::id().to_string()).arg(dir);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // No window, and not ended with Lumora (that is the point).
-        cmd.creation_flags(0x0800_0000 | 0x0000_0008 | 0x0100_0000);
+    // No window, and not ended with Lumora (that is the point). Leaving
+    // Lumora's job group too where Windows allows it; where it does not
+    // ("Access is denied"), without that.
+    let mut last = None;
+    for flags in launch_flags() {
+        let mut cmd = Command::new(&exe);
+        cmd.arg(FLAG).arg(std::process::id().to_string()).arg(dir);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(flags);
+        }
+        #[cfg(not(windows))]
+        let _ = flags;
+        match cmd.spawn() {
+            Ok(_) => {
+                eprintln!("lumora: the test watchdog started (flags {flags:#x})");
+                return;
+            }
+            Err(e) => last = Some(e),
+        }
     }
-    if let Err(e) = cmd.spawn() {
+    if let Some(e) = last {
         eprintln!("lumora: the test watchdog could not start: {e}");
     }
+}
+
+/// Windows process flags to try, in order: no window + detached + out of
+/// the job group; then no window + detached; then just no window.
+fn launch_flags() -> [u32; 3] {
+    const NO_WINDOW: u32 = 0x0800_0000;
+    const DETACHED: u32 = 0x0000_0008;
+    const BREAKAWAY: u32 = 0x0100_0000;
+    [
+        NO_WINDOW | DETACHED | BREAKAWAY,
+        NO_WINDOW | DETACHED,
+        NO_WINDOW,
+    ]
 }
 
 /// When Lumora was started as the watchdog: the Lumora it watches, and the app's data folder.

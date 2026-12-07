@@ -356,7 +356,75 @@ fn open_event(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    open_event_at(&app, &state, path)
+    open_event_at(&app, &state, path.clone())?;
+    relink_next_to(&app, &path);
+    Ok(())
+}
+
+/// The files the open event uses that are not on this computer.
+#[tauri::command]
+fn missing_media(state: State<'_, AppState>) -> Vec<String> {
+    events::missing(lock(&state).show())
+}
+
+/// What a search for missing files found.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FoundMedia {
+    /// How many were found and linked again.
+    found: usize,
+    /// How many are still missing.
+    still: usize,
+}
+
+/// Looks in a folder (and the folders in it) for the event's missing
+/// files, and points each input at the file where it is now: every
+/// setting of the input stays as it was.
+#[tauri::command]
+async fn find_missing_media(folder: String, app: tauri::AppHandle) -> Result<FoundMedia, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        relink_from(&app, std::path::Path::new(&folder), 12)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+fn relink_from(app: &tauri::AppHandle, folder: &std::path::Path, depth: usize) -> FoundMedia {
+    let state = app.state::<AppState>();
+    let missing = events::missing(lock(&state).show());
+    if missing.is_empty() {
+        return FoundMedia { found: 0, still: 0 };
+    }
+    let found = events::search(folder, &missing, depth, 200_000);
+    for (from, to) in &found {
+        let _ = apply(
+            app,
+            &state,
+            Action::RelinkMedia {
+                from: from.clone(),
+                to: to.clone(),
+            },
+        );
+    }
+    FoundMedia {
+        found: found.len(),
+        still: missing.len() - found.len(),
+    }
+}
+
+/// After an event is opened: its files that are not where they were, but
+/// are next to the event file (an event moved from another computer, with
+/// its folder), are linked again by themselves.
+fn relink_next_to(app: &tauri::AppHandle, event: &str) {
+    if let Some(folder) = std::path::Path::new(event).parent() {
+        let r = relink_from(app, folder, 4);
+        if r.found > 0 {
+            eprintln!(
+                "lumora: {} file(s) found next to the event and linked again",
+                r.found
+            );
+        }
+    }
 }
 
 /// An event file Windows asked Lumora to open (double-clicked, or "Open
@@ -379,6 +447,7 @@ fn open_event_from_windows(app: &tauri::AppHandle, path: String) {
     let state = app.state::<AppState>();
     match open_event_at(app, &state, path.clone()) {
         Ok(()) => {
+            relink_next_to(app, &path);
             let _ = app.emit("event-file-opened", path);
         }
         Err(e) => {
@@ -1847,6 +1916,8 @@ pub fn run() {
             event_files,
             new_event,
             open_event,
+            missing_media,
+            find_missing_media,
             save_event_as,
             remote_status,
             set_remote,
