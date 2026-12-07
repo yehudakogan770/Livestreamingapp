@@ -244,6 +244,25 @@ const CHECKING: Phase[] = ['setup', 'streamStop', 'finish'];
 /** Heavier features, compared with the rest of the show. */
 export const FEATURES: Phase[] = ['background', 'autoframe', 'captions', 'replay'];
 
+/**
+ * An encoder's speed readings, leaving out its first 8 seconds each time it
+ * starts: FFmpeg reports a low speed while it fills up, which is not falling behind.
+ */
+export function settledSpeeds(s: Sample[], of: (x: Sample) => number | null): number[] {
+  const out: number[] = [];
+  let since: number | null = null;
+  for (const x of s) {
+    const v = of(x);
+    if (v === null) {
+      since = null;
+      continue;
+    }
+    since ??= x.t;
+    if (x.t - since >= 8000) out.push(v);
+  }
+  return out;
+}
+
 export function analyze(m: Measured): Stats {
   const s = m.samples;
   // The first seconds of drawing are settling in; speeds start low.
@@ -272,9 +291,9 @@ export function analyze(m: Measured): Stats {
     appMemStart: appMem[0] ?? null,
     appMemEnd: appMem.at(-1) ?? null,
     memGrowthMb: appMem.length >= 2 ? Math.round(avgTail(appMem) - avgHead(appMem) + heapGrowth) : memVals.length >= 2 ? Math.round(heapGrowth) : null,
-    recSpeedMin: round1(min(nums(settled.map((x) => x.recSpeed)))),
-    recSpeedAvg: round1(avg(nums(settled.map((x) => x.recSpeed)))),
-    streamSpeedMin: round1(min(nums(settled.map((x) => x.streamSpeed)))),
+    recSpeedMin: round1(min(settledSpeeds(s, (x) => x.recSpeed))),
+    recSpeedAvg: round1(avg(settledSpeeds(s, (x) => x.recSpeed))),
+    streamSpeedMin: round1(min(settledSpeeds(s, (x) => x.streamSpeed))),
     diskMBps: m.diskMBps === null ? null : Math.round(m.diskMBps),
     baseline: featureStats('cuts', s, (x) => inShow(x) && !FEATURES.includes(x.step)),
     features: FEATURES.map((f) => featureStats(f, s, (x) => x.step === f)).filter((f) => f.fpsAvg !== null),

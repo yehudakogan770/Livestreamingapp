@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { analyze, droppedPct, judge, sortFindings, verdictOf, type Measured } from './verdict';
+import { analyze, droppedPct, settledSpeeds, judge, sortFindings, verdictOf, type Measured } from './verdict';
 import { goodRun, sample } from './testdata';
 
 const titles = (m: Measured) => judge(m).findings.map((f) => f.title);
@@ -148,5 +148,20 @@ describe('notices the test caused on purpose', () => {
   test('an input the backup check took away is listed but never a finding', () => {
     const j = judge(goodRun({ problems: [{ level: 'warning', title: 'Camera 1 is back', at: 1000, expected: true }] }));
     expect(j.findings.some((f) => f.title === 'Camera 1 is back')).toBe(false);
+  });
+});
+
+describe('encoder start-up', () => {
+  test('the first 8 seconds after a stream starts are not judged', () => {
+    const s = [
+      sample(0, { streamSpeed: null }),
+      sample(10_000, { streamSpeed: 0.26 }),
+      sample(14_000, { streamSpeed: 0.8 }),
+      sample(18_000, { streamSpeed: 0.99 }),
+      sample(22_000, { streamSpeed: null }),
+      sample(30_000, { streamSpeed: 0.3 }),
+      sample(40_000, { streamSpeed: 1 }),
+    ];
+    expect(settledSpeeds(s, (x) => x.streamSpeed)).toEqual([0.99, 1]);
   });
 });

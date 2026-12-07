@@ -346,6 +346,8 @@ export function BroadcastProvider({ show, client, children }: { show: Show; clie
       broadcaster.onLost = null;
     };
   }, [broadcaster, onFailure]);
+  /** When the stream's first speed reading came. */
+  const streamSince = useRef<number | null>(null);
   // Running again: forget the failed attempts.
   useEffect(() => {
     if (status.streaming?.speed != null) everLive.current = true;
@@ -463,7 +465,12 @@ export function BroadcastProvider({ show, client, children }: { show: Show; clie
         }
       : null,
   );
-  const slow = status.streaming?.speed != null && status.streaming.speed < 0.93;
+  // FFmpeg reports a low speed for its first seconds while it fills up: that
+  // is not falling behind, so a stream is judged only after 8 seconds.
+  const streamOn = status.streaming?.speed != null;
+  if (!streamOn) streamSince.current = null;
+  else streamSince.current ??= Date.now();
+  const slow = streamOn && status.streaming!.speed! < 0.93 && Date.now() - (streamSince.current ?? 0) >= 8000;
   // The stream falls behind either because the internet can't carry it or
   // because the computer isn't making the pictures fast enough (it was busy):
   // only the first is the internet. A stream to this computer (the test

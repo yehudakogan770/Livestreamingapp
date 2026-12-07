@@ -311,3 +311,56 @@ fn master_volume_and_stream_mute() {
     apply(&mut e, mute(false), 3);
     assert!(!e.show().audio.a.muted);
 }
+
+#[test]
+fn countdown_counts_pauses_adds_and_resets() {
+    let mut e = Engine::new();
+    add(
+        &mut e,
+        "t",
+        SourceKind::Countdown {
+            background: "#000000".into(),
+            logo: None,
+            timer: stage::Countdown::default(),
+        },
+    );
+    let timer = |e: &Engine| match kind(e, "t") {
+        SourceKind::Countdown { timer, .. } => timer.clone(),
+        _ => panic!(),
+    };
+    let t = id("t");
+    apply(&mut e, Action::PauseCountdown { id: t.clone() }, 0);
+    apply(
+        &mut e,
+        Action::SetCountdownRemaining {
+            id: t.clone(),
+            ms: 30_000,
+        },
+        0,
+    );
+    apply(&mut e, Action::StartCountdown { id: t.clone() }, 1_000);
+    assert_eq!(timer(&e).remaining(4_000), 27_000);
+    apply(&mut e, Action::PauseCountdown { id: t.clone() }, 4_000);
+    assert_eq!(timer(&e).remaining(5_500), 27_000, "held while paused");
+    apply(
+        &mut e,
+        Action::AddCountdownTime {
+            id: t.clone(),
+            ms: 60_000,
+        },
+        5_500,
+    );
+    assert_eq!(timer(&e).remaining(5_500), 87_000);
+    apply(
+        &mut e,
+        Action::AddCountdownTime {
+            id: t.clone(),
+            ms: -60_000,
+        },
+        5_500,
+    );
+    assert_eq!(timer(&e).remaining(5_500), 27_000);
+    apply(&mut e, Action::ResetCountdown { id: t }, 5_500);
+    let c = timer(&e);
+    assert_eq!(c.remaining(9_000), c.length_ms, "back to the full time");
+}

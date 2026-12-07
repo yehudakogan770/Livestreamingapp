@@ -443,7 +443,9 @@ pub fn probe(ffmpeg: &Path, file: &Path) -> Result<Probe, String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
+        // No window, and the lowest priority: the check of what was received
+        // runs while the show is still drawing, and must never slow it down.
+        cmd.creation_flags(0x0800_0000 | 0x0000_0040);
     }
     let out = cmd
         .args(probe_args(file))
@@ -460,9 +462,10 @@ pub fn probe(ffmpeg: &Path, file: &Path) -> Result<Probe, String> {
 
 /// `FFmpeg` arguments that decode a whole file to nothing.
 pub fn probe_args(file: &Path) -> Vec<String> {
-    let mut a = s(&["-hide_banner", "-nostdin", "-i"]);
+    // Two threads: it is slower, but leaves the rest of the computer to the show.
+    let mut a = s(&["-hide_banner", "-nostdin", "-threads", "2", "-i"]);
     a.push(file.to_string_lossy().into_owned());
-    a.extend(s(&["-f", "null", "-"]));
+    a.extend(s(&["-threads", "2", "-f", "null", "-"]));
     a
 }
 

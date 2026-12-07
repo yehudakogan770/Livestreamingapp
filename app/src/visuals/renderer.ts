@@ -132,18 +132,38 @@ export function makeRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): Rende
     return o;
   };
   const vs = compile(gl.VERTEX_SHADER, VS);
-  const mk = <N extends string>(fs: string, names: readonly N[]) => {
+  // Where the graphics card can, new scene programs are made in the
+  // background: asking for one before it is done stops everything until it is.
+  const par = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
+  const mk = <N extends string>(fs: string, names: readonly N[], background = false) => {
     const pr = gl.createProgram()!;
-    const f = compile(gl.FRAGMENT_SHADER, fs);
+    const f = background && par ? gl.createShader(gl.FRAGMENT_SHADER)! : compile(gl.FRAGMENT_SHADER, fs);
+    if (background && par) {
+      gl.shaderSource(f, fs);
+      gl.compileShader(f);
+    }
     gl.attachShader(pr, vs);
     gl.attachShader(pr, f);
     gl.bindAttribLocation(pr, 0, 'p');
     gl.linkProgram(pr);
     gl.deleteShader(f);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(pr));
     const U = {} as Record<N, WebGLUniformLocation | null>;
-    for (const n of names) U[n] = gl.getUniformLocation(pr, n);
-    return { pr, U };
+    let done = false;
+    const finish = () => {
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(pr));
+      for (const n of names) U[n] = gl.getUniformLocation(pr, n);
+      done = true;
+    };
+    if (!(background && par)) finish();
+    return {
+      pr,
+      U,
+      /** Made (it finishes it first if `wait`). */
+      ready(wait = false) {
+        if (!done && (wait || gl.getProgramParameter(pr, par!.COMPLETION_STATUS_KHR))) finish();
+        return done;
+      },
+    };
   };
   const SCENE_U = [
     'uRes',
@@ -178,16 +198,24 @@ export function makeRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): Rende
   ] as const;
   // Scene programs by the scenes they hold, least recently used first.
   const scenes = new Map<string, ReturnType<typeof mk<(typeof SCENE_U)[number]>>>();
+  /** The scene program drawn last (shown on while a new one is being made). */
+  let shown: string | null = null;
   const sceneProg = (m0: number, m1: number, m2: number) => {
     const key = `${m0},${m1},${m2}`;
     let p = scenes.get(key);
     if (p) scenes.delete(key);
-    else p = mk(sceneShader(m0, m1, m2), SCENE_U);
+    else p = mk(sceneShader(m0, m1, m2), SCENE_U, true);
     scenes.set(key, p);
+    const last = shown !== null && shown !== key ? scenes.get(shown) : undefined;
+    // Not made yet: the scenes on now carry on for a frame or two.
+    if (!p.ready(!last)) return last!;
+    shown = key;
     if (scenes.size > KEEP) {
       const [old, o] = scenes.entries().next().value!;
-      gl.deleteProgram(o.pr);
-      scenes.delete(old);
+      if (old !== key) {
+        gl.deleteProgram(o.pr);
+        scenes.delete(old);
+      }
     }
     return p;
   };

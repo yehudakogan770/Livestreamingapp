@@ -3,7 +3,7 @@ import type { EngineClient } from '../engine/client';
 import type { ScreenId } from '../engine/types/ScreenId';
 import type { Show } from '../engine/types/Show';
 import type { TransitionKind } from '../engine/types/TransitionKind';
-import { lumaMask, type LumaPattern } from '../engine/luma';
+import { lumaMask, warmLuma, type LumaPattern } from '../engine/luma';
 import { fadeAmount, mixAt, stingerSlot, transitionProgress, BLANK_FADE_MS, type Mix, type Shape } from '../engine/timing';
 import { useNow } from '../engine/useNow';
 import { SafeScreenView, SourceView } from './SourceView';
@@ -26,6 +26,9 @@ export interface Layer {
   /** Added to the layers under it (a crossfade's incoming picture). */
   add?: boolean;
 }
+
+// The masks are made in quiet moments, before the first wipe.
+warmLuma();
 
 /** A luma wipe's mask as CSS. */
 function maskCss(luma: Layer['luma']): CSSProperties {

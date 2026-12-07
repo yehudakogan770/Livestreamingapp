@@ -114,15 +114,40 @@ export function lumaMask(pattern: LumaPattern, p: number): LumaMask | null {
   return m;
 }
 
-/** Works out every pattern's gray picture in quiet moments, so the first luma wipe never has to (the heart takes the longest). */
+/** Decoded mask pictures, kept so the screens never decode one during a wipe. */
+const decoded: HTMLImageElement[] = [];
+
+/**
+ * Makes every pattern's masks, and their pictures for the screens, in quiet
+ * moments, so a luma wipe never has to make one while it runs (each new mask
+ * picture during a wipe cost the screens a frame or two).
+ */
+let warmed = false;
 export function warmLuma(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || warmed) return;
+  warmed = true;
   const all: LumaPattern[] = ['lumaHeart', 'lumaClock', 'lumaCircle', 'lumaSparkle', 'lumaBlinds', 'lumaDiagonal'];
+  const jobs: (() => void)[] = [];
+  for (const p of all) {
+    jobs.push(() => void grid(p));
+    // A few steps at a time, so no quiet moment runs long.
+    for (let s = 0; s <= STEPS; s += 4)
+      jobs.push(() => {
+        for (let k = s; k < Math.min(s + 4, STEPS + 1); k++) {
+          const m = lumaMask(p, k / STEPS);
+          if (!m || typeof Image === 'undefined') continue;
+          const img = new Image();
+          img.src = m.url;
+          img.decode?.().catch(() => undefined);
+          decoded.push(img);
+        }
+      });
+  }
   const idle = (f: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(f, { timeout: 5000 }) : setTimeout(f, 200));
   const next = () => {
-    const p = all.shift();
-    if (!p) return;
-    grid(p);
+    const job = jobs.shift();
+    if (!job) return;
+    job();
     idle(next);
   };
   idle(next);

@@ -195,7 +195,20 @@ export class ProgramCompositor {
   setShow(show: Show): void {
     this.show = show;
     setSetLook(show.event.brand.accent, show.event.name);
+    // A show with stage visuals: get them ready in a quiet moment, so the
+    // first cut to them doesn't stop the picture while they get going.
+    if (this.visuals === null && !this.visualsWarming && show.sources.some((s) => s.kind.type === 'visuals')) {
+      this.visualsWarming = true;
+      const go = () => {
+        if (this.visuals === null && !this.disposed) this.visualsFrame(performance.now());
+      };
+      if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 3000 });
+      else setTimeout(go, 500);
+    }
   }
+  /** The stage visuals are being got ready. */
+  private visualsWarming = false;
+  private disposed = false;
 
   resize(width: number, height: number): void {
     if (this.canvas.width === width && this.canvas.height === height) return;
@@ -204,6 +217,8 @@ export class ProgramCompositor {
   }
 
   dispose(): void {
+    // A warm-up still waiting finds nothing to do.
+    this.disposed = true;
     this.stopSting();
     for (const s of this.show?.sources ?? []) if (s.kind.type === 'camera') fullResolution(this.holder(s.id), s.kind.deviceId, false);
     if (this.visuals) this.visuals.r.dispose();

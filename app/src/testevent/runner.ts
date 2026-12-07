@@ -8,6 +8,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import type { CaptureSettings, CaptureStatus, EngineClient, PerfStats } from '../engine/client';
 import { defaultCountdown } from '../engine/client';
+import { countdownRemaining } from '../engine/timing';
 import { defaultAutoFrame, defaultBackground } from '../engine/chroma';
 import { defaultCredits, parseNames } from '../engine/credits';
 import { defaultLyrics } from '../engine/lyrics';
@@ -34,6 +35,7 @@ import { noteEngine, type EngineMeasured } from './engineReport';
 import { pictureInputs, planInputs, planShow, plannedSeconds, transitions, type PlannedInput, type PlannedStep, type TestEnv, type TestOptions } from './plan';
 import { withTestSession, type SessionApi } from './session';
 import type { Measured, OutputCheck, OutputName, Phase, Probe, Reach, Sample, StepRecord, StreamCheck } from './verdict';
+import { settledSpeeds } from './verdict';
 
 /** What the runner needs from the control window (always the latest). */
 export interface BroadcastApi {
@@ -621,29 +623,47 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
               // Which transitions cost frames (each one's own drops, written down).
               const dropped = () => deps.broadcast()?.frameStats()?.dropped ?? null;
               const slow: string[] = [];
+              const halfway: string[] = [];
               for (const k of transitions(env)) {
                 const ms = k.startsWith('stinger') ? stingerMs(k) || 1000 : 500;
                 const before = dropped();
                 const target = await takeWith(k, ms);
-                await sleep(ms + 400);
+                // Half-way it must really be moving: running, with both pictures drawn.
+                await sleep(ms / 2);
+                if (k !== 'cut' && !k.startsWith('stinger')) {
+                  if (show().screens.live.transition?.kind !== k) throw new Error(`The ${k} transition did not run (it jumped straight over)`);
+                  // Dip and flash pass through one color half-way; the rest show both pictures.
+                  const box = document.querySelector('.mon--pgm [data-screen="live"]');
+                  if (k !== 'dip' && k !== 'flash' && box && box.querySelectorAll('[data-layer]').length < 2) halfway.push(k);
+                }
+                await sleep(ms / 2 + 400);
                 const after = dropped();
                 if (before !== null && after !== null && after - before >= 2) slow.push(`${k} ${after - before}`);
                 if (show().screens.live.program !== target) throw new Error(`After the ${k} transition the wrong input was on air`);
+                const bad = checkProgram(target) && (await sleep(1000), checkProgram(target));
+                if (bad) throw new Error(`After the ${k} transition ${nameOf(target)} was ${bad}`);
                 ok++;
               }
-              note(`${ok} transitions`);
+              note(`${ok} transitions, each running half-way and finished`);
+              if (halfway.length) note(`half-way, only one picture was drawn for: ${halfway.join(', ')}`);
               note(slow.length ? `dropped frames: ${slow.join(', ')}` : 'none dropped frames');
               break;
             }
             case 'tbar': {
-              const target = nextPic(show().screens.live.program);
+              const from = show().screens.live.program;
+              const target = nextPic(from);
               await act({ type: 'setPreview', screen: 'live', sourceId: target });
               for (let v = 1; v <= 10; v++) {
                 await act({ type: 'setTbar', screen: 'live', value: v / 10 });
                 await sleep(150);
+                // Half-way, the picture on air is still the one it started from.
+                if (v === 5 && show().screens.live.program !== from && show().screens.live.preview === target)
+                  throw new Error('The T-bar took the input at half-way');
               }
               await sleep(300);
               if (show().screens.live.program !== target) throw new Error('The T-bar did not put the input on air');
+              const bad = checkProgram(target);
+              if (bad) throw new Error(`After the T-bar ${nameOf(target)} was ${bad}`);
               break;
             }
             case 'names': {
@@ -677,11 +697,43 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
               break;
             }
             case 'countdown': {
-              await act({ type: 'setCountdownRemaining', id: 'test-countdown', ms: 4000 });
-              await act({ type: 'cutTo', screen: 'live', sourceId: 'test-countdown' });
+              const id = 'test-countdown';
+              const timer = () => {
+                const k = show().sources.find((x) => x.id === id)?.kind;
+                return k?.type === 'countdown' ? k.timer : null;
+              };
+              const left = () => {
+                const c = timer();
+                return c ? countdownRemaining(c, Date.now()) : NaN;
+              };
+              // Counting: it goes down at the speed of a clock, and is drawn.
+              await act({ type: 'pauseCountdown', id });
+              await act({ type: 'setCountdownRemaining', id, ms: 30_000 });
+              await act({ type: 'cutTo', screen: 'live', sourceId: id });
+              await act({ type: 'startCountdown', id });
+              await sleep(3000);
+              const ran = 30_000 - left();
+              if (!(ran > 2000 && ran < 4500)) throw new Error(`In 3 seconds the countdown went down ${(ran / 1000).toFixed(1)} s`);
+              const drawn = checkProgram(id);
+              if (drawn) throw new Error(`The countdown was ${drawn}`);
+              // Pause holds it still.
+              await act({ type: 'pauseCountdown', id });
+              const held = left();
+              await sleep(1500);
+              if (Math.abs(left() - held) > 100) throw new Error('The countdown kept going while paused');
+              // Add time, take it away, then go back to the start.
+              await act({ type: 'addCountdownTime', id, ms: 60_000 });
+              if (Math.abs(left() - held - 60_000) > 200) throw new Error('Adding a minute did not add a minute');
+              await act({ type: 'addCountdownTime', id, ms: -60_000 });
+              if (Math.abs(left() - held) > 200) throw new Error('Taking a minute away did not take a minute');
+              await act({ type: 'resetCountdown', id });
+              if (left() !== timer()?.lengthMs) throw new Error('Reset did not go back to the full time');
+              note('counted, paused, added and took away time, and reset');
+              // The end: it reaches zero, shows 0, and takes Next.
+              await act({ type: 'setCountdownRemaining', id, ms: 4000 });
               const after = nextPic(null);
               await act({ type: 'setPreview', screen: 'live', sourceId: after });
-              await act({ type: 'startCountdown', id: 'test-countdown' });
+              await act({ type: 'startCountdown', id });
               await waitFor('the countdown to reach zero and take Next', () => show().screens.live.program === after, 12_000);
               note('reached zero and took Next');
               break;
@@ -870,7 +922,10 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
             case 'blank': {
               await act({ type: 'setBlank', screens: ['live'], value: true });
               await sleep(1200);
+              if (!show().screens.live.blank) throw new Error('Blank did not go black');
               await act({ type: 'setBlank', screens: ['live'], value: false });
+              await sleep(800);
+              if (show().screens.live.blank) throw new Error('Blank did not come back');
               await act({ type: 'fadeToBlack', screen: 'live' });
               await sleep(show().settings.fadeToBlackMs + 600);
               if (!show().screens.live.blank) throw new Error('Fade to black did not go black');
@@ -1206,10 +1261,10 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
         const secs = (Date.now() - streamRun.startedAt) / 1000;
         c.seconds = Math.round(secs);
         if (st && secs > 0) c.avgKbps = ((st.bytes - streamRun.startBytes) * 8) / 1000 / secs;
-        const speeds = samples
-          .filter((x) => x.t >= streamRun.startedAt - t0 + 5000)
-          .map((x) => x.streamSpeed)
-          .filter((x): x is number => x !== null);
+        const speeds = settledSpeeds(
+          samples.filter((x) => x.t >= streamRun.startedAt - t0),
+          (x) => x.streamSpeed,
+        );
         c.minSpeed = speeds.length ? Math.round(Math.min(...speeds) * 100) / 100 : null;
         c.reconnects = captureFailures.filter((f) => f.startsWith('stream')).length;
         if (streamRun.vertical) {
