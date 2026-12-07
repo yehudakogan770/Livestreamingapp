@@ -95,7 +95,13 @@ export function lumoraSteps(invoke: Invoke): Step[] {
             message: `The Add input dialog stayed open (${kind})`,
           });
         }
-        const s = await show();
+        // The show answers a moment after the dialog closes: wait for both inputs.
+        let s = await show();
+        const start = Date.now();
+        while ((!sourceOf(s, 'color') || !sourceOf(s, 'countdown')) && Date.now() - start < 10_000) {
+          await sleep(100);
+          s = await show();
+        }
         check(sourceOf(s, 'color'), 'No Color input in the show');
         check(sourceOf(s, 'countdown'), 'No Countdown input in the show');
         log(`${s.sources.length} inputs`);
