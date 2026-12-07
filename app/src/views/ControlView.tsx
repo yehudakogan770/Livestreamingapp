@@ -370,7 +370,8 @@ export function ControlView({
                 <div className="mon__fit">
                   <div className="mon__win">
                     <div className="mon__screen">
-                      <PreviewView show={show} screen={screen} client={client} />
+                      {/* With the pictures on the multiview, none here: hidden ones would still play every video (stutter). */}
+                      {!noPictures && <PreviewView show={show} screen={screen} client={client} />}
                       {sc.preview === null && <span className="mon__empty">Click an input below to line it up here</span>}
                       {sc.preview !== null && show.noSignal?.includes(sc.preview) && (
                         <span className="mon__nosignal" title="No picture is coming from this input">
@@ -402,7 +403,7 @@ export function ControlView({
                 <div className="mon__fit">
                   <div className="mon__win">
                     <div className="mon__screen">
-                      <ProgramView show={show} screen={screen} client={client} reportDuration />
+                      {!noPictures && <ProgramView show={show} screen={screen} client={client} reportDuration />}
                       {screen === 'back' && show.backFollowsLive && <span className="mon__follow">Following the Live Screen</span>}
                       {sc.program !== null && show.noSignal?.includes(sc.program) && (
                         <span className="mon__nosignal" title="No picture is coming from this input: the audience sees the logo">

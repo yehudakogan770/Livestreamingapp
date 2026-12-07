@@ -155,7 +155,7 @@ export function Multiview({ show, client }: { show: Show; client: EngineClient }
                   </>
                 }
               >
-                <ProgramView show={show} screen={sc} client={client} audience />
+                <ProgramView show={show} screen={sc} client={client} audience reportDuration />
               </Box>
             </div>
           ))}
