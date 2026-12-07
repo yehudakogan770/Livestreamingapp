@@ -25,7 +25,7 @@ import type { Show } from '../engine/types/Show';
 import type { TransitionKind } from '../engine/types/TransitionKind';
 import type { Problem } from '../problems/problems';
 import type { ScreenMeasured, ScreenStill } from './verdict';
-import { peekVision, visionFailed, visionPaused } from '../engine/vision';
+import { peekVision, visionFailed, visionLoading, visionPaused } from '../engine/vision';
 import { scrub } from '../reports/scrub';
 import { PROBE_EVENT, PROBE_RESULT, type ProbeAnswer } from './outputProbe';
 import { refreshEngineInfo, unifiedOn } from '../engine/unified';
@@ -778,9 +778,19 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
                 let looked = 0;
                 let most = 0;
                 let paused = false;
-                const until = Date.now() + s.seconds * 1000 - 3000;
+                const start = Date.now();
+                let until = start + s.seconds * 1000 - 3000;
+                // A slow computer gets up to 30 more seconds to get the models
+                // ready: the show waits for them in the same way.
+                const latest = until + 30_000;
+                let readyAt = 0;
+                let waited = false;
                 while (Date.now() < until) {
                   await sleep(Math.min(500, Math.max(0, until - Date.now())));
+                  if (visionLoading()) {
+                    waited = true;
+                    until = Math.max(until, Math.min(latest, Date.now() + 3000));
+                  } else if (waited) readyAt ||= Date.now();
                   const v = peekVision(cam.id);
                   if (v?.mask) masked = true;
                   if (v && v.lookedAt) {
@@ -790,6 +800,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
                   if (visionPaused()) paused = true;
                 }
                 if (!unifiedOn()) {
+                  if (readyAt - start > 5000) note(`the models took ${Math.round((readyAt - start) / 1000)} s to get ready`);
+                  if (visionLoading()) throw new Error('The person-finding models were still getting ready after 40 seconds.');
                   if (visionFailed()) throw new Error('The person-finding models could not run on this computer.');
                   if (paused) note('paused for a while: the computer was too busy');
                   if (s.kind === 'background') {

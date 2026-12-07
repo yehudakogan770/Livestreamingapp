@@ -32,19 +32,23 @@ const models: { segmenter: Promise<ImageSegmenter | null> | null; detector: Prom
 
 const post = (m: ThreadOut, transfer: Transferable[] = []) => self.postMessage(m, transfer);
 
+// The processor first: on this thread it never holds up the show, it is ready
+// in a second or two, and it leaves the graphics card to the show's own
+// drawing. Setting a model up on the graphics card from here took longer than
+// ten seconds on some computers (or never finished), so it is only the fallback.
 async function make<T>(f: (delegate: 'GPU' | 'CPU') => Promise<T>): Promise<T | null> {
   try {
-    return await f('GPU');
+    return await f('CPU');
   } catch {
     try {
-      return await f('CPU');
+      return await f('GPU');
     } catch {
       return null;
     }
   }
 }
 
-/** The first call sets a model up on the graphics card: done once on a tiny blank picture. */
+/** The first call to a model is the slow one: done once on a tiny blank picture. */
 function blank(): OffscreenCanvas {
   const c = new OffscreenCanvas(64, 64);
   c.getContext('2d')?.fillRect(0, 0, 64, 64);

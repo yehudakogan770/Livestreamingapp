@@ -418,4 +418,6 @@ export const peekVision = (key: string): InputVision | null => shared.get(key)?.
 export const usesVision = (bg: Background | undefined, af: AutoFrame | undefined) => (bg?.mode ?? 'keep') !== 'keep' || !!af?.enabled;
 
 /** The models can't run on this computer (shown to the operator). */
+/** A model was asked for and is still getting ready on its thread. */
+export const visionLoading = () => (asked.segmenter && !tried.segmenter) || (asked.detector && !tried.detector);
 export const visionFailed = () => failed || (tried.segmenter && !loaded.segmenter) || (tried.detector && !loaded.detector);
