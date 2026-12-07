@@ -2,6 +2,7 @@
 // running (progress, what is happening, Stop), and shows the report.
 
 import { getVersion } from '@tauri-apps/api/app';
+import { sendTeamReport } from './teamReports';
 import { invoke } from '@tauri-apps/api/core';
 import { ClipboardCheck, Copy, FileText, FolderOpen, Send, Square, X } from 'lucide-react';
 import { BrandMark } from '../components/Logo';
@@ -385,6 +386,17 @@ function Report({ data, markdown, json, onClose }: { data: ReportData; markdown:
   useEffect(() => {
     void save();
   }, [save]);
+  // The Lumora team's own tests also go straight to the team (once).
+  useEffect(() => {
+    void sendTeamReport({
+      name: reportName(new Date(data.meta.startedAt)),
+      version: data.meta.appVersion ?? '',
+      kind: 'finished',
+      markdown,
+      json,
+      log: data.measured.rustLog ?? '',
+    });
+  }, [data, markdown, json]);
   const openIt = (reveal: boolean) => saved && void invoke('test_event_open_report', { path: saved.markdown, reveal }).catch(fail);
   const copy = () =>
     void navigator.clipboard.writeText(markdown).then(

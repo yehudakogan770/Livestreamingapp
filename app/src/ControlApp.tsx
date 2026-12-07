@@ -4,7 +4,7 @@
 import { useEventFonts } from './engine/fonts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dataValues } from './engine/data';
-import { appReady, baseName, createEngineClient, type EventFiles, type RemoteStatus } from './engine/client';
+import { appReady, baseName, createEngineClient, isInsideLumora, type EventFiles, type RemoteStatus } from './engine/client';
 import { useShow } from './engine/useShow';
 import type { ScreenId } from './engine/types/ScreenId';
 import { TitleBar, type MenuItem, type Tool } from './components/TitleBar';
@@ -42,7 +42,8 @@ import { SoundProvider } from './audio/SoundContext';
 import { StageContext } from './engine/CountdownContext';
 import { openProblemReport, ReportingHost, useErrorReports } from './reports/ReportUI';
 import { openSystemCheck, SystemCheckHost } from './syscheck/SystemCheck';
-import { openTestEvent, TestEventHost } from './testevent/host';
+import { gatherTestFiles, openTestEvent, TestEventHost } from './testevent/host';
+import { setTeamAccount } from './testevent/teamReports';
 import { EngineSettingsHost, openEngineSettings } from './views/engineHost';
 import { SeatFeed } from './seats/SeatFeed';
 import { ProHardwareHost, openAtemSettings, openCardOutput } from './views/proHost';
@@ -267,6 +268,8 @@ function ControlApp() {
   );
   // The Lumora team's account sees every tool, the Jewish ones too (set before anything asks).
   setAdminSeesAll(!!access?.admin);
+  // Test event reports from the team's own account also go to the team.
+  setTeamAccount(!!access?.admin);
   const jewishOn = jewishToolsOn(show, jewish);
   const menus = useMemo(() => {
     const event: MenuItem[] = [
@@ -368,6 +371,15 @@ function ControlApp() {
         hint: 'Lumora runs a whole event by itself and tells you if this computer is ready (your event is kept safe)',
         onClick: openTestEvent,
       },
+      ...(isInsideLumora()
+        ? [
+            {
+              label: 'Gather test files for help…',
+              hint: 'The newest test reports, the screen recording and Lumora’s log, in one zip on your Desktop',
+              onClick: gatherTestFiles,
+            },
+          ]
+        : []),
       ...(access
         ? [
             null,

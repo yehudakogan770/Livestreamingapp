@@ -43,6 +43,10 @@ sysinfo = { version = "0.33", default-features = false, features = ["system", "d
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
+# One zip of the test files to send for help (stored, not compressed: the
+# video is already compressed and the logs are small).
+zip = { version = "4", default-features = false }
+
 # Web page inputs are captured with the Windows Graphics Capture API.
 [target.'cfg(windows)'.dependencies]
 windows-capture = "2"

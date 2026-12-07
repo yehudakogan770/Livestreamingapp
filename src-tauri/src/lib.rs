@@ -1745,6 +1745,7 @@ pub fn run() {
             testevent::test_event_journal,
             testevent::test_event_journal_done,
             testevent::test_event_cut_short,
+            testevent::test_event_gather_files,
             testevent::test_event_media,
             testevent::test_event_disk_speed,
             testevent::test_event_free_space,

@@ -2381,6 +2381,7 @@ dependencies = [
  "windows-capture",
  "windows-core 0.62.2",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 // Settings → Run a test event…: opened from any menu. The window itself (and
 // the test runner) is loaded the first time it opens.
 
+import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { lazyPart } from '../components/lazyPart';
@@ -23,10 +24,27 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
+// ---- one zip of the test files, for help ----
+let tell: ((s: string) => void) | null = null;
+/** Settings → Gather test files for help…: the newest reports, the screen recording and Lumora's log in one zip on the Desktop. */
+export function gatherTestFiles(): void {
+  tell?.('Putting the test files together…');
+  void invoke<string>('test_event_gather_files').then(
+    (path) => tell?.(`Saved on your Desktop: ${path.split(/[\\/]/).pop() ?? path}`),
+    (e: unknown) => tell?.(String(e)),
+  );
+}
+
 /** Lives inside the control window's providers; shows the window when asked. */
 export function TestEventHost({ show, client }: { show: Show; client: EngineClient }) {
   const isOpen = useSyncExternalStore(subscribe, () => open);
   const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    tell = setNotice;
+    return () => {
+      tell = null;
+    };
+  }, []);
   useEffect(() => {
     if (!isInsideLumora()) return;
     void invoke<boolean>('test_event_restored_at_start')
@@ -36,6 +54,8 @@ export function TestEventHost({ show, client }: { show: Show; client: EngineClie
     void invoke<{ json: string; log: string }[]>('test_event_cut_short')
       .then(async (left) => {
         const { cutShortMarkdown, parseJournal } = await import('./cutShort');
+        const { sendTeamReport } = await import('./teamReports');
+        const version = await getVersion().catch(() => '');
         for (const { json, log } of left) {
           const j = parseJournal(json);
           if (!j) continue;
@@ -45,7 +65,8 @@ export function TestEventHost({ show, client }: { show: Show; client: EngineClie
             markdown,
             json: JSON.stringify({ ...j, log }, null, 1),
           }).catch(() => null);
-          if (saved) setNotice(`The last test event stopped before it finished. A report on how far it got is in Documents › Lumora › Test reports.`);
+          const sent = await sendTeamReport({ name: `${j.name} (cut short)`, version, kind: 'cut_short', markdown, json: JSON.stringify({ ...j, log }), log });
+          if (saved || sent) setNotice(`The last test event stopped before it finished. A report on how far it got is in Documents › Lumora › Test reports.`);
         }
       })
       .catch(() => {});

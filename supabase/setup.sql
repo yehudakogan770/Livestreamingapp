@@ -11,7 +11,8 @@
 -- apps (at the end; the same as update-9-sign-in-settings.sql) and the
 -- Planner's show day and production tools (at the end; the same as
 -- update-10-planner-pro.sql) and event web pages (at the end; the same as
--- update-11-event-pages.sql).
+-- update-11-event-pages.sql) and the Lumora team's test event reports (at
+-- the end; the same as update-12-test-reports.sql).
 -- Afterwards, run update-3-reports.sql too (error reports and "Report a
 -- problem").
 --
@@ -3212,3 +3213,61 @@ as $$
 $$;
 revoke execute on function public.my_event_pages() from public, anon;
 grant execute on function public.my_event_pages() to authenticated;
+
+-- ---- Test event reports (the same as update-12-test-reports.sql) ----
+-- See update-12-test-reports.sql for what it does and who may do what.
+create table if not exists public.test_reports (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  user_id uuid default auth.uid() references auth.users on delete set null,
+  -- The report's name, e.g. "Lumora test report 2026-12-07 00.08 (cut short)".
+  name text not null check (length(name) between 1 and 200),
+  version text not null default '' check (length(version) <= 40),
+  -- finished: the test ran to its end (or was stopped); cut_short: Lumora stopped partway.
+  kind text not null check (kind in ('finished', 'cut_short')),
+  markdown text not null default '' check (length(markdown) <= 600000),
+  json text not null default '' check (length(json) <= 4000000),
+  log text not null default '' check (length(log) <= 300000)
+);
+
+create index if not exists test_reports_created on public.test_reports (created_at desc);
+
+alter table public.test_reports enable row level security;
+
+drop policy if exists "team sends test reports" on public.test_reports;
+create policy "team sends test reports" on public.test_reports
+  for insert to authenticated
+  with check (user_id = auth.uid() and public.is_admin());
+
+drop policy if exists "team reads test reports" on public.test_reports;
+create policy "team reads test reports" on public.test_reports
+  for select to authenticated
+  using (public.is_admin());
+
+drop policy if exists "team deletes test reports" on public.test_reports;
+create policy "team deletes test reports" on public.test_reports
+  for delete to authenticated
+  using (public.is_admin());
+
+revoke all on public.test_reports from anon, authenticated;
+grant insert (name, version, kind, markdown, json, log) on public.test_reports to authenticated;
+grant select, delete on public.test_reports to authenticated;
+
+-- Who sent it is always the account sending; at most 40 a day (a test takes
+-- minutes to hours, so far fewer are ever sent).
+create or replace function public.test_report_limit() returns trigger
+  language plpgsql security definer set search_path = public
+as $$
+begin
+  new.user_id := auth.uid();
+  if (select count(*) from public.test_reports
+      where user_id = auth.uid() and created_at > now() - interval '1 day') >= 40 then
+    raise exception 'Too many test reports from this account today.';
+  end if;
+  return new;
+end
+$$;
+
+drop trigger if exists test_report_limit on public.test_reports;
+create trigger test_report_limit before insert on public.test_reports
+  for each row execute function public.test_report_limit();

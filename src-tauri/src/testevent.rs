@@ -1202,3 +1202,123 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// What one zip for help holds: Lumora's log, the newest test reports and
+/// the newest test's screen recording (when not too big to send).
+const GATHER_REPORTS: usize = 6;
+const GATHER_VIDEO_MAX: u64 = 3_000_000_000;
+
+/// Puts the files to send for help in one zip at `out`; the names put in.
+fn gather_into(app_dir: &Path, reports: &Path, out: &Path) -> Result<Vec<String>, String> {
+    use std::io::Write;
+    let newest = |want_dir: bool| -> Vec<(std::time::SystemTime, PathBuf)> {
+        let mut v: Vec<_> = std::fs::read_dir(reports)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let m = e.metadata().ok()?;
+                (m.is_dir() == want_dir).then_some(())?;
+                Some((m.modified().ok()?, e.path()))
+            })
+            .collect();
+        v.sort_by_key(|x| std::cmp::Reverse(x.0));
+        v
+    };
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    for name in [crate::rustlog::FILE, crate::rustlog::OLD_FILE] {
+        let p = app_dir.join(name);
+        if p.is_file() {
+            files.push((name.to_owned(), p));
+        }
+    }
+    for (_, p) in newest(false)
+        .into_iter()
+        .filter(|(_, p)| p.extension().is_some_and(|x| x == "md" || x == "json"))
+        .take(GATHER_REPORTS)
+    {
+        if let Some(n) = p.file_name().and_then(|n| n.to_str()) {
+            files.push((n.to_owned(), p.clone()));
+        }
+    }
+    if let Some((_, dir)) = newest(true).into_iter().find(|(_, p)| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(" screen"))
+    }) {
+        let video = dir.join("screen.mp4");
+        if std::fs::metadata(&video).is_ok_and(|m| m.len() <= GATHER_VIDEO_MAX) {
+            files.push(("screen.mp4".to_owned(), video));
+        }
+    }
+    if files.is_empty() {
+        return Err("There are no test files yet. Run a test event first.".to_owned());
+    }
+    let part = out.with_extension("zip.part");
+    let made = (|| -> Result<(), Box<dyn std::error::Error>> {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&part)?);
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .large_file(true);
+        for (name, path) in &files {
+            zip.start_file(name.as_str(), opts)?;
+            std::io::copy(&mut std::fs::File::open(path)?, &mut zip)?;
+        }
+        zip.finish()?.flush()?;
+        Ok(())
+    })();
+    if let Err(e) = made {
+        let _ = std::fs::remove_file(&part);
+        return Err(format!("The files could not be put together: {e}"));
+    }
+    std::fs::rename(&part, out).map_err(|e| format!("The files could not be saved: {e}"))?;
+    Ok(files.into_iter().map(|(n, _)| n).collect())
+}
+
+/// Everything to send for help after a test, in one zip on the Desktop,
+/// shown in its folder.
+#[tauri::command]
+pub async fn test_event_gather_files(app: tauri::AppHandle) -> Result<String, String> {
+    let reports = reports_folder(&app)?;
+    let app_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let desktop = app.path().desktop_dir().unwrap_or_else(|_| reports.clone());
+    let out = desktop.join("Lumora files for help.zip");
+    let out2 = out.clone();
+    tauri::async_runtime::spawn_blocking(move || gather_into(&app_dir, &reports, &out2))
+        .await
+        .map_err(|e| e.to_string())??;
+    let _ = open_command(&out, true).spawn();
+    Ok(out.display().to_string())
+}
+
+#[cfg(test)]
+mod gather_tests {
+    use super::*;
+
+    #[test]
+    fn one_zip_holds_the_log_the_newest_reports_and_the_screen() {
+        let base = std::env::temp_dir().join(format!("lumora-gather-{}", std::process::id()));
+        let (app, reports) = (base.join("app"), base.join("reports"));
+        std::fs::create_dir_all(reports.join("Test A screen")).unwrap();
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join(crate::rustlog::FILE), "lumora: started").unwrap();
+        std::fs::write(reports.join("Test A (cut short).md"), "# cut short").unwrap();
+        std::fs::write(reports.join("Test A screen").join("screen.mp4"), b"video").unwrap();
+        let out = base.join("help.zip");
+        let names = gather_into(&app, &reports, &out).unwrap();
+        assert_eq!(
+            names,
+            ["lumora-log.txt", "Test A (cut short).md", "screen.mp4"]
+        );
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+        assert_eq!(z.len(), 3);
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("lumora-log.txt").unwrap(), &mut s).unwrap();
+        assert_eq!(s, "lumora: started");
+        // Nothing yet: said plainly.
+        let empty = base.join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        assert!(gather_into(&empty, &empty, &base.join("x.zip")).is_err());
+        let _ = std::fs::remove_dir_all(base);
+    }
+}
