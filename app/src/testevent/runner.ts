@@ -224,6 +224,30 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
   /** Inputs the test took away on purpose (the backup lineup): their notices are expected. */
   const pretendLost = new Set<string>();
   const logMark = await call<number>('test_event_log_mark').catch(() => null);
+  const reportName = deps.name ?? `Lumora test report ${new Date(t0).toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}`;
+  // Kept on disk every few seconds, so a test the app crashed in still gets a
+  // report (made at the next start, from this and the app's own log).
+  let journaledAt = 0;
+  const journal = () => {
+    journaledAt = at();
+    const json = JSON.stringify({
+      kind: 'lumora-test-journal',
+      name: reportName,
+      startedAt: t0,
+      writtenAt: Date.now(),
+      logMark,
+      current,
+      phase,
+      plannedMs,
+      steps: steps.slice(-300),
+      samples: samples.slice(-900),
+      problems: [...seenProblems.values()].slice(-100),
+      captureFailures: captureFailures.slice(-50),
+      console: consoleLines.slice(-80),
+      screenFile: screen?.file ?? null,
+    });
+    call('test_event_journal', { name: reportName, json }).catch(() => {});
+  };
 
   const progress = () =>
     deps.onProgress({ done: Math.min(0.99, at() / plannedMs), elapsedMs: at(), plannedMs, current, steps: [...steps], sample: samples.at(-1) ?? null });
@@ -366,6 +390,7 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
           if (f.session >= firstSession && !captureFailures.includes(line)) captureFailures.push(line);
         }
         progress();
+        if (at() - journaledAt >= 5000) journal();
       } catch {
         // Measuring must never stop the test.
       }
@@ -426,7 +451,7 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
   // The whole screen is recorded from the very start, so a glitch the numbers
   // miss (a window flashing, the picture jumping) can be seen afterwards.
   if (opts.screen !== false && env.ffmpeg) {
-    const name = deps.name ?? `Lumora test report ${new Date(t0).toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}`;
+    const name = reportName;
     screen = { folder: null, file: null, bytes: 0, startedAt: 0, sheetSeconds: SHEET_SECONDS, everySeconds: SHEET_EVERY_S, sheets: [], jumps: [], errors: [] };
     try {
       const s = await call<{ folder: string; file: string; startedAt: number }>('test_event_screen_start', { name, maxS: Math.round(plannedMs / 1000) + 900 });
@@ -1397,6 +1422,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
 
   sampling = false;
   await sampleLoop;
+  // The test ended by itself: nothing to recover at the next start.
+  await call('test_event_journal_done', { name: reportName }).catch(() => {});
   const rustLog = logMark === null ? null : await call<string>('test_event_log_since', { offset: logMark }).catch(() => null);
   if (screen?.file) {
     current = 'Making stills from the screen recording';

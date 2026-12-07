@@ -69,7 +69,22 @@ pub fn mark(dir: &Path) -> u64 {
 
 /// What was written to the log after `offset`, at most the last `max` bytes.
 pub fn since(dir: &Path, offset: u64, max: u64) -> String {
-    let Ok(mut f) = std::fs::File::open(path(dir)) else {
+    since_in(&path(dir), offset, max)
+}
+
+/// What came after `offset` when Lumora last ran: the log was started again
+/// at this start if it had grown big (then the older lines are in the old file).
+pub fn since_last_run(dir: &Path, offset: u64, max: u64) -> String {
+    if mark(dir) < offset {
+        let old = since_in(&dir.join(OLD_FILE), offset, max);
+        let now = since_in(&path(dir), 0, max);
+        return format!("{old}{now}");
+    }
+    since(dir, offset, max)
+}
+
+fn since_in(file: &Path, offset: u64, max: u64) -> String {
+    let Ok(mut f) = std::fs::File::open(file) else {
         return String::new();
     };
     let len = f.metadata().map_or(0, |m| m.len());

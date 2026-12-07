@@ -111,7 +111,8 @@ describe('stopping the test', () => {
     // Lumora's own log is marked before the test and read after it.
     expect(calls[0]).toBe('test_event_log_mark');
     expect(calls).toContain('test_event_log_since');
-    const own = calls.filter((c) => !c.startsWith('test_event_log_') && !c.startsWith('test_event_screen_'));
+    expect(calls).toContain('test_event_journal_done');
+    const own = calls.filter((c) => !c.startsWith('test_event_log_') && !c.startsWith('test_event_screen_') && !c.startsWith('test_event_journal'));
     expect(own[0]).toBe('test_event_begin');
     expect(own).toContain('test_event_end');
     expect(own.at(-1)).toBe('test_event_cleanup');

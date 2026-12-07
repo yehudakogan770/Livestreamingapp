@@ -32,6 +32,23 @@ export function TestEventHost({ show, client }: { show: Show; client: EngineClie
     void invoke<boolean>('test_event_restored_at_start')
       .then((r) => r && setNotice('A test event was cut short last time. Your event has been put back exactly as it was.'))
       .catch(() => {});
+    // A test Lumora closed or crashed in: its report is made now, from what it saved on the way.
+    void invoke<{ json: string; log: string }[]>('test_event_cut_short')
+      .then(async (left) => {
+        const { cutShortMarkdown, parseJournal } = await import('./cutShort');
+        for (const { json, log } of left) {
+          const j = parseJournal(json);
+          if (!j) continue;
+          const markdown = cutShortMarkdown(j, log);
+          const saved = await invoke<{ markdown: string }>('test_event_save_report', {
+            name: `${j.name} (cut short)`,
+            markdown,
+            json: JSON.stringify({ ...j, log }, null, 1),
+          }).catch(() => null);
+          if (saved) setNotice(`The last test event stopped before it finished. A report on how far it got is in Documents › Lumora › Test reports.`);
+        }
+      })
+      .catch(() => {});
   }, []);
   useEffect(() => {
     if (!notice) return;

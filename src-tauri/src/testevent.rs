@@ -408,6 +408,84 @@ pub fn test_event_restored_at_start() -> bool {
     RESTORED_AT_START.swap(false, Ordering::SeqCst)
 }
 
+/// The test's running record while it runs, next to the reports: if Lumora
+/// closes in the middle (a crash), the next start makes a report from it.
+fn journal_path(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
+    Ok(reports_folder(app)?.join(format!("{} {JOURNAL_END}", te::safe_name(name))))
+}
+
+const JOURNAL_END: &str = "unfinished.json";
+
+/// Keeps the test's record so far (replaced every few seconds).
+#[tauri::command]
+pub fn test_event_journal(name: String, json: String, app: tauri::AppHandle) -> Result<(), String> {
+    if json.len() > 8_000_000 {
+        return Err("The record is too big".to_owned());
+    }
+    let p = journal_path(&app, &name)?;
+    if let Some(dir) = p.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    // Written beside it, then swapped in: a crash mid-write keeps the last whole one.
+    let tmp = p.with_extension("json.part");
+    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
+}
+
+/// The test finished (or was stopped): its running record is not needed.
+#[tauri::command]
+pub fn test_event_journal_done(name: String, app: tauri::AppHandle) {
+    if let Ok(p) = journal_path(&app, &name) {
+        let _ = std::fs::remove_file(&p);
+        let _ = std::fs::remove_file(p.with_extension("json.part"));
+    }
+}
+
+/// A test that was cut short: its record, and Lumora's log from then on.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CutShort {
+    pub json: String,
+    pub log: String,
+}
+
+/// Tests cut short last time (Lumora closed in the middle). Each record is
+/// handed over once: it is removed as it is read.
+#[tauri::command]
+pub fn test_event_cut_short(app: tauri::AppHandle, state: State<'_, AppState>) -> Vec<CutShort> {
+    let Ok(dir) = reports_folder(&app) else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for e in entries.flatten() {
+        let p = e.path();
+        let is_journal = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(JOURNAL_END));
+        if !is_journal {
+            continue;
+        }
+        let Ok(json) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        let _ = std::fs::remove_file(&p);
+        // The log mark the test noted, so the lines from the crash come with it
+        // (the log starts again in a new file only past 4 MB).
+        let mark = serde_json::from_str::<serde_json::Value>(&json)
+            .ok()
+            .and_then(|v| v.get("logMark").and_then(serde_json::Value::as_u64));
+        let log = mark.map_or_else(String::new, |m| {
+            crate::rustlog::since_last_run(&state.dir, m, 60_000)
+        });
+        out.push(CutShort { json, log });
+    }
+    out
+}
+
 fn test_folder(folder: &str) -> Result<PathBuf, String> {
     let p = PathBuf::from(folder);
     if te::is_test_folder(&p) {
