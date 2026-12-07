@@ -210,11 +210,11 @@ export function CountdownMini({ show, act, screen, onPutInNext }: { show: Show; 
       setPlace({ top, left, width, maxHeight: vh - top - 8 });
     };
     put();
-    const ro = new ResizeObserver(put);
-    if (pop.current) ro.observe(pop.current);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(put);
+    if (pop.current) ro?.observe(pop.current);
     window.addEventListener('resize', put);
     return () => {
-      ro.disconnect();
+      ro?.disconnect();
       window.removeEventListener('resize', put);
     };
   }, [open, has]);
@@ -257,7 +257,7 @@ export function CountdownMini({ show, act, screen, onPutInNext }: { show: Show; 
   return (
     <div className="cdm" aria-label="Countdown">
       <div className="cdm__row" ref={row}>
-        {tag && <b className={`cd__tag cd__tag--${target.where}`}>{tag}</b>}
+        {tag && !open && <b className={`cd__tag cd__tag--${target.where}`}>{tag}</b>}
         <Timer className="cdm__icon" aria-hidden="true" />
         <span className="cdm__name" title={c.label || name}>
           {c.label || name}
