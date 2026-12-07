@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, Pause, Play, RotateCcw, Timer } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useRef, useState } from 'react';
+import { usePopPanel } from './popPanel';
 import { createPortal } from 'react-dom';
 import type { ScreenId } from '../engine/types/ScreenId';
 import type { Show } from '../engine/types/Show';
@@ -188,53 +189,8 @@ export function CountdownMini({ show, act, screen, onPutInNext }: { show: Show; 
   const [typing, setTyping] = useState<string | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<CSSProperties>({ visibility: 'hidden' });
   const has = !!(target && c);
-  // The whole card opens over the page, full size, just under (or over) this
-  // line: squeezed into the room under the switcher it was tiny and scrolled.
-  useLayoutEffect(() => {
-    if (!open || !has) return;
-    const put = () => {
-      const box = row.current?.getBoundingClientRect();
-      const h = pop.current?.offsetHeight ?? 0;
-      if (!box) return;
-      // The window's text size zooms the page: measure in its own pixels.
-      const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-      const r = { left: box.left / z, top: box.top / z, bottom: box.bottom / z, width: box.width / z };
-      const vw = window.innerWidth / z;
-      const vh = window.innerHeight / z;
-      const width = Math.max(r.width, 340);
-      const left = Math.min(Math.max(8, r.left), vw - width - 8);
-      const below = vh - r.bottom - 12;
-      const top = h <= below || below >= r.top ? r.bottom + 4 : Math.max(8, r.top - 4 - h);
-      setPlace({ top, left, width, maxHeight: vh - top - 8 });
-    };
-    put();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(put);
-    if (pop.current) ro?.observe(pop.current);
-    window.addEventListener('resize', put);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener('resize', put);
-    };
-  }, [open, has]);
-  useEffect(() => {
-    if (!open) return;
-    // A dialog opened from the card (Set up) keeps it open behind it.
-    const dialogUp = () => !!document.querySelector('.modal');
-    const down = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (dialogUp() || pop.current?.contains(t) || row.current?.contains(t)) return;
-      setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && !dialogUp() && setOpen(false);
-    window.addEventListener('pointerdown', down, true);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('keydown', key);
-    };
-  }, [open]);
+  const place = usePopPanel(open, setOpen, row, pop, has);
   if (!target || !c)
     return onPutInNext ? (
       <button

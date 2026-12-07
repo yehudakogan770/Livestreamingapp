@@ -1,5 +1,7 @@
-import { Clapperboard, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ChevronDown, ChevronUp, Clapperboard, Pause, Play, SkipBack, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { usePopPanel } from './popPanel';
 import { FontPicker } from '../components/FontPicker';
 import type { Credits } from '../engine/types/Credits';
 import type { ScreenId } from '../engine/types/ScreenId';
@@ -26,6 +28,59 @@ export function creditsTarget(show: Show, screen: ScreenId): { id: string; where
     if (id && k?.type === 'credits') return { id, where, c: k };
   }
   return null;
+}
+
+/**
+ * Credits in one line under the switcher (beside the timer's line): what
+ * they are doing, back to the top, play / pause; the arrow opens every
+ * control full size over the page.
+ */
+export function CreditsMini({ show, act, screen }: { show: Show; act: Act; screen: ScreenId }) {
+  const target = creditsTarget(show, screen);
+  const now = useNow(false, 500);
+  const [open, setOpen] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const place = usePopPanel(open, setOpen, row, pop, !!target);
+  if (!target) return null;
+  const { id, c, where } = target;
+  const pages = c.mode === 'pages' ? creditsPage(c, now) : null;
+  const doing = !c.playing ? 'paused' : c.mode === 'roll' ? 'rolling' : c.mode === 'pages' ? `page ${pages!.page + 1} of ${pages!.pages}` : 'wall';
+  const name = show.sources.find((s) => s.id === id)?.name ?? 'Credits';
+  return (
+    <div className="cdm cdm--credits" aria-label="Credits">
+      <div className="cdm__row" ref={row}>
+        {!open && <b className={`cd__tag cd__tag--${where}`}>{where === 'next' ? 'NEXT' : 'ON AIR'}</b>}
+        <Clapperboard className="cdm__icon" aria-hidden="true" />
+        <span className="cdm__name" title={`${name} · ${c.names.length} names`}>
+          {where === 'next' ? name : `${name} · ${doing}`}
+        </span>
+        <button
+          type="button"
+          className="btn btn--small"
+          aria-label="Back to the top"
+          title="Back to the top"
+          onClick={() => act({ type: 'creditsRestart', id })}
+        >
+          <SkipBack aria-hidden="true" />
+        </button>
+        <button type="button" className="btn btn--small" onClick={() => act({ type: 'creditsPlay', id, value: !c.playing })}>
+          {c.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          {c.playing ? 'Pause' : 'Play'}
+        </button>
+        <button type="button" className="btn btn--small" aria-expanded={open} aria-label="All credits controls" onClick={() => setOpen(!open)}>
+          {open ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+        </button>
+      </div>
+      {open &&
+        createPortal(
+          <div ref={pop} className="cdm__pop" style={place} role="dialog" aria-label="All credits controls">
+            <CreditsCard show={show} act={act} screen={screen} />
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
 }
 
 /** Credits, run live: play / pause, back to the top, faster / slower, and the names. */

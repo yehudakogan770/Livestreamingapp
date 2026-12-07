@@ -3011,13 +3011,41 @@ button.strip__name:hover {
   font-size: 12px;
 }
 
+/* Two one-line controls at once (the credits and the timer): one box with a
+   line between them, a little tighter, so both lines fit under the switcher. */
+.centre__more:has(> .cdm + .cdm) {
+  gap: 0;
+}
+.centre__more > .cdm:has(+ .cdm) {
+  border-bottom-color: #262626;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.centre__more > .cdm + .cdm {
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.centre__more:has(> .cdm + .cdm) > .cdm {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.control__work .centre__more:has(> .cdm + .cdm) .cdm__row > .btn,
+.control__work .centre__more:has(> .cdm + .cdm) .cdm__row > .cdm__time {
+  height: 26px;
+  min-height: 0;
+}
+.centre__more:has(> .cdm + .cdm) .cdm__row > .cd__tag {
+  white-space: nowrap;
+}
+
 /* Side by side, the countdown alone in its column: it fills the column (a
    big time to read across the room, the buttons under it), no empty space. */
-.control__work.is-side .centre__more > .cdm:only-child:not(:has(.cdm__row + *)) {
+.control__work.is-side .centre__more > .cdm:not(.cdm--credits):only-child:not(:has(.cdm__row + *)) {
   flex: 1 1 auto;
   padding: 8px;
 }
-.control__work.is-side .centre__more > .cdm:only-child:not(:has(.cdm__row + *)) > .cdm__row {
+.control__work.is-side .centre__more > .cdm:not(.cdm--credits):only-child:not(:has(.cdm__row + *)) > .cdm__row {
   flex: 1 1 auto;
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;

@@ -28,7 +28,7 @@ import { macroRecorder } from '../macros/macros';
 import { useMacroKeys } from '../macros/useMacroKeys';
 import { useCopying } from '../engine/copying';
 import { snapshot, snapshotName } from '../broadcast/snapshot';
-import { CreditsCard } from './CreditsCard';
+import { CreditsMini } from './CreditsCard';
 import { SlideshowCard } from './SlideshowCard';
 import { Mixer } from './Mixer';
 import { PresetsPanel } from './PresetsPanel';
@@ -327,7 +327,7 @@ export function ControlView({
     card === 'slideshow' ? (
       <SlideshowCard key={card} show={show} act={act} screen={screen} client={client} />
     ) : card === 'credits' ? (
-      <CreditsCard key={card} show={show} act={act} screen={screen} />
+      <CreditsMini key={card} show={show} act={act} screen={screen} />
     ) : card === 'visuals' ? (
       <VisualsCard key={card} show={show} act={act} screen={screen} />
     ) : card === 'drawing' ? (

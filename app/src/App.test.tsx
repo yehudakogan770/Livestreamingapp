@@ -534,11 +534,16 @@ describe('Credits', () => {
     await act(async () => {
       fireEvent.keyDown(window, { key: 'Enter' });
     });
-    expect(screen.getByLabelText('Credits')).toHaveTextContent('2 names · rolling');
+    // One line under the switcher; the arrow opens every control.
+    expect(screen.getByLabelText('Credits')).toHaveTextContent('rolling');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '❚❚ Pause' }));
+      fireEvent.click(within(screen.getByLabelText('Credits')).getByRole('button', { name: 'Pause' }));
     });
-    expect(screen.getByLabelText('Credits')).toHaveTextContent('(paused)');
+    expect(screen.getByLabelText('Credits')).toHaveTextContent('paused');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'All credits controls' }));
+    });
+    expect(screen.getByRole('dialog', { name: 'All credits controls' })).toHaveTextContent('2 names');
     expect(document.querySelector('.mon--pgm [data-kind="credits"]')).toHaveTextContent('Chazzan');
   });
 });
