@@ -165,7 +165,7 @@ export function defaultPesukim(): PesukimData {
 const count = (p: PesukimData, n: number) => wordsOf(p.pesukim[n]?.text ?? '').length;
 
 /** This pasuk starts with the child's name. */
-const introFor = (p: PesukimData, n: number) => p.look.showName && kidsOf(p.pesukim[n]).length > 0;
+export const introFor = (p: PesukimData, n: number) => p.look.showName && kidsOf(p.pesukim[n]).length > 0;
 
 /** What each word means, in step with the Hebrew ("_": none, shown as nothing). */
 export const glossesOf = (english: string) => wordsOf(english).map((w) => (w === '_' ? '' : w));

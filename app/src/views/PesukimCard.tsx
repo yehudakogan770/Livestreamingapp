@@ -17,6 +17,7 @@ import {
   standardPesukim,
   withFixedMeanings,
   wordsOf,
+  introFor,
   namesOf,
   schoolsOf,
 } from '../engine/pesukim';
@@ -102,13 +103,18 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
   const { sound, meaning } = soundAndMeaning(data, whole);
   // A video playing between pesukim (the words come back when it ends).
   const between = data.between ? (show.sources.find((x) => x.id === data.between!.video)?.name ?? 'Video') : null;
-  const nextVideo = atEnd ? data.pesukim[pasuk + 1]?.videoBefore : null;
-  const nextVideoName = nextVideo ? show.sources.find((x) => x.id === nextVideo)?.name : undefined;
-  // At the very start, the first Next plays the first pasuk's video.
-  const openingVideo =
-    !data.place.started && pasuk === 0 && word === 0 && !added && data.pesukim[0]?.videoBefore
-      ? show.sources.find((x) => x.id === data.pesukim[0]!.videoBefore)?.name
-      : undefined;
+  // Each pasuk: the names, then its video, then its words.
+  const videoName = (n: number) => {
+    const v = data.pesukim[n]?.videoBefore;
+    return v ? show.sources.find((x) => x.id === v)?.name : undefined;
+  };
+  // At the end of a pasuk with no names to come, Next plays the next one's video.
+  const nextVideoName = atEnd && !introFor(data, pasuk + 1) ? videoName(pasuk + 1) : undefined;
+  // On the names, Next plays this pasuk's video.
+  const introVideo = intro ? videoName(pasuk) : undefined;
+  // At the very start: the first pasuk's names (when it has a video), or its video.
+  const opening = !data.place.started && !intro && pasuk === 0 && word === 0 && !added ? videoName(0) : undefined;
+  const openingNames = opening && introFor(data, 0) ? namesOf(data.pesukim[0]) : undefined;
   const child = namesOf(data.pesukim[pasuk]);
   const school = schoolsOf(data.pesukim[pasuk]);
   const filled = data.pesukim.filter((p) => p.text.trim()).length;
@@ -208,18 +214,22 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
             ) : (
               <button type="button" className="btn btn--primary pk__go" onClick={() => act({ type: 'pesukimNext', id })} title="Space, → or the clicker">
                 <span className="pk__go-what">
-                  {openingVideo
-                    ? 'Video first ›'
-                    : intro
-                      ? 'First word ›'
-                      : atEnd && pasuk + 1 < PESUKIM
-                        ? nextVideoName
-                          ? 'Video, then next pasuk ›'
-                          : 'Next pasuk ›'
-                        : 'Next word ›'}
+                  {openingNames
+                    ? 'Names first ›'
+                    : opening
+                      ? 'Video first ›'
+                      : introVideo
+                        ? 'Play the video ›'
+                        : intro
+                          ? 'First word ›'
+                          : atEnd && pasuk + 1 < PESUKIM
+                            ? nextVideoName
+                              ? 'Video, then next pasuk ›'
+                              : 'Next pasuk ›'
+                            : 'Next word ›'}
                 </span>
                 <span className="pk__go-next" dir="auto" style={{ fontFamily: font }}>
-                  {openingVideo ? openingVideo : nextVideoName && atEnd ? `${nextVideoName} · ${nextWord}` : nextWord}
+                  {openingNames ?? opening ?? introVideo ?? (nextVideoName ? `${nextVideoName} · ${nextWord}` : nextWord)}
                 </span>
               </button>
             )}

@@ -271,7 +271,7 @@ impl Default for Pesukim {
 
 impl Pesukim {
     /// This pasuk starts with the child's name.
-    fn intro_for(&self, pasuk: usize) -> bool {
+    pub(crate) fn intro_for(&self, pasuk: usize) -> bool {
         self.look.show_name && self.pesukim.get(pasuk).is_some_and(Pasuk::has_child)
     }
 

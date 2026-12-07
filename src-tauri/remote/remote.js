@@ -448,7 +448,18 @@
             : words.slice(pl.word, pl.word + 1 + added).join(' ') || '—';
       $('pes-next').textContent =
         `Next: ${atEnd ? (pl.pasuk < 11 ? `(pasuk ${pl.pasuk + 2})` : '(the end)') : pl.intro ? words[0] : words[pl.word + 1 + added]}`;
-      $('pes-go').textContent = pes.between ? 'Skip video ›' : atEnd && pl.pasuk < 11 ? 'Next pasuk ›' : 'Next word ›';
+      // Each pasuk: the names, then its video, then its words.
+      const introVideo = pl.intro && !!pes.pesukim[pl.pasuk]?.videoBefore;
+      $('pes-go').textContent = pes.between
+        ? 'Skip video ›'
+        : introVideo
+          ? 'Play the video ›'
+          : pl.intro
+            ? 'First word ›'
+            : atEnd && pl.pasuk < 11
+              ? 'Next pasuk ›'
+              : 'Next word ›';
+      if (introVideo) $('pes-next').textContent = 'Next: the video, then the first word';
       if (pes.between) $('pes-now').textContent = 'Video playing. The words come back when it ends.';
       $('pes-whole').classList.toggle('btn--on', pl.whole);
     }

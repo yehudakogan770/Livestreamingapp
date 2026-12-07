@@ -28,7 +28,7 @@ import { nextIndex, playlistDue, playlistGo, repairPlaylist } from './playlist';
 import type { Overlay } from './types/Overlay';
 import { cleanBackup, defaultBackup } from './backup';
 import { repairAutoSwitch, repairControls, schedule, switchAction, switchDue } from './autoswitch';
-import { addWord, backWord, goTo, nextWord, repairPesukim, wordDue, type PesukimData } from './pesukim';
+import { addWord, backWord, goTo, introFor, nextWord, repairPesukim, wordDue, type PesukimData } from './pesukim';
 import { titlerLastRow, titlerStepRow } from '../titler/titlerData';
 import type { Action } from './types/Action';
 import type { ActionError } from './types/ActionError';
@@ -1853,17 +1853,35 @@ function pesukimNext(s: Show, id: string, now: number) {
   // While it plays, a press of the clicker does nothing (the words stay off
   // the screen until the video is over); Skip video ends it.
   if (p.between !== null) return;
-  // At the very start, the first Next plays the first pasuk's video (if it has one).
+  // The order for each pasuk: the children's names, then its video, then its words.
+  const videoOf = (n: number) => p.pesukim[n]?.videoBefore ?? null;
   const first = !p.place.started && p.place.pasuk === 0 && p.place.word === 0 && !p.place.added;
   p.place.started = true;
-  if (first) {
-    const v = p.pesukim[0]?.videoBefore ?? null;
-    if (v !== null && playBetween(s, id, v, now)) return;
+  if (p.place.intro) {
+    // Off the names: the video, then the words (from the first) when it ends.
+    const v = videoOf(p.place.pasuk);
+    if (v !== null) {
+      nextWord(p, now);
+      playBetween(s, id, v, now);
+      return;
+    }
+  } else if (first) {
+    const v = videoOf(0);
+    if (v !== null) {
+      if (introFor(p, 0)) {
+        // The names first; the video with the next press.
+        p.place.intro = true;
+        p.place.changedAt = now;
+        return;
+      }
+      if (playBetween(s, id, v, now)) return;
+    }
   }
   const before = p.place.pasuk;
   nextWord(p, now);
-  if (p.place.pasuk === before) return;
-  const vid = p.pesukim[p.place.pasuk]?.videoBefore ?? null;
+  // A new pasuk with its names up: its video waits for the next press.
+  if (p.place.pasuk === before || p.place.intro) return;
+  const vid = videoOf(p.place.pasuk);
   if (vid !== null) playBetween(s, id, vid, now);
 }
 

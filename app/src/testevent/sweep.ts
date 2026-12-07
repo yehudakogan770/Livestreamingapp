@@ -1231,7 +1231,7 @@ export const SWEEP: { [K in Action['type']]: SweepSpec } = {
       const id = fx(f, 'pesukim');
       const vid = video(f);
       const p = must(c.show(), id, 'pesukim');
-      // A video before pasuk 2; at the last word of pasuk 1, Next plays it where the words are on air.
+      // A video before pasuk 2; at the last word of pasuk 1, Next shows the child's name (when there is one), then Next plays the video where the words are on air.
       await c.act({ type: 'updatePesukim', id, pesukim: p.pesukim.map((x, i) => ({ ...x, videoBefore: i === 1 ? vid : null })) });
       await until(c, (s) => kindOf(s, id, 'pesukim')?.pesukim[1]?.videoBefore === vid, 'The video could not be set before pasuk 2');
       await pesukimAt(c, id, 0, Math.max(0, wordsOf(p.pesukim[0]?.text ?? '').length - 1));
@@ -1239,6 +1239,11 @@ export const SWEEP: { [K in Action['type']]: SweepSpec } = {
       const screen = c.show().overlays[ch]?.screens.find((x) => x !== 'monitor') ?? 'live';
       const was = c.show().screens[screen].program;
       await c.act({ type: 'pesukimNext', id });
+      await until(c, (s) => placeOf(s, id)?.pasuk === 1, 'Next did not move on to pasuk 2');
+      if (kindOf(c.show(), id, 'pesukim')?.place.intro) {
+        if (kindOf(c.show(), id, 'pesukim')?.between != null) throw new Error('The video played before the child’s name');
+        await c.act({ type: 'pesukimNext', id });
+      }
       await until(c, (s) => kindOf(s, id, 'pesukim')?.between != null && s.screens[screen].program === vid, 'The video between the pesukim did not start');
       await c.act({ type: 'pesukimSkipVideo', id });
       await until(

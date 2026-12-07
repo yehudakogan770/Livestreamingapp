@@ -400,44 +400,71 @@ fn playing(e: &Engine, sid: &str) -> bool {
 #[test]
 fn a_video_plays_between_pesukim_then_the_camera_and_bar_come_back() {
     let mut e = with_video_between();
+    // First the child's name, with no video yet.
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 500);
+    assert_eq!(on_air(&e), Some(id("cam")));
+    let p = e.show().pesukim(&id("p")).unwrap();
+    assert_eq!(p.place.pasuk, 1);
+    assert!(p.place.intro, "the child's name comes before the video");
+    assert!(p.between.is_none());
+    // Then the video, from the start, full screen; the bar steps aside.
     apply(&mut e, Action::PesukimNext { id: id("p") }, 1_000);
-    // The video, from the start, full screen; the bar steps aside.
     assert_eq!(on_air(&e), Some(id("clip")));
     assert!(playing(&e, "clip"));
     let p = e.show().pesukim(&id("p")).unwrap();
-    assert_eq!(p.place.pasuk, 1);
-    assert!(p.place.intro, "the child's name comes up after the video");
+    assert!(!p.place.intro, "the words come after the video");
     let b = p.between.clone().expect("a video between pesukim");
     assert_eq!(b.back_to, Some(id("cam")));
     // Words don't move on by themselves during it.
     assert_eq!(e.tick(5_000), Outcome::Unchanged);
-    // At its end: the camera again, the bar with Chaya's name, the video stopped.
+    // At its end: the camera again, the bar at the pasuk's first word, the video stopped.
     assert_eq!(e.tick(11_600), Outcome::Changed);
     assert_eq!(on_air(&e), Some(id("cam")));
     assert!(e.show().pesukim(&id("p")).unwrap().between.is_none());
     assert!(!playing(&e, "clip"));
-    // The next word goes on as usual.
-    apply(&mut e, Action::PesukimNext { id: id("p") }, 12_000);
     assert_eq!(place(&e), (1, 0));
     assert!(!e.show().pesukim(&id("p")).unwrap().place.intro);
+    // The next word goes on as usual.
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 12_000);
+    assert_eq!(place(&e), (1, 1));
 }
 
 #[test]
 fn the_clicker_does_nothing_during_the_video_and_skip_ends_it() {
     let mut e = with_video_between();
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 500);
     apply(&mut e, Action::PesukimNext { id: id("p") }, 1_000);
     // A press of the clicker: the words stay off the screen, the video plays on.
     apply(&mut e, Action::PesukimNext { id: id("p") }, 3_000);
     assert_eq!(on_air(&e), Some(id("clip")));
     let p = e.show().pesukim(&id("p")).unwrap();
     assert!(p.between.is_some() && p.aside);
-    assert_eq!((p.place.pasuk, p.place.word, p.place.intro), (1, 0, true));
-    // Skip video: the camera and the bar, at the child's name.
+    assert_eq!((p.place.pasuk, p.place.word, p.place.intro), (1, 0, false));
+    // Skip video: the camera and the bar, at the pasuk's first word.
     apply(&mut e, Action::PesukimSkipVideo { id: id("p") }, 4_000);
     assert_eq!(on_air(&e), Some(id("cam")));
     let p = e.show().pesukim(&id("p")).unwrap();
     assert!(p.between.is_none() && !p.aside);
-    assert!(p.place.intro);
+    assert!(!p.place.intro);
+}
+
+#[test]
+fn a_pasuk_with_no_name_plays_its_video_straight_away() {
+    let mut e = with_video_between();
+    let mut list = e.show().pesukim(&id("p")).unwrap().pesukim.clone();
+    list[1].child.clear();
+    apply(
+        &mut e,
+        Action::UpdatePesukim {
+            id: id("p"),
+            pesukim: Some(list),
+            look: None,
+        },
+        0,
+    );
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 1_000);
+    assert_eq!(on_air(&e), Some(id("clip")));
+    assert_eq!(place(&e), (1, 0));
 }
 
 #[test]
@@ -563,7 +590,7 @@ fn the_bar_never_hides_by_itself_in_a_channel_that_had_a_hide_after_time() {
 }
 
 #[test]
-fn a_video_before_the_first_pasuk_plays_with_the_first_next() {
+fn the_first_pasuk_has_its_name_then_its_video_then_its_words() {
     let mut e = with_video_between();
     let mut list = e.show().pesukim(&id("p")).unwrap().pesukim.clone();
     list[1].video_before = None;
@@ -587,17 +614,18 @@ fn a_video_before_the_first_pasuk_plays_with_the_first_next() {
         },
         0,
     );
-    let before = e.show().pesukim(&id("p")).unwrap().place;
+    // The first Next: Mendel's name (no video yet).
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 500);
+    let p = e.show().pesukim(&id("p")).unwrap();
+    assert!(p.place.intro && p.between.is_none());
+    assert_eq!(on_air(&e), Some(id("cam")));
     apply(&mut e, Action::PesukimNext { id: id("p") }, 1_000);
-    // The video, and the place has not moved on.
+    // Then the video; the first word waits for it.
     assert_eq!(on_air(&e), Some(id("clip")));
     assert!(playing(&e, "clip"));
     let p = e.show().pesukim(&id("p")).unwrap();
     assert!(p.between.is_some());
-    assert_eq!(
-        (p.place.pasuk, p.place.word, p.place.intro),
-        (before.pasuk, before.word, before.intro)
-    );
+    assert_eq!((p.place.pasuk, p.place.word, p.place.intro), (0, 0, false));
     // At its end the camera and the bar come back; Next goes on as usual.
     e.tick(11_600);
     assert_eq!(on_air(&e), Some(id("cam")));
@@ -615,6 +643,7 @@ fn a_video_before_the_first_pasuk_plays_with_the_first_next() {
         13_000,
     );
     apply(&mut e, Action::PesukimNext { id: id("p") }, 14_000);
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 14_500);
     assert_eq!(on_air(&e), Some(id("clip")));
 }
 

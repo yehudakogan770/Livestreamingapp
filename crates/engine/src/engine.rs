@@ -817,11 +817,26 @@ fn pesukim_next(s: &mut Show, id: &SourceId, now: Millis) -> Result<()> {
     if pesukim_mut(s, id)?.between.is_some() {
         return Ok(());
     }
+    // The order for each pasuk: the children's names, then its video, then its words.
     let p = pesukim_mut(s, id)?;
+    let video_of = |p: &Pesukim, n: usize| p.pesukim.get(n).and_then(|x| x.video_before.clone());
     let first = !p.place.started && p.place.pasuk == 0 && p.place.word == 0 && p.place.added == 0;
     p.place.started = true;
-    if first {
-        if let Some(video) = p.pesukim.first().and_then(|x| x.video_before.clone()) {
+    if p.place.intro {
+        // Off the names: the video, then the words (from the first) when it ends.
+        if let Some(video) = video_of(p, p.place.pasuk) {
+            p.next(now);
+            play_between(s, id, video, now)?;
+            return Ok(());
+        }
+    } else if first {
+        if let Some(video) = video_of(p, 0) {
+            if p.intro_for(0) {
+                // The names first; the video with the next press.
+                p.place.intro = true;
+                p.place.changed_at = now;
+                return Ok(());
+            }
             if play_between(s, id, video, now)? {
                 return Ok(());
             }
@@ -831,14 +846,11 @@ fn pesukim_next(s: &mut Show, id: &SourceId, now: Millis) -> Result<()> {
     let before = p.place.pasuk;
     p.next(now);
     let p = pesukim_mut(s, id)?;
-    if p.place.pasuk == before {
+    // A new pasuk with its names up: its video waits for the next press.
+    if p.place.pasuk == before || p.place.intro {
         return Ok(());
     }
-    let Some(video) = p
-        .pesukim
-        .get(p.place.pasuk)
-        .and_then(|x| x.video_before.clone())
-    else {
+    let Some(video) = video_of(p, p.place.pasuk) else {
         return Ok(());
     };
     play_between(s, id, video, now)?;
