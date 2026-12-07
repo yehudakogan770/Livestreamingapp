@@ -15,10 +15,10 @@ import { unifiedOn } from './unified';
 export const PICTURE_W = 240;
 export const PICTURE_H = 135;
 /** A screen's on-air picture (the phone remote shows it): `program/live`, `program/back`. */
-export const SCREEN_W = 400;
-export const SCREEN_H = 225;
-/** How often a screen's picture is drawn (smooth on the phone, small to stay quick). */
-export const SCREEN_MS = 200;
+export const SCREEN_W = 640;
+export const SCREEN_H = 360;
+/** How often a screen's picture is drawn (ten a second: smooth on the phone, and still quick). */
+export const SCREEN_MS = 100;
 export type PictureScreen = 'live' | 'back';
 /** The screen a picture address names (`program/live`), or null for an input. */
 export function pictureScreen(id: string): PictureScreen | null {
@@ -68,7 +68,7 @@ export async function drawWanted(
     const d = opts.screen(s);
     d.setShow(show);
     d.draw(now);
-    shots.push(sendJpeg(client, id, d.canvas, 0.65));
+    shots.push(sendJpeg(client, id, d.canvas, 0.78));
   }
   // With the unified engine running, cameras come from the engine: this window never opens one.
   const ids = wanted.filter((id) => {

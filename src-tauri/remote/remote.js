@@ -542,6 +542,8 @@
   let airLoading = false;
   /** No picture yet: ask again a moment later, not at once. */
   let airWaitUntil = 0;
+  /** When the picture showing now was asked for (the next is asked for about ten times a second). */
+  let airAskedAt = 0;
   /** Keep the controlled screen's on-air picture fresh (several times a second) while it can be seen. */
   function refreshAirPicture() {
     const pic = /** @type {HTMLImageElement} */ ($('air-pic'));
@@ -553,6 +555,7 @@
     const seen = !document.hidden && !$('app').hidden && !$('tab-screens').hidden && !$('air-box').classList.contains('is-off');
     if (!seen || airLoading || !pin || Date.now() < airWaitUntil) return;
     airLoading = true;
+    airAskedAt = Date.now();
     pic.src = `/api/picture?id=${encodeURIComponent(`program/${screen}`)}&pin=${encodeURIComponent(pin)}&t=${Date.now()}`;
   }
 
@@ -803,8 +806,12 @@
     document.addEventListener('visibilitychange', refreshWebPicture);
     {
       const pic = /** @type {HTMLImageElement} */ ($('air-pic'));
+      // Decoded off the page's own work, so scrolling and taps stay smooth.
+      pic.decoding = 'async';
       pic.addEventListener('load', () => {
         airLoading = false;
+        // The next one straight after (about ten a second): smooth, never piling up.
+        setTimeout(refreshAirPicture, Math.max(0, 95 - (Date.now() - airAskedAt)));
         if (!pic.src.includes(encodeURIComponent(`program/${airShown}`))) return;
         pic.classList.add('is-ready');
         $('air-wait').hidden = true;
@@ -814,8 +821,8 @@
         airLoading = false;
         airWaitUntil = Date.now() + 1000;
       });
-      // A new picture as soon as the last one has come (smooth, several a second), small and quick.
-      setInterval(refreshAirPicture, 120);
+      // In case a picture never answers (the one above asks again as each comes).
+      setInterval(refreshAirPicture, 250);
       setInterval(refreshTilePics, 1500);
       document.addEventListener('visibilitychange', refreshAirPicture);
     }
@@ -1042,8 +1049,13 @@
     if (!awakeVideo) {
       const v = document.createElement('video');
       v.muted = true;
-      v.loop = true;
       v.playsInline = true;
+      // Not "loop": iPhones let the screen sleep under a looping video. It is
+      // sent back to a moment near the start instead, so it never ends.
+      v.addEventListener('timeupdate', () => {
+        if (v.currentTime > 0.5) v.currentTime = Math.random() * 0.4;
+      });
+      v.addEventListener('ended', () => void v.play().catch(() => {}));
       v.setAttribute('muted', '');
       v.setAttribute('playsinline', '');
       v.setAttribute('aria-hidden', 'true');
@@ -1073,6 +1085,8 @@
       if (document.hidden) awakeLock = null;
       else stayAwake();
     });
+    // The phone can stop it on its own (a call, a notification): keep checking.
+    setInterval(stayAwake, 10000);
   }
 
   wire();
