@@ -639,6 +639,11 @@ fn open_page(
         .on_navigation(page_may_show)
         // Nothing is downloaded from a page window.
         .on_download(|_, _| false)
+        // A sign-in ("Sign in with Google", and the like) opens in a window of its own.
+        .on_new_window({
+            let app = app.clone();
+            move |url, features| sign_in_window(&app, &url, features)
+        })
         .title(format!("Lumora web page — {name}"))
         .decorations(false)
         .resizable(false)
@@ -679,12 +684,59 @@ fn sound_script(sound: Option<(u16, &str)>, id: &str) -> String {
 
 const SOUND_SCRIPT: &str = include_str!("page_sound.js");
 
+/// Windows a page opens itself (a sign-in, mostly): `page--signin-<n>`, so
+/// they are treated as web pages everywhere (no commands, devices asked as
+/// usual), but close like any window. Never the label of an input's page.
+pub const SIGN_IN_PREFIX: &str = "page--signin-";
+
+/// A window a page asked to open (`window.open`, a link to a new window):
+/// an ordinary window with a title bar, in front, sharing the page's
+/// sign-ins. Only web pages; nothing downloaded; it closes when done.
+fn sign_in_window(
+    app: &AppHandle,
+    url: &tauri::Url,
+    features: tauri::webview::NewWindowFeatures,
+) -> tauri::webview::NewWindowResponse<tauri::Wry> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    if !page_may_show(url) && url.as_str() != "about:blank" {
+        return tauri::webview::NewWindowResponse::Deny;
+    }
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let built = WebviewWindowBuilder::new(
+        app,
+        format!("{SIGN_IN_PREFIX}{n}"),
+        WebviewUrl::External("about:blank".parse().expect("a fixed address")),
+    )
+    .window_features(features)
+    .on_navigation(|u| page_may_show(u) || u.as_str() == "about:blank")
+    .on_download(|_, _| false)
+    .on_new_window({
+        let app = app.clone();
+        move |url, features| sign_in_window(&app, &url, features)
+    })
+    .on_document_title_changed(|w, title| {
+        let _ = w.set_title(&title);
+    })
+    .title("Sign in")
+    .always_on_top(true)
+    .focused(true)
+    .build();
+    match built {
+        Ok(window) => tauri::webview::NewWindowResponse::Create { window },
+        Err(_) => tauri::webview::NewWindowResponse::Deny,
+    }
+}
+
 /// Bring a page window to the front to click on it, or send it back.
 pub fn show_page(app: &AppHandle, id: &str, front: bool) -> Result<(), String> {
     let w = app
         .get_webview_window(&label(id))
         .ok_or("That web page isn't open.")?;
     w.set_always_on_bottom(!front).map_err(|e| e.to_string())?;
+    // In front, an ordinary title bar: it can be moved, and closing it (its X)
+    // sends the page back behind Lumora (the page goes on running).
+    let _ = w.set_decorations(front);
     if front {
         w.set_always_on_top(true).map_err(|e| e.to_string())?;
         w.set_focus().map_err(|e| e.to_string())?;

@@ -1,6 +1,7 @@
 import { Globe, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { EngineClient } from '../engine/client';
+import { listen } from '@tauri-apps/api/event';
+import { isInsideLumora, type EngineClient } from '../engine/client';
 import type { BrowserInput } from '../engine/types/BrowserInput';
 import type { Show } from '../engine/types/Show';
 import type { Source } from '../engine/types/Source';
@@ -34,6 +35,17 @@ export function BrowserCard({ show, source, act, client, onClose }: { show: Show
     return () => window.removeEventListener('keydown', esc);
   }, [onClose]);
   useEffect(() => setUrl(page?.url ?? ''), [page?.url]);
+  // The page window's own X sends it back behind Lumora: the button follows.
+  useEffect(() => {
+    if (!isInsideLumora()) return;
+    const stop = listen<string>('browser-page-back', (e) => e.payload === source.id && setClicking(false));
+    return () => void stop.then((f) => f());
+  }, [source.id]);
+  // Closing this card never leaves the page window in front.
+  useEffect(() => {
+    if (!clicking) return;
+    return () => void client.browserPage(source.id, false).catch(() => {});
+  }, [clicking, client, source.id]);
   if (!page) return null;
   const { type: _type, ...current } = page;
   const set = (p: Partial<BrowserInput>) => act({ type: 'updateBrowser', id: source.id, browser: { ...current, ...p } });
@@ -120,7 +132,11 @@ export function BrowserCard({ show, source, act, client, onClose }: { show: Show
                 <button type="button" className={`btn${clicking ? ' is-on' : ''}`} onClick={() => click(!clicking)} disabled={page.viewOnly}>
                   {clicking ? 'Done — send the page window back' : 'Bring the page window to the front'}
                 </button>
-                <span className="field__note">Click and scroll on the page above. To type or log in, bring its window to the front. With “Show the mouse on the screens” on (Settings), its buttons can be pressed on the screen too.</span>
+                <span className="field__note">
+                  Click and scroll on the page above. To type or sign in, bring its window to the front; close it (its X) or press Done to send it back. A
+                  sign-in that opens its own window opens in front. With “Show the mouse on the screens” on (Settings), its buttons can be pressed on the screen
+                  too.
+                </span>
               </>
             ) : (
               <span className="field__note">Click and scroll on the page above.</span>

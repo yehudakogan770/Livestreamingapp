@@ -1258,6 +1258,18 @@ fn stream_status(
         .clone()
 }
 
+/// The web page input whose window has this label (after "page-").
+fn page_id_of(app: &tauri::AppHandle, label_rest: &str) -> Option<String> {
+    let state = app.try_state::<AppState>()?;
+    let engine = lock(&state);
+    engine
+        .show()
+        .sources
+        .iter()
+        .find(|s| browser::label(s.id.as_str()) == format!("page-{label_rest}"))
+        .map(|s| s.id.as_str().to_owned())
+}
+
 /// Bring a web page's window to the front (to click on it) or send it back.
 #[tauri::command]
 async fn browser_page(id: String, front: bool, app: tauri::AppHandle) -> Result<(), String> {
@@ -1620,8 +1632,17 @@ pub fn run() {
             // A web page's window stays open while its input exists (closing it
             // would stop the picture); it goes away when the input is removed.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label().starts_with("page-") {
+                if window.label().starts_with(browser::SIGN_IN_PREFIX) {
+                    // A sign-in window a page opened: it closes as usual.
+                } else if let Some(id) = window.label().strip_prefix("page-") {
+                    // Its X (shown while it is in front to click on): back behind Lumora.
                     api.prevent_close();
+                    let app = window.app_handle();
+                    let id = page_id_of(app, id);
+                    if let Some(id) = id {
+                        let _ = browser::show_page(app, &id, false);
+                        let _ = app.emit("browser-page-back", id);
+                    }
                 } else if let Some(screen) = window.label().strip_prefix("output-") {
                     // Closed on purpose (its X): not a problem to report.
                     let _ = window.app_handle().emit("output-closed-by-hand", screen);
