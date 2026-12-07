@@ -143,3 +143,98 @@ fn editing_the_cues_keeps_the_place() {
     e.apply(Action::SetCues { cues }, 2).unwrap();
     assert_eq!(e.show().run.current, Some(2), "still on the video cue");
 }
+
+/// Two videos run from cues, each followed by a cue “after the previous” with
+/// no length: every time, the camera comes back when the video ends.
+#[test]
+fn after_a_video_with_no_length_the_next_cue_waits_for_it_to_end_every_time() {
+    let mut e = Engine::new();
+    let add = |e: &mut Engine, sid: &str, kind: SourceKind| {
+        e.apply(
+            Action::AddSource {
+                source: NewSource {
+                    id: Some(id(sid)),
+                    name: sid.into(),
+                    kind,
+                    volume: None,
+                    muted: None,
+                    looping: Some(false),
+                    fit: None,
+                    audio: None,
+                    key: None,
+                    screens: None,
+                },
+            },
+            0,
+        )
+        .unwrap();
+    };
+    add(&mut e, "cam", SourceKind::Pattern);
+    for (v, len) in [("v1", 8.0), ("v2", 20.0)] {
+        add(
+            &mut e,
+            v,
+            SourceKind::Video {
+                path: format!("/{v}.mp4"),
+                duration_s: len,
+                playback: Playback::default(),
+            },
+        );
+    }
+    let video = |n: &str, v: &str| Cue {
+        id: n.into(),
+        name: n.into(),
+        trigger: CueTrigger::Manual,
+        steps: vec![
+            Step::CutTo {
+                screen: ScreenId::Live,
+                source_id: id(v),
+            },
+            Step::Play { source_id: id(v) },
+        ],
+        ..Cue::default()
+    };
+    let camera = |n: &str| Cue {
+        id: n.into(),
+        name: n.into(),
+        trigger: CueTrigger::AfterPrevious,
+        steps: vec![Step::CutTo {
+            screen: ScreenId::Live,
+            source_id: id("cam"),
+        }],
+        ..Cue::default()
+    };
+    e.apply(
+        Action::SetCues {
+            cues: vec![video("1", "v1"), camera("2"), video("3", "v2"), camera("4")],
+        },
+        0,
+    )
+    .unwrap();
+    e.apply(Action::StartShow { utc_offset_min: 0 }, 0).unwrap();
+    e.apply(Action::NextCue, 1_000).unwrap();
+    e.tick(1_100);
+    assert_eq!(on_air(&e), Some(id("v1")));
+    e.tick(9_200);
+    assert_eq!(
+        on_air(&e),
+        Some(id("cam")),
+        "back to the camera after the first video"
+    );
+    e.apply(Action::NextCue, 30_000).unwrap();
+    e.tick(30_100);
+    assert_eq!(on_air(&e), Some(id("v2")));
+    e.tick(40_000);
+    assert_eq!(
+        on_air(&e),
+        Some(id("v2")),
+        "the second video plays to its end"
+    );
+    e.tick(50_200);
+    assert_eq!(
+        on_air(&e),
+        Some(id("cam")),
+        "back to the camera after the second video"
+    );
+    assert_eq!(e.show().run.current, Some(3));
+}

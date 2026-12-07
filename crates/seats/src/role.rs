@@ -317,6 +317,7 @@ pub fn group_of(action: &Action) -> Option<Group> {
         | A::DrawUndo { .. }
         | A::DrawClear { .. }
         | A::PesukimNext { .. }
+        | A::PesukimSkipVideo { .. }
         | A::PesukimBack { .. }
         | A::PesukimAddWord { .. }
         | A::PesukimGo { .. }

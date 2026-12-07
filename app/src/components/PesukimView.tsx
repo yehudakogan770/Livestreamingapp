@@ -133,10 +133,11 @@ function PesukimBar({ data, url }: { data: PesukimData; url?: (path: string) => 
     <div
       className={`pes__bar${d.frame ? ' pes__bar--frame' : ''}${bare ? ' pes__bar--bare' : ''}${look.showNumber && !bare && !image ? ' pes__bar--num' : ''}`}
       data-design={image ? 'picture' : d.id}
-      data-hidden={place.blank || undefined}
+      data-hidden={place.blank || data.aside || undefined}
       style={{
         ...effectStyle(barFx),
-        ...(place.blank ? { opacity: 0 } : {}),
+        // Hidden, or stepped off while a video plays under it.
+        ...(place.blank || data.aside ? { opacity: 0 } : {}),
         transition: barFx === STILL ? 'opacity 0.35s ease, height 0.35s ease' : 'none',
         left: `${L.left}cqh`,
         right: `${L.right}cqh`,

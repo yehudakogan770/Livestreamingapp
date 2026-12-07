@@ -356,17 +356,50 @@ fn open_event(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    let mut engine = lock(&state);
+    open_event_at(&app, &state, path)
+}
+
+/// An event file Windows asked Lumora to open (double-clicked, or "Open
+/// with"): the first argument that is a `.lumora` file that is there.
+fn event_file_arg(args: &[String]) -> Option<String> {
+    args.iter()
+        .skip(1)
+        .find(|a| {
+            std::path::Path::new(a)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case(events::EXTENSION))
+                && std::path::Path::new(a).is_file()
+        })
+        .cloned()
+}
+
+/// Opens a double-clicked event file, and tells the control window if it
+/// could not be read.
+fn open_event_from_windows(app: &tauri::AppHandle, path: String) {
+    let state = app.state::<AppState>();
+    match open_event_at(app, &state, path.clone()) {
+        Ok(()) => {
+            let _ = app.emit("event-file-opened", path);
+        }
+        Err(e) => {
+            eprintln!("lumora: could not open {path}: {e}");
+            let _ = app.emit("event-file-problem", format!("Could not open {path}: {e}"));
+        }
+    }
+}
+
+fn open_event_at(app: &tauri::AppHandle, state: &AppState, path: String) -> Result<(), String> {
+    let mut engine = lock(state);
     let show = events::read(std::path::Path::new(&path), engine.show())?;
     engine.replace(show);
     state.store.set_target(Some(path.clone().into()));
-    publish(&app, &state, &engine);
+    publish(app, state, &engine);
     let mut files = state
         .files
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     files.opened(&path);
-    files_changed(&app, &state, &files);
+    files_changed(app, state, &files);
     Ok(())
 }
 
@@ -1500,7 +1533,11 @@ pub fn run() {
     tauri::Builder::default()
         // Opening Lumora again (a second click on its icon) brings the open
         // one forward instead of starting a second copy. Registered first.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // A double-clicked event file while Lumora is open: open it here.
+            if let Some(path) = event_file_arg(&args) {
+                open_event_from_windows(app, path);
+            }
             bring_forward(app, &["control", "splash"]);
         }))
         .plugin(crashwatch::plugin())
@@ -1678,6 +1715,11 @@ pub fn run() {
                     .unwrap_or_default();
                 state.capture.set_hw_encoders(working);
             });
+            // Started by double-clicking an event file: that event opens.
+            let args: Vec<String> = std::env::args().collect();
+            if let Some(path) = event_file_arg(&args) {
+                open_event_from_windows(app.handle(), path);
+            }
             live::start_saved(app.handle());
             // A camera or microphone "Block" chosen by mistake is taken back.
             if let Some(w) = app.get_webview_window("control") {

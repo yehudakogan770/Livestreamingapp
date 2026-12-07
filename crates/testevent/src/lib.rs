@@ -1005,7 +1005,7 @@ mod tests {
     fn long_video_arguments() {
         let v = LONG_VIDEOS[1];
         let a = long_video_args(Path::new("out.mp4"), v.pictures[0], &v, 600, "libx264").join(" ");
-        assert!(a.contains("3840x2160"));
+        assert!(a.contains("scale=3840:2160"));
         assert!(a.contains("-t 600"));
         assert!(a.contains("-g 120"));
         assert!(a.contains("-c:v libx264 -preset ultrafast"));

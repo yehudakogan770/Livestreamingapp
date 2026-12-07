@@ -36,7 +36,7 @@ import type { ScreenId } from './types/ScreenId';
 import type { ScreenState } from './types/ScreenState';
 import type { Show } from './types/Show';
 import type { Source } from './types/Source';
-import { countdownDue, countdownRemaining, sourceEnded, sourcePosition } from './timing';
+import { countdownDue, countdownRemaining, sourceEnded, sourcePosition, transitionProgress } from './timing';
 import type { Countdown } from './types/Countdown';
 import type { Preset } from './types/Preset';
 import type { Step } from './types/Step';
@@ -412,7 +412,12 @@ function apply(s: Show, a: Action, now: number) {
       for (const src of s.sources) {
         if (src.kind.type === 'countdown' && src.kind.timer.atZero.type === 'cutTo' && src.kind.timer.atZero.sourceId === a.id)
           src.kind.timer.atZero = { type: 'hide' };
-        if (src.kind.type === 'pesukim' && src.kind.look.behind === a.id) src.kind.look.behind = null;
+        if (src.kind.type === 'pesukim') {
+          const p = src.kind;
+          if (p.look.behind === a.id) p.look.behind = null;
+          for (const x of p.pesukim) if (x.videoBefore === a.id) x.videoBefore = null;
+          if (p.between?.video === a.id) p.between = null;
+        }
         if (src.kind.type === 'split') for (const b of src.kind.boxes) if (b.sourceId === a.id) b.sourceId = null;
         if (src.kind.type === 'slideshow') {
           const sh = src.kind;
@@ -1571,18 +1576,24 @@ function apply(s: Show, a: Action, now: number) {
       }
       return;
     case 'pesukimNext':
-      nextWord(pesukimIn(s, a.id), now);
+      pesukimNext(s, a.id, now);
+      return;
+    case 'pesukimSkipVideo':
+      endBetween(s, a.id, now);
       return;
     case 'pesukimBack':
+      endBetween(s, a.id, now);
       backWord(pesukimIn(s, a.id), now);
       return;
     case 'pesukimAddWord':
       addWord(pesukimIn(s, a.id), now);
       return;
     case 'pesukimGo':
+      endBetween(s, a.id, now);
       goTo(pesukimIn(s, a.id), a.pasuk, a.word, now);
       return;
     case 'pesukimWhole': {
+      endBetween(s, a.id, now);
       const pl = pesukimIn(s, a.id).place;
       pl.whole = a.value;
       if (a.value) {
@@ -1613,6 +1624,13 @@ function apply(s: Show, a: Action, now: number) {
             });
         }
         p.look = structuredClone(a.look);
+      }
+      // A video between pesukim must be a video input that exists.
+      for (const v of a.pesukim ?? []) {
+        if (v.videoBefore === null || v.videoBefore === undefined) continue;
+        const src = s.sources.find((x) => x.id === v.videoBefore);
+        if (!src) throw new Refused({ code: 'unknownSource', id: v.videoBefore });
+        if (src.kind.type !== 'video') throw new Refused({ code: 'invalidValue', field: 'videoBefore', reason: 'only a video can play between pesukim' });
       }
       if (a.pesukim) p.pesukim = structuredClone(a.pesukim);
       repairPesukim(p);
@@ -1783,6 +1801,132 @@ function runSteps(s: Show, now: number) {
   }
 }
 
+/** The screen a Pesukim input is seen on: on air there, or the bar over it. */
+function pesukimScreen(s: Show, id: string): 'live' | 'back' | null {
+  for (const sc of ['live', 'back'] as const) if (s.screens[sc].program === id) return sc;
+  const o = s.overlays.find((x) => x.on && x.sourceId === id);
+  const sc = o?.screens.find((x) => x !== 'monitor');
+  return sc === 'live' || sc === 'back' ? sc : null;
+}
+
+/** How long the fade to and from a video between pesukim takes. */
+export const BETWEEN_FADE_MS = 500;
+
+/** Puts `incoming` on air on `screen` with a short fade, leaving Next as it was. */
+function putOnAir(s: Show, screen: 'live' | 'back', incoming: string, now: number) {
+  const sc = s.screens[screen];
+  const keep = sc.preview !== incoming ? sc.preview : null;
+  sc.preview = incoming;
+  take(s, screen, 'fade', BETWEEN_FADE_MS, now);
+  if (keep !== null) s.screens[screen].preview = keep;
+}
+
+/** Next word; moving on to a pasuk with a video before it plays that video first. */
+function pesukimNext(s: Show, id: string, now: number) {
+  const p = pesukimIn(s, id);
+  // While it plays, a press of the clicker does nothing (the words stay off
+  // the screen until the video is over); Skip video ends it.
+  if (p.between !== null) return;
+  const before = p.place.pasuk;
+  nextWord(p, now);
+  if (p.place.pasuk === before) return;
+  const vid = p.pesukim[p.place.pasuk]?.videoBefore ?? null;
+  if (vid === null) return;
+  const screen = pesukimScreen(s, id);
+  if (screen === null) return;
+  const src = s.sources.find((x) => x.id === vid);
+  if (!src || src.kind.type !== 'video') return;
+  const speed = Math.max(0.05, src.speed ?? 1);
+  const d = src.kind.durationS;
+  const until = d > 0 ? now + Math.trunc((d / speed) * 1000) + BETWEEN_FADE_MS : 0;
+  const backTo = s.screens[screen].program;
+  src.kind.playback = { playing: true, posS: 0, at: now };
+  if (backTo !== vid) putOnAir(s, screen, vid, now);
+  p.between = { video: vid, screen, backTo, until };
+}
+
+/** The video between pesukim is over (or skipped): what was on air comes back, and the bar with it. */
+function endBetween(s: Show, id: string, now: number) {
+  const p = pesukimIn(s, id);
+  const b = p.between;
+  if (b === null) return;
+  p.between = null;
+  p.place.changedAt = now;
+  // Only if the video is still on air (the operator may have switched already).
+  if ((b.screen === 'live' || b.screen === 'back') && s.screens[b.screen].program === b.video) {
+    if (b.backTo !== null && s.sources.some((x) => x.id === b.backTo)) putOnAir(s, b.screen, b.backTo, now);
+  }
+  const src = s.sources.find((x) => x.id === b.video);
+  if (src && src.kind.type === 'video' && src.kind.playback.playing) src.kind.playback = { playing: false, posS: sourcePosition(src, now), at: now };
+}
+
+/**
+ * A cue set to run after the previous one, when the previous one has no
+ * length typed in: it runs when the video that cue played has ended.
+ */
+function cueAfterVideo(s: Show, now: number): number | null {
+  const run = s.run;
+  if (!run.running || run.paused || run.current === null) return null;
+  const i = nextCueIndex(run);
+  if (i === null) return null;
+  const prev = run.cues[run.current];
+  if (!prev || run.cues[i]!.trigger.type !== 'afterPrevious' || prev.lengthMs !== null) return null;
+  let any = false;
+  for (const st of prev.steps) {
+    const id = st.type === 'cutTo' || st.type === 'play' ? st.sourceId : st.type === 'preview' ? st.sourceId : null;
+    if (id === null) continue;
+    const src = s.sources.find((x) => x.id === id);
+    if (!src || src.kind.type !== 'video') continue;
+    any = true;
+    if (!(src.kind.playback.playing && sourceEnded(src, now))) return null;
+  }
+  return any ? i : null;
+}
+
+/**
+ * A video on air on this screen has played to its end, and nothing was set
+ * up to follow it (a playlist going on, a trigger on its end, a video
+ * between pesukim): then the screen goes back to the main camera.
+ */
+function videoOver(s: Show, sc: 'live' | 'back', now: number): boolean {
+  const state = s.screens[sc];
+  const id = state.program;
+  if (id === null) return false;
+  const src = s.sources.find((x) => x.id === id);
+  if (!src || src.kind.type !== 'video') return false;
+  return (
+    src.kind.playback.playing &&
+    transitionProgress(state, now) >= 1 &&
+    sourceEnded(src, now) &&
+    !(src.playlist?.autoNext && nextIndex(src.playlist) !== null) &&
+    !s.triggers.some((t) => t.enabled && t.when.type === 'videoEnds' && t.when.sourceId === id) &&
+    !s.sources.some((x) => x.kind.type === 'pesukim' && x.kind.between?.video === id) &&
+    mainCamera(s, sc) !== null
+  );
+}
+
+/** The main camera for a screen: the first camera in its input list (else the first stream or capture card). */
+function mainCamera(s: Show, sc: 'live' | 'back'): string | null {
+  const listed = s.sources.filter((x) => !x.screens || x.screens.length === 0 || x.screens.includes(sc));
+  return (listed.find((x) => x.kind.type === 'camera') ?? listed.find((x) => x.kind.type === 'stream'))?.id ?? null;
+}
+
+/** The Pesukim bar steps off the screen while a video plays under it, and comes back when the screen goes back to a camera (or anything else). */
+function pesukimAside(s: Show, now: number) {
+  for (const src of s.sources) {
+    if (src.kind.type !== 'pesukim') continue;
+    const p = src.kind;
+    const sc = pesukimScreen(s, src.id);
+    const prog = sc === null ? null : s.screens[sc].program;
+    const videoOnAir = s.sources.some((x) => x.id === prog && x.kind.type === 'video');
+    const aside = videoOnAir || p.between !== null;
+    if (aside !== p.aside) {
+      p.aside = aside;
+      p.asideAt = now;
+    }
+  }
+}
+
 /** Let time pass (mirrors Engine::tick): runs each countdown's at-zero action once, and button steps. */
 const isPesukim = (s: Show, id: string) => s.sources.some((x) => x.id === id && x.kind.type === 'pesukim');
 
@@ -1799,13 +1943,18 @@ export function demoTick(show: Show, now: number): Show | null {
     .map((o, i) => ({ o, i }))
     .filter(({ o }) => {
       if (!o.on) return false;
-      if (o.autoHideMs !== null && now >= o.changedAt + o.autoHideMs) return true;
       const src = show.sources.find((x) => x.id === o.sourceId);
+      // The Pesukim bar stays until the operator takes it off (a channel that once held a name title may still have its "hide after" time).
+      if (o.autoHideMs !== null && now >= o.changedAt + o.autoHideMs && src?.kind.type !== 'pesukim') return true;
       return !!src && src.kind.type === 'video' && sourceEnded(src, now);
     })
     .map(({ i }) => i);
   const slidesDue = show.sources.filter((x) => onAir.includes(x.id) && x.kind.type === 'slideshow' && slideDue(x.kind, now)).map((x) => x.id);
-  const cue = cueDue(show.run, now);
+  const cue = cueDue(show.run, now) ?? cueAfterVideo(show, now);
+  const betweenOver = show.sources
+    .filter((x) => x.kind.type === 'pesukim' && x.kind.between !== null && x.kind.between.until > 0 && now >= x.kind.between.until)
+    .map((x) => x.id);
+  const videosOver = (['live', 'back'] as const).filter((sc) => videoOver(show, sc, now));
   const visualsDue = vis.visualsDue(show.visuals, now);
   const listsDue = show.sources.filter((x) => playlistDue(x, now)).map((x) => x.id);
   const clockTriggers = triggersDue(show, show, now).length > 0;
@@ -1815,6 +1964,8 @@ export function demoTick(show: Show, now: number): Show | null {
     cue === null &&
     !stepsDue &&
     wordsDue.length === 0 &&
+    betweenOver.length === 0 &&
+    videosOver.length === 0 &&
     overlaysDue.length === 0 &&
     slidesDue.length === 0 &&
     listsDue.length === 0 &&
@@ -1830,7 +1981,6 @@ export function demoTick(show: Show, now: number): Show | null {
   if (stepsDue) runSteps(next, now);
   const cut = switchAction(next, now);
   if (cut) apply(next, cut, now);
-  for (const id of wordsDue) nextWord(pesukimIn(next, id), now);
   if (visualsDue) vis.autoChange(next.visuals, now);
   for (const id of listsDue) {
     const src = next.sources.find((x) => x.id === id);
@@ -1842,10 +1992,19 @@ export function demoTick(show: Show, now: number): Show | null {
     const i = nextSlideIndex(slideshowIn(next, id));
     if (i !== null) goToSlide(next, id, i, now);
   }
+  for (const id of betweenOver) endBetween(next, id, now);
+  for (const sc of videosOver) {
+    // (A video between pesukim may have just been put back above.)
+    if (!videoOver(next, sc, now)) continue;
+    const cam = mainCamera(next, sc);
+    if (cam !== null) putOnAir(next, sc, cam, now);
+  }
+  for (const id of wordsDue) pesukimNext(next, id, now);
   followLive(next, liveBefore, show.backFollowsLive, now);
   fireTriggers(show, next, now);
   pauseTakenOff(show, next, now);
   rollCreditsOnAir(show, next, now);
+  pesukimAside(next, now);
   return next;
 }
 
@@ -1898,6 +2057,7 @@ export function demoApply(show: Show, action: Action, now: number): Show {
   fireTriggers(show, next, now);
   pauseTakenOff(show, next, now);
   rollCreditsOnAir(show, next, now);
+  pesukimAside(next, now);
   return next;
 }
 

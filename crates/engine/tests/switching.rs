@@ -135,3 +135,158 @@ fn play_now_sends_an_input_to_air_and_keeps_next() {
         Some(TransitionKind::Dip)
     );
 }
+
+mod back_to_the_camera {
+    use lumora_engine::*;
+
+    fn apply(e: &mut Engine, a: Action, now: Millis) {
+        e.apply(a, now).expect("action should be accepted");
+    }
+
+    fn add(e: &mut Engine, sid: &str, kind: SourceKind) {
+        apply(
+            e,
+            Action::AddSource {
+                source: NewSource {
+                    id: Some(SourceId::new(sid)),
+                    name: sid.into(),
+                    kind,
+                    volume: None,
+                    muted: None,
+                    looping: Some(false),
+                    fit: None,
+                    audio: None,
+                    key: None,
+                    screens: None,
+                },
+            },
+            0,
+        );
+    }
+
+    fn video(e: &mut Engine, sid: &str) {
+        add(
+            e,
+            sid,
+            SourceKind::Video {
+                path: format!("/{sid}.mp4"),
+                duration_s: 10.0,
+                playback: Playback::default(),
+            },
+        );
+    }
+
+    fn camera(e: &mut Engine, sid: &str) {
+        add(
+            e,
+            sid,
+            SourceKind::Camera {
+                device_id: sid.into(),
+                label: sid.into(),
+            },
+        );
+    }
+
+    fn on_air(e: &Engine) -> Option<String> {
+        e.show()
+            .screens
+            .live
+            .program
+            .as_ref()
+            .map(|x| x.as_str().to_owned())
+    }
+
+    /// Cameras 1 and 2 and a video; camera 2 on air, then the video, playing.
+    fn setup() -> Engine {
+        let mut e = Engine::new();
+        camera(&mut e, "cam1");
+        camera(&mut e, "cam2");
+        video(&mut e, "clip");
+        apply(
+            &mut e,
+            Action::CutTo {
+                screen: ScreenId::Live,
+                source_id: SourceId::new("cam2"),
+            },
+            0,
+        );
+        apply(
+            &mut e,
+            Action::CutTo {
+                screen: ScreenId::Live,
+                source_id: SourceId::new("clip"),
+            },
+            1_000,
+        );
+        apply(
+            &mut e,
+            Action::Play {
+                id: SourceId::new("clip"),
+            },
+            1_000,
+        );
+        e
+    }
+
+    #[test]
+    fn a_video_that_ends_goes_back_to_the_main_camera() {
+        let mut e = setup();
+        assert_eq!(e.tick(6_000), Outcome::Unchanged);
+        assert_eq!(on_air(&e).as_deref(), Some("clip"));
+        assert_eq!(e.tick(11_100), Outcome::Changed);
+        assert_eq!(on_air(&e).as_deref(), Some("cam1"));
+    }
+
+    #[test]
+    fn not_when_something_is_set_up_to_follow_it() {
+        // A looping video never ends.
+        let mut e = setup();
+        apply(
+            &mut e,
+            Action::UpdateSource {
+                id: SourceId::new("clip"),
+                patch: SourcePatch {
+                    looping: Some(true),
+                    ..SourcePatch::default()
+                },
+            },
+            1_000,
+        );
+        e.tick(30_000);
+        assert_eq!(on_air(&e).as_deref(), Some("clip"));
+        // A paused video stays.
+        let mut e = setup();
+        apply(
+            &mut e,
+            Action::Pause {
+                id: SourceId::new("clip"),
+            },
+            2_000,
+        );
+        e.tick(30_000);
+        assert_eq!(on_air(&e).as_deref(), Some("clip"));
+    }
+
+    #[test]
+    fn with_no_camera_it_stays() {
+        let mut e = Engine::new();
+        video(&mut e, "clip");
+        apply(
+            &mut e,
+            Action::CutTo {
+                screen: ScreenId::Live,
+                source_id: SourceId::new("clip"),
+            },
+            0,
+        );
+        apply(
+            &mut e,
+            Action::Play {
+                id: SourceId::new("clip"),
+            },
+            0,
+        );
+        assert_eq!(e.tick(20_000), Outcome::Unchanged);
+        assert_eq!(on_air(&e).as_deref(), Some("clip"));
+    }
+}

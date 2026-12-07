@@ -445,3 +445,14 @@
 .pk--wide > .pk__row:not(.pk__row--main):not(.pk__row--small) {
   grid-column: 1 / -1;
 }
+.pked__video {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85em;
+  color: var(--text-dim);
+}
+.pked__video select {
+  flex: 1;
+  min-width: 0;
+}

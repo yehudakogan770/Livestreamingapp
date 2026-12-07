@@ -62,7 +62,7 @@ Tip: Closing Lumora yourself during a test stops it (it does not carry on by its
 
 3. Speakers… (in the audio mixer): where the sound goes — the stream, the hall speakers, the recording, headphones. Plugging in a feed from the hall’s sound desk? Add it as a Microphone and tick “A feed from the hall’s sound desk”: only the stream and the recording get it.
 
-4. Event → Save event as…: keep everything (inputs, titles, looks, cameras’ settings) in one file. Event → Open event… brings it back next time.
+4. Event → Save event as…: keep everything (inputs, titles, looks, cameras’ settings) in one file. Event → Open event… brings it back next time, and so does double-clicking the event file in Windows.
 
 5. Moving to another computer? Event → Collect event into a folder… copies the event and every video, picture, sound and font it uses into one folder (the files go in its media folder). Copy that folder over and open the event file in it.
 
@@ -93,6 +93,8 @@ Tip: Keys 1 – 9 and 0 line up input 1 – 10 in Next.
 - FTB (fade to black) fades the screen slowly out (and back up).
 
 - Back = Live makes the Back Screen follow the Live Screen.
+
+- When a video on air ends, the screen goes back to the main camera (the first camera in the list) by itself, unless something is set up to come next: a playlist going on, a trigger on the video’s end, a run-of-show cue, or a video set to loop.
 
 Tip: Ctrl + 1 – 4 takes with your favorite transitions.
 
@@ -561,6 +563,8 @@ Tip: Try a new macro in a Rehearsal before the event.
 - Presets: one button that sets several things at once (the camera, titles, sound). Presets → Add a preset….
 
 - Cues → Run of show…: the order of the evening; N goes to the next cue.
+
+- A cue set to start after the previous one, when the previous one has no length: it starts when the video the previous cue played has ended.
 
 - Cues → Triggers: when something happens (a countdown ends, a camera goes out, someone starts talking, a time comes), do something by itself.
 

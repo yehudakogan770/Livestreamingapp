@@ -413,9 +413,9 @@
       $('pes-where').textContent = `Pasuk ${pl.pasuk + 1} of 12${child ? ` · ${child}` : ''}`;
       $('pes-now').textContent = pl.blank ? '(words hidden)' : pl.whole ? words.join(' ') : (words[pl.word] ?? '—');
       $('pes-next').textContent = `Next: ${atEnd ? (pl.pasuk < 11 ? `(pasuk ${pl.pasuk + 2})` : '(the end)') : words[pl.word + 1]}`;
-      $('pes-go').textContent = atEnd && pl.pasuk < 11 ? 'Next pasuk ›' : 'Next word ›';
+      $('pes-go').textContent = pes.between ? 'Skip video ›' : atEnd && pl.pasuk < 11 ? 'Next pasuk ›' : 'Next word ›';
+      if (pes.between) $('pes-now').textContent = 'Video playing. The words come back when it ends.';
       $('pes-whole').classList.toggle('btn--on', pl.whole);
-      $('pes-blank').classList.toggle('btn--on', pl.blank);
     }
 
     // Presets and their buttons.
@@ -545,8 +545,11 @@
   /** When the picture showing now was asked for (the next is asked for about ten times a second). */
   let airAskedAt = 0;
   /** Keep the controlled screen's on-air picture fresh (several times a second) while it can be seen. */
+  /** Each new picture loads here first, then is drawn over the last one (never a blank moment between them). */
+  const airLoader = new Image();
+  airLoader.decoding = 'async';
   function refreshAirPicture() {
-    const pic = /** @type {HTMLImageElement} */ ($('air-pic'));
+    const pic = $('air-pic');
     if (airShown !== screen) {
       airShown = screen;
       pic.classList.remove('is-ready');
@@ -556,7 +559,7 @@
     if (!seen || airLoading || !pin || Date.now() < airWaitUntil) return;
     airLoading = true;
     airAskedAt = Date.now();
-    pic.src = `/api/picture?id=${encodeURIComponent(`program/${screen}`)}&pin=${encodeURIComponent(pin)}&t=${Date.now()}`;
+    airLoader.src = `/api/picture?id=${encodeURIComponent(`program/${screen}`)}&pin=${encodeURIComponent(pin)}&t=${Date.now()}`;
   }
 
   /** The web page input on air (or else in Next) on the screen controlled here. */
@@ -759,7 +762,8 @@
     });
     on('pes-go', () => {
       const id = pesId();
-      if (id) void send({ type: 'pesukimNext', id });
+      // While a video plays between pesukim, this button skips it.
+      if (id) void send(pesukimOf(id)?.between ? { type: 'pesukimSkipVideo', id } : { type: 'pesukimNext', id });
     });
     on('pes-back', () => {
       const id = pesId();
@@ -769,11 +773,6 @@
       const id = pesId();
       const p = pesukimOf(id);
       if (id && p) void send({ type: 'pesukimWhole', id, value: !p.place.whole });
-    });
-    on('pes-blank', () => {
-      const id = pesId();
-      const p = pesukimOf(id);
-      if (id && p) void send({ type: 'pesukimBlank', id, value: !p.place.blank });
     });
     $('ovs').addEventListener('click', (e) => {
       const el = /** @type {HTMLElement} */ (e.target).closest('[data-overlay]');
@@ -805,19 +804,24 @@
     on('web-reload', () => void pageCommand({ command: 'pageNav', how: 'reload' }));
     document.addEventListener('visibilitychange', refreshWebPicture);
     {
-      const pic = /** @type {HTMLImageElement} */ ($('air-pic'));
-      // Decoded off the page's own work, so scrolling and taps stay smooth.
-      pic.decoding = 'async';
-      pic.addEventListener('load', () => {
+      const pic = /** @type {HTMLCanvasElement} */ ($('air-pic'));
+      const draw = pic.getContext('2d');
+      airLoader.addEventListener('load', () => {
         airLoading = false;
         // The next one straight after (about ten a second): smooth, never piling up.
         setTimeout(refreshAirPicture, Math.max(0, 95 - (Date.now() - airAskedAt)));
-        if (!pic.src.includes(encodeURIComponent(`program/${airShown}`))) return;
+        if (!airLoader.src.includes(encodeURIComponent(`program/${airShown}`)) || !draw) return;
+        // Drawn over the one showing, so the picture never flashes (an <img> going blank while the next decodes).
+        if (pic.width !== airLoader.naturalWidth || pic.height !== airLoader.naturalHeight) {
+          pic.width = airLoader.naturalWidth;
+          pic.height = airLoader.naturalHeight;
+        }
+        draw.drawImage(airLoader, 0, 0);
         pic.classList.add('is-ready');
         $('air-wait').hidden = true;
       });
       // No picture yet (the computer is still drawing it) or the connection dropped: the last one stays.
-      pic.addEventListener('error', () => {
+      airLoader.addEventListener('error', () => {
         airLoading = false;
         airWaitUntil = Date.now() + 1000;
       });

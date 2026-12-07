@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::model::{Millis, SourceId};
+use crate::model::{Millis, ScreenId, SourceId};
 
 /// Always twelve.
 pub const PESUKIM: usize = 12;
@@ -32,6 +32,9 @@ pub struct Pasuk {
     pub english: String,
     /// What the whole pasuk means (shown with the whole pasuk).
     pub translation: String,
+    /// A video played just before this pasuk (between it and the one before),
+    /// full screen; then the bar comes back with this child's name.
+    pub video_before: Option<SourceId>,
 }
 
 impl Pasuk {
@@ -195,6 +198,21 @@ pub struct PesukimPlace {
     pub changed_at: Millis,
 }
 
+/// A video playing between two pesukim.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Between {
+    pub video: SourceId,
+    /// The screen it plays on (where the bar was).
+    pub screen: ScreenId,
+    /// What was on air before it (put back after).
+    pub back_to: Option<SourceId>,
+    /// When it ends by itself (0: when the operator moves on).
+    #[ts(type = "number")]
+    pub until: Millis,
+}
+
 /// Everything a Pesukim input holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
@@ -204,6 +222,14 @@ pub struct Pesukim {
     pub pesukim: Vec<Pasuk>,
     pub look: PesukimLook,
     pub place: PesukimPlace,
+    /// A video playing between two pesukim now (the bar steps aside).
+    pub between: Option<Between>,
+    /// The bar is off the screen while a video plays under it (between
+    /// pesukim, or one put on air by hand); it comes back with the camera.
+    pub aside: bool,
+    /// When `aside` last changed (for the fade).
+    #[ts(type = "number")]
+    pub aside_at: Millis,
 }
 
 impl Default for Pesukim {
@@ -212,6 +238,9 @@ impl Default for Pesukim {
             pesukim: vec![Pasuk::default(); PESUKIM],
             look: PesukimLook::default(),
             place: PesukimPlace::default(),
+            between: None,
+            aside: false,
+            aside_at: 0,
         }
     }
 }
@@ -332,7 +361,7 @@ impl Pesukim {
     /// Time to move on by itself (auto-advance, while on air).
     pub fn due(&self, now: Millis) -> bool {
         match self.look.auto_ms {
-            Some(ms) if !self.place.whole && !self.place.blank => {
+            Some(ms) if !self.place.whole && !self.place.blank && self.between.is_none() => {
                 now >= self.place.changed_at.saturating_add(u64::from(ms))
                     && !(self.place.pasuk + 1 >= PESUKIM
                         && self.place.word + 1 >= self.word_count(self.place.pasuk))

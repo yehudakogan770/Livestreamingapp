@@ -400,6 +400,7 @@ pub fn allowed(action: &Action) -> bool {
             | Action::CreditsSpeed { .. }
             | Action::OverlaysOff
             | Action::PesukimNext { .. }
+            | Action::PesukimSkipVideo { .. }
             | Action::PesukimBack { .. }
             | Action::PesukimAddWord { .. }
             | Action::PesukimGo { .. }

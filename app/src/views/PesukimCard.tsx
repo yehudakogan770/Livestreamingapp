@@ -98,6 +98,10 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
         : '(the end)'
       : words[word + 1 + added];
   const { sound, meaning } = soundAndMeaning(data, whole);
+  // A video playing between pesukim (the words come back when it ends).
+  const between = data.between ? (show.sources.find((x) => x.id === data.between!.video)?.name ?? 'Video') : null;
+  const nextVideo = atEnd ? data.pesukim[pasuk + 1]?.videoBefore : null;
+  const nextVideoName = nextVideo ? show.sources.find((x) => x.id === nextVideo)?.name : undefined;
   const child = data.pesukim[pasuk]?.child;
   const filled = data.pesukim.filter((p) => p.text.trim()).length;
   const font = `"${data.look.font}", "Frank Ruhl Libre", serif`;
@@ -144,7 +148,9 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
         <>
           <div className="pk__now" dir="auto">
             <span className="pk__word" style={{ fontFamily: font }} data-testid="pesukim-now">
-              {blank ? (
+              {between ? (
+                <span className="pk__intro">Playing “{between}”. The words come back when it ends.</span>
+              ) : blank ? (
                 <span className="pk__off">words hidden</span>
               ) : intro ? (
                 <span className="pk__intro">Showing {child ? `${child}’s name` : 'the name'}</span>
@@ -154,7 +160,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
                 words.slice(word, word + 1 + added).join(' ') || '—'
               )}
             </span>
-            {!intro && !blank && !whole && (sound || meaning) && (
+            {!between && !intro && !blank && !whole && (sound || meaning) && (
               <span className="pk__sound" dir="ltr">
                 {sound && <i>{sound}</i>}
                 {sound && meaning && ' · '}
@@ -178,12 +184,26 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
                 {toAdd ?? ' '}
               </span>
             </button>
-            <button type="button" className="btn btn--primary pk__go" onClick={() => act({ type: 'pesukimNext', id })} title="Space, → or the clicker">
-              <span className="pk__go-what">{intro ? 'First word ›' : atEnd && pasuk + 1 < PESUKIM ? 'Next pasuk ›' : 'Next word ›'}</span>
-              <span className="pk__go-next" dir="auto" style={{ fontFamily: font }}>
-                {nextWord}
-              </span>
-            </button>
+            {between ? (
+              <button
+                type="button"
+                className="btn btn--primary pk__go"
+                onClick={() => act({ type: 'pesukimSkipVideo', id })}
+                title="End the video now and bring the words back"
+              >
+                <span className="pk__go-what">Skip video ›</span>
+                <span className="pk__go-next">{between}</span>
+              </button>
+            ) : (
+              <button type="button" className="btn btn--primary pk__go" onClick={() => act({ type: 'pesukimNext', id })} title="Space, → or the clicker">
+                <span className="pk__go-what">
+                  {intro ? 'First word ›' : atEnd && pasuk + 1 < PESUKIM ? (nextVideoName ? 'Video, then next pasuk ›' : 'Next pasuk ›') : 'Next word ›'}
+                </span>
+                <span className="pk__go-next" dir="auto" style={{ fontFamily: font }}>
+                  {nextVideoName && atEnd ? `${nextVideoName} · ${nextWord}` : nextWord}
+                </span>
+              </button>
+            )}
           </div>
           <div className="pk__row pk__row--small">
             {target.channel !== undefined ? (

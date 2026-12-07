@@ -75,6 +75,8 @@ export function pesukimBarIn(s: Show, screen: ScreenId, id: string, on: boolean,
   }
   o.frame = { x: 0, y: 0, w: 100, h: 100 };
   o.opacity = 1;
+  // It stays on until taken off (not the channel's old "hide after").
+  o.autoHideMs = null;
   // Only the screen it is put on (a channel may have shown on both).
   o.screens = [screen];
   if (on) {

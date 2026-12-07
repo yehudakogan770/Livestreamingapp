@@ -261,7 +261,9 @@ export function RunOfShowDialog({ show, act, client, onClose }: { show: Show; ac
                   </label>
                 )}
                 {cue.trigger.type === 'afterPrevious' && sel > 0 && cues[sel - 1]!.lengthMs === null && (
-                  <p className="field__note field__note--warn">Give the cue before a length, or this one will wait for NEXT CUE.</p>
+                  <p className="field__note field__note--warn">
+                    The cue before has no length: this one starts when the video it plays ends (with no video, it waits for NEXT CUE).
+                  </p>
                 )}
                 <label className="field">
                   <span className="field__label">Length (m:ss, optional)</span>

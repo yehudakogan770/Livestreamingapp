@@ -3035,7 +3035,9 @@ export class ProgramCompositor {
     // Hide fades the bar out, and showing it again fades it in (like the screens).
     if (!this.pesukimHide || this.pesukimHide.blank !== place.blank) this.pesukimHide = { blank: place.blank, at: this.pesukimHide ? place.changedAt : 0 };
     const hideT = clamp01((now - this.pesukimHide.at) / 350);
-    const shown = place.blank ? 1 - hideT : this.pesukimHide.at ? hideT : 1;
+    // It also steps off while a video plays under it (and between pesukim).
+    const asideT = clamp01((now - data.asideAt) / 350);
+    const shown = Math.min(place.blank ? 1 - hideT : this.pesukimHide.at ? hideT : 1, data.aside ? 1 - asideT : data.asideAt ? asideT : 1);
     if (shown <= 0) return;
     const u = h / 100;
     const d = barDesign(look.design);

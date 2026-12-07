@@ -9,7 +9,7 @@ use crate::model::{
     Transition, TransitionKind, MIN_TRANSITION_MS,
 };
 use crate::overlays::Overlay;
-use crate::pesukim::{Pesukim, PesukimLook};
+use crate::pesukim::{Between, Pesukim, PesukimLook};
 use crate::presets::{
     Preset, PresetButton, RunningSteps, Step, MAX_PRESET_NAME_LEN, MAX_STEPS, MAX_WAIT_MS,
 };
@@ -79,6 +79,7 @@ impl Engine {
         fire_triggers(&self.show, &mut next, now);
         pause_taken_off(&self.show, &mut next, now);
         roll_credits_on_air(&self.show, &mut next, now);
+        pesukim_aside(&mut next, now);
         if next == self.show {
             return Ok(Outcome::Unchanged);
         }
@@ -107,6 +108,19 @@ impl Engine {
         let on_air =
             [ScreenId::Live, ScreenId::Back].map(|sc| self.show.screens.get(sc).program.clone());
         // (Also as a bar in an overlay that is on.)
+        let between_over: Vec<SourceId> = self
+            .show
+            .sources
+            .iter()
+            .filter(|src| {
+                matches!(&src.kind, SourceKind::Pesukim(p) if p.between.as_ref().is_some_and(|b| b.until > 0 && now >= b.until))
+            })
+            .map(|src| src.id.clone())
+            .collect();
+        let videos_over: Vec<ScreenId> = [ScreenId::Live, ScreenId::Back]
+            .into_iter()
+            .filter(|&sc| video_over(&self.show, sc, now))
+            .collect();
         let words_due: Vec<SourceId> = self
             .show
             .sources
@@ -115,7 +129,11 @@ impl Engine {
             .filter(|src| matches!(&src.kind, SourceKind::Pesukim(p) if p.due(now)))
             .map(|src| src.id.clone())
             .collect();
-        let cue_due = self.show.run.due(now);
+        let cue_due = self
+            .show
+            .run
+            .due(now)
+            .or_else(|| cue_after_video(&self.show, now));
         let visuals_due = self.show.visuals.due(now);
         let slides_due: Vec<SourceId> = self
             .show
@@ -139,6 +157,8 @@ impl Engine {
             && cue_due.is_none()
             && !steps_due
             && words_due.is_empty()
+            && between_over.is_empty()
+            && videos_over.is_empty()
             && overlays_due.is_empty()
             && slides_due.is_empty()
             && lists_due.is_empty()
@@ -183,15 +203,25 @@ impl Engine {
         for &i in &overlays_due {
             next.overlays[i].set_on(false, now);
         }
-        for id in &words_due {
-            if let Ok(p) = pesukim_mut(&mut next, id) {
-                p.next(now);
+        for id in &between_over {
+            let _ = end_between(&mut next, id, now);
+        }
+        for &sc in &videos_over {
+            // (A video between pesukim may have just been put back above.)
+            if video_over(&next, sc, now) {
+                if let Some(cam) = main_camera(&next, sc) {
+                    let _ = put_on_air(&mut next, sc, cam, now);
+                }
             }
+        }
+        for id in &words_due {
+            let _ = pesukim_next(&mut next, id, now);
         }
         follow_live(&mut next, &live_before, was_following, now);
         fire_triggers(&self.show, &mut next, now);
         pause_taken_off(&self.show, &mut next, now);
         roll_credits_on_air(&self.show, &mut next, now);
+        pesukim_aside(&mut next, now);
         if next == self.show {
             return Outcome::Unchanged;
         }
@@ -262,7 +292,14 @@ fn overlay_due(s: &Show, i: usize, now: Millis) -> bool {
     if !o.on {
         return false;
     }
-    if o.due(now) {
+    // The Pesukim bar stays until the operator takes it off (a channel that
+    // once held a name title may still have its "hide after" time).
+    let pesukim = o
+        .source_id
+        .as_ref()
+        .and_then(|id| s.source(id))
+        .is_some_and(|src| matches!(src.kind, SourceKind::Pesukim(_)));
+    if o.due(now) && !pesukim {
         return true;
     }
     o.source_id
@@ -627,6 +664,8 @@ pub(crate) fn pesukim_bar(s: &mut Show, screen: ScreenId, id: &SourceId, on: boo
     }
     o.frame = crate::overlays::Frame::default();
     o.opacity = 1.0;
+    // It stays on until taken off (not the channel's old "hide after").
+    o.auto_hide_ms = None;
     // Only the screen it is put on (a channel may have shown on both).
     o.screens = vec![screen];
     if on {
@@ -724,14 +763,245 @@ fn apply_overlay(s: &mut Show, action: Action, now: Millis) -> Result<()> {
     Ok(())
 }
 
+/// The screen a Pesukim input is seen on: on air there, or the bar over it.
+fn pesukim_screen(s: &Show, id: &SourceId) -> Option<ScreenId> {
+    [ScreenId::Live, ScreenId::Back]
+        .into_iter()
+        .find(|&sc| s.screens.get(sc).program.as_ref() == Some(id))
+        .or_else(|| {
+            s.overlays
+                .iter()
+                .find(|o| o.on && o.source_id.as_ref() == Some(id))
+                .and_then(|o| {
+                    o.screens
+                        .iter()
+                        .copied()
+                        .find(|&sc| sc != ScreenId::Monitor)
+                })
+        })
+}
+
+/// Puts `incoming` on air on `screen` with a short fade, leaving Next as it was.
+fn put_on_air(s: &mut Show, screen: ScreenId, incoming: SourceId, now: Millis) -> Result<()> {
+    let keep = s
+        .screens
+        .get(screen)
+        .preview
+        .clone()
+        .filter(|p| p != &incoming);
+    s.screens.get_mut(screen).preview = Some(incoming);
+    take(
+        s,
+        screen,
+        Transition {
+            kind: TransitionKind::Fade,
+            duration_ms: BETWEEN_FADE_MS,
+        },
+        now,
+    )?;
+    if keep.is_some() {
+        s.screens.get_mut(screen).preview = keep;
+    }
+    Ok(())
+}
+
+/// How long the fade to and from a video between pesukim takes.
+pub const BETWEEN_FADE_MS: u32 = 500;
+
+/// Next word; moving on to a pasuk with a video before it plays that video
+/// first.
+fn pesukim_next(s: &mut Show, id: &SourceId, now: Millis) -> Result<()> {
+    // While it plays, a press of the clicker does nothing (the words stay off
+    // the screen until the video is over); Skip video ends it.
+    if pesukim_mut(s, id)?.between.is_some() {
+        return Ok(());
+    }
+    let p = pesukim_mut(s, id)?;
+    let before = p.place.pasuk;
+    p.next(now);
+    let p = pesukim_mut(s, id)?;
+    if p.place.pasuk == before {
+        return Ok(());
+    }
+    let Some(video) = p
+        .pesukim
+        .get(p.place.pasuk)
+        .and_then(|x| x.video_before.clone())
+    else {
+        return Ok(());
+    };
+    let Some(screen) = pesukim_screen(s, id) else {
+        return Ok(());
+    };
+    let Some(src) = s.source(&video) else {
+        return Ok(());
+    };
+    let SourceKind::Video { duration_s, .. } = &src.kind else {
+        return Ok(());
+    };
+    let speed = f64::from(src.speed.unwrap_or(1.0)).max(0.05);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let until = if *duration_s > 0.0 {
+        now + (duration_s / speed * 1000.0) as Millis + u64::from(BETWEEN_FADE_MS)
+    } else {
+        0
+    };
+    let back_to = s.screens.get(screen).program.clone();
+    if let SourceKind::Video { playback, .. } = &mut video_mut(s, &video)?.kind {
+        *playback = Playback {
+            playing: true,
+            pos_s: 0.0,
+            at: now,
+        };
+    }
+    if back_to.as_ref() != Some(&video) {
+        put_on_air(s, screen, video.clone(), now)?;
+    }
+    pesukim_mut(s, id)?.between = Some(Between {
+        video,
+        screen,
+        back_to,
+        until,
+    });
+    Ok(())
+}
+
+/// The video between pesukim is over (or skipped): what was on air comes
+/// back, and the bar with it.
+fn end_between(s: &mut Show, id: &SourceId, now: Millis) -> Result<()> {
+    let p = pesukim_mut(s, id)?;
+    let Some(b) = p.between.take() else {
+        return Ok(());
+    };
+    p.place.changed_at = now;
+    // Only if the video is still on air (the operator may have switched already).
+    if s.screens.get(b.screen).program.as_ref() == Some(&b.video) {
+        if let Some(back) = b.back_to.filter(|x| s.source(x).is_some()) {
+            put_on_air(s, b.screen, back, now)?;
+        }
+    }
+    let _ = set_playing(s, &b.video, false, now);
+    Ok(())
+}
+
+/// A cue set to run after the previous one, when the previous one has no
+/// length typed in: it runs when the video that cue played has ended.
+fn cue_after_video(s: &Show, now: Millis) -> Option<usize> {
+    let run = &s.run;
+    if !run.running || run.paused {
+        return None;
+    }
+    let i = run.next_index()?;
+    let prev = &run.cues[run.current?];
+    if !matches!(run.cues[i].trigger, crate::cues::CueTrigger::AfterPrevious)
+        || prev.length_ms.is_some()
+    {
+        return None;
+    }
+    let videos = prev.steps.iter().filter_map(|st| match st {
+        Step::CutTo { source_id, .. }
+        | Step::Play { source_id }
+        | Step::Preview {
+            source_id: Some(source_id),
+            ..
+        } => Some(source_id),
+        _ => None,
+    });
+    let mut any = false;
+    for id in videos {
+        let Some(src) = s.source(id) else { continue };
+        let SourceKind::Video { playback, .. } = &src.kind else {
+            continue;
+        };
+        any = true;
+        if !(playback.playing && source_ended(src, now)) {
+            return None;
+        }
+    }
+    any.then_some(i)
+}
+
+/// A video on air on this screen has played to its end, and nothing was set
+/// up to follow it (a playlist going on, a trigger on its end, a video
+/// between pesukim): then the screen goes back to the main camera.
+fn video_over(s: &Show, sc: ScreenId, now: Millis) -> bool {
+    let state = s.screens.get(sc);
+    let Some(id) = &state.program else {
+        return false;
+    };
+    let Some(src) = s.source(id) else {
+        return false;
+    };
+    let SourceKind::Video { playback, .. } = &src.kind else {
+        return false;
+    };
+    playback.playing
+        && !crate::timing::in_transition(state, now)
+        && source_ended(src, now)
+        && !src.playlist.as_ref().is_some_and(|p| p.auto_next && p.next_index().is_some())
+        && !s.triggers.iter().any(|t| {
+            t.enabled && matches!(&t.when, crate::triggers::When::VideoEnds { source_id } if source_id == id)
+        })
+        && !s.sources.iter().any(|x| {
+            matches!(&x.kind, SourceKind::Pesukim(p) if p.between.as_ref().is_some_and(|b| &b.video == id))
+        })
+        && main_camera(s, sc).is_some()
+}
+
+/// The main camera for a screen: the first camera in its input list (else
+/// the first stream or capture card).
+fn main_camera(s: &Show, sc: ScreenId) -> Option<SourceId> {
+    let listed = |x: &&Source| x.screens.is_empty() || x.screens.contains(&sc);
+    s.sources
+        .iter()
+        .filter(listed)
+        .find(|x| matches!(x.kind, SourceKind::Camera { .. }))
+        .or_else(|| {
+            s.sources
+                .iter()
+                .filter(listed)
+                .find(|x| matches!(x.kind, SourceKind::Stream { .. }))
+        })
+        .map(|x| x.id.clone())
+}
+
+/// The Pesukim bar steps off the screen while a video plays under it, and
+/// comes back when the screen goes back to a camera (or anything else).
+fn pesukim_aside(s: &mut Show, now: Millis) {
+    let ids: Vec<(SourceId, bool)> = s
+        .sources
+        .iter()
+        .filter_map(|src| match &src.kind {
+            SourceKind::Pesukim(p) => {
+                let video_on_air = pesukim_screen(s, &src.id).is_some_and(|sc| {
+                    s.screens
+                        .get(sc)
+                        .program
+                        .as_ref()
+                        .and_then(|x| s.source(x))
+                        .is_some_and(|x| matches!(x.kind, SourceKind::Video { .. }))
+                });
+                let aside = video_on_air || p.between.is_some();
+                (aside != p.aside).then(|| (src.id.clone(), aside))
+            }
+            _ => None,
+        })
+        .collect();
+    for (id, aside) in ids {
+        if let Ok(p) = pesukim_mut(s, &id) {
+            p.aside = aside;
+            p.aside_at = now;
+        }
+    }
+}
+
 /// The 12 Pesukim actions.
 fn apply_pesukim(s: &mut Show, action: Action, now: Millis) -> Result<()> {
     match action {
-        Action::PesukimNext { id } => {
-            pesukim_mut(s, &id)?.next(now);
-            Ok(())
-        }
+        Action::PesukimNext { id } => pesukim_next(s, &id, now),
+        Action::PesukimSkipVideo { id } => end_between(s, &id, now),
         Action::PesukimBack { id } => {
+            end_between(s, &id, now)?;
             pesukim_mut(s, &id)?.back(now);
             Ok(())
         }
@@ -740,10 +1010,12 @@ fn apply_pesukim(s: &mut Show, action: Action, now: Millis) -> Result<()> {
             Ok(())
         }
         Action::PesukimGo { id, pasuk, word } => {
+            end_between(s, &id, now)?;
             pesukim_mut(s, &id)?.go(pasuk, word, now);
             Ok(())
         }
         Action::PesukimWhole { id, value } => {
+            end_between(s, &id, now)?;
             let p = pesukim_mut(s, &id)?;
             p.place.whole = value;
             if value {
@@ -762,6 +1034,22 @@ fn apply_pesukim(s: &mut Show, action: Action, now: Millis) -> Result<()> {
         Action::UpdatePesukim { id, pesukim, look } => {
             if let Some(look) = &look {
                 check_look(s, &id, look)?;
+            }
+            // A video between pesukim must be a video input that exists.
+            for v in pesukim
+                .iter()
+                .flatten()
+                .filter_map(|p| p.video_before.as_ref())
+            {
+                let src = s
+                    .source(v)
+                    .ok_or_else(|| ActionError::UnknownSource { id: v.clone() })?;
+                if !matches!(src.kind, SourceKind::Video { .. }) {
+                    return Err(ActionError::invalid(
+                        "videoBefore",
+                        "only a video can play between pesukim",
+                    ));
+                }
             }
             let p = pesukim_mut(s, &id)?;
             if let Some(list) = pesukim {
@@ -838,8 +1126,18 @@ fn apply_to(s: &mut Show, action: Action, now: Millis) -> Result<()> {
                             }
                         }
                     }
-                    SourceKind::Pesukim(p) if p.look.behind.as_ref() == Some(&id) => {
-                        p.look.behind = None;
+                    SourceKind::Pesukim(p) => {
+                        if p.look.behind.as_ref() == Some(&id) {
+                            p.look.behind = None;
+                        }
+                        for x in &mut p.pesukim {
+                            if x.video_before.as_ref() == Some(&id) {
+                                x.video_before = None;
+                            }
+                        }
+                        if p.between.as_ref().is_some_and(|b| b.video == id) {
+                            p.between = None;
+                        }
                     }
                     _ => {}
                 }
@@ -2090,6 +2388,7 @@ fn apply_to(s: &mut Show, action: Action, now: Millis) -> Result<()> {
             Ok(())
         }
         a @ (Action::PesukimNext { .. }
+        | Action::PesukimSkipVideo { .. }
         | Action::PesukimBack { .. }
         | Action::PesukimAddWord { .. }
         | Action::PesukimGo { .. }

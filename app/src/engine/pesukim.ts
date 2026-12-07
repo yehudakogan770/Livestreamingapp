@@ -61,9 +61,9 @@ export function defaultLook(): PesukimLook {
   };
 }
 
-/** The twelve, filled in (Hebrew, how it sounds, what it means); `children` keeps names already typed. */
-export function standardPesukim(children: string[] = []): Pasuk[] {
-  return TWELVE_PESUKIM.map((t, i) => ({ child: children[i] ?? '', ...t }));
+/** The twelve, filled in (Hebrew, how it sounds, what it means); `children` keeps names already typed, `videos` the videos chosen between them. */
+export function standardPesukim(children: string[] = [], videos: (string | null)[] = []): Pasuk[] {
+  return TWELVE_PESUKIM.map((t, i) => ({ child: children[i] ?? '', ...t, videoBefore: videos[i] ?? null }));
 }
 
 /** Word meanings that were missing in earlier versions, with what replaced them. */
@@ -111,6 +111,9 @@ export function defaultPesukim(): PesukimData {
     pesukim: standardPesukim(),
     look: defaultLook(),
     place: { pasuk: 0, word: 0, whole: false, blank: false, intro: false, changedAt: 0, added: 0 },
+    between: null,
+    aside: false,
+    asideAt: 0,
   };
 }
 
@@ -385,14 +388,14 @@ export function addWord(p: PesukimData, now: number): boolean {
 /** Time to move on by itself (auto-advance). */
 export function wordDue(p: PesukimData, now: number): boolean {
   const ms = p.look.autoMs;
-  if (ms === null || p.place.whole || p.place.blank) return false;
+  if (ms === null || p.place.whole || p.place.blank || p.between) return false;
   const atEnd = p.place.pasuk + 1 >= PESUKIM && p.place.word + 1 >= count(p, p.place.pasuk);
   return now >= p.place.changedAt + ms && !atEnd;
 }
 
 /** Keep everything in range after editing. */
 export function repairPesukim(p: PesukimData): void {
-  while (p.pesukim.length < PESUKIM) p.pesukim.push({ child: '', text: '', translit: '', english: '', translation: '' });
+  while (p.pesukim.length < PESUKIM) p.pesukim.push({ child: '', text: '', translit: '', english: '', translation: '', videoBefore: null });
   p.pesukim.length = PESUKIM;
   for (const x of p.pesukim) {
     x.child = x.child.split(/\s+/).filter(Boolean).join(' ').slice(0, 60);

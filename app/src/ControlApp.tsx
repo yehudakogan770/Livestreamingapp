@@ -4,6 +4,7 @@
 import { useEventFonts } from './engine/fonts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dataValues } from './engine/data';
+import { listen } from '@tauri-apps/api/event';
 import { appReady, baseName, createEngineClient, isInsideLumora, type EventFiles, type RemoteStatus } from './engine/client';
 import { useShow } from './engine/useShow';
 import type { ScreenId } from './engine/types/ScreenId';
@@ -248,6 +249,18 @@ function ControlApp() {
     () => void client.saveEventAs().then((p) => p && setNotice(`Saved. Lumora keeps “${baseName(p)}” up to date from now on.`), fail),
     [client, fail],
   );
+  // An event file double-clicked in Windows: Lumora opens it (or says why not).
+  useEffect(() => {
+    if (!isInsideLumora()) return;
+    const stops = [
+      listen<string>('event-file-problem', (e) => fail(e.payload)),
+      listen<string>('event-file-opened', (e) => {
+        setSetupDismissed(true);
+        setNotice(`Opened “${baseName(e.payload)}”.`);
+      }),
+    ];
+    return () => stops.forEach((p) => void p.then((stop) => stop()));
+  }, [fail]);
   // Back after a crash: say so once (the event and the screens are already back).
   useEffect(() => {
     void client

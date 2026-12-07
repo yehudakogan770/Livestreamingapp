@@ -1152,6 +1152,10 @@ pub enum Action {
     PesukimNext {
         id: SourceId,
     },
+    /// Ends the video playing between two pesukim now (the camera and the bar come back).
+    PesukimSkipVideo {
+        id: SourceId,
+    },
     /// Back a word.
     PesukimBack {
         id: SourceId,

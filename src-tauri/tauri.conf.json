@@ -62,7 +62,16 @@
         "installerHooks": "../scripts/installer-hooks.nsh"
       }
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "fileAssociations": [
+      {
+        "ext": ["lumora"],
+        "name": "Lumora event",
+        "description": "Lumora event",
+        "role": "Editor",
+        "mimeType": "application/x-lumora-event"
+      }
+    ]
   },
   "plugins": {
     "updater": {

@@ -41,12 +41,12 @@ describe('the 12 Pesukim', () => {
 
   it('show a long pasuk in stretches that hold every word once', () => {
     for (const p of TWELVE_PESUKIM) {
-      const chunks = barChunks({ child: '', ...p });
+      const chunks = barChunks({ child: '', videoBefore: null, ...p });
       expect(chunks[0]![0]).toBe(0);
       expect(chunks.at(-1)![1]).toBe(wordsOf(p.text).length);
       chunks.slice(1).forEach(([a], i) => expect(a).toBe(chunks[i]![1]));
     }
-    expect(barChunks({ child: '', ...TWELVE_PESUKIM[11]! }).length).toBeGreaterThan(1);
+    expect(barChunks({ child: '', videoBefore: null, ...TWELVE_PESUKIM[11]! }).length).toBeGreaterThan(1);
   });
 
   it("put the child's name before their pasuk only", () => {
@@ -111,6 +111,7 @@ describe('word meanings', () => {
       translit: 'Shema Yisrael, Hashem Elokeinu, Hashem Echad.',
       english: 'Hear, O-Israel: G-d is-our-G-d, G-d is-One.',
       translation: 'Hear, O Israel: G-d is our G-d, G-d is One.',
+      videoBefore: null,
     };
     const [p] = withFixedMeanings([old])!;
     expect(p).toEqual({ ...old, text: TWELVE_PESUKIM[1]!.text, translit: TWELVE_PESUKIM[1]!.translit, english: TWELVE_PESUKIM[1]!.english });
@@ -136,7 +137,7 @@ describe('word meanings', () => {
     fixed.forEach((p, i) => expect(p.english).toBe(TWELVE_PESUKIM[i]!.english));
     expect(withFixedMeanings(fixed)).toBeNull();
     // A pasuk typed in by hand keeps its own meanings.
-    expect(withFixedMeanings([{ child: '', text: 'שלום', translit: 'Shalom', english: 'Peace', translation: '' }])).toBeNull();
+    expect(withFixedMeanings([{ child: '', text: 'שלום', translit: 'Shalom', english: 'Peace', translation: '', videoBefore: null }])).toBeNull();
   });
 
   it('words said together read as plain English', () => {
@@ -191,7 +192,7 @@ test('each pasuk is named by its first words', () => {
   const names = p.pesukim.map((x, i) => pasukName(x, i + 1));
   expect(names[0]).toBe('Torah tzivah');
   expect(names[3]).toBe('Kol Yisrael');
-  expect(pasukName({ child: '', text: '', translit: '', english: '', translation: '' }, 5)).toBe('Pasuk 5');
+  expect(pasukName({ child: '', text: '', translit: '', english: '', translation: '', videoBefore: null }, 5)).toBe('Pasuk 5');
 });
 
 test('no colons on screen, and the words stay the same in number', () => {

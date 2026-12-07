@@ -247,6 +247,7 @@ pub fn repair(mut s: Show) -> Show {
 
 /// Inputs that point at other inputs (behind the pesukim, split-screen
 /// boxes, overlay channels) point only at ones that exist and can be shown.
+#[allow(clippy::too_many_lines)]
 fn repair_links(s: &mut Show) {
     // What is behind the pesukim must exist and be a picture.
     let pictures: HashSet<_> = s
@@ -304,6 +305,16 @@ fn repair_links(s: &mut Show) {
             {
                 p.look.behind = None;
             }
+            // A video between pesukim that is gone; nothing plays between them when the show opens.
+            for x in &mut p.pesukim {
+                if x.video_before
+                    .as_ref()
+                    .is_some_and(|v| !pictures.contains(v))
+                {
+                    x.video_before = None;
+                }
+            }
+            p.between = None;
         }
     }
 

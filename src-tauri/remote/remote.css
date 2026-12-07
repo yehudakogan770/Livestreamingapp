@@ -841,3 +841,56 @@ main {
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+/* The Screens page fills the phone: the inputs take all the room that is
+   left under the controls, their tiles sized to fit it, so there is nothing
+   to scroll to (only with more inputs than can fit at a usable size). */
+.app:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+.app main {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+#tab-screens:not([hidden]) {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.scr__side {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+#inputs {
+  flex: 1 1 0;
+  grid-auto-rows: minmax(54px, 1fr);
+  align-content: stretch;
+}
+#inputs {
+  min-height: 0;
+  overflow-y: auto;
+}
+#inputs .tile {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 10px;
+}
+@media (min-width: 760px) {
+  #tab-screens:not([hidden]) {
+    display: grid;
+    align-items: stretch;
+  }
+  .scr__main {
+    align-self: start;
+  }
+}
