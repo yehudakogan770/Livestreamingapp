@@ -37,6 +37,7 @@ mod streams;
 mod syscheck;
 mod testevent;
 mod tunnel;
+mod watchdog;
 
 /// The same browser settings for every Lumora window (Windows needs them to
 /// match): sound and video may play without a click first — the screens,
@@ -1491,6 +1492,11 @@ fn take_crash_reports(app: tauri::AppHandle) -> Vec<lumora_crash::CrashReport> {
 /// # Panics
 /// If the operating system refuses to start the app (no display, no WebView).
 pub fn run() {
+    // Started as the test event's watchdog: only that, no window.
+    if let Some((pid, dir)) = watchdog::from_args() {
+        watchdog::run(pid, &dir);
+        return;
+    }
     tauri::Builder::default()
         // Opening Lumora again (a second click on its icon) brings the open
         // one forward instead of starting a second copy. Registered first.
@@ -1747,6 +1753,9 @@ pub fn run() {
             testevent::test_event_cut_short,
             testevent::test_event_gather_files,
             testevent::test_event_media,
+            testevent::test_event_long_videos,
+            testevent::test_event_closed_by_person,
+            testevent::test_event_make_long_video,
             testevent::test_event_disk_speed,
             testevent::test_event_free_space,
             testevent::test_event_videos,
@@ -1908,6 +1917,10 @@ pub fn run() {
                 // (Not when starting again after the WebView stopped: the screens come back.)
                 let again = crashwatch::RESTARTING.load(std::sync::atomic::Ordering::SeqCst);
                 if let (false, Ok(dir)) = (again, app.path().app_data_dir()) {
+                    // Closed by the person in the middle of a test: it does not carry on by itself.
+                    if testevent::test_running(app) {
+                        testevent::note_closed_by_person(&dir);
+                    }
                     comeback::closed(&dir);
                 }
             }

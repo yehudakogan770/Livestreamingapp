@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutShortMarkdown, parseJournal } from './cutShort';
+import { cutShortMarkdown, earlierPart, parseJournal, whyStopped } from './cutShort';
 
 const sample = (t: number, mem: number) => ({
   t,
@@ -49,5 +49,35 @@ describe('a test cut short', () => {
     expect(md).toContain('4100 MB at 50:00');
     expect(md).toContain('panicked at boom');
     expect(md).toContain('C:/x/screen.mp4');
+  });
+});
+
+describe('carrying a test on after Lumora restarted', () => {
+  it('finds why Lumora stopped in its log', () => {
+    const log = [
+      '12:00:01 lumora: recording started',
+      '12:40:09 lumora: a window’s page process stopped in window control (crashed, exit code 0xc0000409), 1790000000000 ms since 1970',
+      '12:40:10 lumora: starting again, as the WebView stopped',
+    ].join('\n');
+    expect(whyStopped(log)).toBe('a window’s page process stopped in window control (crashed, exit code 0xc0000409)');
+    expect(whyStopped('nothing here')).toBeNull();
+  });
+
+  it('keeps the options and where the test was due to end', () => {
+    const j = parseJournal(
+      JSON.stringify({
+        kind: 'lumora-test-journal',
+        startedAt: 1,
+        writtenAt: 5,
+        current: 'Every transition',
+        steps: [{ kind: 'cuts', label: 'Cuts', round: 0, at: 1, ms: 5, ok: false, notes: [], error: 'no picture' }],
+        options: { length: 'full', devices: true, outputs: true, stream: true, userDrive: true, realDestination: null },
+        resume: { startedAt: 1, endsAt: 10_800_001, parts: [] },
+      }),
+    )!;
+    expect(j.options?.length).toBe('full');
+    expect(j.resume?.endsAt).toBe(10_800_001);
+    const p = earlierPart(j, '');
+    expect(p).toMatchObject({ doing: 'Every transition', steps: 1, failed: ['Cuts: no picture'], why: null });
   });
 });

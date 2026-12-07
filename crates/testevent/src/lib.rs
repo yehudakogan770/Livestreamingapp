@@ -330,6 +330,202 @@ pub fn make_media(ffmpeg: &Path, folder: &Path) -> Media {
     media
 }
 
+// ----- the long 4K videos (a long test plays real-sized media) -----
+
+/// One of the long 4K test videos: each looks and sounds different, so the
+/// test never plays the same thing over and over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LongVideo {
+    /// Its name in the test show (and its file name).
+    pub name: &'static str,
+    /// `FFmpeg`'s built-in pictures for it, best first (older `FFmpeg`s lack some).
+    pub pictures: &'static [&'static str],
+    /// Its sound.
+    pub sound: &'static str,
+    pub fps: u32,
+}
+
+/// Every long video there is, in the order a test uses them.
+pub const LONG_VIDEOS: [LongVideo; 4] = [
+    LongVideo {
+        name: "4K stage",
+        pictures: &["testsrc2=size=3840x2160:rate=30,hue=H=t/6"],
+        sound: "aevalsrc=0.12*sin(2*PI*220*t)+0.09*sin(2*PI*277.18*t)+0.07*sin(2*PI*329.63*t):sample_rate=48000",
+        fps: 30,
+    },
+    LongVideo {
+        name: "4K sixty",
+        pictures: &[
+            "gradients=size=1280x720:rate=60:speed=0.03:nb_colors=4,scale=3840:2160:flags=bicubic",
+            "testsrc2=size=1920x1080:rate=60,scale=3840:2160:flags=bicubic,hue=H=-t/4",
+        ],
+        sound: "aevalsrc=0.2*sin(2*PI*(300+120*sin(t/3))*t):sample_rate=48000",
+        fps: 60,
+    },
+    LongVideo {
+        name: "4K crowd",
+        pictures: &[
+            "life=size=960x540:rate=30:mold=8:ratio=0.2:life_color=#e0c070:death_color=#203050,scale=3840:2160:flags=neighbor",
+            "cellauto=size=960x540:rate=30:rule=30,scale=3840:2160:flags=neighbor",
+        ],
+        sound: "anoisesrc=color=pink:amplitude=0.08:sample_rate=48000",
+        fps: 30,
+    },
+    LongVideo {
+        name: "4K bars",
+        pictures: &["smptehdbars=size=3840x2160:rate=30,scroll=horizontal=0.003,hue=s=1+0.5*sin(t/5)",
+            "smptehdbars=size=3840x2160:rate=30,hue=s=1+0.5*sin(t/5)"],
+        sound: "sine=frequency=523.25:sample_rate=48000",
+        fps: 30,
+    },
+];
+
+/// Which long videos a test of this many minutes plays, and how long each is
+/// (seconds): none for a short test, two for a long one, all four (most of an
+/// hour of 4K in all) for a whole event.
+pub fn long_video_plan(test_minutes: u32) -> Vec<(LongVideo, u32)> {
+    let lengths: &[u32] = match test_minutes {
+        0..=15 => &[],
+        16..=59 => &[8 * 60, 5 * 60],
+        _ => &[20 * 60, 8 * 60, 12 * 60, 6 * 60],
+    };
+    LONG_VIDEOS
+        .iter()
+        .zip(lengths)
+        .map(|(v, s)| (*v, *s))
+        .collect()
+}
+
+/// The video encoders tried for the long videos, fastest first: the graphics
+/// card's when there is one (minutes instead of most of an hour), else x264.
+pub const LONG_ENCODERS: [&str; 4] = ["h264_nvenc", "h264_qsv", "h264_amf", "libx264"];
+
+/// About how big the long videos come out, bytes per second of video (25 Mb/s at most).
+pub const LONG_BYTES_PER_SECOND: u64 = 25_000_000 / 8;
+
+/// The file a long video is kept in (in the app's own folder, made once and
+/// used by every test after; the version in the name renews them when they change).
+pub fn long_video_file(dir: &Path, v: &LongVideo, seconds: u32) -> PathBuf {
+    let slug: String = v
+        .name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    dir.join(format!("{slug}-{seconds}s-v1.mp4"))
+}
+
+/// `FFmpeg` arguments for one long video: 4K, high bit rate, a key picture
+/// every 2 seconds (so seeking is quick), stereo sound.
+pub fn long_video_args(
+    out: &Path,
+    picture: &str,
+    v: &LongVideo,
+    seconds: u32,
+    encoder: &str,
+) -> Vec<String> {
+    let t = seconds.to_string();
+    let gop = (v.fps * 2).to_string();
+    let mut a = s(&[
+        "-hide_banner",
+        "-nostdin",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        picture,
+        "-f",
+        "lavfi",
+        "-i",
+        v.sound,
+        "-t",
+        &t,
+    ]);
+    a.extend(s(&["-c:v", encoder]));
+    a.extend(match encoder {
+        "libx264" => s(&["-preset", "ultrafast", "-tune", "fastdecode"]),
+        "h264_nvenc" => s(&["-preset", "p4"]),
+        _ => Vec::new(),
+    });
+    a.extend(s(&[
+        "-b:v",
+        "20M",
+        "-maxrate",
+        "25M",
+        "-bufsize",
+        "50M",
+        "-g",
+        &gop,
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ac",
+        "2",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+    ]));
+    a.push(out.to_string_lossy().into_owned());
+    a
+}
+
+/// A long video, made once and kept in `dir` (an existing one is used as
+/// it is). The file only takes its name when it is whole, so a test cut
+/// short never leaves a broken one behind.
+///
+/// # Errors
+/// No encoder and no picture worked (each attempt's last words, in short).
+pub fn make_long_video(
+    ffmpeg: &Path,
+    dir: &Path,
+    v: &LongVideo,
+    seconds: u32,
+) -> Result<PathBuf, String> {
+    let out = long_video_file(dir, v, seconds);
+    if ok_file(&out) {
+        return Ok(out);
+    }
+    fs::create_dir_all(dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
+    let part = out.with_extension("part.mp4");
+    let mut errors = Vec::new();
+    for picture in v.pictures {
+        for encoder in LONG_ENCODERS {
+            match run(
+                ffmpeg,
+                &long_video_args(&part, picture, v, seconds, encoder),
+            ) {
+                Ok(()) if ok_file(&part) => {
+                    fs::rename(&part, &out).map_err(|e| e.to_string())?;
+                    return Ok(out);
+                }
+                Ok(()) => errors.push(format!("{encoder}: empty file")),
+                Err(e) => errors.push(format!("{encoder}: {}", tail(&e, 160))),
+            }
+            let _ = fs::remove_file(&part);
+        }
+    }
+    Err(errors.join(" | "))
+}
+
+/// Removes long videos this version no longer uses (other lengths, older versions).
+pub fn tidy_long_videos(dir: &Path, keep: &[PathBuf]) {
+    let Ok(list) = fs::read_dir(dir) else { return };
+    for e in list.flatten() {
+        let p = e.path();
+        if p.extension().is_some_and(|x| x == "mp4") && !keep.contains(&p) {
+            let _ = fs::remove_file(p);
+        }
+    }
+}
+
 // ----- disk speed -----
 
 /// How fast this folder's drive takes a file, MB/s (writes `mb` megabytes,
@@ -789,6 +985,54 @@ pub fn save_report(folder: &Path, name: &str, markdown: &str, json: &str) -> Res
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn long_videos_by_test_length() {
+        assert!(long_video_plan(3).is_empty());
+        assert!(long_video_plan(10).is_empty());
+        let long = long_video_plan(30);
+        assert_eq!(long.len(), 2);
+        let full = long_video_plan(180);
+        assert_eq!(full.len(), 4);
+        // All different, and most of an hour of 4K in all.
+        let names: std::collections::HashSet<_> = full.iter().map(|(v, _)| v.name).collect();
+        assert_eq!(names.len(), 4);
+        assert!(full.iter().map(|(_, s)| s).sum::<u32>() >= 40 * 60);
+        assert!(full.iter().any(|(v, _)| v.fps == 60));
+    }
+
+    #[test]
+    fn long_video_arguments() {
+        let v = LONG_VIDEOS[1];
+        let a = long_video_args(Path::new("out.mp4"), v.pictures[0], &v, 600, "libx264").join(" ");
+        assert!(a.contains("3840x2160"));
+        assert!(a.contains("-t 600"));
+        assert!(a.contains("-g 120"));
+        assert!(a.contains("-c:v libx264 -preset ultrafast"));
+        assert!(a.contains("-b:v 20M"));
+        assert!(a.ends_with("out.mp4"));
+        let n = long_video_args(Path::new("o.mp4"), v.pictures[0], &v, 60, "h264_nvenc").join(" ");
+        assert!(n.contains("-c:v h264_nvenc -preset p4"));
+        assert_eq!(
+            long_video_file(Path::new("d"), &LONG_VIDEOS[0], 1200),
+            Path::new("d").join("4k-stage-1200s-v1.mp4")
+        );
+    }
+
+    #[test]
+    fn tidy_keeps_only_whats_used() {
+        let dir = std::env::temp_dir().join(format!("lumora-long-{}", millis()));
+        fs::create_dir_all(&dir).unwrap();
+        let keep = dir.join("a.mp4");
+        fs::write(&keep, b"x").unwrap();
+        fs::write(dir.join("old.mp4"), b"x").unwrap();
+        fs::write(dir.join("notes.txt"), b"x").unwrap();
+        tidy_long_videos(&dir, std::slice::from_ref(&keep));
+        assert!(keep.exists());
+        assert!(!dir.join("old.mp4").exists());
+        assert!(dir.join("notes.txt").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
     use super::*;
 
     fn temp(name: &str) -> PathBuf {

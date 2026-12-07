@@ -34,6 +34,46 @@ export interface TestOptions {
   realDestination: string | null;
   /** Record the whole screen while it runs, with stills of every sudden change. */
   screen?: boolean;
+  /** Minutes this run lasts, when not the length's own (the rest of a test Lumora restarted in). */
+  minutes?: number;
+  /** This run carries on a test Lumora restarted in. */
+  resume?: Resume;
+}
+
+/** A test that carries on by itself after Lumora restarted in the middle of it. */
+export interface Resume {
+  /** When the whole test began, and when it is due to end (ms since 1970). */
+  startedAt: number;
+  endsAt: number;
+  /** The runs before this one, oldest first. */
+  parts: EarlierPart[];
+}
+
+/** One run of a test that Lumora restarted in. */
+export interface EarlierPart {
+  /** Its report (“… (cut short)”). */
+  name: string;
+  startedAt: number;
+  /** The last moment it was seen running. */
+  endedAt: number;
+  /** What it was doing then. */
+  doing: string;
+  steps: number;
+  failed: string[];
+  /** Why Lumora stopped, from its log (when it said). */
+  why: string | null;
+}
+
+/** A restarted test carries on only this many times (then it stops and reports). */
+export const MAX_RESTARTS = 6;
+
+/** Whether a test cut short at `endedAt` carries on by itself now, and for how long (minutes); null: it does not. */
+export function resumeMinutes(endsAt: number, endedAt: number, restarts: number, now: number): number | null {
+  if (restarts >= MAX_RESTARTS) return null;
+  // Only straight after the restart (not when Lumora is opened again days later).
+  if (now - endedAt > 15 * 60_000 || now < endedAt - 60_000) return null;
+  const left = Math.floor((endsAt - now) / 60_000);
+  return left >= 3 ? left : null;
 }
 
 export function defaultOptions(env?: Pick<TestEnv, 'cameras' | 'mics'>): TestOptions {
@@ -189,6 +229,7 @@ export type StepKind =
   | 'outputs'
   | 'streamStart'
   | 'cuts'
+  | 'videos'
   | 'transitions'
   | 'tbar'
   | 'names'
@@ -211,6 +252,7 @@ export type StepKind =
   | 'autoframe'
   | 'captions'
   | 'realDestination'
+  | 'controls'
   | 'streamStop'
   | 'panic';
 
@@ -227,6 +269,7 @@ const LABELS: Record<StepKind, string> = {
   outputs: 'Output screens',
   streamStart: 'Start the stream (to this computer)',
   cuts: 'Cuts between inputs',
+  videos: 'Long 4K videos: play, seek, speed, both screens',
   transitions: 'Every transition',
   tbar: 'T-bar',
   names: 'Name titles on and off',
@@ -249,6 +292,7 @@ const LABELS: Record<StepKind, string> = {
   autoframe: 'Auto-framing',
   captions: 'Live captions',
   realDestination: 'Short test to your own destination',
+  controls: 'Every control, one by one',
   streamStop: 'Stop the stream',
   panic: 'PANIC and recovery',
 };
@@ -261,6 +305,7 @@ export function showRound(opts: TestOptions, env: TestEnv, inputs: PlannedInput[
   const camera = has('camera');
   const kinds: [StepKind, number, boolean][] = [
     ['cuts', 11, true],
+    ['videos', 60, longVideos(opts, env)],
     ['transitions', Math.ceil(transitions(env).length * 1.1), true],
     ['tbar', 3, true],
     ['names', 8, true],
@@ -282,9 +327,19 @@ export function showRound(opts: TestOptions, env: TestEnv, inputs: PlannedInput[
     ['background', 13, camera],
     ['autoframe', 11, camera],
     ['captions', 8, env.captionsReady && (has('microphone') || camera)],
+    // A long test checks every control again now and then (a whole event: about every 15 minutes).
+    ['controls', CONTROLS_SECONDS, LENGTHS[opts.length].minutes >= 30 && round % 4 === 3],
   ];
   return kinds.filter(([, , on]) => on).map(([kind, seconds]) => ({ kind, label: LABELS[kind], seconds, round }));
 }
+
+/** A test of 30 minutes or more plays long 4K videos (made with FFmpeg, kept for the next test). */
+export function longVideos(opts: Pick<TestOptions, 'length'>, env: Pick<TestEnv, 'ffmpeg'>): boolean {
+  return env.ffmpeg && LENGTHS[opts.length].minutes >= 30;
+}
+
+/** About how long “Every control, one by one” takes. */
+export const CONTROLS_SECONDS = 90;
 
 const total = (steps: PlannedStep[]) => steps.reduce((t, s) => t + s.seconds, 0);
 
@@ -293,13 +348,14 @@ const total = (steps: PlannedStep[]) => steps.reduce((t, s) => t + s.seconds, 0)
  * the chosen length is used (always at least one round), then PANIC.
  */
 export function planShow(opts: TestOptions, env: TestEnv, inputs: PlannedInput[]): PlannedStep[] {
-  const target = LENGTHS[opts.length].minutes * 60;
+  const target = (opts.minutes ?? LENGTHS[opts.length].minutes) * 60;
   const steps: PlannedStep[] = [];
   const start = (kind: StepKind, seconds: number) => steps.push({ kind, label: LABELS[kind], seconds, round: 0 });
   if (opts.outputs) start('outputs', 12);
   const streaming = opts.stream && env.ffmpeg;
   if (streaming) start('streamStart', 4);
-  const end: PlannedStep[] = [];
+  // Every control the app has, once each, checked one by one (about 90 s).
+  const end: PlannedStep[] = [{ kind: 'controls', label: LABELS.controls, seconds: CONTROLS_SECONDS, round: 0 }];
   if (streaming && opts.realDestination) end.push({ kind: 'realDestination', label: LABELS.realDestination, seconds: 40, round: 0 });
   if (streaming) end.push({ kind: 'streamStop', label: LABELS.streamStop, seconds: 8, round: 0 });
   end.push({ kind: 'panic', label: LABELS.panic, seconds: 4, round: 0 });

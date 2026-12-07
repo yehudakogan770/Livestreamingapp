@@ -113,8 +113,14 @@ mod win {
                 let handler = ProcessFailedEventHandler::create(Box::new(
                     move |sender: Option<ICoreWebView2>,
                           args: Option<ICoreWebView2ProcessFailedEventArgs>| {
-                        if failed(&label, sender, args) {
-                            super::webview_stopped(&app);
+                        // In a test event the control window starts the whole
+                        // app again (not just its page): the test then carries
+                        // on by itself from a clean start.
+                        let testing = label == "control" && crate::testevent::test_running(&app);
+                        match failed(&label, sender, args, testing) {
+                            Failed::Browser => super::webview_stopped(&app),
+                            Failed::Page if testing => super::webview_stopped(&app),
+                            _ => {}
                         }
                         Ok(())
                     },
@@ -125,14 +131,26 @@ mod win {
         });
     }
 
-    /// Notes the failure (and loads a dead page again); true when the whole
-    /// WebView stopped.
+    /// What stopped.
+    enum Failed {
+        /// The whole WebView.
+        Browser,
+        /// One window's page (it died or stopped answering).
+        Page,
+        Other,
+    }
+
+    /// Notes the failure (and loads a dead page again, unless the whole app
+    /// starts again for a test event).
     fn failed(
         label: &str,
         sender: Option<ICoreWebView2>,
         args: Option<ICoreWebView2ProcessFailedEventArgs>,
-    ) -> bool {
-        let Some(args) = args else { return false };
+        testing: bool,
+    ) -> Failed {
+        let Some(args) = args else {
+            return Failed::Other;
+        };
         let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND(-1);
         let mut reason = COREWEBVIEW2_PROCESS_FAILED_REASON(0);
         let mut code = 0i32;
@@ -152,14 +170,19 @@ mod win {
         );
         // The window's page died: load it again rather than leave it blank
         // (the show is kept on the Rust side; the page catches up).
-        if kind.0 == 1 {
+        if kind.0 == 1 && !testing {
             if let Some(core) = sender {
                 // SAFETY: the WebView that sent the event is alive.
                 let _ = unsafe { core.Reload() };
                 eprintln!("lumora: window {label} loaded again");
             }
         }
-        kind.0 == 0
+        match kind.0 {
+            0 => Failed::Browser,
+            // Its page ended, or stopped answering.
+            1 | 2 => Failed::Page,
+            _ => Failed::Other,
+        }
     }
 
     static PREVIOUS: OnceLock<LPTOP_LEVEL_EXCEPTION_FILTER> = OnceLock::new();

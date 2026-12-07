@@ -215,6 +215,9 @@ pub fn test_event_begin(
         let _ = te::remove_folder(&folder);
         return Err(e);
     }
+    let _ = std::fs::remove_file(state.dir.join(CLOSED_FLAG));
+    // Opens Lumora again if it stops in the middle (the test carries on).
+    crate::watchdog::start(&state.dir);
     state
         .capture
         .set_settings(test_settings(&own_settings, &folder));
@@ -408,6 +411,28 @@ pub fn test_event_restored_at_start() -> bool {
     RESTORED_AT_START.swap(false, Ordering::SeqCst)
 }
 
+/// A test event is running now (its restore marker is there).
+pub fn test_running<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    app.path()
+        .app_data_dir()
+        .is_ok_and(|dir| te::read_marker(&dir).is_some())
+}
+
+pub const CLOSED_FLAG: &str = "test-event-closed.flag";
+
+/// Lumora was closed by the person while a test ran.
+pub fn note_closed_by_person(dir: &Path) {
+    let _ = std::fs::write(dir.join(CLOSED_FLAG), b"closed");
+}
+
+/// The last test ended because the person closed Lumora (asked once: then forgotten).
+#[tauri::command]
+pub fn test_event_closed_by_person(app: tauri::AppHandle) -> bool {
+    app.path()
+        .app_data_dir()
+        .is_ok_and(|dir| std::fs::remove_file(dir.join(CLOSED_FLAG)).is_ok())
+}
+
 /// The test's running record while it runs, next to the reports: if Lumora
 /// closes in the middle (a crash), the next start makes a report from it.
 fn journal_path(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
@@ -512,6 +537,88 @@ pub async fn test_event_media(folder: String, state: State<'_, AppState>) -> Res
     tauri::async_runtime::spawn_blocking(move || te::make_media(&ffmpeg, &folder))
         .await
         .map_err(|e| e.to_string())
+}
+
+/// One long 4K test video, as the test plays it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LongVideoInfo {
+    pub name: String,
+    pub seconds: u32,
+    pub fps: u32,
+    /// Already made by an earlier test (no waiting).
+    pub ready: bool,
+    pub path: String,
+}
+
+/// Where the long videos are kept between tests.
+fn long_video_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("test media"))
+}
+
+/// The long 4K videos a test this many minutes long plays (whether each is
+/// made yet). Videos no test uses any more are removed.
+#[tauri::command]
+pub fn test_event_long_videos(
+    app: tauri::AppHandle,
+    minutes: u32,
+) -> Result<Vec<LongVideoInfo>, String> {
+    let dir = long_video_dir(&app)?;
+    let all: Vec<PathBuf> = [30, 180]
+        .iter()
+        .flat_map(|m| te::long_video_plan(*m))
+        .map(|(v, s)| te::long_video_file(&dir, &v, s))
+        .collect();
+    te::tidy_long_videos(&dir, &all);
+    Ok(te::long_video_plan(minutes)
+        .into_iter()
+        .map(|(v, seconds)| {
+            let path = te::long_video_file(&dir, &v, seconds);
+            LongVideoInfo {
+                name: v.name.to_owned(),
+                seconds,
+                fps: v.fps,
+                ready: path.is_file(),
+                path: path.to_string_lossy().into_owned(),
+            }
+        })
+        .collect())
+}
+
+/// Makes one long 4K video (the first time only; after, it is there at once).
+#[tauri::command]
+pub async fn test_event_make_long_video(
+    app: tauri::AppHandle,
+    minutes: u32,
+    index: usize,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let ffmpeg = state.ffmpeg.clone().ok_or("FFmpeg was not found")?;
+    let dir = long_video_dir(&app)?;
+    let (v, seconds) = *te::long_video_plan(minutes)
+        .get(index)
+        .ok_or("No such test video")?;
+    let path = te::long_video_file(&dir, &v, seconds);
+    if !path.is_file() {
+        let _ = std::fs::create_dir_all(&dir);
+        // Room for it and 5 GB to spare (the recording needs the drive too).
+        let need = u64::from(seconds) * te::LONG_BYTES_PER_SECOND + 5_000_000_000;
+        if crate::awake::free_space(&dir).is_some_and(|free| free < need) {
+            return Err(format!(
+                "Not enough free space for the 4K test video “{}” (about {} GB needed).",
+                v.name,
+                need / 1_000_000_000
+            ));
+        }
+    }
+    tauri::async_runtime::spawn_blocking(move || te::make_long_video(&ffmpeg, &dir, &v, seconds))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 /// How fast the test folder's drive writes, MB/s.

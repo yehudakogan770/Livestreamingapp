@@ -26,7 +26,7 @@ type Stage = { kind: 'setup' } | { kind: 'running'; progress: Progress | null } 
 
 const SEVERITY_LABEL = { critical: 'Critical', problem: 'Problem', note: 'Note' } as const;
 
-export function TestEventDialog({ show, client, onClose }: { show: Show; client: EngineClient; onClose: () => void }) {
+export function TestEventDialog({ show, client, onClose, resume }: { show: Show; client: EngineClient; onClose: () => void; resume?: TestOptions | null }) {
   const broadcast = useBroadcast();
   const sound = useSound();
   const problems = useProblemStore();
@@ -36,7 +36,7 @@ export function TestEventDialog({ show, client, onClose }: { show: Show; client:
 
   const [stage, setStage] = useState<Stage>({ kind: 'setup' });
   const [devices, setDevices] = useState<Pick<TestEnv, 'cameras' | 'mics'> | null>(null);
-  const [opts, setOpts] = useState<TestOptions>(() => defaultOptions());
+  const [opts, setOpts] = useState<TestOptions>(() => resume ?? defaultOptions());
   const [confirmReal, setConfirmReal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -46,7 +46,7 @@ export function TestEventDialog({ show, client, onClose }: { show: Show; client:
     void findDevices().then((d) => {
       if (!live) return;
       setDevices(d);
-      setOpts((o) => ({ ...o, devices: d.cameras.length + d.mics.length > 0 }));
+      if (!resume) setOpts((o) => ({ ...o, devices: d.cameras.length + d.mics.length > 0 }));
     });
     return () => {
       live = false;
@@ -129,6 +129,15 @@ export function TestEventDialog({ show, client, onClose }: { show: Show; client:
       abort.current = null;
     }
   }, [opts, env, client, problems]);
+
+  // Lumora started again in the middle of a test: it carries on by itself as
+  // soon as the cameras are found and recording is ready.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!resume || resumed.current || stage.kind !== 'setup' || !devices || !broadcast || blocked) return;
+    resumed.current = true;
+    void start();
+  }, [resume, stage.kind, devices, broadcast, blocked, start]);
 
   const running = stage.kind === 'running';
   useEffect(() => {
@@ -259,7 +268,14 @@ export function TestEventDialog({ show, client, onClose }: { show: Show; client:
             </footer>
           </div>
         )}
-        {stage.kind === 'running' && <Running progress={stage.progress} stopping={!!abort.current?.signal.aborted} onStop={() => abort.current?.abort()} />}
+        {stage.kind === 'running' && (
+          <Running
+            progress={stage.progress}
+            stopping={!!abort.current?.signal.aborted}
+            onStop={() => abort.current?.abort()}
+            restarts={opts.resume?.parts.length ?? 0}
+          />
+        )}
         {stage.kind === 'report' && <Report data={stage.data} markdown={stage.markdown} json={stage.json} onClose={onClose} />}
       </div>
     </div>
@@ -280,7 +296,7 @@ const mmss = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-function Running({ progress, stopping, onStop }: { progress: Progress | null; stopping: boolean; onStop: () => void }) {
+function Running({ progress, stopping, onStop, restarts }: { progress: Progress | null; stopping: boolean; onStop: () => void; restarts: number }) {
   const [asked, setAsked] = useState(false);
   const p = progress;
   const s = p?.sample;
@@ -298,6 +314,12 @@ function Running({ progress, stopping, onStop }: { progress: Progress | null; st
         </span>
       </div>
       <progress className="te__bar" value={p?.done ?? 0} max={1} aria-label="Test progress" />
+      {restarts > 0 && (
+        <p className="te__dim">
+          Lumora started again in the middle of this test ({restarts === 1 ? 'once' : `${restarts} times`}). The test carried on by itself; the full report
+          covers every part.
+        </p>
+      )}
       <dl className="te__stats">
         <div>
           <dt>Frame rate</dt>

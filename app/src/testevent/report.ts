@@ -149,6 +149,32 @@ export function encoderRows(e: Measured['encoders']): string[][] {
   return rows;
 }
 
+/** One line for the controls: how many worked, failed and were not sent. */
+export function controlSummary(c: NonNullable<Measured['controls']>): string {
+  const rows = controlRows(c);
+  const worked = rows.filter((r) => r.result === 'pass').length;
+  const failed = rows.filter((r) => r.result.startsWith('FAIL')).length;
+  const notSent = rows.filter((r) => r.result === 'not sent').length;
+  const rounds = new Set(c.map((x) => x.round ?? 0)).size;
+  return `${worked} of ${rows.length - notSent} controls worked${failed ? `, ${failed} FAILED` : ''}${notSent ? `, ${notSent} not sent` : ''}${rounds > 1 ? ` (checked ${rounds} times)` : ''}`;
+}
+
+/** Every control once, every time it ran taken together (failures first). */
+export function controlRows(c: NonNullable<Measured['controls']>) {
+  const by = new Map<string, NonNullable<Measured['controls']>>();
+  for (const x of c) by.set(x.type, [...(by.get(x.type) ?? []), x]);
+  const rows = [...by.values()].map((all) => {
+    const first = all[0]!;
+    const bad = all.filter((x) => x.ok === false);
+    const sent = all.filter((x) => x.ok !== null);
+    const result = bad.length ? `FAIL${all.length > 1 ? ` (${bad.length} of ${all.length})` : ''}` : sent.length ? 'pass' : 'not sent';
+    const slowest = sent.length ? `${Math.max(...sent.map((x) => x.ms))} ms` : '–';
+    return { area: first.area, type: first.type, what: first.what, result, runs: sent.length, slowest, detail: (bad[0] ?? all[all.length - 1]!).detail };
+  });
+  const rank = (r: (typeof rows)[number]) => (r.result.startsWith('FAIL') ? 0 : r.result === 'pass' ? 1 : 2);
+  return rows.sort((a, b) => rank(a) - rank(b) || a.area.localeCompare(b.area) || a.type.localeCompare(b.type));
+}
+
 export function buildMarkdown(d: ReportData): string {
   const { meta, measured: m, judged: j } = d;
   const st = j.stats;
@@ -163,6 +189,16 @@ export function buildMarkdown(d: ReportData): string {
   out.push(
     `${LENGTHS[meta.options.length].name} test, ${clock(m.ms)} long${m.stopped ? ' (stopped early)' : ''}. Lumora ${clean(meta.appVersion)} on ${clean(meta.system?.os ?? 'this computer')}.`,
   );
+
+  const resume = meta.options.resume;
+  if (resume?.parts.length) {
+    out.push('');
+    out.push(
+      `**Lumora started again ${resume.parts.length === 1 ? 'once' : `${resume.parts.length} times`} in the middle of this test, and the test carried on by itself each time.** ` +
+        `The whole test ran ${clock(meta.finishedAt - resume.startedAt)}, from ${new Date(resume.startedAt).toLocaleTimeString('en-US')} to ${new Date(meta.finishedAt).toLocaleTimeString('en-US')}; ` +
+        `this report is its last part, and “Earlier parts” below has the rest.`,
+    );
+  }
 
   h('## Problems');
   if (!j.findings.length) out.push('None found.');
@@ -191,9 +227,40 @@ export function buildMarkdown(d: ReportData): string {
         ['Recording drive', `${n(st.diskMBps, ' MB/s')} (needs ${n(Math.round(m.neededMBps * 10) / 10, ' MB/s')})`],
         ...encoderRows(m.encoders),
         ...engineRows(m.engine),
+        ...(m.controls?.length ? [['Every control, one by one', controlSummary(m.controls)]] : []),
       ],
     ),
   );
+
+  if (resume?.parts.length) {
+    h('## Earlier parts');
+    resume.parts.forEach((p, i) => {
+      out.push(
+        `### Part ${i + 1}: ${new Date(p.startedAt).toLocaleTimeString('en-US')} – ${new Date(p.endedAt).toLocaleTimeString('en-US')} (${clock(p.endedAt - p.startedAt)})`,
+        '',
+      );
+      out.push(`- It ran ${p.steps} steps, and stopped while doing: ${clean(p.doing || 'unknown')}.`);
+      out.push(`- Why Lumora stopped (its log): ${clean(p.why ?? 'it did not say')}.`);
+      out.push(`- Its own report: “${clean(p.name)}” (in Documents › Lumora › Test reports).`);
+      if (p.failed.length) out.push('- What went wrong in it:', ...p.failed.map((f) => `  - ${clean(f, 300)}`));
+      else out.push('- Nothing went wrong in it before it stopped.');
+      out.push('');
+    });
+  }
+
+  if (m.controls?.length) {
+    h('## Every control, one by one');
+    out.push(
+      `${controlSummary(m.controls)}. Each control was sent to the engine and the show was checked to have changed the way it should; the time is from sending to the change.`,
+      '',
+    );
+    out.push(
+      table(
+        ['Area', 'Control', 'What it does', 'Result', 'Times', 'Slowest', 'What was seen'],
+        controlRows(m.controls).map((r) => [r.area, r.type, clean(r.what), r.result, r.runs, r.slowest, clean(r.detail, 300)]),
+      ),
+    );
+  }
 
   if (m.outputsTested) {
     h('## Output screens');

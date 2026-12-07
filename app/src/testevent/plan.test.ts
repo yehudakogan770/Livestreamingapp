@@ -2,6 +2,9 @@ import { describe, expect, test } from 'vitest';
 import {
   BASE_TRANSITIONS,
   LENGTHS,
+  MAX_RESTARTS,
+  longVideos,
+  resumeMinutes,
   lengthText,
   MAX_DEVICES,
   defaultOptions,
@@ -206,5 +209,33 @@ describe('test lengths', () => {
     expect(lengthText(LENGTHS.quick.minutes)).toBe('3 min');
     expect(lengthText(LENGTHS.full.minutes)).toBe('3 hours');
     expect(lengthText(60)).toBe('1 hour');
+  });
+});
+
+describe('long tests', () => {
+  test('a long test plays 4K videos and checks every control now and then', () => {
+    const steps = planShow({ ...defaultOptions(), length: 'full' }, env(), planInputs({ ...defaultOptions(), length: 'full' }, env()).inputs);
+    expect(steps.filter((s) => s.kind === 'videos').length).toBeGreaterThan(20);
+    expect(steps.filter((s) => s.kind === 'controls').length).toBeGreaterThan(5);
+    // Always once more just before the end.
+    expect(steps.at(-1)!.kind).toBe('panic');
+    expect(steps.some((s, i) => s.kind === 'controls' && steps[i + 1]?.kind !== 'cuts')).toBe(true);
+    expect(longVideos({ length: 'quick' }, env())).toBe(false);
+    expect(longVideos({ length: 'long' }, env({ ffmpeg: false }))).toBe(false);
+  });
+
+  test('the rest of a test after a restart: its own minutes', () => {
+    const o = { ...defaultOptions(), length: 'full' as const, minutes: 40 };
+    const secs = plannedSeconds(planShow(o, env(), planInputs(o, env()).inputs));
+    expect(secs).toBeGreaterThan(35 * 60);
+    expect(secs).toBeLessThan(45 * 60);
+  });
+
+  test('a test carries on only straight after a restart, with time left, a few times', () => {
+    const now = 1_000_000_000;
+    expect(resumeMinutes(now + 60 * 60_000, now - 30_000, 1, now)).toBe(60);
+    expect(resumeMinutes(now + 2 * 60_000, now - 30_000, 1, now)).toBeNull();
+    expect(resumeMinutes(now + 60 * 60_000, now - 20 * 60_000, 1, now)).toBeNull();
+    expect(resumeMinutes(now + 60 * 60_000, now - 30_000, MAX_RESTARTS, now)).toBeNull();
   });
 });

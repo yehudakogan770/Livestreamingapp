@@ -2,6 +2,7 @@
 // At the next start it becomes a short report: how far the test got, what the
 // computer looked like just before, and the app's own log from that run.
 
+import type { EarlierPart, Resume, TestOptions } from './plan';
 import type { Sample, StepRecord } from './verdict';
 
 export interface TestJournal {
@@ -17,6 +18,9 @@ export interface TestJournal {
   captureFailures: string[];
   console: string[];
   screenFile: string | null;
+  /** What it takes to carry the test on (left out by older versions). */
+  options?: TestOptions;
+  resume?: Resume;
 }
 
 /** Reads a journal, or null when it is not one (a half-written or foreign file). */
@@ -37,6 +41,8 @@ export function parseJournal(json: string): TestJournal | null {
       captureFailures: Array.isArray(j.captureFailures) ? j.captureFailures : [],
       console: Array.isArray(j.console) ? j.console : [],
       screenFile: typeof j.screenFile === 'string' ? j.screenFile : null,
+      ...(j.options && typeof j.options === 'object' && typeof j.options.length === 'string' ? { options: j.options } : {}),
+      ...(j.resume && typeof j.resume.endsAt === 'number' && Array.isArray(j.resume.parts) ? { resume: j.resume } : {}),
     };
   } catch {
     return null;
@@ -60,6 +66,33 @@ function peak(samples: Sample[], of: (s: Sample) => number | null | undefined) {
     if (typeof v === 'number' && (!best || v > (of(best) ?? -Infinity))) best = s;
   }
   return best;
+}
+
+/** Why Lumora stopped, from its own log (the last thing it said about it), or null. */
+export function whyStopped(log: string): string | null {
+  const lines = log.split(/\r?\n/).filter((l) => /lumora: .*(stopped|crashed|exception|starting again|not responding|panicked)/i.test(l));
+  const line = lines.find((l) => /in window|exception|panicked/i.test(l)) ?? lines.at(-1);
+  if (!line) return null;
+  return line
+    .replace(/^.*?lumora: /, '')
+    .replace(/, \d+ ms since 1970$/, '')
+    .slice(0, 240);
+}
+
+/** This run, as the next run of a test that carries on sees it. */
+export function earlierPart(j: TestJournal, log: string): EarlierPart {
+  return {
+    name: `${j.name} (cut short)`,
+    startedAt: j.startedAt,
+    endedAt: j.writtenAt,
+    doing: j.current,
+    steps: j.steps.length,
+    failed: j.steps
+      .filter((s) => !s.ok && s.ms > 0)
+      .map((s) => `${s.label}: ${s.error ?? 'did not pass'}`)
+      .slice(-30),
+    why: whyStopped(log),
+  };
 }
 
 export function cutShortMarkdown(j: TestJournal, log: string): string {

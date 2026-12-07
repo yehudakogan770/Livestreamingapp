@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { defaultOptions } from './plan';
-import { buildJson, buildMarkdown, everyFive, perStep, reportName, type ReportData } from './report';
+import { buildJson, buildMarkdown, controlRows, controlSummary, everyFive, perStep, reportName, type ReportData } from './report';
 import { judge, type Measured } from './verdict';
 import { goodRun, sample } from './testdata';
 
@@ -222,5 +222,65 @@ describe('the screen recording and Lumora’s own log in the report', () => {
     );
     expect(md).toContain('Not recorded: FFmpeg was not found');
     expect(md).toContain('Nothing was written');
+  });
+});
+
+describe('every control, and a test Lumora restarted in', () => {
+  const ctl = (type: string, ok: boolean | null, ms: number, round = 0, detail = 'seen') =>
+    ({ type, area: 'Switching', what: `Does ${type}.`, ok, ms, detail, round }) as NonNullable<Measured['controls']>[number];
+
+  test('each control once, every run taken together, failures first', () => {
+    const c = [
+      ctl('cutTo', true, 40),
+      ctl('take', true, 60),
+      ctl('cutTo', false, 3000, 1, 'nothing changed'),
+      ctl('setPtz', null, 0, 0, 'moves a real camera'),
+    ];
+    const rows = controlRows(c);
+    expect(rows.map((r) => [r.type, r.result])).toEqual([
+      ['cutTo', 'FAIL (1 of 2)'],
+      ['take', 'pass'],
+      ['setPtz', 'not sent'],
+    ]);
+    expect(rows[0]!.detail).toBe('nothing changed');
+    expect(rows[0]!.slowest).toBe('3000 ms');
+    expect(controlSummary(c)).toBe('1 of 2 controls worked, 1 FAILED, 1 not sent (checked 2 times)');
+  });
+
+  test('the report has the controls section, and a failed one is a problem', () => {
+    const m = goodRun({ controls: [ctl('take', true, 50), ctl('setBlank', false, 3000, 0, 'the screen did not go dark')] });
+    const md = buildMarkdown(data(m));
+    expect(md).toContain('## Every control, one by one');
+    expect(md).toContain('1 of 2 controls worked, 1 FAILED');
+    const j = judge(m);
+    expect(j.verdict).toBe('no');
+    expect(j.findings.some((f) => f.detail.includes('the screen did not go dark'))).toBe(true);
+  });
+
+  test('a slow control is a note only', () => {
+    const j = judge(goodRun({ controls: [{ ...ctl('pollOpen', true, 2600), area: 'Audience' }] }));
+    expect(j.verdict).toBe('yes');
+    expect(j.findings[0]!.title).toContain('slow to answer');
+  });
+
+  test('a restart is critical, and the report covers every part', () => {
+    const part = {
+      name: 'Lumora test report 2026-10-06 14-05 (cut short)',
+      startedAt: Date.UTC(2026, 9, 6, 13, 0),
+      endedAt: Date.UTC(2026, 9, 6, 14, 0),
+      doing: 'Every transition',
+      steps: 140,
+      failed: ['Song lyrics: the next verse did not show'],
+      why: 'a window’s page process stopped in window control (crashed, exit code 0xc0000409)',
+    };
+    const m = goodRun({ restarts: [part] });
+    const d = data(m);
+    d.meta.options = { ...defaultOptions(), length: 'full', resume: { startedAt: part.startedAt, endsAt: part.startedAt + 180 * 60_000, parts: [part] } };
+    const md = buildMarkdown(d);
+    expect(md).toContain('Lumora started again once in the middle of this test');
+    expect(md).toContain('## Earlier parts');
+    expect(md).toContain('Song lyrics: the next verse did not show');
+    expect(md).toContain('exit code 0xc0000409');
+    expect(judge(m).verdict).toBe('no');
   });
 });

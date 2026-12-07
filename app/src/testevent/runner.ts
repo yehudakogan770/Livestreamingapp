@@ -8,7 +8,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import type { CaptureSettings, CaptureStatus, EngineClient, PerfStats } from '../engine/client';
 import { defaultCountdown } from '../engine/client';
-import { countdownRemaining } from '../engine/timing';
+import { countdownRemaining, sourcePosition } from '../engine/timing';
 import { defaultAutoFrame, defaultBackground } from '../engine/chroma';
 import { defaultCredits, parseNames } from '../engine/credits';
 import { defaultLyrics } from '../engine/lyrics';
@@ -32,7 +32,20 @@ import { scrub } from '../reports/scrub';
 import { PROBE_EVENT, PROBE_RESULT, type ProbeAnswer } from './outputProbe';
 import { refreshEngineInfo, unifiedOn } from '../engine/unified';
 import { noteEngine, type EngineMeasured } from './engineReport';
-import { pictureInputs, planInputs, planShow, plannedSeconds, transitions, type PlannedInput, type PlannedStep, type TestEnv, type TestOptions } from './plan';
+import {
+  LENGTHS,
+  longVideos,
+  pictureInputs,
+  planInputs,
+  planShow,
+  plannedSeconds,
+  transitions,
+  type PlannedInput,
+  type PlannedStep,
+  type TestEnv,
+  type TestOptions,
+} from './plan';
+import { runSweep, type SweepResult } from './sweep';
 import { withTestSession, type SessionApi } from './session';
 import type { Measured, OutputCheck, OutputName, Phase, Probe, Reach, Sample, StepRecord, StreamCheck } from './verdict';
 import { settledSpeeds } from './verdict';
@@ -100,6 +113,23 @@ interface Media {
   image: string | null;
   slides: string[];
   errors: string[];
+}
+
+interface LongVideoInfo {
+  name: string;
+  seconds: number;
+  fps: number;
+  ready: boolean;
+  path: string;
+}
+
+/** A position in a video, as “1:05:09” or “4:07”. */
+function clockText(seconds: number): string {
+  const t = Math.max(0, Math.round(seconds));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(t % 60)}` : `${m}:${pad(t % 60)}`;
 }
 
 interface ReceiverInfo {
@@ -205,6 +235,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
   let fullscreenOk: boolean | null = null;
   let phase: Phase = 'setup';
   let current = 'Getting ready';
+  // Every control, one by one (each time it ran).
+  const controls: (SweepResult & { round: number })[] = [];
   let ownSettings: CaptureSettings | null = null;
   const recording: Measured['recording'] = { file: null, probe: null, seconds: 0 };
   let recStartedAt = 0;
@@ -239,6 +271,9 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
       current,
       phase,
       plannedMs,
+      // What it takes to carry the test on if Lumora restarts in the middle.
+      options: { ...opts, resume: undefined, minutes: undefined },
+      resume: opts.resume ?? { startedAt: t0, endsAt: t0 + plannedMs, parts: [] },
       steps: steps.slice(-300),
       samples: samples.slice(-900),
       problems: [...seenProblems.values()].slice(-100),
@@ -399,7 +434,14 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
   })();
 
   /** Runs one step and records it. */
-  const step = async (kind: Phase, label: string, round: number, run: (note: (s: string) => void) => Promise<void>, always = false) => {
+  const step = async (
+    kind: Phase,
+    label: string,
+    round: number,
+    run: (note: (s: string) => void) => Promise<void>,
+    always = false,
+    limitMs = STEP_LIMIT_MS,
+  ) => {
     const rec: StepRecord = { kind, label, round, at: at(), ms: 0, ok: false, notes: [] };
     steps.push(rec);
     phase = kind;
@@ -412,14 +454,15 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
       const errorsBefore = new Set(deps.problems().map((p) => p.key));
       await within(
         run((s) => rec.notes.push(s)),
-        STEP_LIMIT_MS + planned * 1000,
+        limitMs + planned * 1000,
         `“${label}”`,
         always,
       );
       // A new error in the problem center while it ran (what the audience
       // sees or hears went wrong) is written on the step that caused it. A
       // camera lost on purpose (the backup lineup) is expected.
-      if (kind !== 'backup')
+      // Every control, one by one, raises some on purpose (no signal, PANIC).
+      if (kind !== 'backup' && kind !== 'controls')
         for (const p of deps.problems())
           if (p.level === 'error' && !errorsBefore.has(p.key) && !problemsBefore.has(p.key)) rec.notes.push(`problem: ${p.title}`);
       rec.ok = true;
@@ -485,6 +528,36 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
           note(`video: ${media.video ? 'made' : 'not made'}, slides: ${media.slides.length}`);
           if (media.errors.length && !media.video) throw new Error(`FFmpeg could not make the test media: ${media.errors.join(' | ')}`);
         });
+      // A long test plays long 4K videos, each different (made once, kept for the next test).
+      const long: { id: string; name: string; path: string; seconds: number; fps: number }[] = [];
+      if (longVideos(opts, env))
+        await step(
+          'setup',
+          'Make the long 4K videos (the first test only)',
+          0,
+          async (note) => {
+            const minutes = LENGTHS[opts.length].minutes;
+            const list = await call<LongVideoInfo[]>('test_event_long_videos', { minutes });
+            const failed: string[] = [];
+            for (const [i, v] of list.entries()) {
+              current = v.ready ? `4K video ${i + 1} of ${list.length}: ready` : `Making 4K video ${i + 1} of ${list.length} (the first test only)`;
+              progress();
+              const made = Date.now();
+              try {
+                const path = await call<string>('test_event_make_long_video', { minutes, index: i });
+                long.push({ id: `test-4k-${i + 1}`, name: v.name, path, seconds: v.seconds, fps: v.fps });
+                note(
+                  `${v.name} (${Math.round(v.seconds / 60)} min, ${v.fps} fps): ${v.ready ? 'ready' : `made in ${Math.round((Date.now() - made) / 1000)} s`}`,
+                );
+              } catch (e) {
+                failed.push(`${v.name}: ${e instanceof Error ? e.message : String(e)}`);
+              }
+            }
+            if (failed.length) throw new Error(`${long.length} of ${list.length} 4K videos made. ${failed.join(' | ')}`);
+          },
+          false,
+          90 * 60_000,
+        );
       await step('setup', 'Measure the recording drive', 0, async (note) => {
         diskMBps = await call<number>('test_event_disk_speed', { folder });
         note(`${Math.round(diskMBps)} MB/s`);
@@ -504,6 +577,22 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
         }
         await waitFor('the inputs', () => inputs.every((i) => show().sources.some((s) => s.id === i.id) || !newSource(i, media, inputs)), 10_000);
         note(inputs.map((i) => i.kind).join(', '));
+        for (const v of long) {
+          await act({
+            type: 'addSource',
+            source: {
+              id: v.id,
+              name: v.name,
+              looping: true,
+              kind: { type: 'video', path: v.path, durationS: v.seconds, playback: { playing: true, posS: 0, at: Date.now() } },
+            },
+          });
+          inputs.push({ id: v.id, kind: 'video', name: v.name });
+        }
+        if (long.length) {
+          await waitFor('the 4K videos', () => long.every((v) => show().sources.some((s) => s.id === v.id)), 10_000);
+          note(`${long.length} long 4K videos`);
+        }
       });
       const pics = pictureInputs(inputs).filter((i) => show().sources.some((s) => s.id === i.id));
       if (pics.length < 2) throw new Error('Not enough picture inputs to run a show');
@@ -641,6 +730,105 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
               note(`${n} cuts`);
               if (wrong.size) throw new Error([...wrong].map(([id, why]) => `${nameOf(id)}: ${why}`).join('; '));
               note('every input on air was drawn');
+              break;
+            }
+            case 'videos': {
+              if (!long.length) {
+                note('no 4K videos on this computer');
+                break;
+              }
+              const ids = long.map((v) => v.id);
+              const backBefore = show().backFollowsLive;
+              const pos = (id: string) => {
+                const src = show().sources.find((x) => x.id === id);
+                return src ? sourcePosition(src, Date.now()) : 0;
+              };
+              try {
+                const a = ids[(s.round * 2) % ids.length]!;
+                const b = ids[(s.round * 2 + 1) % ids.length]!;
+                const lenA = long.find((v) => v.id === a)!.seconds;
+                // Somewhere new in the video each time (never the same few seconds).
+                const at = Math.floor((((s.round * 137) % 90) / 100) * lenA);
+                await act({ type: 'seek', id: a, posS: at });
+                await act({ type: 'play', id: a });
+                await act({ type: 'cutTo', screen: 'live', sourceId: a });
+                await sleep(8000);
+                const moved = pos(a) - at;
+                if (show().screens.live.program !== a) throw new Error(`${nameOf(a)} was not on air`);
+                if (moved < 4) throw new Error(`${nameOf(a)} did not play (moved ${moved.toFixed(1)} s in 8 s)`);
+                const bad = checkProgram(a);
+                if (bad) throw new Error(`${nameOf(a)}: ${bad}`);
+                note(`${nameOf(a)} played from ${clockText(at)}`);
+                // A second 4K video on the Back Screen at the same time: two decoding at once.
+                if (b !== a) {
+                  await act({ type: 'play', id: b });
+                  await act({ type: 'cutTo', screen: 'back', sourceId: b });
+                  await sleep(6000);
+                  if (show().screens.back.program !== b) throw new Error(`${nameOf(b)} was not on the Back Screen`);
+                  note(`${nameOf(b)} on the Back Screen at the same time`);
+                }
+                // Jump ahead, pause, play again.
+                const jump = Math.min(lenA - 30, pos(a) + 60);
+                await act({ type: 'seek', id: a, posS: jump });
+                await sleep(1500);
+                if (Math.abs(pos(a) - jump) > 5) throw new Error(`A jump in ${nameOf(a)} to ${clockText(jump)} landed at ${clockText(pos(a))}`);
+                await act({ type: 'pause', id: a });
+                await sleep(1500);
+                const held = pos(a);
+                await sleep(2000);
+                if (Math.abs(pos(a) - held) > 0.2) throw new Error(`${nameOf(a)} kept moving while paused`);
+                await act({ type: 'play', id: a });
+                // Double speed for a moment, then normal.
+                await act({ type: 'setSpeed', id: a, speed: 2 });
+                await sleep(3000);
+                await act({ type: 'setSpeed', id: a, speed: 1 });
+                note('jump, pause, play and double speed all worked');
+                // A dissolve from one 4K video to another (both drawn during it).
+                if (b !== a) {
+                  await act({ type: 'setPreview', screen: 'live', sourceId: b });
+                  await act({ type: 'take', screen: 'live', transition: 'fade', durationMs: 1500 });
+                  await sleep(2500);
+                  if (show().screens.live.program !== b) throw new Error(`The dissolve to ${nameOf(b)} did not finish`);
+                  note(`dissolved to ${nameOf(b)}`);
+                }
+                // Then a long stretch of it playing, as at an event.
+                await sleep(Math.max(5000, dueAt - Date.now() - 1000));
+              } finally {
+                if (backBefore && !show().backFollowsLive) await act({ type: 'setBackFollowsLive', value: true });
+              }
+              break;
+            }
+            case 'controls': {
+              const r = await runSweep(
+                {
+                  show,
+                  act,
+                  sleep,
+                  settle: async (ok, ms = 3000) => {
+                    const end = Date.now() + ms;
+                    while (!ok(show())) {
+                      if (Date.now() > end || signal.aborted) return false;
+                      await sleep(25);
+                    }
+                    return true;
+                  },
+                  inputs: {
+                    pictures: pics.map((p) => p.id),
+                    video: inputs.find((i) => i.id === 'test-video' && show().sources.some((x) => x.id === i.id))?.id,
+                    image: inputs.find((i) => i.kind === 'image' && show().sources.some((x) => x.id === i.id))?.id,
+                    camera: inputs.find((i) => i.kind === 'camera')?.id,
+                    microphone: inputs.find((i) => i.kind === 'microphone')?.id,
+                  },
+                },
+                (r, i, n) => {
+                  current = `${s.label}: ${i + 1} of ${n}`;
+                  progress();
+                  void r;
+                },
+              );
+              controls.push(...r.map((x) => ({ ...x, round: s.round })));
+              const bad = r.filter((x) => x.ok === false).length;
+              note(`${r.filter((x) => x.ok).length} worked, ${bad} did not, ${r.filter((x) => x.ok === null).length} not sent`);
               break;
             }
             case 'transitions': {
@@ -1484,6 +1672,8 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
     engine,
     screen,
     rustLog,
+    controls,
+    restarts: opts.resume?.parts ?? [],
     restored: session.restored,
     stopped,
   };

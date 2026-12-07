@@ -7,6 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { lazyPart } from '../components/lazyPart';
 import { isInsideLumora, type EngineClient } from '../engine/client';
 import type { Show } from '../engine/types/Show';
+import { resumeMinutes, type TestOptions } from './plan';
 
 const TestEventDialog = lazyPart(() => import('./TestEvent').then((m) => m.TestEventDialog));
 
@@ -19,6 +20,8 @@ function setOpen(v: boolean) {
 }
 /** Open the test event window (Settings → Run a test event…). */
 export const openTestEvent = (): void => setOpen(true);
+/** A test Lumora started again in the middle of: it carries on with these. */
+let carryOn: TestOptions | null = null;
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
@@ -53,7 +56,8 @@ export function TestEventHost({ show, client }: { show: Show; client: EngineClie
     // A test Lumora closed or crashed in: its report is made now, from what it saved on the way.
     void invoke<{ json: string; log: string }[]>('test_event_cut_short')
       .then(async (left) => {
-        const { cutShortMarkdown, parseJournal } = await import('./cutShort');
+        const { cutShortMarkdown, earlierPart, parseJournal } = await import('./cutShort');
+        const closed = await invoke<boolean>('test_event_closed_by_person').catch(() => false);
         const { sendTeamReport } = await import('./teamReports');
         const version = await getVersion().catch(() => '');
         for (const { json, log } of left) {
@@ -67,6 +71,16 @@ export function TestEventHost({ show, client }: { show: Show; client: EngineClie
           }).catch(() => null);
           const sent = await sendTeamReport({ name: `${j.name} (cut short)`, version, kind: 'cut_short', markdown, json: JSON.stringify({ ...j, log }), log });
           if (saved || sent) setNotice(`The last test event stopped before it finished. A report on how far it got is in Documents › Lumora › Test reports.`);
+          // Lumora stopped by itself (not closed by the person): the test carries on for the time it has left.
+          if (!closed && j.options && j.resume) {
+            const parts = [...j.resume.parts, earlierPart(j, log)];
+            const minutes = resumeMinutes(j.resume.endsAt, j.writtenAt, parts.length, Date.now());
+            if (minutes) carryOn = { ...j.options, minutes, resume: { ...j.resume, parts } };
+          }
+        }
+        if (carryOn) {
+          setNotice('Lumora started again in the middle of the test event. The test is carrying on by itself.');
+          setOpen(true);
         }
       })
       .catch(() => {});
@@ -78,7 +92,17 @@ export function TestEventHost({ show, client }: { show: Show; client: EngineClie
   }, [notice]);
   return (
     <>
-      {isOpen && <TestEventDialog show={show} client={client} onClose={() => setOpen(false)} />}
+      {isOpen && (
+        <TestEventDialog
+          show={show}
+          client={client}
+          resume={carryOn}
+          onClose={() => {
+            carryOn = null;
+            setOpen(false);
+          }}
+        />
+      )}
       {notice && (
         <div className="app-notice" role="status">
           {notice}

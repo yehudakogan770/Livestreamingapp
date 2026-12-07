@@ -3,7 +3,8 @@
 // plain-English advice, and the verdict for running a real event like this.
 
 import type { EngineMeasured } from './engineReport';
-import type { StepKind } from './plan';
+import type { SweepResult } from './sweep';
+import type { EarlierPart, StepKind } from './plan';
 
 export type Phase = StepKind | 'setup' | 'finish';
 
@@ -139,6 +140,10 @@ export interface Measured {
   screen?: ScreenMeasured | null;
   /** Lumora's own log (the Rust side) written while the test ran. */
   rustLog?: string | null;
+  /** Every control, one by one: each request the app can make, and what it did. */
+  controls?: (SweepResult & { round?: number })[];
+  /** Lumora restarted in the middle and the test carried on: the runs before this one. */
+  restarts?: EarlierPart[];
 }
 
 /** A still from the screen recording: when it was (ms into the test) and the step running then. */
@@ -371,6 +376,7 @@ const STEP_WHERE: Partial<Record<Phase, string>> = {
   streamStop: WHERE.stream,
   realDestination: WHERE.stream,
   panic: 'PANIC: crates/engine/src/engine.rs (panic) and app/src/components/ScreenView.tsx (data-panic layer).',
+  controls: 'Every control, one by one: app/src/testevent/sweep.ts (the checks), crates/engine/src (the engine), app/src/engine/demo.ts (its mirror).',
   setup: 'Setting up the test: app/src/testevent/runner.ts and src-tauri/src/testevent.rs.',
   finish: 'Finishing the test: app/src/testevent/runner.ts and src-tauri/src/testevent.rs.',
 };
@@ -383,6 +389,12 @@ const FEATURE_NAMES: Partial<Record<Phase, string>> = {
   outputs: 'The output screens',
   backup: 'The backup lineup',
 };
+
+/** Controls the show can't do without: if one fails, a real event would go wrong. */
+const CRITICAL_AREAS: string[] = ['Switching', 'Safety'];
+
+/** A control slower than this to change the show is noted, seconds × 1000. */
+export const SLOW_CONTROL_MS = 1500;
 
 /** Steps the show can't do without: if one fails, a real event would go wrong. */
 const CORE: Phase[] = ['cuts', 'transitions', 'panic', 'countdown', 'streamStart', 'setup'];
@@ -777,6 +789,39 @@ export function judge(m: Measured, st: Stats = analyze(m)): { verdict: Verdict; 
       'Avoid this part in a real event until it is fixed, and send the report to the Lumora team.',
       STEP_WHERE[s.kind] ?? WHERE.problems,
     );
+  }
+
+  // ----- Lumora restarted in the middle (the test carried on by itself) -----
+  for (const r of m.restarts ?? [])
+    add(
+      'critical',
+      'App',
+      `Lumora stopped in the middle and started again (${new Date(r.endedAt).toLocaleTimeString()})`,
+      `It was ${r.doing ? `doing “${r.doing}”` : 'running'} when it stopped${r.why ? `: ${r.why}` : ''}. It started again by itself and the test carried on. The report “${r.name}” has what was seen just before.`,
+      'Send all the reports to the Lumora team (Settings → Gather test files for help…).',
+      'Lumora stopping: src-tauri/src/crashwatch.rs (what stopped, in the log), the log lines before it, and the step that was running.',
+    );
+
+  // ----- every control, one by one -----
+  for (const c of m.controls ?? []) {
+    if (c.ok === false)
+      add(
+        CRITICAL_AREAS.includes(c.area) ? 'critical' : 'problem',
+        c.area,
+        `${c.what.replace(/\.$/, '')}: did not work`,
+        `${c.detail} (control “${c.type}”)`,
+        'Avoid this control in a real event until it is fixed, and send the report to the Lumora team.',
+        `The “${c.type}” request: crates/engine/src (search for ${c.type}), its check in app/src/testevent/sweep.ts.`,
+      );
+    else if (c.ok && c.ms > SLOW_CONTROL_MS)
+      add(
+        'note',
+        c.area,
+        `${c.what.replace(/\.$/, '')}: slow to answer`,
+        `It took ${(c.ms / 1000).toFixed(1)} s for the show to change (control “${c.type}”).`,
+        'Usually a busy computer; if it happens again, send the report to the Lumora team.',
+        `The “${c.type}” request: crates/engine/src (search for ${c.type}).`,
+      );
   }
 
   // ----- what the app itself noticed -----

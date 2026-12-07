@@ -24,11 +24,41 @@ Tip: The first time, Event → Event setup… walks you through the kind of even
 
 Tip: Press Ctrl + K to find any command by typing what you want to do (“lower third”, “stage camera”, “go live”), then Enter. Everything in Lumora can be run from the keyboard this way.
 
+## Test event: run a whole event before the real one
+
+Settings → Run a test event… runs a whole event by itself on this computer, in a separate test show. Your own event is put aside first and comes back exactly as it was afterwards. Nothing goes on the internet unless you choose a short test to your own destination.
+
+1. Choose how long: Quick (3 min, everything once), Standard (10 min), Long (30 min, catches heat and memory problems) or Full event (3 hours, start to finish).
+
+2. Choose what it uses: your cameras and microphones, the output screens, a real stream to this computer, and the drive you record to.
+
+3. Press Start and leave the computer. A Full event test can run on its own for the whole 3 hours.
+
+What it does:
+
+- Records and streams the whole time, with every output screen open, and measures the frame rate, dropped frames, processor, memory and the encoders every second.
+
+- Runs the show in rounds: cuts, every transition, the T-bar, titles, scoreboard, countdowns, slides, credits, lyrics, split screen, stage visuals, presets, blank, the Back Screen, overlays, the sound mixer, the backup lineup, instant replay, background removal, auto-framing and live captions.
+
+- Long and Full event tests play long 4K videos (some at 60 frames a second), each different, on both screens at once, with jumps, pauses, double speed and dissolves between them. They are made the first time only (this can take a while) and kept for the next test.
+
+- Checks every control Lumora has, one by one: each is sent, the show is checked to have changed the way it should, and the time it took is written down. A long test does this again every 15 minutes or so.
+
+- If Lumora stops in the middle (a crash), it starts again by itself and the test carries on for the time it has left. The final report covers every part, says when and why Lumora stopped, and keeps a report of each part.
+
+At the end you get the report: a verdict (YES, RISKY or NO), the problems found with what to do about each, and the full details for the Lumora team. Reports are kept in Documents › Lumora › Test reports.
+
+Tip: Settings → Gather test files for help… puts the newest reports, the screen recording and Lumora’s log in one zip on your Desktop.
+
+Tip: Closing Lumora yourself during a test stops it (it does not carry on by itself).
+
 ## Before the event: setup and saving
 
 1. Event → Event setup…: the event’s name and logo, and what the screens show if something breaks.
 
 2. Outputs (bottom bar): choose which screen or projector shows the Live Screen, the Back Screen and the Monitor. A screen shown in a window gets a Full screen button there; on the screen itself, F11 or a double-click does the same and Esc leaves it.
+
+- F11 (or Settings → Full screen) makes Lumora’s own window fill the screen; F11 again leaves it.
 
 3. Speakers… (in the audio mixer): where the sound goes — the stream, the hall speakers, the recording, headphones. Plugging in a feed from the hall’s sound desk? Add it as a Microphone and tick “A feed from the hall’s sound desk”: only the stream and the recording get it.
 
