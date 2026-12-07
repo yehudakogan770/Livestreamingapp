@@ -110,7 +110,7 @@ export function defaultPesukim(): PesukimData {
   return {
     pesukim: standardPesukim(),
     look: defaultLook(),
-    place: { pasuk: 0, word: 0, whole: false, blank: false, intro: false, changedAt: 0, added: 0 },
+    place: { pasuk: 0, word: 0, whole: false, blank: false, intro: false, changedAt: 0, added: 0, started: false },
     between: null,
     aside: false,
     asideAt: 0,
@@ -370,7 +370,17 @@ export function backWord(p: PesukimData, now: number): void {
 export function goTo(p: PesukimData, pasuk: number, word: number, now: number): void {
   const n = Math.min(PESUKIM - 1, Math.max(0, pasuk));
   const w = Math.min(Math.max(0, word), Math.max(0, count(p, n) - 1));
-  p.place = { pasuk: n, word: w, whole: false, blank: false, intro: w === 0 && n !== p.place.pasuk && introFor(p, n), changedAt: now, added: 0 };
+  // Back at the very start: the first pasuk's video plays again.
+  p.place = {
+    pasuk: n,
+    word: w,
+    whole: false,
+    blank: false,
+    intro: w === 0 && n !== p.place.pasuk && introFor(p, n),
+    changedAt: now,
+    added: 0,
+    started: n > 0 || w > 0,
+  };
 }
 
 /**

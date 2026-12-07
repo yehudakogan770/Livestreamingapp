@@ -102,6 +102,11 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
   const between = data.between ? (show.sources.find((x) => x.id === data.between!.video)?.name ?? 'Video') : null;
   const nextVideo = atEnd ? data.pesukim[pasuk + 1]?.videoBefore : null;
   const nextVideoName = nextVideo ? show.sources.find((x) => x.id === nextVideo)?.name : undefined;
+  // At the very start, the first Next plays the first pasuk's video.
+  const openingVideo =
+    !data.place.started && pasuk === 0 && word === 0 && !added && data.pesukim[0]?.videoBefore
+      ? show.sources.find((x) => x.id === data.pesukim[0]!.videoBefore)?.name
+      : undefined;
   const child = data.pesukim[pasuk]?.child;
   const filled = data.pesukim.filter((p) => p.text.trim()).length;
   const font = `"${data.look.font}", "Frank Ruhl Libre", serif`;
@@ -197,10 +202,18 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
             ) : (
               <button type="button" className="btn btn--primary pk__go" onClick={() => act({ type: 'pesukimNext', id })} title="Space, → or the clicker">
                 <span className="pk__go-what">
-                  {intro ? 'First word ›' : atEnd && pasuk + 1 < PESUKIM ? (nextVideoName ? 'Video, then next pasuk ›' : 'Next pasuk ›') : 'Next word ›'}
+                  {openingVideo
+                    ? 'Video first ›'
+                    : intro
+                      ? 'First word ›'
+                      : atEnd && pasuk + 1 < PESUKIM
+                        ? nextVideoName
+                          ? 'Video, then next pasuk ›'
+                          : 'Next pasuk ›'
+                        : 'Next word ›'}
                 </span>
                 <span className="pk__go-next" dir="auto" style={{ fontFamily: font }}>
-                  {nextVideoName && atEnd ? `${nextVideoName} · ${nextWord}` : nextWord}
+                  {openingVideo ? openingVideo : nextVideoName && atEnd ? `${nextVideoName} · ${nextWord}` : nextWord}
                 </span>
               </button>
             )}

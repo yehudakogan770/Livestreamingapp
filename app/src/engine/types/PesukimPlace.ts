@@ -28,4 +28,9 @@ added: number,
 /**
  * When the word last changed (for the word animation and auto-advance).
  */
-changedAt: number, };
+changedAt: number, 
+/**
+ * The video before the first pasuk has played (or the pesukim have
+ * started without it): the first Next no longer plays it.
+ */
+started: boolean, };

@@ -196,6 +196,9 @@ pub struct PesukimPlace {
     /// When the word last changed (for the word animation and auto-advance).
     #[ts(type = "number")]
     pub changed_at: Millis,
+    /// The video before the first pasuk has played (or the pesukim have
+    /// started without it): the first Next no longer plays it.
+    pub started: bool,
 }
 
 /// A video playing between two pesukim.
@@ -342,6 +345,8 @@ impl Pesukim {
             intro: word == 0 && pasuk != self.place.pasuk && self.intro_for(pasuk),
             added: 0,
             changed_at: now,
+            // Back at the very start: the first pasuk's video plays again.
+            started: pasuk > 0 || word > 0,
         };
     }
 

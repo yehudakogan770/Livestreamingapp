@@ -809,12 +809,23 @@ fn put_on_air(s: &mut Show, screen: ScreenId, incoming: SourceId, now: Millis) -
 pub const BETWEEN_FADE_MS: u32 = 500;
 
 /// Next word; moving on to a pasuk with a video before it plays that video
-/// first.
+/// first. At the very start, the first Next plays the first pasuk's video
+/// (if it has one) before anything else.
 fn pesukim_next(s: &mut Show, id: &SourceId, now: Millis) -> Result<()> {
     // While it plays, a press of the clicker does nothing (the words stay off
     // the screen until the video is over); Skip video ends it.
     if pesukim_mut(s, id)?.between.is_some() {
         return Ok(());
+    }
+    let p = pesukim_mut(s, id)?;
+    let first = !p.place.started && p.place.pasuk == 0 && p.place.word == 0 && p.place.added == 0;
+    p.place.started = true;
+    if first {
+        if let Some(video) = p.pesukim.first().and_then(|x| x.video_before.clone()) {
+            if play_between(s, id, video, now)? {
+                return Ok(());
+            }
+        }
     }
     let p = pesukim_mut(s, id)?;
     let before = p.place.pasuk;
@@ -830,14 +841,21 @@ fn pesukim_next(s: &mut Show, id: &SourceId, now: Millis) -> Result<()> {
     else {
         return Ok(());
     };
+    play_between(s, id, video, now)?;
+    Ok(())
+}
+
+/// Plays a video between pesukim on the bar's screen (the bar steps aside).
+/// False when it can't (no screen, or not a video).
+fn play_between(s: &mut Show, id: &SourceId, video: SourceId, now: Millis) -> Result<bool> {
     let Some(screen) = pesukim_screen(s, id) else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(src) = s.source(&video) else {
-        return Ok(());
+        return Ok(false);
     };
     let SourceKind::Video { duration_s, .. } = &src.kind else {
-        return Ok(());
+        return Ok(false);
     };
     let speed = f64::from(src.speed.unwrap_or(1.0)).max(0.05);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -863,7 +881,7 @@ fn pesukim_next(s: &mut Show, id: &SourceId, now: Millis) -> Result<()> {
         back_to,
         until,
     });
-    Ok(())
+    Ok(true)
 }
 
 /// The video between pesukim is over (or skipped): what was on air comes

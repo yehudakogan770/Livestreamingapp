@@ -59,7 +59,7 @@ export function PesukimEditor({ show, id, act, onClose, client }: { show: Show; 
   const preview: PesukimData = {
     pesukim: list,
     look,
-    place: { pasuk: previewAt, word: 1, whole: false, blank: false, intro: false, changedAt: 0, added: 0 },
+    place: { pasuk: previewAt, word: 1, whole: false, blank: false, intro: false, changedAt: 0, added: 0, started: true },
     between: null,
     aside: false,
     asideAt: 0,
@@ -176,24 +176,22 @@ export function PesukimEditor({ show, id, act, onClose, client }: { show: Show; 
                     onChange={(e) => setPasuk(i, { translation: e.target.value })}
                     aria-label={`Pasuk ${i + 1} translation`}
                   />
-                  {i > 0 && (
-                    <label className="pked__video">
-                      <span>Video before this pasuk</span>
-                      <select
-                        className="text"
-                        value={p.videoBefore ?? ''}
-                        onChange={(e) => setPasuk(i, { videoBefore: e.target.value || null })}
-                        aria-label={`Video before pasuk ${i + 1}`}
-                      >
-                        <option value="">None</option>
-                        {videos.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
+                  <label className="pked__video">
+                    <span>{i === 0 ? 'Video before the first pasuk' : 'Video before this pasuk'}</span>
+                    <select
+                      className="text"
+                      value={p.videoBefore ?? ''}
+                      onChange={(e) => setPasuk(i, { videoBefore: e.target.value || null })}
+                      aria-label={`Video before pasuk ${i + 1}`}
+                    >
+                      <option value="">None</option>
+                      {videos.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   {mismatch(p) && <span className="field__note pked__warn">{mismatch(p)}</span>}
                 </div>
                 <span className="pked__count">{wordsOf(p.text).length || ''}</span>

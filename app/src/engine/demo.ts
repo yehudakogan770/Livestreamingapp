@@ -322,7 +322,7 @@ function apply(s: Show, a: Action, now: number) {
             ? {
                 ...structuredClone(a.source.kind),
                 look: { ...a.source.kind.look, behind: null },
-                place: { pasuk: 0, word: 0, whole: false, blank: false, intro: false, changedAt: 0, added: 0 },
+                place: { pasuk: 0, word: 0, whole: false, blank: false, intro: false, changedAt: 0, added: 0, started: false },
               }
             : a.source.kind;
       if (kind.type === 'pesukim') repairPesukim(kind);
@@ -1853,15 +1853,27 @@ function pesukimNext(s: Show, id: string, now: number) {
   // While it plays, a press of the clicker does nothing (the words stay off
   // the screen until the video is over); Skip video ends it.
   if (p.between !== null) return;
+  // At the very start, the first Next plays the first pasuk's video (if it has one).
+  const first = !p.place.started && p.place.pasuk === 0 && p.place.word === 0 && !p.place.added;
+  p.place.started = true;
+  if (first) {
+    const v = p.pesukim[0]?.videoBefore ?? null;
+    if (v !== null && playBetween(s, id, v, now)) return;
+  }
   const before = p.place.pasuk;
   nextWord(p, now);
   if (p.place.pasuk === before) return;
   const vid = p.pesukim[p.place.pasuk]?.videoBefore ?? null;
-  if (vid === null) return;
+  if (vid !== null) playBetween(s, id, vid, now);
+}
+
+/** Plays a video between pesukim on the bar's screen (false when it can't). */
+function playBetween(s: Show, id: string, vid: string, now: number): boolean {
+  const p = pesukimIn(s, id);
   const screen = pesukimScreen(s, id);
-  if (screen === null) return;
+  if (screen === null) return false;
   const src = s.sources.find((x) => x.id === vid);
-  if (!src || src.kind.type !== 'video') return;
+  if (!src || src.kind.type !== 'video') return false;
   const speed = Math.max(0.05, src.speed ?? 1);
   const d = src.kind.durationS;
   const until = d > 0 ? now + Math.trunc((d / speed) * 1000) + BETWEEN_FADE_MS : 0;
@@ -1869,6 +1881,7 @@ function pesukimNext(s: Show, id: string, now: number) {
   src.kind.playback = { playing: true, posS: 0, at: now };
   if (backTo !== vid) putOnAir(s, screen, vid, now);
   p.between = { video: vid, screen, backTo, until };
+  return true;
 }
 
 /** The video between pesukim is over (or skipped): what was on air comes back, and the bar with it. */

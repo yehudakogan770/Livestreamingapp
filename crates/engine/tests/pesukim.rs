@@ -561,3 +561,59 @@ fn the_bar_never_hides_by_itself_in_a_channel_that_had_a_hide_after_time() {
     e.tick(60_000);
     assert!(e.show().overlays[0].on, "the bar stays on");
 }
+
+#[test]
+fn a_video_before_the_first_pasuk_plays_with_the_first_next() {
+    let mut e = with_video_between();
+    let mut list = e.show().pesukim(&id("p")).unwrap().pesukim.clone();
+    list[1].video_before = None;
+    list[0].video_before = Some(id("clip"));
+    apply(
+        &mut e,
+        Action::UpdatePesukim {
+            id: id("p"),
+            pesukim: Some(list),
+            look: None,
+        },
+        0,
+    );
+    // Back to the very start (as before the pesukim begin).
+    apply(
+        &mut e,
+        Action::PesukimGo {
+            id: id("p"),
+            pasuk: 0,
+            word: 0,
+        },
+        0,
+    );
+    let before = e.show().pesukim(&id("p")).unwrap().place;
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 1_000);
+    // The video, and the place has not moved on.
+    assert_eq!(on_air(&e), Some(id("clip")));
+    assert!(playing(&e, "clip"));
+    let p = e.show().pesukim(&id("p")).unwrap();
+    assert!(p.between.is_some());
+    assert_eq!(
+        (p.place.pasuk, p.place.word, p.place.intro),
+        (before.pasuk, before.word, before.intro)
+    );
+    // At its end the camera and the bar come back; Next goes on as usual.
+    e.tick(11_600);
+    assert_eq!(on_air(&e), Some(id("cam")));
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 12_000);
+    assert!(e.show().pesukim(&id("p")).unwrap().between.is_none());
+    assert_eq!(on_air(&e), Some(id("cam")));
+    // Never again by itself, but a jump back to the start plays it again.
+    apply(
+        &mut e,
+        Action::PesukimGo {
+            id: id("p"),
+            pasuk: 0,
+            word: 0,
+        },
+        13_000,
+    );
+    apply(&mut e, Action::PesukimNext { id: id("p") }, 14_000);
+    assert_eq!(on_air(&e), Some(id("clip")));
+}
