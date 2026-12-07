@@ -25,6 +25,7 @@ import type { Show } from '../engine/types/Show';
 import type { TransitionKind } from '../engine/types/TransitionKind';
 import type { Problem } from '../problems/problems';
 import type { ScreenMeasured, ScreenStill } from './verdict';
+import { brightness } from './outputProbe';
 import { peekVision, visionFailed, visionLoading, visionPaused } from '../engine/vision';
 import { scrub } from '../reports/scrub';
 import { PROBE_EVENT, PROBE_RESULT, type ProbeAnswer } from './outputProbe';
@@ -540,6 +541,25 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
         }
       });
 
+      /** A source's own settings (to see that a button really did something). */
+      const kindOf = (id: string) => show().sources.find((x) => x.id === id)?.kind;
+      const nameOf = (id: string) => show().sources.find((x) => x.id === id)?.name ?? id;
+      /**
+       * What Program shows on this window's own Program monitor: the input on
+       * air is drawn there, and (for inputs that are never dark) not black.
+       */
+      const checkProgram = (want: string): string | null => {
+        const box = document.querySelector('.mon--pgm [data-screen="live"]');
+        if (!box) return null;
+        if (show().screens.live.blank || show().panic) return null;
+        const layer = box.querySelector(`[data-layer="${CSS.escape(want)}"]`);
+        if (!layer) return 'not drawn on the Program monitor';
+        const lit = ['video', 'pattern', 'image'].includes(inputs.find((i) => i.id === want)?.kind ?? '');
+        const pic = layer.querySelector<HTMLVideoElement | HTMLCanvasElement | HTMLImageElement>('video, canvas, img');
+        const b = lit && pic ? brightness(pic) : null;
+        return b !== null && b < 3 && !pretendLost.has(want) ? 'black on the Program monitor' : null;
+      };
+
       const takeWith = async (kind: TransitionKind, ms: number) => {
         const target = nextPic(show().screens.live.program);
         await act({ type: 'setPreview', screen: 'live', sourceId: target });
@@ -572,14 +592,28 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
               // Ends on time: steps that ran long before it shorten it (at least a few cuts still happen).
               const end = Math.max(Date.now() + 3000, dueAt);
               let n = 0;
+              const wrong = new Map<string, string>();
               while (Date.now() < end) {
-                await act({ type: 'cutTo', screen: 'live', sourceId: nextPic(show().screens.live.program) });
+                const to = nextPic(show().screens.live.program);
+                await act({ type: 'cutTo', screen: 'live', sourceId: to });
                 n++;
+                if (show().screens.live.program !== to) throw new Error(`A cut to ${nameOf(to)} did not put it on air`);
+                // Every input on air really draws: looked at a moment after the cut.
+                await sleep(500);
+                let bad = show().screens.live.program === to ? checkProgram(to) : null;
+                // A video's first frame can take a moment: asked once more before it counts.
+                if (bad) {
+                  await sleep(1000);
+                  bad = show().screens.live.program === to ? checkProgram(to) : null;
+                }
+                if (bad) wrong.set(to, bad);
                 // A quiet stretch: a name now and then.
                 if (n % 6 === 0) await act({ type: 'setOverlayOn', channel: 0, value: true });
                 await sleep(s.seconds > 30 ? 4000 : 1200);
               }
               note(`${n} cuts`);
+              if (wrong.size) throw new Error([...wrong].map(([id, why]) => `${nameOf(id)}: ${why}`).join('; '));
+              note('every input on air was drawn');
               break;
             }
             case 'transitions': {
@@ -652,44 +686,179 @@ export async function runTestEvent(opts: TestOptions, env: TestEnv, deps: Runner
               note('reached zero and took Next');
               break;
             }
-            case 'slideshow':
+            case 'slideshow': {
               await act({ type: 'cutTo', screen: 'live', sourceId: 'test-slideshow' });
-              for (let k = 0; k < 3; k++) {
+              await act({ type: 'slideGo', id: 'test-slideshow', index: 0 });
+              const at = () => {
+                const k = kindOf('test-slideshow');
+                return k?.type === 'slideshow' ? k.current : -1;
+              };
+              const sk = kindOf('test-slideshow');
+              const n = Math.max(1, sk?.type === 'slideshow' ? sk.slides.length : 1);
+              for (let k = 1; k <= 3; k++) {
                 await sleep(1500);
                 await act({ type: 'slideNext', id: 'test-slideshow' });
+                if (at() !== k % n) throw new Error(`Next slide went to slide ${at() + 1}, not ${(k % n) + 1}`);
               }
+              await act({ type: 'slidePrevious', id: 'test-slideshow' });
+              if (at() !== 2 % n) throw new Error('Previous slide did not go back');
+              const bad = checkProgram('test-slideshow');
+              if (bad) throw new Error(`The slides were ${bad}`);
+              note('next and previous slide worked');
               await sleep(1000);
               break;
-            case 'credits':
+            }
+            case 'credits': {
               await act({ type: 'cutTo', screen: 'live', sourceId: 'test-credits' });
+              await act({ type: 'creditsRestart', id: 'test-credits' });
               await act({ type: 'creditsPlay', id: 'test-credits', value: true });
+              const c = () => {
+                const k = kindOf('test-credits');
+                return k?.type === 'credits' ? k : null;
+              };
+              if (!c()?.playing) throw new Error('The credits did not start rolling');
               await sleep(5000);
               await act({ type: 'creditsPlay', id: 'test-credits', value: false });
+              if (c()?.playing) throw new Error('The credits did not stop');
+              if ((c()?.posMs ?? 0) < 2000) throw new Error('The credits did not move while rolling');
+              note('rolled and stopped');
               break;
-            case 'lyrics':
+            }
+            case 'lyrics': {
               await act({ type: 'cutTo', screen: 'live', sourceId: 'test-lyrics' });
               await act({ type: 'lyricsGo', id: 'test-lyrics', index: 0 });
-              for (let k = 0; k < 3; k++) {
+              const lk = kindOf('test-lyrics');
+              const verses = lk?.type === 'lyrics' ? lk.text.split(/\n\s*\n/).filter((x) => x.trim()).length : 1;
+              const line = () => {
+                const l = kindOf('test-lyrics');
+                return l?.type === 'lyrics' ? l.current : -1;
+              };
+              for (let k = 1; k < verses; k++) {
                 await sleep(1000);
                 await act({ type: 'lyricsNext', id: 'test-lyrics' });
+                if (line() !== k) throw new Error(`Next verse went to verse ${line() + 1}, not ${k + 1}`);
               }
+              if (verses > 1) {
+                await sleep(800);
+                await act({ type: 'lyricsPrevious', id: 'test-lyrics' });
+                if (line() !== verses - 2) throw new Error('Previous verse did not go back');
+              }
+              note('next and previous verse worked');
               break;
-            case 'split':
+            }
+            case 'split': {
               await act({ type: 'cutTo', screen: 'live', sourceId: 'test-split' });
               await sleep(3500);
+              const bad = checkProgram('test-split');
+              if (bad) throw new Error(`The split screen was ${bad}`);
               break;
-            case 'visuals':
+            }
+            case 'visuals': {
               await act({ type: 'cutTo', screen: 'live', sourceId: 'test-visuals' });
+              const before = JSON.stringify(show().visuals.scene);
               await act({ type: 'visualsStep', step: 1 });
+              if (JSON.stringify(show().visuals.scene) === before) throw new Error('Next look did not change the stage visuals');
               await sleep(3000);
+              note('next look worked');
               break;
-            case 'pesukim':
+            }
+            case 'pesukim': {
               await act({ type: 'cutTo', screen: 'live', sourceId: 'test-pesukim' });
-              for (let k = 0; k < 4; k++) {
+              const place = () => {
+                const k = kindOf('test-pesukim');
+                return k?.type === 'pesukim' ? k.place : null;
+              };
+              await act({ type: 'pesukimGo', id: 'test-pesukim', pasuk: 0, word: 0 });
+              // A new pasuk can start with the child's name first: Next moves past it.
+              if (place()?.intro) await act({ type: 'pesukimNext', id: 'test-pesukim' });
+              for (let k = 1; k <= 3; k++) {
                 await act({ type: 'pesukimNext', id: 'test-pesukim' });
-                await sleep(700);
+                await sleep(600);
+                if (place()?.word !== k) throw new Error(`Next word went to word ${(place()?.word ?? -1) + 1}, not ${k + 1}`);
+              }
+              await act({ type: 'pesukimAddWord', id: 'test-pesukim' });
+              await sleep(600);
+              if (!place()?.added) throw new Error('Add word did not add the next word');
+              await act({ type: 'pesukimBack', id: 'test-pesukim' });
+              await act({ type: 'pesukimWhole', id: 'test-pesukim', value: true });
+              await sleep(600);
+              if (!place()?.whole) throw new Error('Whole pasuk did not show');
+              await act({ type: 'pesukimWhole', id: 'test-pesukim', value: false });
+              note('next word, add word, back and whole pasuk worked');
+              break;
+            }
+            case 'screens': {
+              // The Back Screen shows its own input while the Live Screen keeps its own.
+              const was = show().backFollowsLive;
+              const live = show().screens.live.program;
+              const other = nextPic(live);
+              try {
+                await act({ type: 'setBackFollowsLive', value: false });
+                await act({ type: 'cutTo', screen: 'back', sourceId: other });
+                await sleep(1200);
+                if (show().screens.back.program !== other) throw new Error('The Back Screen did not take its own input');
+                if (show().screens.live.program !== live) throw new Error('Switching the Back Screen changed the Live Screen');
+                const third = nextPic(other);
+                await act({ type: 'cutTo', screen: 'live', sourceId: third });
+                await sleep(1200);
+                if (show().screens.back.program !== other) throw new Error('Switching the Live Screen changed the Back Screen');
+                await act({ type: 'setBackFollowsLive', value: true });
+                await act({ type: 'cutTo', screen: 'live', sourceId: nextPic(third) });
+                await sleep(800);
+                if (show().screens.back.program !== show().screens.live.program) throw new Error('With “Back follows Live” on, the Back Screen did not follow');
+                note('each screen switched on its own, and Back followed Live when asked');
+              } finally {
+                await act({ type: 'setBackFollowsLive', value: was });
               }
               break;
+            }
+            case 'overlays': {
+              // Lined up in Next, it comes on with the take; one button takes every overlay off.
+              await act({ type: 'updateOverlay', channel: 0, patch: { autoHideMs: 0 } });
+              try {
+                await act({ type: 'setOverlayInNext', channel: 0, value: true });
+                await act({ type: 'setPreview', screen: 'live', sourceId: nextPic(show().screens.live.program) });
+                await act({ type: 'take', screen: 'live' });
+                await sleep(1200);
+                if (!show().overlays[0]?.on) throw new Error('The name title lined up in Next did not come on with the take');
+                await act({ type: 'overlaysOff' });
+                await sleep(800);
+                if (show().overlays.some((o) => o.on)) throw new Error('“All overlays off” left an overlay on');
+                note('came on with the take; all off worked');
+              } finally {
+                await act({ type: 'setOverlayInNext', channel: 0, value: false });
+                await act({ type: 'updateOverlay', channel: 0, patch: { autoHideMs: 4000 } });
+              }
+              break;
+            }
+            case 'sound': {
+              // The mixer's buttons do what they say, and are put back.
+              const vol = show().masterVolume;
+              const a = show().audio.a;
+              try {
+                await act({ type: 'setMasterVolume', value: 0.5 });
+                if (Math.abs(show().masterVolume - 0.5) > 0.01) throw new Error('The master volume did not change');
+                await act({ type: 'updateBus', bus: 'a', patch: { muted: true } });
+                if (!show().audio.a.muted) throw new Error('The stream sound did not mute');
+                await act({ type: 'updateBus', bus: 'a', patch: { muted: false } });
+                if (show().audio.a.muted) throw new Error('The stream sound did not come back');
+              } finally {
+                await act({ type: 'setMasterVolume', value: vol });
+                await act({ type: 'updateBus', bus: 'a', patch: { muted: a.muted, volume: a.volume } });
+              }
+              // A microphone that is connected is heard.
+              const mics = inputs.filter((i) => i.kind === 'microphone');
+              if (mics.length) {
+                let heard = false;
+                for (let k = 0; k < 6 && !heard; k++) {
+                  await sleep(500);
+                  heard = mics.some((m) => (deps.levels()?.get(m.id) ?? 0) > 0.001);
+                }
+                note(heard ? 'the microphone is heard' : 'the microphone was silent (nobody spoke, or it is muted in Windows)');
+              }
+              note('volume and mute worked');
+              break;
+            }
             case 'preset':
               await act({ type: 'pickPreset', id: 'test-preset' });
               await sleep(1500);

@@ -202,6 +202,9 @@ export type StepKind =
   | 'pesukim'
   | 'preset'
   | 'blank'
+  | 'screens'
+  | 'overlays'
+  | 'sound'
   | 'backup'
   | 'replay'
   | 'background'
@@ -237,6 +240,9 @@ const LABELS: Record<StepKind, string> = {
   pesukim: '12 Pesukim',
   preset: 'Presets',
   blank: 'Blank and fade to black',
+  screens: 'Back Screen on its own',
+  overlays: 'Overlays in Next and all off',
+  sound: 'Sound mixer',
   backup: 'Backup lineup (a camera lost)',
   replay: 'Instant replay',
   background: 'Background removal',
@@ -268,6 +274,9 @@ export function showRound(opts: TestOptions, env: TestEnv, inputs: PlannedInput[
     ['pesukim', 4, has('pesukim')],
     ['preset', 3, true],
     ['blank', 7, true],
+    ['screens', 5, pictureInputs(inputs).length >= 2],
+    ['overlays', 5, true],
+    ['sound', 4, true],
     ['backup', 5, pictureInputs(inputs).length >= 2],
     ['replay', 7, true],
     ['background', 13, camera],
