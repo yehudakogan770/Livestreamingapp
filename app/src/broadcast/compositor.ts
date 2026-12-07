@@ -30,6 +30,10 @@ import {
   wholeLayout,
   wordsOf,
   type PesukimData,
+  introScale,
+  namesOf,
+  schoolsOf,
+  type Children,
 } from '../engine/pesukim';
 import { overlayLook, overlaysOn } from '../engine/overlays';
 import { ChromaKeyer, needsProcessing } from '../engine/chroma';
@@ -2920,7 +2924,7 @@ export class ProgramCompositor {
     ctx.shadowOffsetY = h * 0.006;
     if (place.intro && pasuk && !place.blank) {
       ctx.fillStyle = look.textColor;
-      this.pesukimIntro(place.pasuk + 1, pasuk.child, (look.size * 0.6 * h) / 100, w / 2, h / 2, now - place.changedAt, latinFont(look));
+      this.pesukimIntro(pasuk, (look.size * 0.6 * h) / 100, w / 2, h / 2, now - place.changedAt, latinFont(look), w * 0.9);
       ctx.restore();
       return;
     }
@@ -2979,9 +2983,11 @@ export class ProgramCompositor {
     if (strip) this.pesukimStrip(words, place, look.textColor, font, w, h);
   }
 
-  /** "Pasuk 3" and the child's name, centered on (x, y). */
-  private pesukimIntro(n: number, child: string, big: number, x: number, y: number, since: number, family: string) {
+  /** The children's names and their schools (no pasuk number), centered on (x, y) and no wider than `room`. */
+  private pesukimIntro(kids: Children, big: number, x: number, y: number, since: number, family: string, room: number) {
     const ctx = this.ctx;
+    const names = namesOf(kids);
+    const school = schoolsOf(kids);
     const t = ease(clamp01(since / 400));
     ctx.save();
     ctx.globalAlpha *= t;
@@ -2989,17 +2995,25 @@ export class ProgramCompositor {
     ctx.scale(0.82 + 0.18 * t, 0.82 + 0.18 * t);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.direction = isRtl(child) ? 'rtl' : 'ltr';
     const small = big * 0.45;
-    const total = small * 1.15 + big * 1.15;
-    ctx.font = `600 ${small}px ${family}`;
-    ctx.globalAlpha *= 0.8;
-    if ('letterSpacing' in ctx) ctx.letterSpacing = `${small * 0.12}px`;
-    ctx.fillText(`PASUK ${n}`, 0, -total / 2 + (small * 1.15) / 2);
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.globalAlpha /= 0.8;
-    ctx.font = `800 ${big}px ${family}`;
-    ctx.fillText(child, 0, total / 2 - (big * 1.15) / 2);
+    // The names shrink to fit across, never below the school line's size (past that, they are narrowed to fit).
+    let name = big * introScale(school);
+    ctx.font = `800 ${name}px ${family}`;
+    const wide = ctx.measureText(names).width;
+    if (wide > room && room > 0) {
+      name = Math.max(small * 1.1, (name * room) / wide);
+      ctx.font = `800 ${name}px ${family}`;
+    }
+    const nameH = name * 1.15;
+    const total = nameH + (school ? small * 1.15 : 0);
+    ctx.direction = isRtl(names) ? 'rtl' : 'ltr';
+    ctx.fillText(names, 0, -total / 2 + nameH / 2, room);
+    if (school) {
+      ctx.font = `500 ${small}px ${family}`;
+      ctx.direction = isRtl(school) ? 'rtl' : 'ltr';
+      ctx.globalAlpha *= 0.85;
+      ctx.fillText(school, 0, total / 2 - (small * 1.15) / 2, room);
+    }
     ctx.restore();
   }
 
@@ -3152,7 +3166,7 @@ export class ProgramCompositor {
     const he = wordsOf(pasuk.text);
     ctx.save();
     if (place.intro) {
-      this.pesukimIntro(place.pasuk + 1, pasuk.child, L.intro * u, mid, y + bh / 2, wordFx ? now - place.changedAt : 10_000, latinFont(look));
+      this.pesukimIntro(pasuk, L.intro * u, mid, y + bh / 2, wordFx ? now - place.changedAt : 10_000, latinFont(look), right - left);
       ctx.restore();
       return;
     }

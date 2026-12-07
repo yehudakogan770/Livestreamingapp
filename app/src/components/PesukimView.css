@@ -84,15 +84,13 @@
   line-height: 1.15;
   animation: pes-pop 0.4s cubic-bezier(0.2, 0.8, 0.3, 1.15) both;
 }
-.pes__intro-n {
-  font: 600 1em var(--pes-latin);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  opacity: 0.8;
-}
 .pes__intro-name {
   font-weight: 800;
   font-family: var(--pes-latin);
+}
+.pes__intro-school {
+  font: 500 1em var(--pes-latin);
+  opacity: 0.85;
 }
 
 /* The bar along the bottom. Designs: engine/pesukim.ts BAR_DESIGNS. */

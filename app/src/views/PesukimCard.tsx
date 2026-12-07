@@ -17,6 +17,8 @@ import {
   standardPesukim,
   withFixedMeanings,
   wordsOf,
+  namesOf,
+  schoolsOf,
 } from '../engine/pesukim';
 import { PesukimEditor } from './PesukimEditor';
 import type { Act } from './act';
@@ -89,12 +91,12 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
   const atEnd = !intro && word + added >= words.length - 1;
   // "Add next word": the word that would join the ones on screen.
   const toAdd = intro || whole || blank || added >= MAX_ADDED ? undefined : words[word + added + 1];
-  const nextChild = data.pesukim[pasuk + 1]?.child.trim();
+  const nextChild = namesOf(data.pesukim[pasuk + 1]);
   const nextWord = intro
     ? words[0]
     : atEnd
       ? pasuk + 1 < PESUKIM
-        ? `(${pasukName(data.pesukim[pasuk + 1], pasuk + 2)}${data.look.showName && nextChild ? ` · ${nextChild}’s name` : ''})`
+        ? `(${pasukName(data.pesukim[pasuk + 1], pasuk + 2)}${data.look.showName && nextChild ? ` · ${nextChild.includes(' and ') ? 'names' : `${nextChild}’s name`}` : ''})`
         : '(the end)'
       : words[word + 1 + added];
   const { sound, meaning } = soundAndMeaning(data, whole);
@@ -107,7 +109,8 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
     !data.place.started && pasuk === 0 && word === 0 && !added && data.pesukim[0]?.videoBefore
       ? show.sources.find((x) => x.id === data.pesukim[0]!.videoBefore)?.name
       : undefined;
-  const child = data.pesukim[pasuk]?.child;
+  const child = namesOf(data.pesukim[pasuk]);
+  const school = schoolsOf(data.pesukim[pasuk]);
   const filled = data.pesukim.filter((p) => p.text.trim()).length;
   const font = `"${data.look.font}", "Frank Ruhl Libre", serif`;
   const size = Math.round(barScale(data.look) * 100);
@@ -126,7 +129,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
           {data.pesukim.map((p, i) => (
             <option key={i} value={i}>
               {pasukName(p, i + 1)}
-              {p.child ? ` · ${p.child}` : ''}
+              {namesOf(p) ? ` · ${namesOf(p)}` : ''}
               {p.text.trim() ? '' : ' (empty)'}
             </option>
           ))}
@@ -141,7 +144,7 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
           <button
             type="button"
             className="btn btn--primary pk__empty"
-            onClick={() => act({ type: 'updatePesukim', id, pesukim: standardPesukim(data.pesukim.map((p) => p.child)) })}
+            onClick={() => act({ type: 'updatePesukim', id, pesukim: standardPesukim(data.pesukim) })}
           >
             Fill in the 12 Pesukim
           </button>
@@ -158,7 +161,10 @@ export function PesukimCard({ show, act, screen, client, wide }: { show: Show; a
               ) : blank ? (
                 <span className="pk__off">words hidden</span>
               ) : intro ? (
-                <span className="pk__intro">Showing {child ? `${child}’s name` : 'the name'}</span>
+                <span className="pk__intro">
+                  Showing {child || 'the name'}
+                  {school ? ` · ${school}` : ''}
+                </span>
               ) : whole ? (
                 <span className="pk__intro">Whole pasuk on the screen</span>
               ) : (

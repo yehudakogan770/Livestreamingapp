@@ -8,6 +8,7 @@
 /** @typedef {import('../../app/src/engine/types/Source').Source} Source */
 /** @typedef {import('../../app/src/engine/types/Action').Action} Action */
 /** @typedef {import('../../app/src/engine/types/Countdown').Countdown} Countdown */
+/** @typedef {import('../../app/src/engine/types/Pasuk').Pasuk} Pasuk */
 /** @typedef {'live' | 'back'} SwitchScreen */
 
 (() => {
@@ -245,6 +246,27 @@
     return o?.sourceId ? { id: o.sourceId, where: o.on ? 'ON AIR' : 'NEXT', channel } : null;
   }
 
+  /** The children saying a pasuk with a name typed (mirrors pesukim.ts kidsOf). @param {Pasuk | undefined} p */
+  function kidsOf(p) {
+    if (!p) return [];
+    return [{ name: p.child, school: p.school ?? '' }, ...(p.more ?? [])].map((k) => ({ name: k.name.trim(), school: k.school.trim() })).filter((k) => k.name);
+  }
+  /** "Mendel", "Mendel and Chaya", "Mendel, Chaya and Levi". @param {Pasuk | undefined} p */
+  function namesOf(p) {
+    const n = kidsOf(p).map((k) => k.name);
+    return n.length < 2 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+  }
+  /** Their schools, each once. @param {Pasuk | undefined} p */
+  function schoolsOf(p) {
+    return [
+      ...new Set(
+        kidsOf(p)
+          .map((k) => k.school)
+          .filter(Boolean),
+      ),
+    ].join(' · ');
+  }
+
   /** The words shown one at a time (a hyphen joins two). @param {string} text */
   function wordsOf(text) {
     return text
@@ -414,14 +436,15 @@
       // As a bar over the picture: turn the bar on and off here too.
       $('pes-bar').hidden = pt.channel === undefined;
       $('pes-bar').textContent = pt.where === 'ON AIR' ? 'Bar off' : 'Bar on';
-      const child = pes.pesukim[pl.pasuk]?.child;
-      $('pes-where').textContent = `Pasuk ${pl.pasuk + 1} of 12${child ? ` · ${child}` : ''}`;
+      const child = namesOf(pes.pesukim[pl.pasuk]);
+      const school = schoolsOf(pes.pesukim[pl.pasuk]);
+      $('pes-where').textContent = `Pasuk ${pl.pasuk + 1} of 12${child ? ` · ${child}` : ''}${school ? ` · ${school}` : ''}`;
       $('pes-now').textContent = pl.blank
         ? '(words hidden)'
         : pl.whole
           ? words.join(' ')
           : pl.intro
-            ? (child ?? '—')
+            ? child || '—'
             : words.slice(pl.word, pl.word + 1 + added).join(' ') || '—';
       $('pes-next').textContent =
         `Next: ${atEnd ? (pl.pasuk < 11 ? `(pasuk ${pl.pasuk + 2})` : '(the end)') : pl.intro ? words[0] : words[pl.word + 1 + added]}`;

@@ -15,7 +15,7 @@ import { FontPicker } from '../components/FontPicker';
 import type { Show } from '../engine/types/Show';
 import type { PesukimLook } from '../engine/types/PesukimLook';
 import type { Pasuk } from '../engine/types/Pasuk';
-import { BAR_DESIGNS, glossesOf, PESUKIM, parsePaste, pesukimOf, standardPesukim, wordsOf, type PesukimData } from '../engine/pesukim';
+import { BAR_DESIGNS, glossesOf, MAX_MORE_CHILDREN, PESUKIM, parsePaste, pesukimOf, standardPesukim, wordsOf, type PesukimData } from '../engine/pesukim';
 import { PesukimView } from '../components/PesukimView';
 import type { EngineClient } from '../engine/client';
 import type { Act } from './act';
@@ -67,7 +67,7 @@ export function PesukimEditor({ show, id, act, onClose, client }: { show: Show; 
   const fill = () =>
     setList((l) =>
       standardPesukim(
-        l.map((p) => p.child),
+        l,
         l.map((p) => p.videoBefore),
       ),
     );
@@ -137,14 +137,7 @@ export function PesukimEditor({ show, id, act, onClose, client }: { show: Show; 
             {list.slice(0, PESUKIM).map((p, i) => (
               <div key={i} className={`pked__pasuk${previewAt === i ? ' is-on' : ''}`} onFocus={() => setPreviewAt(i)}>
                 <span className="pked__n">{String(i + 1).padStart(2, '0')}</span>
-                <input
-                  className="text pked__child"
-                  value={p.child}
-                  placeholder="Child’s name"
-                  maxLength={60}
-                  onChange={(e) => setPasuk(i, { child: e.target.value })}
-                  aria-label={`Child for pasuk ${i + 1}`}
-                />
+                <Kids p={p} i={i} set={(patch) => setPasuk(i, patch)} />
                 <div className="pked__texts">
                   <textarea
                     className="text pked__text"
@@ -208,7 +201,8 @@ export function PesukimEditor({ show, id, act, onClose, client }: { show: Show; 
               <PesukimView data={preview} url={client ? (p) => client.mediaUrl(p) : undefined} />
             </div>
             <label className="check">
-              <input type="checkbox" checked={look.showName} onChange={(e) => set({ showName: e.target.checked })} /> Show the child’s name before their pasuk
+              <input type="checkbox" checked={look.showName} onChange={(e) => set({ showName: e.target.checked })} /> Show the children’s names and schools
+              before their pasuk
             </label>
             <label className="check">
               <input type="checkbox" checked={look.showTranslit} onChange={(e) => set({ showTranslit: e.target.checked })} /> How it sounds (transliteration)
@@ -357,6 +351,57 @@ export function PesukimEditor({ show, id, act, onClose, client }: { show: Show; 
           </button>
         </footer>
       </div>
+    </div>
+  );
+}
+
+/** The children who say pasuk `i` and their schools: the first, then any more. */
+function Kids({ p, i, set }: { p: Pasuk; i: number; set: (patch: Partial<Pasuk>) => void }) {
+  const more = p.more ?? [];
+  const rows = [{ name: p.child, school: p.school ?? '' }, ...more];
+  const change = (j: number, patch: { name?: string; school?: string }) => {
+    if (j === 0) set({ ...(patch.name !== undefined && { child: patch.name }), ...(patch.school !== undefined && { school: patch.school }) });
+    else set({ more: more.map((k, m) => (m === j - 1 ? { ...k, ...patch } : k)) });
+  };
+  return (
+    <div className="pked__kids">
+      {rows.map((k, j) => (
+        <div key={j} className="pked__kid">
+          <div className="pked__kidname">
+            <input
+              className="text"
+              value={k.name}
+              placeholder={j ? 'Another child’s name' : 'Child’s name'}
+              maxLength={60}
+              onChange={(e) => change(j, { name: e.target.value })}
+              aria-label={j ? `Child ${j + 1} for pasuk ${i + 1}` : `Child for pasuk ${i + 1}`}
+            />
+            {j > 0 && (
+              <button
+                type="button"
+                className="icon pked__kidx"
+                aria-label={`Remove child ${j + 1} from pasuk ${i + 1}`}
+                onClick={() => set({ more: more.filter((_, m) => m !== j - 1) })}
+              >
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <input
+            className="text pked__school"
+            value={k.school}
+            placeholder="School (optional)"
+            maxLength={60}
+            onChange={(e) => change(j, { school: e.target.value })}
+            aria-label={j ? `School of child ${j + 1} for pasuk ${i + 1}` : `School for pasuk ${i + 1}`}
+          />
+        </div>
+      ))}
+      {more.length < MAX_MORE_CHILDREN && (
+        <button type="button" className="btn btn--small pked__addkid" onClick={() => set({ more: [...more, { name: '', school: '' }] })}>
+          + Add child
+        </button>
+      )}
     </div>
   );
 }

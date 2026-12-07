@@ -113,11 +113,11 @@ export const MANUAL: Topic[] = [
     id: 'pesukim',
     title: '12 Pesukim',
     jewish: true,
-    keywords: 'pesukim pasuk kids children word hebrew transliteration english translation bar',
+    keywords: 'pesukim pasuk kids children school schools names word hebrew transliteration english translation bar',
     body: [
       'The 12 Pesukim are built in: the Hebrew, how each word sounds, what each word means, and a translation of each whole pasuk.',
       '1. Inputs → Add the 12 Pesukim bar (ready in Next). The bar goes over the Live Screen; the cameras keep switching underneath.',
-      '2. Click Edit… on the controls to type each child’s name (their name comes up just before their pasuk).',
+      '2. Click Edit… on the controls to type each child’s name and school. For a pasuk said by several children, press + Add child for each one (each can have their own school). The names come up just before their pasuk, with the schools under them.',
       '3. Bar on shows it. Then Space (or →, Page Down, or a presenter clicker) goes to the next word; ← goes back.',
       '• Whole (P): the whole pasuk, with how it sounds and its translation.',
       '• Hide (B): hides the words (the camera stays).',

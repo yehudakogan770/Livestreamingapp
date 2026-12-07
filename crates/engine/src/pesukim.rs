@@ -12,6 +12,8 @@ pub const PESUKIM: usize = 12;
 /// Longest pasuk text and child's name.
 pub const MAX_PASUK_LEN: usize = 1000;
 pub const MAX_CHILD_LEN: usize = 60;
+/// How many more children can say a pasuk together with the first.
+pub const MAX_MORE_CHILDREN: usize = 7;
 /// How many words "Add next word" can put beside the one being said.
 pub const MAX_ADDED: usize = 3;
 /// The smallest and biggest bar, in %.
@@ -24,6 +26,10 @@ pub const MAX_BAR_SIZE: u32 = 100;
 #[ts(export)]
 pub struct Pasuk {
     pub child: String,
+    /// The child's school, shown under their name (empty for none).
+    pub school: String,
+    /// More children who say this pasuk together with the first.
+    pub more: Vec<Kid>,
     /// The words, separated by spaces. A hyphen (-) joins two words shown together.
     pub text: String,
     /// How each word sounds, word for word (the same spaces and hyphens).
@@ -37,7 +43,21 @@ pub struct Pasuk {
     pub video_before: Option<SourceId>,
 }
 
+/// Another child who says a pasuk, and their school.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct Kid {
+    pub name: String,
+    pub school: String,
+}
+
 impl Pasuk {
+    /// Some child's name is filled in.
+    pub fn has_child(&self) -> bool {
+        !self.child.trim().is_empty() || self.more.iter().any(|k| !k.name.trim().is_empty())
+    }
+
     /// The words as shown, one step each.
     pub fn words(&self) -> Vec<String> {
         words_of(&self.text)
@@ -252,11 +272,7 @@ impl Default for Pesukim {
 impl Pesukim {
     /// This pasuk starts with the child's name.
     fn intro_for(&self, pasuk: usize) -> bool {
-        self.look.show_name
-            && self
-                .pesukim
-                .get(pasuk)
-                .is_some_and(|p| !p.child.trim().is_empty())
+        self.look.show_name && self.pesukim.get(pasuk).is_some_and(Pasuk::has_child)
     }
 
     fn word_count(&self, pasuk: usize) -> usize {
@@ -381,6 +397,14 @@ impl Pesukim {
         self.pesukim.resize_with(PESUKIM, Pasuk::default);
         for p in &mut self.pesukim {
             p.child = crate::engine::short_text(&p.child, MAX_CHILD_LEN);
+            p.school = crate::engine::short_text(&p.school, MAX_CHILD_LEN);
+            for k in &mut p.more {
+                k.name = crate::engine::short_text(&k.name, MAX_CHILD_LEN);
+                k.school = crate::engine::short_text(&k.school, MAX_CHILD_LEN);
+            }
+            p.more
+                .retain(|k| !k.name.is_empty() || !k.school.is_empty());
+            p.more.truncate(MAX_MORE_CHILDREN);
             p.text = p.text.trim().chars().take(MAX_PASUK_LEN).collect();
             p.translit = p.translit.trim().chars().take(MAX_PASUK_LEN).collect();
             p.english = p.english.trim().chars().take(MAX_PASUK_LEN).collect();

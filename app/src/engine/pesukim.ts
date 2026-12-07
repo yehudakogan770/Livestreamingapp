@@ -61,9 +61,54 @@ export function defaultLook(): PesukimLook {
   };
 }
 
-/** The twelve, filled in (Hebrew, how it sounds, what it means); `children` keeps names already typed, `videos` the videos chosen between them. */
-export function standardPesukim(children: string[] = [], videos: (string | null)[] = []): Pasuk[] {
-  return TWELVE_PESUKIM.map((t, i) => ({ child: children[i] ?? '', ...t, videoBefore: videos[i] ?? null }));
+/** Who says a pasuk: the first child and any more, each with their school. */
+export type Children = Pick<Pasuk, 'child' | 'school' | 'more'>;
+const NO_CHILDREN: Children = { child: '', school: '', more: [] };
+/** How many more children can say a pasuk with the first (the engine's MAX_MORE_CHILDREN). */
+export const MAX_MORE_CHILDREN = 7;
+
+/** The twelve, filled in (Hebrew, how it sounds, what it means); `children` keeps the names and schools already typed, `videos` the videos chosen between them. */
+export function standardPesukim(children: Children[] = [], videos: (string | null)[] = []): Pasuk[] {
+  return TWELVE_PESUKIM.map((t, i) => {
+    const c = children[i] ?? NO_CHILDREN;
+    return { child: c.child, school: c.school, more: c.more.map((k) => ({ ...k })), ...t, videoBefore: videos[i] ?? null };
+  });
+}
+
+/** Every child saying a pasuk with a name typed, in order, with their schools. */
+export function kidsOf(p: Children | undefined): { name: string; school: string }[] {
+  if (!p) return [];
+  return [{ name: p.child, school: p.school ?? '' }, ...(p.more ?? [])].map((k) => ({ name: k.name.trim(), school: k.school.trim() })).filter((k) => k.name);
+}
+
+/** "Mendel", "Mendel and Chaya", "Mendel, Chaya and Levi". */
+function joinNames(names: string[]): string {
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** The names of the children saying a pasuk, as one line (empty for none). */
+export function namesOf(p: Children | undefined): string {
+  return joinNames(kidsOf(p).map((k) => k.name));
+}
+
+/**
+ * How big the names come up before a pasuk, as a share of the usual size:
+ * a little smaller with a school line under them, so the card stays the same
+ * height either way. (Where it is drawn, many names also shrink to fit across.)
+ */
+export function introScale(school: string): number {
+  return school ? 1 : 1.25;
+}
+
+/** Their schools, as one line: each school once, in order (empty for none). */
+export function schoolsOf(p: Children | undefined): string {
+  return [
+    ...new Set(
+      kidsOf(p)
+        .map((k) => k.school)
+        .filter(Boolean),
+    ),
+  ].join(' · ');
 }
 
 /** Word meanings that were missing in earlier versions, with what replaced them. */
@@ -120,7 +165,7 @@ export function defaultPesukim(): PesukimData {
 const count = (p: PesukimData, n: number) => wordsOf(p.pesukim[n]?.text ?? '').length;
 
 /** This pasuk starts with the child's name. */
-const introFor = (p: PesukimData, n: number) => p.look.showName && !!p.pesukim[n]?.child.trim();
+const introFor = (p: PesukimData, n: number) => p.look.showName && kidsOf(p.pesukim[n]).length > 0;
 
 /** What each word means, in step with the Hebrew ("_": none, shown as nothing). */
 export const glossesOf = (english: string) => wordsOf(english).map((w) => (w === '_' ? '' : w));
@@ -434,10 +479,17 @@ export function wordDue(p: PesukimData, now: number): boolean {
 
 /** Keep everything in range after editing. */
 export function repairPesukim(p: PesukimData): void {
-  while (p.pesukim.length < PESUKIM) p.pesukim.push({ child: '', text: '', translit: '', english: '', translation: '', videoBefore: null });
+  while (p.pesukim.length < PESUKIM)
+    p.pesukim.push({ child: '', school: '', more: [], text: '', translit: '', english: '', translation: '', videoBefore: null });
   p.pesukim.length = PESUKIM;
+  const short = (t: string | undefined) => (t ?? '').split(/\s+/).filter(Boolean).join(' ').slice(0, 60);
   for (const x of p.pesukim) {
-    x.child = x.child.split(/\s+/).filter(Boolean).join(' ').slice(0, 60);
+    x.child = short(x.child);
+    x.school = short(x.school);
+    x.more = (x.more ?? [])
+      .map((k) => ({ name: short(k.name), school: short(k.school) }))
+      .filter((k) => k.name || k.school)
+      .slice(0, MAX_MORE_CHILDREN);
     x.text = x.text.trim().slice(0, 1000);
     x.translit = (x.translit ?? '').trim().slice(0, 1000);
     x.english = (x.english ?? '').trim().slice(0, 1000);
@@ -525,9 +577,10 @@ export function monitorPesukim(show: Show): { text: string; under: string; tag: 
   const pasuk = p?.pesukim[p.place.pasuk];
   if (!p || !pasuk) return null;
   const n = p.place.pasuk + 1;
-  const tag = pasuk.child.trim() ? `PASUK ${n} · ${pasuk.child.trim()}` : `PASUK ${n}`;
+  const names = namesOf(pasuk);
+  const tag = names ? `PASUK ${n} · ${names}` : `PASUK ${n}`;
   if (p.place.blank) return { text: '—', under: '', tag };
-  if (p.place.intro) return { text: pasuk.child.trim() || `Pasuk ${n}`, under: 'Up next', tag };
+  if (p.place.intro) return { text: names || `Pasuk ${n}`, under: [schoolsOf(pasuk), 'Up next'].filter(Boolean).join(' · '), tag };
   const { text, whole } = shownText(p);
   // The stage needs the words and how they sound, never the translation.
   const { sound } = soundAndMeaning(p, whole);

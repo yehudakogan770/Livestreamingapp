@@ -172,11 +172,45 @@
 }
 .pked__pasuk {
   display: grid;
-  grid-template-columns: 24px 150px minmax(0, 1fr) 24px;
+  grid-template-columns: 24px 170px minmax(0, 1fr) 24px;
   gap: 6px;
   align-items: start;
   padding: 4px;
   border-radius: var(--radius);
+}
+.pked__kids {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pked__kid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pked__kid + .pked__kid {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.pked__kidname {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+.pked__kidname .text {
+  flex: 1;
+  min-width: 0;
+}
+.pked__kidx {
+  flex: 0 0 auto;
+}
+.pked__school {
+  height: 26px;
+  font-size: 12px;
+}
+.pked__addkid {
+  align-self: flex-start;
 }
 .pked__pasuk.is-on {
   background: var(--selected);

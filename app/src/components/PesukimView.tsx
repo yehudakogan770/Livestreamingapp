@@ -12,6 +12,10 @@ import {
   wholeLayout,
   wordsOf,
   type PesukimData,
+  introScale,
+  namesOf,
+  schoolsOf,
+  type Children,
 } from '../engine/pesukim';
 import './PesukimView.css';
 
@@ -33,15 +37,20 @@ export function PesukimView({ data, behind, url }: { data: PesukimData; behind?:
   );
 }
 
-function Intro({ n, child, big }: { n: number; child: string; big: number }) {
+/** The children's names and their schools (no pasuk number: the names alone). */
+function Intro({ kids, big }: { kids: Children; big: number }) {
+  const names = namesOf(kids);
+  const school = schoolsOf(kids);
   return (
     <div className="pes__intro" data-pesukim-intro>
-      <div className="pes__intro-n" style={{ fontSize: `${big * 0.45}cqh` }}>
-        Pasuk {n}
+      <div className="pes__intro-name" style={{ fontSize: `${big * introScale(school)}cqh` }}>
+        {names}
       </div>
-      <div className="pes__intro-name" style={{ fontSize: `${big}cqh` }}>
-        {child}
-      </div>
+      {school && (
+        <div className="pes__intro-school" style={{ fontSize: `${big * 0.45}cqh` }}>
+          {school}
+        </div>
+      )}
     </div>
   );
 }
@@ -78,7 +87,7 @@ function PesukimBar({ data, url }: { data: PesukimData; url?: (path: string) => 
   const lines = (pl: PesukimData['place']) => {
     const ps = data.pesukim[pl.pasuk];
     if (!ps) return null;
-    if (pl.intro) return <Intro n={pl.pasuk + 1} child={ps.child} big={L.intro} />;
+    if (pl.intro) return <Intro kids={ps} big={L.intro} />;
     if (pl.whole) {
       // The whole pasuk: the Hebrew, how it sounds and the translation, each wrapped.
       const W = wholeLayout(ps, look);
@@ -195,7 +204,7 @@ function PesukimBig({ data }: { data: PesukimData }) {
   if (place.intro && pasuk && !place.blank) {
     return (
       <div className="pes__words" style={{ bottom: 0, color: look.textColor }}>
-        <Intro n={place.pasuk + 1} child={pasuk.child} big={look.size * 0.6} />
+        <Intro kids={pasuk} big={look.size * 0.6} />
       </div>
     );
   }

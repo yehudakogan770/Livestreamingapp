@@ -1,5 +1,11 @@
 import { describe, expect, it, test } from 'vitest';
 import {
+  introScale,
+  kidsOf,
+  namesOf,
+  schoolsOf,
+  MAX_MORE_CHILDREN,
+  repairPesukim,
   addWord,
   englishFor,
   senseOf,
@@ -43,12 +49,12 @@ describe('the 12 Pesukim', () => {
 
   it('show a long pasuk in stretches that hold every word once', () => {
     for (const p of TWELVE_PESUKIM) {
-      const chunks = barChunks({ child: '', videoBefore: null, ...p });
+      const chunks = barChunks({ child: '', school: '', more: [], videoBefore: null, ...p });
       expect(chunks[0]![0]).toBe(0);
       expect(chunks.at(-1)![1]).toBe(wordsOf(p.text).length);
       chunks.slice(1).forEach(([a], i) => expect(a).toBe(chunks[i]![1]));
     }
-    expect(barChunks({ child: '', videoBefore: null, ...TWELVE_PESUKIM[11]! }).length).toBeGreaterThan(1);
+    expect(barChunks({ child: '', school: '', more: [], videoBefore: null, ...TWELVE_PESUKIM[11]! }).length).toBeGreaterThan(1);
   });
 
   it("put the child's name before their pasuk only", () => {
@@ -109,6 +115,8 @@ describe('word meanings', () => {
   it('a show saved with the commas and periods gets just the words, keeping the child', () => {
     const old = {
       child: 'Levi',
+      school: '',
+      more: [],
       text: 'שְׁמַע יִשְׂרָאֵל, ה׳ אֱלֹקֵינוּ, ה׳ אֶחָד.',
       translit: 'Shema Yisrael, Hashem Elokeinu, Hashem Echad.',
       english: 'Hear, O-Israel: G-d is-our-G-d, G-d is-One.',
@@ -139,7 +147,9 @@ describe('word meanings', () => {
     fixed.forEach((p, i) => expect(p.english).toBe(TWELVE_PESUKIM[i]!.english));
     expect(withFixedMeanings(fixed)).toBeNull();
     // A pasuk typed in by hand keeps its own meanings.
-    expect(withFixedMeanings([{ child: '', text: 'שלום', translit: 'Shalom', english: 'Peace', translation: '', videoBefore: null }])).toBeNull();
+    expect(
+      withFixedMeanings([{ child: '', school: '', more: [], text: 'שלום', translit: 'Shalom', english: 'Peace', translation: '', videoBefore: null }]),
+    ).toBeNull();
   });
 
   it('words said together read as plain English', () => {
@@ -194,7 +204,7 @@ test('each pasuk is named by its first words', () => {
   const names = p.pesukim.map((x, i) => pasukName(x, i + 1));
   expect(names[0]).toBe('Torah tzivah');
   expect(names[3]).toBe('Kol Yisrael');
-  expect(pasukName({ child: '', text: '', translit: '', english: '', translation: '', videoBefore: null }, 5)).toBe('Pasuk 5');
+  expect(pasukName({ child: '', school: '', more: [], text: '', translit: '', english: '', translation: '', videoBefore: null }, 5)).toBe('Pasuk 5');
 });
 
 test('no colons on screen, and the words stay the same in number', () => {
@@ -239,5 +249,52 @@ describe('the twelve in proper English', () => {
   it('a pasuk typed in, or with its word meanings changed, shows them word by word', () => {
     const p = { ...standardPesukim([], [])[6]!, english: 'In-the-beginning made G-d _ the-heavens and the-earth' };
     expect(senseOf(p)).toBeNull();
+  });
+});
+
+describe('several children and their schools', () => {
+  const p = {
+    child: ' Mendel ',
+    school: 'Oak Hill',
+    more: [
+      { name: 'Chaya', school: 'Oak Hill' },
+      { name: '', school: 'No name, left out' },
+      { name: 'Levi', school: 'Bais Yaakov' },
+    ],
+  };
+
+  it('name every child in order, and each school once', () => {
+    expect(kidsOf(p).map((k) => k.name)).toEqual(['Mendel', 'Chaya', 'Levi']);
+    expect(namesOf(p)).toBe('Mendel, Chaya and Levi');
+    expect(namesOf({ child: 'Mendel', school: '', more: [{ name: 'Chaya', school: '' }] })).toBe('Mendel and Chaya');
+    expect(namesOf({ child: '', school: 'Oak Hill', more: [] })).toBe('');
+    expect(schoolsOf(p)).toBe('Oak Hill · Bais Yaakov');
+    // A show saved before schools still reads.
+    expect(namesOf({ child: 'Dovid' } as never)).toBe('Dovid');
+  });
+
+  it('make the names smaller under a school line', () => {
+    expect(introScale('Oak Hill')).toBeLessThan(introScale(''));
+  });
+
+  it('bring up the names before the pasuk when only a later child is typed', () => {
+    const d = defaultPesukim();
+    d.pesukim = standardPesukim();
+    d.look.showName = true;
+    d.pesukim[1]!.more = [{ name: 'Chaya', school: '' }];
+    d.place = { ...d.place, pasuk: 0, word: wordsOf(d.pesukim[0]!.text).length - 1 };
+    nextWord(d, 1);
+    expect(d.place).toMatchObject({ pasuk: 1, intro: true });
+  });
+
+  it('keep the names and schools when the twelve are filled in again, and clean them up', () => {
+    const list = standardPesukim([{ child: 'Mendel', school: 'Oak Hill', more: [{ name: 'Chaya', school: '' }] }]);
+    expect(list[0]).toMatchObject({ child: 'Mendel', school: 'Oak Hill', more: [{ name: 'Chaya', school: '' }] });
+    const d = defaultPesukim();
+    d.pesukim = list;
+    d.pesukim[0]!.more = [...Array(12)].map(() => ({ name: '  a   b ', school: '' })).concat([{ name: '', school: '' }]);
+    repairPesukim(d);
+    expect(d.pesukim[0]!.more).toHaveLength(MAX_MORE_CHILDREN);
+    expect(d.pesukim[0]!.more[0]!.name).toBe('a b');
   });
 });

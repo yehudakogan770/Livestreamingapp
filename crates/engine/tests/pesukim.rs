@@ -617,3 +617,54 @@ fn a_video_before_the_first_pasuk_plays_with_the_first_next() {
     apply(&mut e, Action::PesukimNext { id: id("p") }, 14_000);
     assert_eq!(on_air(&e), Some(id("clip")));
 }
+
+#[test]
+fn several_children_and_their_schools_are_kept_and_cleaned_up() {
+    let mut e = setup();
+    let mut list = e.show().pesukim(&id("p")).unwrap().pesukim.clone();
+    list[2] = Pasuk {
+        // No first name: the others still bring up the names before the pasuk.
+        school: "  Oak   Hill ".into(),
+        more: vec![
+            Kid {
+                name: " Chana ".into(),
+                school: "Bais Yaakov".into(),
+            },
+            Kid::default(),
+        ],
+        ..pasuk("", "אחד שנים")
+    };
+    list[3].more = vec![
+        Kid {
+            name: "x".into(),
+            school: String::new(),
+        };
+        20
+    ];
+    apply(
+        &mut e,
+        Action::UpdatePesukim {
+            id: id("p"),
+            pesukim: Some(list),
+            look: None,
+        },
+        0,
+    );
+    let p = e.show().pesukim(&id("p")).unwrap().clone();
+    assert_eq!(p.pesukim[2].school, "Oak Hill");
+    // The empty row is dropped.
+    assert_eq!(
+        p.pesukim[2].more,
+        [Kid {
+            name: "Chana".into(),
+            school: "Bais Yaakov".into()
+        }]
+    );
+    assert!(p.pesukim[2].has_child());
+    assert_eq!(p.pesukim[3].more.len(), pesukim::MAX_MORE_CHILDREN);
+    // Saved and opened again: all there; an old file with no schools still opens.
+    let back: Show = load_json(&save_json(e.show())).unwrap();
+    assert_eq!(back.pesukim(&id("p")).unwrap().pesukim[2], p.pesukim[2]);
+    let old: Pasuk = serde_json::from_str(r#"{"child":"Mendel","text":"a"}"#).unwrap();
+    assert_eq!((old.school.as_str(), old.more.len()), ("", 0));
+}

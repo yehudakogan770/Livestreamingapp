@@ -70,7 +70,7 @@ pub use engine::{Engine, Outcome};
 pub use event::{EventInfo, EventPatch, SafeScreen};
 pub use model::*;
 pub use overlays::{Frame, Overlay, OverlayAnim, OverlayPatch};
-pub use pesukim::{Pasuk, Pesukim, PesukimLook, PesukimMode, PesukimPlace, WordChange};
+pub use pesukim::{Kid, Pasuk, Pesukim, PesukimLook, PesukimMode, PesukimPlace, WordChange};
 pub use presets::{Preset, PresetButton, RunningSteps, Step};
 pub use slideshow::{Slide, Slideshow};
 pub use split::{Split, SplitBox, SplitLayout};
