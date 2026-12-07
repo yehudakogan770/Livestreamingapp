@@ -53,6 +53,20 @@
     }
   }
 
+  /** @type {WeakMap<Element, string>} */
+  const drawn = new WeakMap();
+  /**
+   * Put new markup in only when it changed: a button isn't swapped for a copy
+   * of itself (a tap landing on it then would be lost, and the page jumps).
+   * @param {Element} el @param {string} html
+   */
+  function setHtml(el, html) {
+    if (drawn.get(el) === html) return false;
+    drawn.set(el, html);
+    el.innerHTML = html;
+    return true;
+  }
+
   /** @param {string} text */
   function esc(text) {
     return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -146,7 +160,7 @@
       offset = data.now - Date.now();
       show = data.snapshot.show;
       online(true);
-      render();
+      later();
     });
     es.addEventListener('ping', (e) => {
       offset = JSON.parse(/** @type {MessageEvent} */ (e).data).now - Date.now();
@@ -280,6 +294,15 @@
 
   // ---------------------------------------------------------------- drawing
 
+  /** The input tapped into Next, until the computer shows it there (or a second passes). @type {{ id: string | null, screen: string, until: number } | null} */
+  let tapped = null;
+
+  /** Many changes a second (a transition, a running clock) draw once a frame. */
+  let drawing = 0;
+  function later() {
+    if (!drawing) drawing = requestAnimationFrame(() => ((drawing = 0), render()));
+  }
+
   function render() {
     if (!show) return;
     $('event').textContent = show.event.name || 'Lumora';
@@ -297,7 +320,7 @@
     const sc = show.screens[screen];
     const follows = screen === 'back' && show.backFollowsLive;
     $('follows').hidden = !follows;
-    $('follows').innerHTML = follows ? 'The Back Screen is following the Live Screen. Taking something here stops that.' : '';
+    setHtml($('follows'), follows ? 'The Back Screen is following the Live Screen. Taking something here stops that.' : '');
     $('next-name').textContent = source(sc.preview)?.name ?? '—';
     $('air-name').textContent = (source(sc.program)?.name ?? '—') + (sc.blank ? ' (blank)' : '');
     $('blank').classList.toggle('btn--on', sc.blank);
@@ -327,13 +350,16 @@
     }
 
     // Overlay buttons 1 – 4 (only channels with something in them).
-    $('ovs').innerHTML = show.overlays
-      .map((o, ch) => {
-        const name = source(o.sourceId)?.name;
-        if (!name) return '';
-        return `<button type="button" class="btn${o.on ? ' is-on' : ''}" data-overlay="${ch}"><b>${ch + 1}</b>${esc(name)}</button>`;
-      })
-      .join('');
+    setHtml(
+      $('ovs'),
+      show.overlays
+        .map((o, ch) => {
+          const name = source(o.sourceId)?.name;
+          if (!name) return '';
+          return `<button type="button" class="btn${o.on ? ' is-on' : ''}" data-overlay="${ch}"><b>${ch + 1}</b>${esc(name)}</button>`;
+        })
+        .join(''),
+    );
 
     // A slideshow on air (or in Next) here: next / back.
     const sliId = kindOf(sc.program) === 'slideshow' ? sc.program : kindOf(sc.preview) === 'slideshow' ? sc.preview : null;
@@ -354,7 +380,7 @@
       $('vis-tag').className = visId === sc.program ? 'tag tag--air' : 'tag tag--next';
       $('vis-where').textContent = `${sceneNames[v.scene.bank]?.[v.scene.scene] ?? `Scene ${v.scene.scene + 1}`} · ${Math.round(v.bpm)} BPM`;
       $('vis-black').classList.toggle('is-on', v.blackout);
-      $('vis-looks').innerHTML = v.looks.map((l, i) => (l ? `<button type="button" class="btn" data-look="${i}">Look ${i + 1}</button>` : '')).join('');
+      setHtml($('vis-looks'), v.looks.map((l, i) => (l ? `<button type="button" class="btn" data-look="${i}">Look ${i + 1}</button>` : '')).join(''));
     }
 
     // A web page on air (or in Next) here: its picture to tap, scroll, back, reload.
@@ -395,14 +421,17 @@
     // Presets and their buttons.
     $('presets').hidden = show.presets.length === 0;
     const pick = /** @type {HTMLSelectElement} */ ($('preset-pick'));
-    pick.innerHTML =
+    setHtml(
+      pick,
       '<option value="">— No preset —</option>' +
-      show.presets.map((p) => `<option value="${esc(p.id)}">${esc(p.category ? `${p.category}: ${p.name}` : p.name)}</option>`).join('');
+        show.presets.map((p) => `<option value="${esc(p.id)}">${esc(p.category ? `${p.category}: ${p.name}` : p.name)}</option>`).join(''),
+    );
     pick.value = show.activePreset ?? '';
     const active = show.presets.find((p) => p.id === show.activePreset) ?? null;
-    $('preset-buttons').innerHTML = (active?.buttons ?? [])
-      .map((b, i) => `<button type="button" class="btn btn--preset" data-button="${i}">${esc(b.name)}</button>`)
-      .join('');
+    setHtml(
+      $('preset-buttons'),
+      (active?.buttons ?? []).map((b, i) => `<button type="button" class="btn btn--preset" data-button="${i}">${esc(b.name)}</button>`).join(''),
+    );
     const running = show.running[0];
     $('running').hidden = !running;
     $('running-name').textContent = running ? `Running “${running.name}”…` : '';
@@ -411,19 +440,25 @@
     const only = !showAll && active && active.sources.length > 0 && active.screen === screen ? active.sources : null;
     $('show-all-wrap').hidden = !(active && active.sources.length > 0 && active.screen === screen);
     const list = show.sources.filter((s) => !soundOnly(s) && (!only || only.includes(s.id)));
-    $('inputs').innerHTML =
+    // The input just tapped stays marked while the computer catches up.
+    if (tapped && (sc.preview === tapped.id || Date.now() > tapped.until)) tapped = null;
+    const nextId = tapped && tapped.screen === screen ? tapped.id : sc.preview;
+    const inputsChanged = setHtml(
+      $('inputs'),
       list
         .map((s) => {
-          const cls = s.id === sc.program ? 'tile tile--air' : s.id === sc.preview ? 'tile tile--next' : 'tile';
+          const cls = s.id === sc.program ? 'tile tile--air' : s.id === nextId ? 'tile tile--next' : 'tile';
           const sw = s.kind.type === 'color' ? ` style="--swatch:${esc(s.kind.color)}"` : '';
           return `<button type="button" class="${cls}" data-source="${esc(s.id)}"${sw}><span class="tile__kind">${kindLabel(s)}</span>${esc(s.name)}</button>`;
         })
-        .join('') || '<div class="note">No inputs yet. Add them on the computer.</div>';
+        .join('') || '<div class="note">No inputs yet. Add them on the computer.</div>',
+    );
     // Each input's small picture (kept between redraws, so they don't flicker).
-    for (const tile of $('inputs').querySelectorAll('[data-source]')) {
-      const id = /** @type {HTMLElement} */ (tile).dataset.source ?? '';
-      tile.prepend(tilePic(id));
-    }
+    if (inputsChanged)
+      for (const tile of $('inputs').querySelectorAll('[data-source]')) {
+        const id = /** @type {HTMLElement} */ (tile).dataset.source ?? '';
+        tile.prepend(tilePic(id));
+      }
   }
 
   /** The parts of the remote a phone can leave out (Customize). */
@@ -575,7 +610,7 @@
       case 'image':
         return 'Picture';
       case 'color':
-        return 'Colour';
+        return 'Color';
       case 'pattern':
         return 'Test';
       case 'countdown':
@@ -628,10 +663,13 @@
     const m = show.monitor;
     $('stage-now').textContent = m.messageOn && m.message ? m.message : 'No message';
     $('stage-now').classList.toggle('stage-now--on', m.messageOn && !!m.message);
-    $('quick').innerHTML = m.quick
-      .filter((q) => q.trim())
-      .map((q) => `<button type="button" class="btn btn--quick" data-quick="${esc(q)}">${esc(q)}</button>`)
-      .join('');
+    setHtml(
+      $('quick'),
+      m.quick
+        .filter((q) => q.trim())
+        .map((q) => `<button type="button" class="btn btn--quick" data-quick="${esc(q)}">${esc(q)}</button>`)
+        .join(''),
+    );
   }
 
   // ---------------------------------------------------------------- buttons
@@ -840,12 +878,24 @@
 
     $('inputs').addEventListener('click', (e) => {
       const tile = /** @type {HTMLElement} */ (e.target).closest('[data-source]');
-      if (tile)
-        void send({
-          type: 'setPreview',
-          screen,
-          sourceId: /** @type {HTMLElement} */ (tile).dataset.source ?? null,
-        });
+      // Shown in Next at once; the computer's answer follows a moment later.
+      if (tile && !tile.classList.contains('tile--air')) {
+        for (const t of $('inputs').querySelectorAll('.tile--next')) t.classList.remove('tile--next');
+        tile.classList.add('tile--next');
+      }
+      if (tile) {
+        const id = /** @type {HTMLElement} */ (tile).dataset.source ?? null;
+        tapped = { id, screen, until: Date.now() + 1000 };
+        void send({ type: 'setPreview', screen, sourceId: id }).then(() =>
+          // Not taken after all: show what the computer really has.
+          setTimeout(() => {
+            if (show?.screens[screen]?.preview !== id) {
+              drawn.delete($('inputs'));
+              later();
+            }
+          }, 800),
+        );
+      }
     });
     $('show-all').addEventListener('change', (e) => {
       showAll = /** @type {HTMLInputElement} */ (e.target).checked;
