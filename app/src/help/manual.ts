@@ -69,13 +69,14 @@ export const MANUAL: Topic[] = [
   {
     id: 'inputs',
     title: 'Adding inputs (cameras, videos, pictures…)',
-    keywords: 'add input camera video picture color webcam capture card phone ip camera screen capture web page music microphone',
+    keywords: 'add input camera video picture color webcam capture card phone ip camera screen capture web page website sign in keyboard mouse type music microphone',
     body: [
       '1. Click + Add input (under the monitors) or Inputs → Add input….',
       '2. Choose what it is: Camera, Video file, Picture, Color, Countdown, Text / title, Slideshow, Song lyrics, Microphone, Sound / music file, Web page, Screen capture, Stream / IP camera, Guest by link, and the audience features (poll, raffle, fundraiser, messages wall, auction, trivia, table finder).',
       '3. Give it a name and click Add input. It is lined up in Next.',
       'Each input’s ⋯ menu has its settings: crop, colors, green screen, delay, playlist, and remove.',
       'Tip: Keys 1 – 9 and 0 line up input 1 – 10 in Next.',
+      'A web page input: open its card (click the input) and use the page right there with your mouse and keyboard: click, type, scroll, drag, right-click, copy and paste, turn things on and off. Click it to type; click outside it to give the keyboard back to Lumora. A page that needs a sign-in opens its sign-in window in front.',
     ],
   },
   {

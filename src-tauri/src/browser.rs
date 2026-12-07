@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 use lumora_engine::browser::BrowserInput;
 use lumora_engine::{Show, SourceKind};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -791,6 +791,282 @@ pub fn pointer(app: &AppHandle, id: &str, x: f64, y: f64, scroll: f64) -> Result
 }
 
 // ---------------------------------------------------------------------------
+// Real mouse and keyboard
+
+/// The mouse or keyboard on a web page's picture in the control window,
+/// passed to the page as real input (the WebView's own input, so a page
+/// can't tell it from someone at the page itself: hovering, dragging,
+/// right-click, typing, shortcuts). `x` and `y` are 0 – 1 across and down.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PageInput {
+    #[serde(rename_all = "camelCase")]
+    Mouse {
+        /// "pressed", "released", "moved" or "wheel".
+        event: String,
+        x: f64,
+        y: f64,
+        /// "left", "middle", "right" or "none".
+        #[serde(default)]
+        button: String,
+        /// The buttons held down (1 left, 2 right, 4 middle).
+        #[serde(default)]
+        buttons: u32,
+        /// 1 for a click, 2 for a double-click.
+        #[serde(default)]
+        clicks: u32,
+        #[serde(default)]
+        dx: f64,
+        #[serde(default)]
+        dy: f64,
+        /// 1 Alt, 2 Ctrl, 4 Meta, 8 Shift.
+        #[serde(default)]
+        modifiers: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    Key {
+        /// "down" or "up".
+        event: String,
+        /// The key as the browser names it ("a", "Enter", "ArrowLeft").
+        key: String,
+        /// The key's place on the keyboard ("KeyA").
+        code: String,
+        /// Its Windows key code.
+        #[serde(default)]
+        key_code: u32,
+        #[serde(default)]
+        modifiers: u32,
+    },
+}
+
+/// The DevTools input call for `input` on a page `css` pixels wide and
+/// high (its viewport). None for anything out of range.
+pub fn input_call(input: &PageInput, css: (f64, f64)) -> Option<(&'static str, serde_json::Value)> {
+    use serde_json::json;
+    match input {
+        PageInput::Mouse {
+            event,
+            x,
+            y,
+            button,
+            buttons,
+            clicks,
+            dx,
+            dy,
+            modifiers,
+        } => {
+            if !(0.0..=1.0).contains(x)
+                || !(0.0..=1.0).contains(y)
+                || !dx.is_finite()
+                || !dy.is_finite()
+            {
+                return None;
+            }
+            let kind = match event.as_str() {
+                "pressed" => "mousePressed",
+                "released" => "mouseReleased",
+                "moved" => "mouseMoved",
+                "wheel" => "mouseWheel",
+                _ => return None,
+            };
+            let button = match button.as_str() {
+                b @ ("left" | "middle" | "right") => b,
+                _ => "none",
+            };
+            let mut call = json!({
+                "type": kind,
+                "x": x * css.0,
+                "y": y * css.1,
+                "button": button,
+                "buttons": buttons & 7,
+                "clickCount": (*clicks).min(3),
+                "modifiers": modifiers & 15,
+            });
+            if kind == "mouseWheel" {
+                call["deltaX"] = json!(dx.clamp(-5000.0, 5000.0));
+                call["deltaY"] = json!(dy.clamp(-5000.0, 5000.0));
+            }
+            Some(("Input.dispatchMouseEvent", call))
+        }
+        PageInput::Key {
+            event,
+            key,
+            code,
+            key_code,
+            modifiers,
+        } => {
+            if key.is_empty()
+                || key.chars().count() > 32
+                || code.chars().count() > 32
+                || *key_code > 255
+            {
+                return None;
+            }
+            let modifiers = modifiers & 15;
+            // Alt, Ctrl or Meta held: a shortcut, not typing.
+            let shortcut = modifiers & 7 != 0;
+            let mut call = json!({
+                "key": key,
+                "code": code,
+                "windowsVirtualKeyCode": key_code,
+                "nativeVirtualKeyCode": key_code,
+                "modifiers": modifiers,
+            });
+            match event.as_str() {
+                "up" => call["type"] = json!("keyUp"),
+                "down" => {
+                    let text = if key == "Enter" {
+                        Some("\r".to_owned())
+                    } else if key.chars().count() == 1 && !shortcut {
+                        Some(key.clone())
+                    } else {
+                        None
+                    };
+                    if let Some(text) = text {
+                        call["type"] = json!("keyDown");
+                        call["text"] = json!(text);
+                        call["unmodifiedText"] = json!(text);
+                    } else {
+                        call["type"] = json!("rawKeyDown");
+                    }
+                    // Ctrl (or Cmd) shortcuts the page's own editing understands.
+                    if modifiers & 6 != 0 && modifiers & 1 == 0 {
+                        let command = match key.to_ascii_lowercase().as_str() {
+                            "a" => Some("selectAll"),
+                            "c" => Some("copy"),
+                            "v" => Some("paste"),
+                            "x" => Some("cut"),
+                            "z" if modifiers & 8 == 0 => Some("undo"),
+                            "z" | "y" => Some("redo"),
+                            _ => None,
+                        };
+                        if let Some(command) = command {
+                            call["commands"] = json!([command]);
+                        }
+                    }
+                }
+                _ => return None,
+            }
+            Some(("Input.dispatchKeyEvent", call))
+        }
+    }
+}
+
+/// Pass real mouse or keyboard input to web page `id` (see `PageInput`).
+pub fn input(app: &AppHandle, id: &str, input: PageInput) -> Result<(), String> {
+    let w = app
+        .get_webview_window(&label(id))
+        .ok_or("That web page isn't open.")?;
+    // Checked here, so a bad one is refused before it reaches the page.
+    input_call(&input, (1.0, 1.0)).ok_or("That isn't on the page.")?;
+    real_input::send(&w, id.to_owned(), input)
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "WebView2 is a COM API: its calls are unsafe")]
+mod real_input {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    use std::time::{Duration, Instant};
+
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2;
+    use windows_core::HSTRING;
+
+    use super::{input_call, lock, PageInput};
+
+    /// A page's viewport in CSS pixels, and when it was looked up.
+    type Viewport = ((f64, f64), Instant);
+    /// Each page's viewport.
+    static VIEWPORTS: LazyLock<Mutex<HashMap<String, Viewport>>> = LazyLock::new(Mutex::default);
+    /// How often the viewport is looked up again (the page's zoom or size may change).
+    const FRESH: Duration = Duration::from_secs(1);
+
+    /// One DevTools call; `then` gets its answer (JSON), if it worked.
+    fn call(core: &ICoreWebView2, method: &str, params: &str, then: impl FnOnce(String) + 'static) {
+        let handler =
+            CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+                if result.is_ok() {
+                    then(json);
+                }
+                Ok(())
+            }));
+        // SAFETY: a COM call on the page's live WebView2; the strings outlive the call.
+        unsafe {
+            let _ = core.CallDevToolsProtocolMethod(
+                &HSTRING::from(method),
+                &HSTRING::from(params),
+                &handler,
+            );
+        }
+    }
+
+    fn dispatch(core: &ICoreWebView2, input: &PageInput, css: (f64, f64)) {
+        if let Some((method, params)) = input_call(input, css) {
+            call(core, method, &params.to_string(), |_| {});
+        }
+    }
+
+    /// Look the viewport up, then (when given) send the input with it.
+    fn measure(core: &ICoreWebView2, id: String, then: Option<PageInput>) {
+        let core2 = core.clone();
+        call(core, "Page.getLayoutMetrics", "{}", move |json| {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) else {
+                return;
+            };
+            let vp = &v["cssLayoutViewport"];
+            let (Some(w), Some(h)) = (vp["clientWidth"].as_f64(), vp["clientHeight"].as_f64())
+            else {
+                return;
+            };
+            lock(&VIEWPORTS).insert(id, ((w, h), Instant::now()));
+            if let Some(input) = then {
+                dispatch(&core2, &input, (w, h));
+            }
+        });
+    }
+
+    pub fn send(w: &tauri::WebviewWindow, id: String, input: PageInput) -> Result<(), String> {
+        w.with_webview(move |wv| {
+            // SAFETY: a COM call on the page's live WebView2.
+            let Ok(core) = (unsafe { wv.controller().CoreWebView2() }) else {
+                return;
+            };
+            let known = lock(&VIEWPORTS).get(&id).copied();
+            match known {
+                Some((css, at)) => {
+                    dispatch(&core, &input, css);
+                    if at.elapsed() > FRESH {
+                        measure(&core, id, None);
+                    }
+                }
+                None => {
+                    // The page acts as if it had the keyboard (it sits behind Lumora's window).
+                    call(
+                        &core,
+                        "Emulation.setFocusEmulationEnabled",
+                        r#"{"enabled":true}"#,
+                        |_| {},
+                    );
+                    measure(&core, id, Some(input));
+                }
+            }
+        })
+        .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(not(windows))]
+mod real_input {
+    use super::PageInput;
+
+    /// Only the Windows app has page windows to send to.
+    pub fn send(_w: &tauri::WebviewWindow, _id: String, _input: PageInput) -> Result<(), String> {
+        Err("Only in the Windows app.".to_owned())
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Capture
 
 /// A display or window this computer can capture.
@@ -1147,6 +1423,100 @@ mod tests {
         thread::sleep(Duration::from_millis(100));
         frames.put("p", vec![0], "image/jpeg");
         assert_eq!(t.join().unwrap(), Some(1));
+    }
+
+    fn mouse(event: &str, x: f64, y: f64) -> PageInput {
+        PageInput::Mouse {
+            event: event.into(),
+            x,
+            y,
+            button: "left".into(),
+            buttons: 1,
+            clicks: 1,
+            dx: 0.0,
+            dy: 0.0,
+            modifiers: 0,
+        }
+    }
+
+    fn key(event: &str, key: &str, code: &str, key_code: u32, modifiers: u32) -> PageInput {
+        PageInput::Key {
+            event: event.into(),
+            key: key.into(),
+            code: code.into(),
+            key_code,
+            modifiers,
+        }
+    }
+
+    #[test]
+    fn the_mouse_reaches_the_spot_on_the_page_as_real_input() {
+        let (method, call) = input_call(&mouse("pressed", 0.25, 0.5), (1280.0, 720.0)).unwrap();
+        assert_eq!(method, "Input.dispatchMouseEvent");
+        assert_eq!(call["type"], "mousePressed");
+        assert_eq!(
+            (call["x"].as_f64(), call["y"].as_f64()),
+            (Some(320.0), Some(360.0))
+        );
+        assert_eq!(
+            (call["button"].as_str(), call["clickCount"].as_u64()),
+            (Some("left"), Some(1))
+        );
+        let (_, moved) = input_call(&mouse("moved", 1.0, 0.0), (1280.0, 720.0)).unwrap();
+        assert_eq!(moved["type"], "mouseMoved");
+        let wheel = PageInput::Mouse {
+            event: "wheel".into(),
+            x: 0.5,
+            y: 0.5,
+            button: String::new(),
+            buttons: 0,
+            clicks: 0,
+            dx: 0.0,
+            dy: 1e9,
+            modifiers: 0,
+        };
+        let (_, wheel) = input_call(&wheel, (100.0, 100.0)).unwrap();
+        assert_eq!(
+            (wheel["type"].as_str(), wheel["button"].as_str()),
+            (Some("mouseWheel"), Some("none"))
+        );
+        assert_eq!(wheel["deltaY"].as_f64(), Some(5000.0));
+        // Off the page, or not a mouse event: nothing.
+        assert!(input_call(&mouse("pressed", 1.5, 0.5), (1.0, 1.0)).is_none());
+        assert!(input_call(&mouse("pressed", f64::NAN, 0.5), (1.0, 1.0)).is_none());
+        assert!(input_call(&mouse("dragged", 0.5, 0.5), (1.0, 1.0)).is_none());
+    }
+
+    #[test]
+    fn typing_and_shortcuts_reach_the_page_as_real_keys() {
+        let css = (1.0, 1.0);
+        // A letter types itself.
+        let (method, a) = input_call(&key("down", "a", "KeyA", 65, 0), css).unwrap();
+        assert_eq!(method, "Input.dispatchKeyEvent");
+        assert_eq!(
+            (a["type"].as_str(), a["text"].as_str()),
+            (Some("keyDown"), Some("a"))
+        );
+        // Enter submits; arrows and Tab move without typing.
+        let (_, enter) = input_call(&key("down", "Enter", "Enter", 13, 0), css).unwrap();
+        assert_eq!(enter["text"], "\r");
+        let (_, left) = input_call(&key("down", "ArrowLeft", "ArrowLeft", 37, 0), css).unwrap();
+        assert_eq!(left["type"], "rawKeyDown");
+        assert!(left.get("text").is_none());
+        // Ctrl+V pastes, Ctrl+Shift+Z redoes; the letter isn't typed.
+        let (_, paste) = input_call(&key("down", "v", "KeyV", 86, 2), css).unwrap();
+        assert_eq!(
+            (paste["type"].as_str(), paste["commands"][0].as_str()),
+            (Some("rawKeyDown"), Some("paste"))
+        );
+        let (_, redo) = input_call(&key("down", "Z", "KeyZ", 90, 2 | 8), css).unwrap();
+        assert_eq!(redo["commands"][0], "redo");
+        let (_, up) = input_call(&key("up", "a", "KeyA", 65, 0), css).unwrap();
+        assert_eq!(up["type"], "keyUp");
+        // Nothing odd gets through.
+        assert!(input_call(&key("down", "", "", 0, 0), css).is_none());
+        assert!(input_call(&key("down", "a", "KeyA", 999, 0), css).is_none());
+        assert!(input_call(&key("held", "a", "KeyA", 65, 0), css).is_none());
     }
 
     #[test]

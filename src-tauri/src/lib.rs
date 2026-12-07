@@ -1323,6 +1323,16 @@ async fn browser_pointer(
     browser::pointer(&app, &id, x, y, scroll)
 }
 
+/// Real mouse and keyboard on a web page's picture, passed to the page.
+#[tauri::command]
+async fn browser_input(
+    id: String,
+    input: browser::PageInput,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    browser::input(&app, &id, input)
+}
+
 /// Back, forward or reload a web page.
 #[tauri::command]
 async fn browser_nav(id: String, how: String, app: tauri::AppHandle) -> Result<(), String> {
@@ -1981,6 +1991,7 @@ pub fn run() {
             browser_page,
             browser_nav,
             browser_pointer,
+            browser_input,
             stream_status,
             capture_choices,
             ptz_command,

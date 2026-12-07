@@ -1,4 +1,5 @@
 import type { ComputerSoundChoices, ComputerSoundStatus } from './computerSound';
+import type { PageInput } from './pageInput';
 import type { Ptz } from './types/Ptz';
 import { defaultPlace } from './zmanim';
 import { defaultBrand } from './brand';
@@ -444,6 +445,8 @@ export interface EngineClient {
   browserNav(id: string, how: 'back' | 'forward' | 'reload'): Promise<void>;
   /** A click (or with `scroll`, a turn of the wheel) at a spot on a web page's picture (0 – 1 across and down), passed to the page. */
   browserPointer(id: string, x: number, y: number, scroll: number): Promise<void>;
+  /** Real mouse and keyboard on a web page's picture, passed to the page (the Windows app). */
+  browserInput(id: string, input: PageInput): Promise<void>;
   /** How each stream input is doing. */
   streamStatus(): Promise<Record<string, { live: boolean; problem: string | null }>>;
   /** Move, zoom or recall a PTZ camera. */
@@ -1086,6 +1089,10 @@ class TauriClient implements EngineClient {
     }
   }
 
+  async browserInput(id: string, input: PageInput): Promise<void> {
+    await invoke('browser_input', { id, input });
+  }
+
   async browserPointer(id: string, x: number, y: number, scroll: number): Promise<void> {
     try {
       await invoke('browser_pointer', { id, x, y, scroll });
@@ -1569,6 +1576,10 @@ export class DemoClient implements EngineClient {
 
   browserPointer(): Promise<void> {
     // In the browser the page is shown directly and takes its own clicks.
+    return Promise.resolve();
+  }
+
+  browserInput(): Promise<void> {
     return Promise.resolve();
   }
 

@@ -84,6 +84,8 @@ Each input’s ⋯ menu has its settings: crop, colors, green screen, delay, pla
 
 Tip: Keys 1 – 9 and 0 line up input 1 – 10 in Next.
 
+A web page input: open its card (click the input) and use the page right there with your mouse and keyboard: click, type, scroll, drag, right-click, copy and paste, turn things on and off. Click it to type; click outside it to give the keyboard back to Lumora. A page that needs a sign-in opens its sign-in window in front.
+
 ## Going on air: TAKE, CUT and the fader
 
 1. Click an input to line it up in Next.

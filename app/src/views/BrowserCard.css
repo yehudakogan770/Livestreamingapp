@@ -85,3 +85,11 @@
   background: var(--button);
   color: var(--text-dim);
 }
+
+/* The page has the keyboard: a plain outline says so. */
+.brc__stage:has([data-page-typing]) {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.brc__typing {
+  color: var(--text);
+}

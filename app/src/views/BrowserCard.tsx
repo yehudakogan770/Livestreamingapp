@@ -27,6 +27,8 @@ export function BrowserCard({ show, source, act, client, onClose }: { show: Show
   const page = source.kind.type === 'browser' ? source.kind : null;
   const [url, setUrl] = useState(page?.url ?? '');
   const [clicking, setClicking] = useState(false);
+  // The page has the keyboard (its picture was clicked).
+  const [typing, setTyping] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const info = useBrowserInfo(client);
   useEffect(() => {
@@ -109,7 +111,12 @@ export function BrowserCard({ show, source, act, client, onClose }: { show: Show
                 Go
               </button>
             </form>
-            <div className="brc__stage" style={{ aspectRatio: `${page.width} / ${page.height}` }}>
+            <div
+              className="brc__stage"
+              style={{ aspectRatio: `${page.width} / ${page.height}` }}
+              onFocus={(e) => setTyping(!!(e.target as HTMLElement).closest('[data-page-clicks]'))}
+              onBlur={() => setTyping(false)}
+            >
               <BrowserView id={source.id} page={page} client={client} fit="contain" clickable />
             </div>
             <div className="brc__status">
@@ -126,16 +133,18 @@ export function BrowserCard({ show, source, act, client, onClose }: { show: Show
             )}
           </section>
           <section className="brc__side">
-            <span className="brc__label">Clicking on the page</span>
+            <span className="brc__label">Using the page</span>
             {info?.captured ? (
               <>
+                <span className="field__note">
+                  Use the page above with your mouse and keyboard, as if it were in front: click, type, scroll, drag, right-click, copy and paste.
+                  {typing ? <b className="brc__typing"> The keyboard is on the page now. Click anywhere outside it to stop.</b> : ' Click it to type.'}
+                </span>
                 <button type="button" className={`btn${clicking ? ' is-on' : ''}`} onClick={() => click(!clicking)} disabled={page.viewOnly}>
-                  {clicking ? 'Done — send the page window back' : 'Bring the page window to the front'}
+                  {clicking ? 'Done — send the page window back' : 'Open the page in its own window'}
                 </button>
                 <span className="field__note">
-                  Click and scroll on the page above. To type or sign in, bring its window to the front; close it (its X) or press Done to send it back. A
-                  sign-in that opens its own window opens in front. With “Show the mouse on the screens” on (Settings), its buttons can be pressed on the screen
-                  too.
+                  Its own window has a title bar: close it (its X) or press Done to send it back. A sign-in that opens its own window opens in front.
                 </span>
               </>
             ) : (
