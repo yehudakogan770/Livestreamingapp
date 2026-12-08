@@ -169,7 +169,7 @@ export const AXES = {
     keep,
     { words: ['Lush', 'Chorus', 'Silky'], apply: fx('chorus') },
     { words: ['Echo', 'Delayed', 'Dub'], apply: fx('delay') },
-    { words: ['Hall', 'Cathedral Free', 'Spacious'].filter((w) => w !== 'Cathedral Free'), apply: fx('hall') },
+    { words: ['Hall', 'Spacious', 'Roomy'], apply: fx('hall') },
     { words: ['Dreamy', 'Wide Hall', 'Cloud'], apply: fx('wide') },
     { words: ['Cosmic', 'Spaced', 'Astral'], apply: fx('space') },
   ],

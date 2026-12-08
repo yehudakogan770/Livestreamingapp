@@ -289,7 +289,10 @@ export function browserBuffers(ctx?: BaseAudioContext): BufferMaker {
       } catch {
         b = decodeContext(ctx).createBuffer(channels.length, length, rate);
       }
-      channels.forEach((c, i) => b.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+      channels.forEach((c, i) => {
+        if (typeof b.copyToChannel === 'function') b.copyToChannel(c as Float32Array<ArrayBuffer>, i);
+        else b.getChannelData(i).set(c);
+      });
       return b;
     },
     decode: (bytes) => decodeContext(ctx).decodeAudioData(bytes.slice().buffer),

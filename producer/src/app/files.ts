@@ -325,6 +325,7 @@ const REVERB_RING = 3;
 export function renderPieces(frames: number, rate: number, spans: readonly NoteSpan[], count: number): RenderPiece[] {
   const n = Math.max(1, Math.min(Math.floor(count), Math.floor(frames / (QUANTUM * 8)) || 1));
   if (n <= 1) return [{ from: 0, keep: 0, to: frames }];
+  // Sorted by start: the first note found still heard at a boundary is the earliest.
   const sorted = [...spans].sort((a, b) => a.at - b.at);
   const bounds: number[] = [0];
   for (let i = 1; i < n; i++) bounds.push(Math.round((i * frames) / n / QUANTUM) * QUANTUM);
@@ -333,12 +334,12 @@ export function renderPieces(frames: number, rate: number, spans: readonly NoteS
   for (let i = 0; i < n; i++) {
     const keep = bounds[i]!;
     const to = bounds[i + 1]!;
-    let from = keep / rate - SETTLE;
-    // Going back from the boundary: a note still heard after `from` moves `from` back to its start.
-    for (let j = sorted.length - 1; j >= 0; j--) {
-      const s = sorted[j]!;
-      if (s.at * rate >= keep || s.at >= from) continue;
-      if (s.until > from) from = s.at;
+    // Back far enough for the limiter to settle, and to the start of every note still heard at the boundary.
+    const edge = keep / rate;
+    let from = edge - SETTLE;
+    for (const s of sorted) {
+      if (s.at >= from) break;
+      if (s.until > edge) from = s.at;
     }
     const start = Math.max(0, Math.floor((from * rate) / QUANTUM) * QUANTUM);
     pieces.push({ from: Math.min(start, keep), keep, to });

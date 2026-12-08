@@ -227,6 +227,11 @@ describe('each part as its own file', () => {
     // At 80 s the notes from 78.5 s still ring: the third piece starts there; nothing earlier is needed.
     expect(pieces[2]!.from).toBeLessThanOrEqual(78.5 * rate);
     expect(pieces[2]!.from).toBeGreaterThan(70 * rate);
+    // Drums all the way (each rings 13 s at most): a piece reaches back only to the hits still ringing at its boundary.
+    const drums = Array.from({ length: 240 }, (_, i) => ({ at: i * 0.5, until: i * 0.5 + 13 }));
+    const dense = renderPieces(frames, rate, drums, 3);
+    expect(dense[1]!.from).toBeGreaterThan((40 - 13.6) * rate);
+    expect(dense[2]!.from).toBeGreaterThan((80 - 13.6) * rate);
     // One piece asked for, or a very short file: drawn whole.
     expect(renderPieces(frames, rate, spans, 1)).toEqual([{ from: 0, keep: 0, to: frames }]);
     expect(renderPieces(500, rate, spans, 4)).toEqual([{ from: 0, keep: 0, to: 500 }]);
