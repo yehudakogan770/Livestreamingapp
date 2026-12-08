@@ -3,7 +3,7 @@
 // project file (.lumbeat), which keeps everything.
 
 import type { SectionId, SongPart, Style, Track } from '../model';
-import { SECTIONS, SECTION_LABELS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
+import { SECTIONS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
 import type { SoundEngine } from '../audio/types';
 import { SOUNDS } from '../audio/bank';
 import { createEngine } from '../audio/engine';
@@ -13,6 +13,8 @@ import { songMarkers, songNotes, songOf, songTicks } from './song';
 import { encodeWav } from '../formats/wav';
 import { writeProject, readProject, PROJECT_EXTENSION } from '../formats/project';
 import { defaultTracks } from '../store/state';
+import { loadVoices, SoundsMissingError } from '../audio/needed';
+import { sectionName } from '../ui/sectionNames';
 
 const lookup = (id: string): SoundMatch | undefined => SOUNDS.find((s) => s.id === id)?.match;
 
@@ -47,34 +49,89 @@ export function saveProject(style: Style) {
 }
 
 /**
- * The sound of `sections` one after another (as written, over the source
- * chord), drawn without playing it (faster than real time), as a WAV file.
+ * `sections` one after another (each Main `times` times) as notes laid out in
+ * time, as written over the source chord. A note is cut at its section's end
+ * and one starting after it is left out (left over after Bars was lowered or
+ * the time signature changed), as the .sty and MIDI files do.
  */
-export async function renderWav(style: Style, sections: readonly SectionId[], times = 1): Promise<Blob> {
+export function sectionNotes(style: Style, sections: readonly SectionId[], times = 1): { notes: TimedNote[]; length: number } {
   const order: SectionId[] = [];
   for (const s of sections) for (let i = 0; i < (s.startsWith('main') ? times : 1); i++) order.push(s);
   const notes: TimedNote[] = [];
   let at = 0;
   for (const id of order) {
-    const sec = style.sections[id]!;
+    const sec = style.sections[id];
+    if (!sec) continue;
+    const len = sectionTicks(style, sec);
     for (const t of style.tracks)
       for (const n of sec.notes[t.id] ?? []) {
+        if (!(n.start >= 0) || n.start >= len) continue;
         const velocity = noteVelocity(t, n.pitch, n.velocity);
-        if (velocity > 0) notes.push({ track: t.id, pitch: n.pitch, velocity, start: at + n.start, length: n.length });
+        const length = Math.min(Math.max(1, n.length), len - n.start);
+        if (velocity > 0) notes.push({ track: t.id, pitch: n.pitch, velocity, start: at + n.start, length });
       }
-    at += sectionTicks(style, sec);
+    at += len;
   }
-  return renderNotes(style, notes, at);
+  return { notes, length: at };
+}
+
+/** Where making a sound file stands: loading the sounds, then drawing it (`done` 0–1). */
+export interface RenderProgress {
+  phase: 'loading' | 'rendering';
+  done: number;
+}
+
+export interface RenderOptions {
+  onProgress?: (p: RenderProgress) => void;
+  /** Cancel: the promise rejects with an AbortError and nothing is saved. */
+  signal?: AbortSignal;
+}
+
+/**
+ * The sound of `sections` one after another (as written, over the source
+ * chord), drawn without playing it (faster than real time), as a WAV file.
+ */
+export async function renderWav(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
+  const { notes, length } = sectionNotes(style, sections, times);
+  return renderNotes(style, notes, length, opts, 'Sound file');
 }
 
 /** The whole song (Song mode), every bar in its chord, as a WAV file (48 kHz, 24-bit). */
-export async function renderSongWav(style: Style, song: readonly SongPart[] = songOf(style)): Promise<Blob> {
-  return renderNotes(style, songNotes(style, song), songTicks(style, song));
+export async function renderSongWav(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
+  return renderNotes(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound file');
+}
+
+// ---- The sound file being made (shown with its progress and Cancel, RenderProgress.tsx) ----
+
+export interface RenderJob {
+  label: string;
+  progress: RenderProgress;
+  cancel: () => void;
+}
+let job: RenderJob | null = null;
+const jobListeners = new Set<() => void>();
+function setJob(j: RenderJob | null) {
+  job = j;
+  for (const l of jobListeners) l();
+}
+/** The sound file being made now (null: none). */
+export function renderJob(): RenderJob | null {
+  return job;
+}
+export function onRenderJob(l: () => void): () => void {
+  jobListeners.add(l);
+  return () => jobListeners.delete(l);
+}
+
+function abortError(): Error {
+  const e = new Error('Making the sound file was canceled.');
+  e.name = 'AbortError';
+  return e;
 }
 
 /** The whole song as one MIDI file (General MIDI channels, chords applied, a marker at each part). */
 export function songMidi(style: Style, song: readonly SongPart[] = songOf(style)): Uint8Array {
-  const markers = songMarkers(style, song).map((m) => ({ tick: m.tick, text: SECTION_LABELS[m.section] }));
+  const markers = songMarkers(style, song).map((m) => ({ tick: m.tick, text: sectionName(m.section) }));
   return notesToMidi(style, songNotes(style, song), markers, songTicks(style, song), lookup, { channels: 'gm' });
 }
 
@@ -87,26 +144,78 @@ export function saveSongMidi(style: Style, song: readonly SongPart[] = songOf(st
  * unsoloed tracks left out), plus a short tail for the reverb, as a WAV file
  * (48 kHz, 24-bit). `length` is in ticks.
  */
-async function renderNotes(style: Style, notes: readonly TimedNote[], length: number): Promise<Blob> {
-  const buf = await renderBuffer(style, notes, length);
+async function renderNotes(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string): Promise<Blob> {
+  const ctl = new AbortController();
+  const outer = opts.signal;
+  const onOuter = () => ctl.abort();
+  if (outer?.aborted) ctl.abort();
+  outer?.addEventListener('abort', onOuter);
+  const report = (p: RenderProgress) => {
+    opts.onProgress?.(p);
+    if (job?.cancel === cancel) setJob({ ...job, progress: p });
+  };
+  const cancel = () => ctl.abort();
+  setJob({ label, progress: { phase: 'loading', done: 0 }, cancel });
+  let buf: AudioBuffer;
+  try {
+    buf = await renderBuffer(style, notes, length, { onProgress: report, signal: ctl.signal });
+  } finally {
+    outer?.removeEventListener('abort', onOuter);
+    if (job?.cancel === cancel) setJob(null);
+  }
   const chans = [buf.getChannelData(0), buf.getChannelData(1)];
   return new Blob([encodeWav(chans, RENDER_RATE, 24) as BlobPart], { type: 'audio/wav' });
 }
 
 const RENDER_RATE = 48000;
 
-/** The rendered sound itself (exported for checks of the sound in a browser). */
-export async function renderBuffer(style: Style, notes: readonly TimedNote[], length: number): Promise<AudioBuffer> {
+/**
+ * The rendered sound itself (exported for checks of the sound in a browser).
+ * Every sound must load first: with one missing (no internet, never kept on
+ * this device) it throws SoundsMissingError instead of drawing silence.
+ */
+export async function renderBuffer(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions = {}): Promise<AudioBuffer> {
+  const { onProgress, signal } = opts;
   const rate = RENDER_RATE;
   const tickSec = tickSeconds(style.tempo);
   const lead = 0.05;
   const tail = 2.5;
-  const ctx = new OfflineAudioContext(2, Math.ceil((lead + length * tickSec + tail) * rate), rate);
-  const engine = createEngine(ctx);
   // Every sound (the drum keys' own sounds too) is loaded first: a sound not in yet plays nothing.
-  await engine.ready(trackVoices(style.tracks));
+  onProgress?.({ phase: 'loading', done: 0 });
+  const used = new Set(notes.map((n) => n.track));
+  const missing = await loadVoices(trackVoices(style.tracks.filter((t) => used.has(t.id) && !t.mute)));
+  if (signal?.aborted) throw abortError();
+  if (missing.length) throw new SoundsMissingError(missing);
+  const seconds = lead + length * tickSec + tail;
+  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
+  const engine = createEngine(ctx);
   playNotes(engine, style, notes, lead);
-  return ctx.startRendering();
+  onProgress?.({ phase: 'rendering', done: 0 });
+  // The browser tells nothing while it draws: it stops at points along the
+  // way (suspend), which tells how far it is and lets Cancel stop it there.
+  const steps = typeof ctx.suspend === 'function' ? Math.min(100, Math.max(1, Math.floor(seconds / 0.5))) : 0;
+  let rejectCancel: (e: Error) => void = () => undefined;
+  const canceled = new Promise<never>((_, reject) => (rejectCancel = reject));
+  canceled.catch(() => undefined);
+  for (let i = 1; i < steps; i++) {
+    const at = (seconds * i) / steps;
+    ctx
+      .suspend(at)
+      .then(() => {
+        if (signal?.aborted) {
+          // Left suspended: it stops drawing and is let go.
+          rejectCancel(abortError());
+          return;
+        }
+        onProgress?.({ phase: 'rendering', done: i / steps });
+        return ctx.resume();
+      })
+      .catch(() => undefined);
+  }
+  const done = await Promise.race([ctx.startRendering(), canceled]);
+  if (signal?.aborted) throw abortError();
+  onProgress?.({ phase: 'rendering', done: 1 });
+  return done;
 }
 
 /**
