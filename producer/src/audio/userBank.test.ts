@@ -28,7 +28,13 @@ const RATE = 22050;
 const maker: BufferMaker = {
   make(channels, rate) {
     const length = channels[0]?.length ?? 0;
-    return { sampleRate: rate, length, duration: length / rate, numberOfChannels: channels.length, getChannelData: (i: number) => channels[i]! } as unknown as AudioBuffer;
+    return {
+      sampleRate: rate,
+      length,
+      duration: length / rate,
+      numberOfChannels: channels.length,
+      getChannelData: (i: number) => channels[i]!,
+    } as unknown as AudioBuffer;
   },
   decode: async () => {
     throw new Error('no decoder in tests');
@@ -61,7 +67,13 @@ beforeEach(() => {
 
 describe('zones from regions', () => {
   it('cuts keys where regions start and end, and joins neighbors with the same layers', () => {
-    const r = (lo: number, hi: number, vlo: number, vhi: number, root: number): Pick<Region, 'lo' | 'hi' | 'vlo' | 'vhi' | 'root'> => ({ lo, hi, vlo, vhi, root });
+    const r = (lo: number, hi: number, vlo: number, vhi: number, root: number): Pick<Region, 'lo' | 'hi' | 'vlo' | 'vhi' | 'root'> => ({
+      lo,
+      hi,
+      vlo,
+      vhi,
+      root,
+    });
     const soft = r(0, 63, 1, 64, 50);
     const loud = r(0, 127, 65, 127, 60);
     const top = r(64, 127, 1, 64, 70);
@@ -148,7 +160,15 @@ describe('the user bank', () => {
         [
           { name: 'A', program: 0, bank: 0, zones: [{ sample: 0, lo: 0, hi: 127 }] },
           { name: 'B', program: 1, bank: 0, zones: [{ sample: 0, lo: 0, hi: 127 }] },
-          { name: 'Kit', program: 0, bank: 128, zones: [{ sample: 0, lo: 36, hi: 36 }, { sample: 0, lo: 38, hi: 38 }] },
+          {
+            name: 'Kit',
+            program: 0,
+            bank: 128,
+            zones: [
+              { sample: 0, lo: 36, hi: 36 },
+              { sample: 0, lo: 38, hi: 38 },
+            ],
+          },
         ],
         [{ name: 's', data: s, rate: RATE, pitch: 69 }],
       ),

@@ -29,7 +29,17 @@ import { DEFAULT_PROGRAM } from '../formats/sounds/categories';
 import { analyzeFiles, message, type Analysis, type FoundStyle } from '../formats/sounds/importer';
 import { noteName, type Naming } from '../formats/sounds/noteNames';
 import { ENCODED_EXTENSIONS, STYLE_EXTENSIONS } from '../formats/sounds/route';
-import { instrumentBytes, keyRange, layerCount, PSR_CATEGORIES, SoundFileError, type InputFile, type Instrument, type PsrCategory, type Skipped } from '../formats/sounds/types';
+import {
+  instrumentBytes,
+  keyRange,
+  layerCount,
+  PSR_CATEGORIES,
+  SoundFileError,
+  type InputFile,
+  type Instrument,
+  type PsrCategory,
+  type Skipped,
+} from '../formats/sounds/types';
 import { formatBytes, StorageFullError, type SpaceInfo, type UserSoundMeta } from '../store/userSounds';
 import { useDialog } from './Dialog';
 import { Close, Play, Star, Trash } from './icons';
@@ -126,9 +136,28 @@ async function droppedFiles(dt: DataTransfer): Promise<InputFile[]> {
 }
 
 /** Folders can't be chosen on iPhone and iPad (Safari has no folder picker there). */
-const canPickFolder = typeof navigator !== 'undefined' && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const canPickFolder =
+  typeof navigator !== 'undefined' && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 
-const ACCEPT = ['.wav', '.wave', '.aif', '.aiff', '.aifc', '.sf2', '.sfz', '.zip', ...ENCODED_EXTENSIONS.map((e) => `.${e}`), ...STYLE_EXTENSIONS.map((e) => `.${e}`), '.pad', '.ppf', '.cpf', '.ppi', '.cpi', '.uvn', '.rgt'].join(',');
+const ACCEPT = [
+  '.wav',
+  '.wave',
+  '.aif',
+  '.aiff',
+  '.aifc',
+  '.sf2',
+  '.sfz',
+  '.zip',
+  ...ENCODED_EXTENSIONS.map((e) => `.${e}`),
+  ...STYLE_EXTENSIONS.map((e) => `.${e}`),
+  '.pad',
+  '.ppf',
+  '.cpf',
+  '.ppi',
+  '.cpi',
+  '.uvn',
+  '.rgt',
+].join(',');
 
 // ---- What was found ----------------------------------------------------------------
 
@@ -151,7 +180,15 @@ interface StyleRow {
 let rowSeq = 0;
 
 function rowsOf(a: Analysis): Row[] {
-  return a.instruments.map((inst) => ({ key: `r${++rowSeq}`, inst, name: inst.name, category: inst.category, drums: inst.drums, on: true, readAs: inst.category }));
+  return a.instruments.map((inst) => ({
+    key: `r${++rowSeq}`,
+    inst,
+    name: inst.name,
+    category: inst.category,
+    drums: inst.drums,
+    on: true,
+    readAs: inst.category,
+  }));
 }
 
 /** The instrument as the person set it up. */
@@ -175,12 +212,31 @@ function kitKeysOf(inst: Pick<Instrument, 'regions'>): number[] {
 
 const BLACK = [1, 3, 6, 8, 10];
 
-function KeyStrip({ lo, hi, drums, kitKeys, naming, onKey }: { lo: number; hi: number; drums: boolean; kitKeys: number[]; naming: Naming; onKey: (pitch: number) => void }) {
+function KeyStrip({
+  lo,
+  hi,
+  drums,
+  kitKeys,
+  naming,
+  onKey,
+}: {
+  lo: number;
+  hi: number;
+  drums: boolean;
+  kitKeys: number[];
+  naming: Naming;
+  onKey: (pitch: number) => void;
+}) {
   if (drums) {
     return (
       <div className="isd__pads" role="group" aria-label="Try the drums">
         {kitKeys.slice(0, 32).map((k) => (
-          <button key={k} className="isd__pad" onPointerDown={(e) => (e.preventDefault(), onKey(k))} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onKey(k)}>
+          <button
+            key={k}
+            className="isd__pad"
+            onPointerDown={(e) => (e.preventDefault(), onKey(k))}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onKey(k)}
+          >
             <span>{drumKeyName(k)}</span>
             <small>{noteName(k, naming)}</small>
           </button>
@@ -190,26 +246,41 @@ function KeyStrip({ lo, hi, drums, kitKeys, naming, onKey }: { lo: number; hi: n
   }
   // Two octaves around the middle of its range.
   const mid = Math.max(36, Math.min(84, Math.round((lo + hi) / 2)));
-  const start = Math.max(0, Math.min(103, mid - 12 - (((mid - 12) % 12) + 12) % 12));
+  const start = Math.max(0, Math.min(103, mid - 12 - ((((mid - 12) % 12) + 12) % 12)));
   const keys = Array.from({ length: 25 }, (_, i) => start + i);
   const whites = keys.filter((k) => !BLACK.includes(k % 12));
   const w = 100 / whites.length;
   return (
     <>
       <p className="isd__turn">Turn your phone sideways to play the keys.</p>
-    <div className="isd__keys" role="group" aria-label="Try the sound">
-      {whites.map((k, i) => (
-        <button key={k} className="isd__white" style={{ left: `${i * w}%`, width: `${w}%` }} aria-label={noteName(k, naming)} onPointerDown={(e) => (e.preventDefault(), onKey(k))} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onKey(k)}>
-          {k % 12 === 0 ? <span>{noteName(k, naming)}</span> : null}
-        </button>
-      ))}
-      {keys
-        .filter((k) => BLACK.includes(k % 12))
-        .map((k) => {
-          const left = whites.filter((x) => x < k).length * w - w * 0.3;
-          return <button key={k} className="isd__black" style={{ left: `${left}%`, width: `${w * 0.6}%` }} aria-label={noteName(k, naming)} onPointerDown={(e) => (e.preventDefault(), onKey(k))} />;
-        })}
-    </div>
+      <div className="isd__keys" role="group" aria-label="Try the sound">
+        {whites.map((k, i) => (
+          <button
+            key={k}
+            className="isd__white"
+            style={{ left: `${i * w}%`, width: `${w}%` }}
+            aria-label={noteName(k, naming)}
+            onPointerDown={(e) => (e.preventDefault(), onKey(k))}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onKey(k)}
+          >
+            {k % 12 === 0 ? <span>{noteName(k, naming)}</span> : null}
+          </button>
+        ))}
+        {keys
+          .filter((k) => BLACK.includes(k % 12))
+          .map((k) => {
+            const left = whites.filter((x) => x < k).length * w - w * 0.3;
+            return (
+              <button
+                key={k}
+                className="isd__black"
+                style={{ left: `${left}%`, width: `${w * 0.6}%` }}
+                aria-label={noteName(k, naming)}
+                onPointerDown={(e) => (e.preventDefault(), onKey(k))}
+              />
+            );
+          })}
+      </div>
     </>
   );
 }
@@ -407,7 +478,9 @@ function ImportPage({ onShowMine }: { onShowMine: () => void }) {
           </button>
         )}
       </div>
-      <p className="isd__hint">Or drop files, folders or zips here. Sound packs: WAV, AIFF, FLAC, MP3, SoundFont (.sf2), SFZ. Styles: .sty, .prs, .sst, .fps, .bcs, .pst, .pcs.</p>
+      <p className="isd__hint">
+        Or drop files, folders or zips here. Sound packs: WAV, AIFF, FLAC, MP3, SoundFont (.sf2), SFZ. Styles: .sty, .prs, .sst, .fps, .bcs, .pst, .pcs.
+      </p>
       <p className="isd__hint">For example, the zip you downloaded from PSM or another Yamaha content store.</p>
       <p className="isd__hint isd__hint--quiet">Imported sounds stay on this device. They are never uploaded or synced.</p>
       <input
@@ -485,7 +558,12 @@ function ImportPage({ onShowMine }: { onShowMine: () => void }) {
               <div className="isd__list">
                 {styles.map((s, i) => (
                   <label key={s.style.path} className="isd__row isd__row--style">
-                    <input type="checkbox" className="isd__check" checked={s.on} onChange={(e) => setStyles((ss) => ss.map((x, k) => (k === i ? { ...x, on: e.target.checked } : x)))} />
+                    <input
+                      type="checkbox"
+                      className="isd__check"
+                      checked={s.on}
+                      onChange={(e) => setStyles((ss) => ss.map((x, k) => (k === i ? { ...x, on: e.target.checked } : x)))}
+                    />
                     <span className="isd__name">{s.style.name}</span>
                     <span className="isd__value">{s.style.kind === 'pad' ? 'Multi Pad (as a style)' : 'Style'}</span>
                   </label>
@@ -504,7 +582,11 @@ function ImportPage({ onShowMine }: { onShowMine: () => void }) {
             <button className="isd__btn" onClick={() => setPhase('choose')}>
               Back
             </button>
-            <button className="isd__btn isd__btn--go isd__btn--primary" disabled={(!chosen.length && !chosenStyles.length) || tooBig} onClick={() => void save()}>
+            <button
+              className="isd__btn isd__btn--go isd__btn--primary"
+              disabled={(!chosen.length && !chosenStyles.length) || tooBig}
+              onClick={() => void save()}
+            >
               Import{chosen.length + chosenStyles.length ? ` ${chosen.length + chosenStyles.length}` : ''}
             </button>
           </div>
@@ -587,7 +669,11 @@ function FoundRow({ row, open, onOpen, onChange }: { row: Row; open: boolean; on
                   <button aria-pressed={naming === 'yamaha'} disabled={!row.inst.flipped && naming !== 'yamaha'} onClick={() => naming !== 'yamaha' && flip()}>
                     C3 (Yamaha)
                   </button>
-                  <button aria-pressed={naming === 'scientific'} disabled={!row.inst.flipped && naming !== 'scientific'} onClick={() => naming !== 'scientific' && flip()}>
+                  <button
+                    aria-pressed={naming === 'scientific'}
+                    disabled={!row.inst.flipped && naming !== 'scientific'}
+                    onClick={() => naming !== 'scientific' && flip()}
+                  >
                     C4
                   </button>
                 </div>
@@ -611,7 +697,8 @@ function MinePage({ list }: { list: readonly UserSoundMeta[] }) {
   useEffect(() => {
     void userSoundSpace().then(setSpace, () => undefined);
   }, [list]);
-  if (!list.length) return <p className="isd__hint isd__empty">No imported sounds yet. Sounds you import show here and in every sound list, under their category.</p>;
+  if (!list.length)
+    return <p className="isd__hint isd__empty">No imported sounds yet. Sounds you import show here and in every sound list, under their category.</p>;
   const total = list.reduce((n, m) => n + m.bytes, 0);
   return (
     <div className="isd__mine">
@@ -653,7 +740,12 @@ function MineRow({ m, open, onOpen, onError }: { m: UserSoundMeta; open: boolean
   return (
     <div className="isd__item" data-open={open || undefined}>
       <div className="isd__row">
-        <button className="isd__icon isd__star" aria-pressed={m.favorite} aria-label={m.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void change({ favorite: !m.favorite })}>
+        <button
+          className="isd__icon isd__star"
+          aria-pressed={m.favorite}
+          aria-label={m.favorite ? 'Remove from favorites' : 'Add to favorites'}
+          onClick={() => void change({ favorite: !m.favorite })}
+        >
           <Star />
         </button>
         <input
@@ -700,7 +792,10 @@ function MineRow({ m, open, onOpen, onError }: { m: UserSoundMeta; open: boolean
                 <button className="isd__btn" onClick={() => setConfirm(false)}>
                   Keep
                 </button>
-                <button className="isd__btn isd__btn--delete" onClick={() => void deleteUserSound(m.id).catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)))}>
+                <button
+                  className="isd__btn isd__btn--delete"
+                  onClick={() => void deleteUserSound(m.id).catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)))}
+                >
                   Delete
                 </button>
               </>

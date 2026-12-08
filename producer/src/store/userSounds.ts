@@ -13,7 +13,16 @@
 
 import { rmsOf } from '../formats/sounds/pcm';
 import { APP_CATEGORY, DEFAULT_RELEASE } from '../formats/sounds/categories';
-import { instrumentBytes, keyRange, layerCount, PSR_CATEGORIES, type Instrument, type PsrCategory, type Region, type SampleData } from '../formats/sounds/types';
+import {
+  instrumentBytes,
+  keyRange,
+  layerCount,
+  PSR_CATEGORIES,
+  type Instrument,
+  type PsrCategory,
+  type Region,
+  type SampleData,
+} from '../formats/sounds/types';
 
 /** An imported instrument, as kept. */
 export interface UserSoundMeta {

@@ -16,7 +16,12 @@ const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export function noteNumber(letter: string, accidental: string, octave: number, naming: Naming): number | null {
   const pc = PITCH[letter.toLowerCase()];
   if (pc === undefined || !Number.isInteger(octave)) return null;
-  const acc = accidental === '#' || accidental === '♯' || /^s(harp)?$/i.test(accidental) ? 1 : accidental === 'b' || accidental === '♭' || /^flat$/i.test(accidental) ? -1 : 0;
+  const acc =
+    accidental === '#' || accidental === '♯' || /^s(harp)?$/i.test(accidental)
+      ? 1
+      : accidental === 'b' || accidental === '♭' || /^flat$/i.test(accidental)
+        ? -1
+        : 0;
   const n = (octave + (naming === 'yamaha' ? 2 : 1)) * 12 + pc + acc;
   return n >= 0 && n <= 127 ? n : null;
 }

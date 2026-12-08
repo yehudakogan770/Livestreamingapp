@@ -47,7 +47,13 @@ export function readAiff(bytes: Uint8Array): WavInfo {
     const body = bytes.subarray(start, Math.min(bytes.length, start + size));
     const v = new DataView(body.buffer, body.byteOffset, body.length);
     if (id === 'COMM' && body.length >= 18) {
-      comm = { channels: v.getInt16(0), frames: v.getUint32(2), bits: v.getInt16(6), rate: readExtended(v, 8), comp: aifc && body.length >= 22 ? id4(body, 18) : 'NONE' };
+      comm = {
+        channels: v.getInt16(0),
+        frames: v.getUint32(2),
+        bits: v.getInt16(6),
+        rate: readExtended(v, 8),
+        comp: aifc && body.length >= 22 ? id4(body, 18) : 'NONE',
+      };
     } else if (id === 'SSND' && body.length >= 8) {
       ssnd = body.subarray(8 + v.getUint32(0));
     } else if (id === 'MARK' && body.length >= 2) {
@@ -91,7 +97,8 @@ export function readAiff(bytes: Uint8Array): WavInfo {
     const vhi = inst[5]!;
     if (base <= 127) {
       out.root = base - v.getInt8(1) / 100;
-      if (lo <= hi && hi <= 127 && vlo <= vhi && vhi <= 127) out.inst = { root: base, fineTune: v.getInt8(1), gainDb: v.getInt16(6), lo, hi, vlo: Math.max(1, vlo), vhi: Math.max(1, vhi) };
+      if (lo <= hi && hi <= 127 && vlo <= vhi && vhi <= 127)
+        out.inst = { root: base, fineTune: v.getInt8(1), gainDb: v.getInt16(6), lo, hi, vlo: Math.max(1, vlo), vhi: Math.max(1, vhi) };
     }
     // Sustain loop: play mode (0 = none), start and end marker ids.
     const mode = v.getInt16(8);

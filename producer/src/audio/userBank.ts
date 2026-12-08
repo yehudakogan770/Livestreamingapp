@@ -16,7 +16,17 @@
 // It also plays notes on its own (playLoadedNote) for trying out sounds
 // before they are imported.
 
-import { appCategory, idHint, indexedDbStore, isUserSoundId, spaceInfo, toStored, type SoundStore, type SpaceInfo, type UserSoundMeta } from '../store/userSounds';
+import {
+  appCategory,
+  idHint,
+  indexedDbStore,
+  isUserSoundId,
+  spaceInfo,
+  toStored,
+  type SoundStore,
+  type SpaceInfo,
+  type UserSoundMeta,
+} from '../store/userSounds';
 import { categoryForProgram, DEFAULT_PROGRAM } from '../formats/sounds/categories';
 import { pcmChannels } from '../formats/sounds/pcm';
 import type { Instrument, PsrCategory, Region, SampleData } from '../formats/sounds/types';
@@ -185,7 +195,10 @@ export async function addUserSoundsShared(list: Instrument[]): Promise<UserSound
 }
 
 /** Change a sound's name, category, favorite mark or the keyboard voice it is saved as. */
-export async function updateUserSound(id: string, patch: Partial<Pick<UserSoundMeta, 'name' | 'category' | 'favorite' | 'program' | 'msb' | 'lsb' | 'drums'>>): Promise<void> {
+export async function updateUserSound(
+  id: string,
+  patch: Partial<Pick<UserSoundMeta, 'name' | 'category' | 'favorite' | 'program' | 'msb' | 'lsb' | 'drums'>>,
+): Promise<void> {
   const m = metas.find((x) => x.id === id) ?? (await db().get(id));
   if (!m) throw new Error('That sound is not on this device any more.');
   const next: UserSoundMeta = { ...m, ...patch };
@@ -239,7 +252,9 @@ export interface UserLoaded {
  * overlap, each with its velocity layers: the keys are cut wherever a
  * region starts or ends, and neighbors with the same regions are joined.
  */
-export function regionsToZones<R extends Pick<Region, 'lo' | 'hi' | 'vlo' | 'vhi' | 'root'>>(regions: readonly R[]): { lo: number; hi: number; root: number; layers: R[] }[] {
+export function regionsToZones<R extends Pick<Region, 'lo' | 'hi' | 'vlo' | 'vhi' | 'root'>>(
+  regions: readonly R[],
+): { lo: number; hi: number; root: number; layers: R[] }[] {
   const cuts = new Set<number>();
   for (const r of regions) {
     cuts.add(Math.max(0, r.lo));
@@ -300,7 +315,14 @@ export function browserBuffers(ctx?: BaseAudioContext): BufferMaker {
 }
 
 /** A region's buffer: its part of the sample, its gain and pan applied. */
-async function regionBuffer(r: Region, s: SampleData, maker: BufferMaker, cache: Map<string, Promise<AudioBuffer>>, sampleKey: string, decodedFiles: Map<string, Promise<AudioBuffer>>): Promise<AudioBuffer> {
+async function regionBuffer(
+  r: Region,
+  s: SampleData,
+  maker: BufferMaker,
+  cache: Map<string, Promise<AudioBuffer>>,
+  sampleKey: string,
+  decodedFiles: Map<string, Promise<AudioBuffer>>,
+): Promise<AudioBuffer> {
   const key = `${sampleKey}|${r.start ?? 0}|${r.end ?? ''}|${r.gain}|${r.pan}`;
   let p = cache.get(key);
   if (!p) {
@@ -330,7 +352,13 @@ async function regionBuffer(r: Region, s: SampleData, maker: BufferMaker, cache:
 }
 
 /** Build what the sampler plays from regions and their samples. */
-export async function buildLoaded(drums: boolean, regions: readonly Region[], samples: readonly SampleData[], sampleKeys: readonly string[], maker: BufferMaker): Promise<UserLoaded> {
+export async function buildLoaded(
+  drums: boolean,
+  regions: readonly Region[],
+  samples: readonly SampleData[],
+  sampleKeys: readonly string[],
+  maker: BufferMaker,
+): Promise<UserLoaded> {
   const cache = new Map<string, Promise<AudioBuffer>>();
   const files = new Map<string, Promise<AudioBuffer>>();
   const zones = regionsToZones(regions);

@@ -78,7 +78,8 @@ export function readZip(bytes: Uint8Array, prefix = ''): ZipEntry[] {
   const count = v.getUint16(eocd + 10, true);
   const cdSize = v.getUint32(eocd + 12, true);
   const cdOffset = v.getUint32(eocd + 16, true);
-  if (count === 0xffff || cdOffset === 0xffffffff) throw new SoundFileError('This zip file is too big to open here (Zip64). Unzip it first, then choose its folder.');
+  if (count === 0xffff || cdOffset === 0xffffffff)
+    throw new SoundFileError('This zip file is too big to open here (Zip64). Unzip it first, then choose its folder.');
   if (cdOffset + cdSize > bytes.length) throw new SoundFileError('This zip file is damaged or cut off.');
   const out: ZipEntry[] = [];
   let p = cdOffset;
@@ -96,7 +97,8 @@ export function readZip(bytes: Uint8Array, prefix = ''): ZipEntry[] {
     const name = decodeName(bytes.subarray(p + 46, p + 46 + nameLen), (flags & 0x800) !== 0).replace(/\\/g, '/');
     p += 46 + nameLen + extraLen + commentLen;
     if (name.endsWith('/') || name.startsWith('__MACOSX/') || /(^|\/)\._/.test(name) || /(^|\/)\.DS_Store$/.test(name)) continue;
-    if (compSize === 0xffffffff || size === 0xffffffff) throw new SoundFileError('This zip file is too big to open here (Zip64). Unzip it first, then choose its folder.');
+    if (compSize === 0xffffffff || size === 0xffffffff)
+      throw new SoundFileError('This zip file is too big to open here (Zip64). Unzip it first, then choose its folder.');
     declared += size;
     if (declared > MAX_TOTAL) throw new SoundFileError('This zip file holds more than can be imported at once.');
     const encrypted = (flags & 1) !== 0;

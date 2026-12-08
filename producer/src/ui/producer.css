@@ -4066,6 +4066,122 @@ select.keysize {
   display: none;
 }
 
+/* Typed chords: suggestions, the reading of the notes, and every chord (ChordPicker.tsx) */
+.chordsuggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.song .chordsuggest .btn {
+  height: 30px;
+  padding: 0 10px;
+  font-weight: 600;
+}
+.chordsuggest .btn[aria-selected='true'] {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+.chordreads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  min-height: 36px;
+}
+.chordread {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.chordread__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.chordread__text strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.chordread__kbd {
+  color: var(--warn);
+}
+.chordread__bad {
+  margin: 0;
+  align-self: center;
+  color: #f08a80;
+  font-size: 13px;
+}
+.chordread__bad code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+.chordkeys {
+  flex: none;
+  display: block;
+}
+.chordkeys__white {
+  fill: #e9ecef;
+  stroke: #5b6168;
+  stroke-width: 1;
+}
+.chordkeys__black {
+  fill: #23272c;
+  stroke: #23272c;
+  stroke-width: 1;
+}
+.chordkeys rect[data-on='true'] {
+  fill: var(--accent);
+}
+.chordkeys rect[data-bass='true'] {
+  fill: var(--ink-2);
+}
+.chordlist__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chordlist__find {
+  flex: 0 1 220px;
+  min-width: 0;
+  height: 34px;
+}
+.song__picker .song__types.chordlist {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.chordlist .song__tgroup > div {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.chordlist__none {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+@media (max-width: 1180px) {
+  .song__picker .song__types.chordlist {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .chordlist .song__tgroup > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .song__picker .song__types.chordlist {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chordlist .song__tgroup > div {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .chordlist__find {
+    flex: 1 1 auto;
+  }
+}
+
 /* ---- Keyboard over MIDI and voices on my keyboard (MidiOutSettings.tsx, KeyboardVoices.tsx) ---- */
 
 .midiout {

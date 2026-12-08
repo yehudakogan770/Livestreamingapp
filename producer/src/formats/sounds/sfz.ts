@@ -96,7 +96,8 @@ export function readSfz(input: string): SfzFile {
   // (sample paths can have spaces in them).
   const re = /<(\w+)>|([A-Za-z0-9_]+)=/g;
   const marks: { at: number; end: number; header?: string; name?: string }[] = [];
-  for (let m = re.exec(text); m; m = re.exec(text)) marks.push({ at: m.index, end: m.index + m[0].length, ...(m[1] ? { header: m[1].toLowerCase() } : { name: m[2]!.toLowerCase() }) });
+  for (let m = re.exec(text); m; m = re.exec(text))
+    marks.push({ at: m.index, end: m.index + m[0].length, ...(m[1] ? { header: m[1].toLowerCase() } : { name: m[2]!.toLowerCase() }) });
   if (!marks.some((x) => x.header === 'region')) throw new SoundFileError('This SFZ file has no regions.');
   marks.forEach((mk, i) => {
     if (mk.header) {

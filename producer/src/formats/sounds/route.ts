@@ -34,7 +34,8 @@ export const LOCKED_MESSAGE =
   'Yamaha pack files (.ppi/.cpi) are locked so only the keyboard can read them. If the seller gave you the WAV files, a SoundFont or an Expansion Manager project, import those. Many sellers include them; ask for that version if it isn’t in your download.';
 export const PROJECT_MESSAGE =
   'This Expansion Manager project has no sound files Lumora Producer can read. Open it in Yamaha Expansion Manager to send it to your keyboard, and ask the seller for the WAV or SoundFont version to use it here.';
-export const VOICE_MESSAGE = 'Voice files (.uvn) hold the keyboard’s settings for a voice, not its recordings. Import the WAV files or SoundFont it was made from.';
+export const VOICE_MESSAGE =
+  'Voice files (.uvn) hold the keyboard’s settings for a voice, not its recordings. Import the WAV files or SoundFont it was made from.';
 export const REGISTRATION_MESSAGE = 'Registration banks (.rgt) hold your keyboard’s panel setups. Load them on the keyboard from a USB drive.';
 export const UNKNOWN_MESSAGE = 'Not a sound or style file Lumora Producer can use.';
 

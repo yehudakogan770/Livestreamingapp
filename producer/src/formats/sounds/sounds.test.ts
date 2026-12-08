@@ -220,7 +220,17 @@ describe('SoundFont 2', () => {
     const l = sine(440, RATE, 1000);
     const r = sine(440, RATE, 1000, 0.25);
     const bytes = writeSf2(
-      [{ name: 'Stereo', program: 48, bank: 0, zones: [{ sample: 0, lo: 0, hi: 127, pan: -500 }, { sample: 1, lo: 0, hi: 127, pan: 500 }] }],
+      [
+        {
+          name: 'Stereo',
+          program: 48,
+          bank: 0,
+          zones: [
+            { sample: 0, lo: 0, hi: 127, pan: -500 },
+            { sample: 1, lo: 0, hi: 127, pan: 500 },
+          ],
+        },
+      ],
       [
         { name: 'L', data: l, rate: RATE, pitch: 69, type: 4, link: 1 },
         { name: 'R', data: r, rate: RATE, pitch: 69, type: 2, link: 0 },
@@ -237,7 +247,10 @@ describe('SoundFont 2', () => {
     expect(() => readSf2(new Uint8Array(12))).toThrow(SoundFileError);
     expect(() => readSf2(good.subarray(0, good.length - 100))).toThrow(SoundFileError);
     // A preset pointing at an instrument that isn't there.
-    const bad = writeSf2([{ name: 'X', program: 0, bank: 0, zones: [{ sample: 9, lo: 0, hi: 127 }] }], [{ name: 's', data: sine(440, RATE, 100), rate: RATE, pitch: 69 }]);
+    const bad = writeSf2(
+      [{ name: 'X', program: 0, bank: 0, zones: [{ sample: 9, lo: 0, hi: 127 }] }],
+      [{ name: 's', data: sine(440, RATE, 100), rate: RATE, pitch: 69 }],
+    );
     expect(() => readSf2(bad)).toThrow(SoundFileError);
     // Random bytes after a valid header.
     const junk = good.slice();
@@ -351,7 +364,8 @@ describe('Yamaha files', () => {
 });
 
 describe('importing chosen files', () => {
-  const wav = (midi: number, vel?: number, meta?: Parameters<typeof writeInstrumentWav>[3]) => writeInstrumentWav(sine(hzOf(midi), RATE, 1000, vel ? vel / 160 : 0.5), 1, RATE, meta);
+  const wav = (midi: number, vel?: number, meta?: Parameters<typeof writeInstrumentWav>[3]) =>
+    writeInstrumentWav(sine(hzOf(midi), RATE, 1000, vel ? vel / 160 : 0.5), 1, RATE, meta);
 
   it('a folder named by note and velocity becomes a multisample with midpoint zones', async () => {
     const files = [
@@ -387,7 +401,9 @@ describe('importing chosen files', () => {
   });
 
   it('files with inst chunks keep their ranges; Lumora drum packs come back as kits', async () => {
-    const files = [36, 38, 42, 46].map((k) => fileOf(`Standard Kit/${String(k).padStart(3, '0')}-x-v100.wav`, wav(k, 100, { root: k, lo: k, hi: k, vlo: 1, vhi: 127 })));
+    const files = [36, 38, 42, 46].map((k) =>
+      fileOf(`Standard Kit/${String(k).padStart(3, '0')}-x-v100.wav`, wav(k, 100, { root: k, lo: k, hi: k, vlo: 1, vhi: 127 })),
+    );
     const res = await analyzeFiles(files);
     const kit = res.instruments[0]!;
     expect(kit.drums).toBe(true);
@@ -414,7 +430,8 @@ describe('importing chosen files', () => {
   });
 
   it('an SFZ takes the audio files it names, the rest stay their own', async () => {
-    const sfz = '<region> sample=s/low.wav lokey=0 hikey=59 pitch_keycenter=48\n<region> sample=s/high.wav lokey=60 hikey=127 pitch_keycenter=72\n<region> sample=s/missing.wav key=1';
+    const sfz =
+      '<region> sample=s/low.wav lokey=0 hikey=59 pitch_keycenter=48\n<region> sample=s/high.wav lokey=60 hikey=127 pitch_keycenter=72\n<region> sample=s/missing.wav key=1';
     const res = await analyzeFiles([fileOf('Inst/Keys.sfz', sfz), fileOf('Inst/s/low.wav', wav(48)), fileOf('Inst/s/high.wav', wav(72))]);
     expect(res.instruments).toHaveLength(1);
     expect(res.instruments[0]!.name).toBe('Keys');
@@ -459,7 +476,11 @@ describe('importing chosen files', () => {
   });
 
   it('bad files are listed, never thrown', async () => {
-    const res = await analyzeFiles([fileOf('a.wav', new Uint8Array([1, 2, 3])), fileOf('b.sf2', new TextEncoder().encode('RIFF....sfbk')), fileOf('c.xyz', new Uint8Array(20))]);
+    const res = await analyzeFiles([
+      fileOf('a.wav', new Uint8Array([1, 2, 3])),
+      fileOf('b.sf2', new TextEncoder().encode('RIFF....sfbk')),
+      fileOf('c.xyz', new Uint8Array(20)),
+    ]);
     expect(res.instruments).toEqual([]);
     expect(res.skipped).toHaveLength(3);
   });

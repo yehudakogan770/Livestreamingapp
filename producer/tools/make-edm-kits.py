@@ -375,8 +375,12 @@ def rim(v, rng, style='real'):
 
 
 def real_rim808():
-    x = trim_onset(E.fetch('rim-808'))
-    return hp(norm(x), 80, SR)
+    """An analog-style rimshot (own synthesis): two short resonant tones, high-passed and clipped."""
+    n = int(0.06 * FS)
+    t = tvec(n)
+    y = np.sin(2 * np.pi * 1750 * t) * np.exp(-t / 0.0045) + 0.7 * np.sin(2 * np.pi * 480 * t) * np.exp(-t / 0.004)
+    y = hp(np.tanh(2.5 * y), 300)
+    return down(stereo(norm(y)))
 
 
 def tom(v, rng, freq, decay=0.35, style='synth'):
@@ -1056,8 +1060,6 @@ def main():
         os.makedirs(d, exist_ok=True)
     for name in SOURCES:
         fetch(name)
-    for name in ('rim-808',):
-        E.fetch(name)
     jobs = jobs_for(todo)
     with ProcessPoolExecutor(max_workers=int(os.environ.get('KITS_WORKERS', min(3, os.cpu_count() or 2)))) as pool:
         results = list(pool.map(render_job, jobs, chunksize=1))

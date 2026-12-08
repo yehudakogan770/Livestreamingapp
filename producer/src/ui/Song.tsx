@@ -361,7 +361,7 @@ function ChartImport({ part, index, onClose }: { part: SongPart; index: number; 
               .slice(0, 16)
               .map((b) => b || '–')
               .join(' | ')}${bars > 16 ? ' …' : ''}`
-          : 'Bars between | marks, chords in a bar separated by spaces (two chords change on beat 3). An empty bar keeps the chord; % repeats the bar before.'}
+          : 'Bars between | marks, chords in a bar separated by spaces (two chords change on beat 3). Any chord name reads: Cmaj9, G13b9, F#m7b5, C/E. An empty bar keeps the chord; % repeats the bar before.'}
         {read.unread.length > 0 && <span className="song__bad"> Not read: {read.unread.slice(0, 6).join(', ')}</span>}
       </p>
     </div>

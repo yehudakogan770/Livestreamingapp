@@ -170,7 +170,12 @@ export function readSf2(bytes: Uint8Array, source = 'SoundFont'): Sf2Font {
       for (let g = g0; g < g1; g++) {
         const op = gen.getUint16(g * 4, true);
         // Ranges are two bytes (low, high); everything else a signed 16-bit amount (sample and instrument ids unsigned).
-        const amount = op === G.keyRange || op === G.velRange ? gen.getUint8(g * 4 + 2) | (gen.getUint8(g * 4 + 3) << 8) : op === G.sampleID || op === G.instrument ? gen.getUint16(g * 4 + 2, true) : gen.getInt16(g * 4 + 2, true);
+        const amount =
+          op === G.keyRange || op === G.velRange
+            ? gen.getUint8(g * 4 + 2) | (gen.getUint8(g * 4 + 3) << 8)
+            : op === G.sampleID || op === G.instrument
+              ? gen.getUint16(g * 4 + 2, true)
+              : gen.getInt16(g * 4 + 2, true);
         m.set(op, amount);
       }
       out.push(m);
@@ -272,7 +277,12 @@ export function readSf2(bytes: Uint8Array, source = 'SoundFont'): Sf2Font {
         const mode = g.get(G.sampleModes) ?? 0;
         const ls = h.loopStart + (g.get(G.loopStartOffset) ?? 0) + 32768 * (g.get(G.loopStartCoarse) ?? 0) - start;
         const le = h.loopEnd + (g.get(G.loopEndOffset) ?? 0) + 32768 * (g.get(G.loopEndCoarse) ?? 0) - start;
-        const root = g.has(G.overridingRootKey) && g.get(G.overridingRootKey)! >= 0 && g.get(G.overridingRootKey)! <= 127 ? g.get(G.overridingRootKey)! : h.pitch <= 127 ? h.pitch : 60;
+        const root =
+          g.has(G.overridingRootKey) && g.get(G.overridingRootKey)! >= 0 && g.get(G.overridingRootKey)! <= 127
+            ? g.get(G.overridingRootKey)!
+            : h.pitch <= 127
+              ? h.pitch
+              : 60;
         const cents = add(G.coarseTune) * 100 + add(G.fineTune) + h.correction;
         const attenuation = Math.max(0, add(G.attenuation));
         const release = Math.pow(2, Math.max(-12000, Math.min(8000, add(G.releaseVolEnv, -12000))) / 1200);
@@ -291,7 +301,8 @@ export function readSf2(bytes: Uint8Array, source = 'SoundFont'): Sf2Font {
         const scale = g.get(G.scaleTuning) ?? 100;
         if (scale === 0 && hi > lo) {
           // The same pitch on every key: one region a key, each at its own root.
-          for (let k = lo; k <= hi; k++) built.push({ region: { ...region, lo: k, hi: k, root: k - cents / 100 }, pcm, header: sid, link: h.link, type: h.type });
+          for (let k = lo; k <= hi; k++)
+            built.push({ region: { ...region, lo: k, hi: k, root: k - cents / 100 }, pcm, header: sid, link: h.link, type: h.type });
         } else built.push({ region, pcm, header: sid, link: h.link, type: h.type });
       }
     }
@@ -323,7 +334,14 @@ export function readSf2(bytes: Uint8Array, source = 'SoundFont'): Sf2Font {
       const side = b.type & 6; // 2 right, 4 left
       if (side === 2 || side === 4) {
         const j = built.findIndex(
-          (o, k) => !used.has(k) && o.header === b.link && o.link === b.header && o.region.lo === b.region.lo && o.region.hi === b.region.hi && o.region.vlo === b.region.vlo && o.region.vhi === b.region.vhi,
+          (o, k) =>
+            !used.has(k) &&
+            o.header === b.link &&
+            o.link === b.header &&
+            o.region.lo === b.region.lo &&
+            o.region.hi === b.region.hi &&
+            o.region.vlo === b.region.vlo &&
+            o.region.vhi === b.region.vhi,
         );
         const partner = built[j];
         if (partner) {
@@ -350,7 +368,12 @@ export function readSf2(bytes: Uint8Array, source = 'SoundFont'): Sf2Font {
       source,
     });
   }
-  if (!instruments.length) throw new SoundFileError(compressed ? 'This SoundFont has compressed samples (SF3). Save it as SF2 in a SoundFont editor and import it again.' : 'This SoundFont has no presets with samples.');
+  if (!instruments.length)
+    throw new SoundFileError(
+      compressed
+        ? 'This SoundFont has compressed samples (SF3). Save it as SF2 in a SoundFont editor and import it again.'
+        : 'This SoundFont has no presets with samples.',
+    );
   return { name: fontName, instruments, skipped };
 }
 
@@ -365,7 +388,18 @@ export interface TestPreset {
   program: number;
   bank: number;
   /** Instrument zones: sample index, key range, root override, loop. */
-  zones: { sample: number; lo: number; hi: number; vlo?: number; vhi?: number; root?: number; loop?: boolean; attenuation?: number; pan?: number; release?: number }[];
+  zones: {
+    sample: number;
+    lo: number;
+    hi: number;
+    vlo?: number;
+    vhi?: number;
+    root?: number;
+    loop?: boolean;
+    attenuation?: number;
+    pan?: number;
+    release?: number;
+  }[];
 }
 
 export interface TestSample {

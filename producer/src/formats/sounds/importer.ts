@@ -74,7 +74,11 @@ const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? '';
 
 /** A file name made into an instrument name: separators to spaces, words kept as written. */
 export function niceName(s: string): string {
-  const t = s.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s\-.]+|[\s\-.]+$/g, '').trim();
+  const t = s
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\-.]+|[\s\-.]+$/g, '')
+    .trim();
   return t.slice(0, 60) || 'Imported sound';
 }
 
@@ -119,7 +123,8 @@ export async function analyzeFiles(input: InputFile[], options: AnalyzeOptions =
         if (f.size > MAX_TOTAL) throw new SoundFileError('This zip file is too big to open here. Unzip it first, then choose its folder.');
         const entries = readZip(await f.bytes(), `${f.path.replace(/\.zip$/i, '')}/`);
         for (const e of entries) {
-          if (e.encrypted) out.skipped.push({ path: e.path, reason: 'Password-protected in the zip. Unzip it with the password first, then choose its folder.' });
+          if (e.encrypted)
+            out.skipped.push({ path: e.path, reason: 'Password-protected in the zip. Unzip it with the password first, then choose its folder.' });
           else queue.push({ f: e, depth: depth + 1 });
         }
       } catch (err) {
@@ -196,7 +201,11 @@ export async function analyzeFiles(input: InputFile[], options: AnalyzeOptions =
         try {
           const bytes = await f.bytes();
           const isMidi = bytes.length >= 4 && bytes[0] === 0x4d && bytes[1] === 0x54 && bytes[2] === 0x68 && bytes[3] === 0x64;
-          if (!isMidi) out.skipped.push({ path: f.path, reason: kind === 'pad' ? 'This Multi Pad file isn’t one Lumora Producer can read.' : 'This style file is damaged or isn’t a Yamaha style.' });
+          if (!isMidi)
+            out.skipped.push({
+              path: f.path,
+              reason: kind === 'pad' ? 'This Multi Pad file isn’t one Lumora Producer can read.' : 'This style file is damaged or isn’t a Yamaha style.',
+            });
           else out.styles.push({ path: f.path, name: niceName(baseName(f.path)), kind, bytes });
         } catch (err) {
           out.skipped.push({ path: f.path, reason: message(err) });
@@ -526,10 +535,15 @@ function sfzInstrument(path: string, text: string, items: Map<string, Item>): { 
       for (let k = r.lo; k <= r.hi; k++) regions.push({ ...base, lo: k, hi: k, root: k - r.tune / 100 });
     } else regions.push(base);
   }
-  if (!regions.length) throw new SoundFileError('The sounds this SFZ file plays weren’t chosen with it. Choose its whole folder (or all its files) and import again.');
+  if (!regions.length)
+    throw new SoundFileError('The sounds this SFZ file plays weren’t chosen with it. Choose its whole folder (or all its files) and import again.');
   if (missing) notes.push(`${missing} region${missing === 1 ? '' : 's'} left out: their sound files weren’t chosen.`);
   const name = baseName(path);
   const drumsByName = /\b(kit|drums?)\b/i.test(name);
   const allSingle = regions.every((r) => r.lo === r.hi) && new Set(regions.map((r) => r.lo)).size >= 4;
-  return { instrument: finish(name, drumsByName || (allSingle && regions.every((r) => Math.round(r.root) === r.lo)), regions, samples, lastPart(path)), used, notes };
+  return {
+    instrument: finish(name, drumsByName || (allSingle && regions.every((r) => Math.round(r.root) === r.lo)), regions, samples, lastPart(path)),
+    used,
+    notes,
+  };
 }
