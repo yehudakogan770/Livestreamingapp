@@ -4,9 +4,9 @@
 // view all build on these functions.
 
 import type { Chord, SectionId, SongPart, Style } from '../model';
-import { SECTIONS, barTicks, newId } from '../model';
+import { SECTIONS, barTicks, newId, noteVelocity } from '../model';
 import { chordName, parseChord, mod12 } from '../theory/chords';
-import { fitNote } from '../theory/transpose';
+import { fitNote, rootInOctave, trackFit } from '../theory/transpose';
 
 /** Most bars one part may play. */
 export const MAX_PART_BARS = 256;
@@ -283,21 +283,29 @@ export function songNotes(style: Style, song: readonly SongPart[] = songOf(style
           const s = passStart + n.start;
           if (!(n.start >= 0) || s >= passEnd) continue;
           const e = Math.min(s + Math.max(1, n.length), passEnd);
+          const velocity = noteVelocity(track, n.pitch, n.velocity);
+          if (velocity === 0) continue;
           if (track.follow === 'fixed') {
-            out.push({ track: track.id, pitch: n.pitch, velocity: n.velocity, start: s, length: e - s });
+            out.push({ track: track.id, pitch: n.pitch, velocity, start: s, length: e - s });
             continue;
           }
-          // Split at each bar line the note crosses, refitting to that bar's chord.
+          // Split at each bar line the note crosses, refitting to that bar's chord (RTR: or stopping, or going to the root).
+          const fit = trackFit(track);
+          const rtr = track.rtr ?? 'retrigger';
+          const firstChord = chords[Math.floor(s / bar)] ?? style.source;
           let last: SongNote | null = null;
           for (let segStart = s; segStart < e; ) {
             const b = Math.floor(segStart / bar);
             const segEnd = Math.min(e, (b + 1) * bar);
             const chord = chords[b] ?? style.source;
-            const pitch = fitNote(n.pitch, style.source, chord, track.follow);
+            const changed = segStart > s && !sameChord(chord, firstChord);
+            if (changed && rtr === 'stop') break;
+            const fitted = fitNote(n.pitch, style.source, chord, track.follow, fit);
+            const pitch = fitted !== null && changed && rtr === 'retriggerToRoot' ? rootInOctave(fitted, chord) : fitted;
             if (pitch !== null) {
               if (last && last.pitch === pitch && last.start + last.length === segStart) last.length += segEnd - segStart;
               else {
-                last = { track: track.id, pitch, velocity: n.velocity, start: segStart, length: segEnd - segStart };
+                last = { track: track.id, pitch, velocity, start: segStart, length: segEnd - segStart };
                 out.push(last);
               }
             } else last = null;
@@ -308,4 +316,8 @@ export function songNotes(style: Style, song: readonly SongPart[] = songOf(style
     }
   });
   return out.sort((a, b) => a.start - b.start);
+}
+
+function sameChord(a: Chord, b: Chord): boolean {
+  return a.root === b.root && a.type === b.type && a.bass === b.bass;
 }

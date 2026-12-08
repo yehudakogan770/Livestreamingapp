@@ -11,7 +11,7 @@
 // and 2, and any ticks-per-quarter (converted to the model's PPQ on import).
 // Files that count time in SMPTE frames are refused with a clear message.
 
-import { PART_CHANNEL, PPQ, SECTIONS, SECTION_NAMES, newId, barTicks, sectionTicks } from '../model';
+import { PART_CHANNEL, PPQ, SECTIONS, SECTION_NAMES, newId, noteVelocity, barTicks, sectionTicks } from '../model';
 import type { Note, SectionId, Style, Track } from '../model';
 import type { SoundInfo } from '../audio/types';
 
@@ -572,10 +572,13 @@ export function trackNoteEvents(style: Style, track: Track, spans: SectionSpan[]
     const notes = style.sections[span.id]?.notes[track.id] ?? [];
     for (const n of notes) {
       if (!(n.start >= 0) || n.start >= span.length) continue;
+      // The Drum Setup level of the key is written into the velocity (0: the key is left out).
+      const velocity = noteVelocity(track, n.pitch, n.velocity);
+      if (velocity === 0) continue;
       const end = Math.min(n.start + Math.max(1, n.length), span.length);
       const on = Math.round((span.start + n.start) * scale);
       const off = Math.max(on + 1, Math.round((span.start + end) * scale));
-      out.push({ tick: on, type: 'noteOn', channel, note: data7(n.pitch), velocity: Math.max(1, data7(n.velocity)) });
+      out.push({ tick: on, type: 'noteOn', channel, note: data7(n.pitch), velocity: Math.max(1, data7(velocity)) });
       out.push({ tick: off, type: 'noteOff', channel, note: data7(n.pitch), velocity: 64 });
     }
   }

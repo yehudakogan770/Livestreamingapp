@@ -3,7 +3,7 @@
 // project file (.lumbeat), which keeps everything.
 
 import type { SectionId, SongPart, Style, Track } from '../model';
-import { SECTIONS, SECTION_LABELS, newId, PPQ, sectionTicks, tickSeconds, PART_NAMES } from '../model';
+import { SECTIONS, SECTION_LABELS, newId, noteVelocity, PPQ, sectionTicks, tickSeconds, PART_NAMES } from '../model';
 import { SOUNDS } from '../audio/bank';
 import { createEngine } from '../audio/engine';
 import { styleToSty, readSty } from '../formats/sty';
@@ -57,7 +57,10 @@ export async function renderWav(style: Style, sections: readonly SectionId[], ti
   for (const id of order) {
     const sec = style.sections[id]!;
     for (const t of style.tracks)
-      for (const n of sec.notes[t.id] ?? []) notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, start: at + n.start, length: n.length });
+      for (const n of sec.notes[t.id] ?? []) {
+        const velocity = noteVelocity(t, n.pitch, n.velocity);
+        if (velocity > 0) notes.push({ track: t.id, pitch: n.pitch, velocity, start: at + n.start, length: n.length });
+      }
     at += sectionTicks(style, sec);
   }
   return renderNotes(style, notes, at);

@@ -4,6 +4,9 @@
 // with no internet (every part of the app, including the parts loaded only when
 // first used, like rendering). Anything from elsewhere (a data source's
 // address) goes straight to the network, as if there were no service worker.
+// The recorded sounds (../producer-samples/) are outside this folder too: the
+// page keeps each one in Cache Storage itself the first time it is used
+// (producer/src/audio/sampler.ts), so none are downloaded with the app.
 
 const VERSION = '__VERSION__';
 const FILES = __FILES__;

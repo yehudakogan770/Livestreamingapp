@@ -177,6 +177,35 @@ export interface Track {
   reverb: number;
   mute: boolean;
   solo: boolean;
+  /**
+   * The Style Creator's SFF settings (all optional: styles made before them
+   * have none, and play as they always did).
+   * High Key (0 = C … 11 = B): the highest chord root a part that moves with
+   * the root goes up to; higher roots play an octave down. Default F# (6).
+   */
+  highKey?: number;
+  /** Note Limit: the lowest and highest pitch the part may sound (notes outside move by octaves). */
+  noteLow?: number;
+  noteHigh?: number;
+  /** RTR: what a held note does when the chord changes. Default 'retrigger'. */
+  rtr?: Retrigger;
+  /** Drum Setup: a level (0–127, 127 = as played) for single drum keys, by MIDI pitch. */
+  drumLevel?: Record<string, number>;
+}
+
+/** Yamaha's retrigger rules that Lumora plays (Pitch Shift needs pitch bend, which the sound engine doesn't have). */
+export type Retrigger = 'stop' | 'retrigger' | 'retriggerToRoot';
+export const RETRIGGERS: readonly Retrigger[] = ['stop', 'retrigger', 'retriggerToRoot'];
+
+/**
+ * The velocity a note of `track` plays at, with the Drum Setup level of its
+ * key applied. 0 means the key is silent.
+ */
+export function noteVelocity(track: Pick<Track, 'drumLevel'>, pitch: number, velocity: number): number {
+  const level = track.drumLevel?.[pitch];
+  if (level === undefined || level >= 127) return velocity;
+  if (level <= 0) return 0;
+  return Math.max(1, Math.round((velocity * level) / 127));
 }
 
 export interface Section {

@@ -11,10 +11,10 @@
 // alone, which drift), so playback stays exact even while the screen is busy.
 
 import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
-import { PPQ, barTicks, newId, sectionTicks, tickSeconds } from '../model';
+import { PPQ, barTicks, newId, noteVelocity, sectionTicks, tickSeconds } from '../model';
 import type { NoteHandle, SoundEngine } from '../audio/types';
 import { createEngine } from '../audio/engine';
-import { fitNote } from '../theory/transpose';
+import { fitNote, rootInOctave, trackFit } from '../theory/transpose';
 import { partAt, songBars, songOf, songChords, songNotes, type SongNote } from '../app/song';
 
 /** How far ahead notes are scheduled (seconds) and how often (ms). */
@@ -405,7 +405,11 @@ export class Transport {
         continue;
       }
       s.handle.stop(now + 0.01);
-      const pitch = this.fit(s.written, s.track);
+      // RTR: Stop lets the note end here; Retrigger To Root starts it again on the new root.
+      const rtr = s.track.rtr ?? 'retrigger';
+      if (rtr === 'stop') continue;
+      const fitted = this.fit(s.written, s.track);
+      const pitch = fitted !== null && rtr === 'retriggerToRoot' && !this.recTrack ? rootInOctave(fitted, this.chord) : fitted;
       if (pitch === null || s.end - now < 0.03) continue;
       const handle = this.engine.noteOn(s.track.id, s.track.voice, pitch, s.velocity, now + 0.005);
       handle.stop(s.end);
@@ -419,7 +423,7 @@ export class Transport {
     if (!this.style || track.follow === 'fixed') return pitch;
     // While recording, parts are written over the source chord: play them as written.
     if (this.recTrack) return pitch;
-    return fitNote(pitch, this.style.source, this.chord, track.follow);
+    return fitNote(pitch, this.style.source, this.chord, track.follow, trackFit(track));
   }
 
   private beatsPerBar() {
@@ -556,12 +560,13 @@ export class Transport {
       for (const n of notes) {
         if (n.start < from || n.start >= to) continue;
         const pitch = this.fit(n.pitch, track);
-        if (pitch === null) continue;
+        const velocity = noteVelocity(track, n.pitch, n.velocity);
+        if (pitch === null || velocity === 0) continue;
         const when = this.passStart + n.start * tickSec;
         const dur = Math.max(0.02, n.length * tickSec);
-        const handle = engine.noteOn(track.id, track.voice, pitch, n.velocity, when);
+        const handle = engine.noteOn(track.id, track.voice, pitch, velocity, when);
         handle.stop(when + dur);
-        this.sounding.push({ handle, track, written: n.pitch, velocity: n.velocity, end: when + dur });
+        this.sounding.push({ handle, track, written: n.pitch, velocity, end: when + dur });
       }
     }
   }
@@ -590,7 +595,7 @@ export class Transport {
     const engine = await this.start();
     const at = this.ctx!.currentTime;
     this.held.get(pitch)?.handle.stop(at);
-    const handle = engine.noteOn(track.id, track.voice, pitch, velocity, at);
+    const handle = engine.noteOn(track.id, track.voice, pitch, noteVelocity(track, pitch, velocity), at);
     this.held.set(pitch, { pitch, velocity, at, handle });
   }
 
@@ -607,7 +612,7 @@ export class Transport {
   async hit(track: Track, pitch: number, velocity: number) {
     const engine = await this.start();
     const at = this.ctx!.currentTime;
-    engine.play(track.id, track.voice, pitch, velocity, at, 0.5);
+    engine.play(track.id, track.voice, pitch, noteVelocity(track, pitch, velocity), at, 0.5);
     this.recordNote(track, { pitch, velocity, at, handle: { stop() {} } }, at + 0.05);
   }
 

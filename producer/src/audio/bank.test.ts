@@ -1,80 +1,69 @@
 import { describe, expect, it } from 'vitest';
-import { DRUM_NOTE_NAMES, SOUNDS, soundDef } from './bank';
-import { KITS, drumSamples } from './drums';
+import { DRUM_NOTE_NAMES, SOUNDS, migrateVoice, soundDef } from './bank';
 import { FakeContext, asContext } from './fakeAudio';
+import { RETIRED, SAMPLED } from './sampled';
 import type { SoundCategory } from './types';
-import { impulseBuffer, pluckBuffer } from './voice';
+import { impulseBuffer } from './voice';
 
 const CATEGORIES: SoundCategory[] = [
   'Drum kits',
-  'Bass',
-  'Synth lead',
-  'Synth pluck',
-  'Synth brass',
-  'Pad',
-  'Keys',
   'Piano',
+  'Keys',
   'Organ',
+  'Accordion & harmonica',
   'Guitar',
+  'Bass',
   'Strings',
-  'Brass',
   'Vocal',
+  'Brass',
+  'Synth brass',
+  'Woodwind',
+  'Synth lead',
+  'Pad',
   'Bells',
+  'World',
+  'Percussion',
   'FX',
 ];
 
+/** The sounds of the first version, made by synthesis. */
+const OLD_IDS =
+  'kit-edm kit-trap kit-house kit-bigroom kit-808 kit-acoustic bass-sub bass-reese bass-dark bass-bend bass-drop bass-808 bass-synth bass-wobble bass-finger lead-supersaw lead-square lead-saw lead-bigroom lead-chip pluck-synth pluck-future pluck-bell pluck-string brass-saw brass-poly brass-stab pad-soft pad-warm pad-supersaw pad-glass pad-dark keys-ep keys-ep-bright keys-piano-synth keys-piano-house keys-clav piano-grand piano-bright piano-honky organ-drawbar organ-jazz organ-rock organ-church organ-house guitar-nylon guitar-steel guitar-muted guitar-clean guitar-drive strings-ensemble strings-slow strings-synth strings-pizz brass-section brass-trumpet brass-trombone brass-horn vocal-aah vocal-ooh vocal-nah vocal-chop vocal-synth bells-tubular bells-glock bells-musicbox bells-vibes bells-fm fx-riser fx-downlifter fx-impact fx-laser fx-siren fx-airhorn'.split(
+    ' ',
+  );
+
 describe('sound bank', () => {
-  it('has many sounds with unique ids and a definition for each', () => {
-    expect(SOUNDS.length).toBeGreaterThanOrEqual(60);
+  it('has every General MIDI instrument and many kits, with unique ids and names', () => {
+    expect(SOUNDS.length).toBeGreaterThanOrEqual(150);
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length);
     expect(new Set(SOUNDS.map((s) => s.name)).size).toBe(SOUNDS.length);
     for (const s of SOUNDS) expect(soundDef(s.id)).toBeDefined();
+    const programs = new Set(SOUNDS.filter((s) => !s.drums).map((s) => s.match.program));
+    for (let p = 0; p < 128; p++) expect(programs.has(p), `program ${p}`).toBe(true);
+    const kits = SOUNDS.filter((s) => s.drums).map((s) => s.match.program);
+    for (const p of [0, 8, 16, 24, 25, 32, 40, 48]) expect(kits).toContain(p);
   });
 
-  it('covers every category', () => {
-    for (const c of CATEGORIES) expect(SOUNDS.some((s) => s.category === c)).toBe(true);
+  it('only offers recorded sounds, kinds in a fixed order', () => {
+    for (const s of SOUNDS) expect(s.id.startsWith('s-'), s.id).toBe(true);
+    const order = [...new Set(SOUNDS.map((s) => s.category))];
+    expect(order).toEqual(CATEGORIES);
   });
 
   it('has the sounds the owner asked for', () => {
-    const names = [
-      'EDM Kit',
-      'Trap Kit',
-      'House Kit',
-      'Acoustic Kit',
-      '808 Kit',
-      'Big Room Kit',
-      'Saw Brass',
-      'Nah Voice',
-      'String Pluck',
-      'Dark Bass',
-      'Bend Bass',
-      'Synth Piano',
-      'House Piano',
-      'Soft Pad',
-      'Supersaw Lead',
-      'Sub Bass',
-      'Reese Bass',
-      'Electric Piano',
-      'Grand Piano',
-      'Drawbar Organ',
-      'Strings Ensemble',
-      'Brass Section',
-      'Nylon Guitar',
-      'Steel Guitar',
-      'Muted Guitar',
-      'Tubular Bells',
-      'Choir Aah',
-    ];
+    const names = ['Standard Kit', 'Room Kit', 'Power Kit', 'Electronic Kit', 'TR-808 Kit', 'Jazz Kit', 'Brush Kit', 'Orchestra Kit'];
+    names.push('Grand Piano', 'Bright Piano', 'Electric Piano', 'FM Electric Piano', 'Harpsichord', 'Clavinet', 'Drawbar Organ', 'Rock Organ', 'Pipe Organ');
+    names.push('Accordion', 'Harmonica', 'Nylon Guitar', 'Steel Guitar', 'Jazz Guitar', 'Clean Electric Guitar', 'Muted Guitar', 'Overdrive Guitar');
+    names.push('Distortion Guitar', 'Acoustic Bass', 'Finger Bass', 'Pick Bass', 'Fretless Bass', 'Slap Bass', 'Synth Bass', 'Synth Bass 2');
+    names.push('Violin', 'Cello', 'Strings Ensemble', 'Slow Strings', 'Pizzicato Strings', 'Harp', 'Timpani', 'Choir Aah', 'Choir Ooh');
+    names.push('Trumpet', 'Trombone', 'French Horn', 'Brass Section', 'Synth Brass', 'Alto Sax', 'Tenor Sax', 'Oboe', 'Clarinet', 'Flute');
+    names.push('Pan Flute', 'Marimba', 'Vibraphone', 'Xylophone', 'Glockenspiel', 'Tubular Bells', 'Steel Drums', 'Sitar', 'Orchestra Hit');
+    names.push('Warm Pad', 'Saw Lead', 'Square Lead');
     for (const n of names)
       expect(
         SOUNDS.find((s) => s.name === n),
         n,
       ).toBeDefined();
-  });
-
-  it('has the ids the app starts new styles with', () => {
-    for (const id of ['kit-edm', 'bass-dark', 'keys-piano-synth', 'pluck-string', 'pad-soft', 'brass-saw', 'lead-supersaw'])
-      expect(soundDef(id), id).toBeDefined();
   });
 
   it('matches each sound to a keyboard voice', () => {
@@ -86,83 +75,40 @@ describe('sound bank', () => {
       expect(s.drums).toBe(s.category === 'Drum kits');
       expect(s.tags.length).toBeGreaterThan(0);
     }
-    const kits = SOUNDS.filter((s) => s.drums).map((s) => s.match.program);
-    for (const p of kits) expect([0, 8, 16, 24, 25]).toContain(p);
+  });
+
+  it('gives every sound of the first version a recorded sound in its place', () => {
+    for (const id of OLD_IDS) {
+      expect(RETIRED[id], id).toBeDefined();
+      const to = migrateVoice(id);
+      expect(soundDef(to)?.id, id).toBe(to);
+      expect(soundDef(id)?.id).toBe(to);
+      // A drum kit stays a drum kit.
+      expect(soundDef(to)!.drums, id).toBe(id.startsWith('kit-'));
+    }
+    expect(migrateVoice('s-grand')).toBe('s-grand');
+    expect(migrateVoice('unknown')).toBe('unknown');
+    for (const to of Object.values(RETIRED)) expect(SAMPLED.some((s) => s.id === to), to).toBe(true);
+  });
+
+  it('puts the right effect on the right sounds', () => {
+    for (const s of SAMPLED) {
+      if (s.drums) expect(s.fx).toBe('room');
+      else expect(s.fx === undefined || s.fx === 'chorus').toBe(true);
+      expect(s.release).toBeGreaterThanOrEqual(0);
+      expect(s.level).toBeGreaterThan(0);
+    }
+    expect(soundDef('s-ep-tine')?.fx).toBe('chorus');
   });
 
   it('names the General MIDI drum keys and the extras', () => {
-    for (let k = 35; k <= 81; k++) expect(DRUM_NOTE_NAMES[k], `key ${k}`).toBeDefined();
+    for (let k = 35; k <= 83; k++) expect(DRUM_NOTE_NAMES[k], `key ${k}`).toBeDefined();
     for (let k = 84; k <= 100; k++) expect(DRUM_NOTE_NAMES[k], `key ${k}`).toBeDefined();
   });
 });
 
-describe('drum kits', () => {
-  it('makes clean samples for every key of every kit', () => {
-    const sr = 22050;
-    for (const [id, kit] of Object.entries(KITS)) {
-      for (const key of Object.keys(DRUM_NOTE_NAMES).map(Number)) {
-        const d = drumSamples(sr, kit, key);
-        expect(d, `${id} ${key}`).not.toBeNull();
-        if (!d) continue;
-        let peak = 0;
-        for (const x of d) {
-          if (!Number.isFinite(x)) throw new Error(`${id} key ${key}: not finite`);
-          peak = Math.max(peak, Math.abs(x));
-        }
-        expect(peak, `${id} ${key}`).toBeGreaterThan(0.5);
-        expect(peak, `${id} ${key}`).toBeLessThanOrEqual(1.0001);
-        // Ends silent (no click when the buffer stops).
-        expect(Math.abs(d[d.length - 1] ?? 1), `${id} ${key}`).toBeLessThan(0.01);
-      }
-    }
-  });
-
-  it('stretches the riser to the note', () => {
-    const kit = KITS.edm!;
-    expect(drumSamples(8000, kit, 84, 8)!.length).toBe(8000 * 8);
-    expect(drumSamples(8000, kit, 84)!.length).toBe(8000 * 4);
-  });
-
-  it('leaves unused keys silent', () => {
-    expect(drumSamples(8000, KITS.edm!, 10)).toBeNull();
-    expect(drumSamples(8000, KITS.edm!, 120)).toBeNull();
-  });
-});
-
-describe('made-once buffers', () => {
-  it('plucks a string in tune and decaying', () => {
-    const ctx = asContext(new FakeContext(48000));
-    const spec = { kind: 'test', decay: 2, damp: 0.4, bright: 0.8, pick: 0.15 };
-    const b = pluckBuffer(ctx, spec, 57);
-    expect(pluckBuffer(ctx, spec, 57)).toBe(b);
-    const d = b.getChannelData(0);
-    for (const x of d) expect(Number.isFinite(x)).toBe(true);
-    // The period: count rising zero crossings of the start against the expected 220 Hz.
-    const rms = (from: number, to: number) => {
-      let s = 0;
-      for (let i = from; i < to; i++) s += (d[i] ?? 0) ** 2;
-      return Math.sqrt(s / (to - from));
-    };
-    expect(rms(0, 4800)).toBeGreaterThan(rms(d.length - 9600, d.length - 4800) * 3);
-    // Autocorrelation peaks at one period of A3 (220 Hz).
-    const corr = (lag: number) => {
-      let s = 0;
-      for (let i = 2000; i < 6000; i++) s += (d[i] ?? 0) * (d[i + lag] ?? 0);
-      return s;
-    };
-    let best = 0;
-    let bestLag = 0;
-    for (let lag = 150; lag < 300; lag++) {
-      const c = corr(lag);
-      if (c > best) {
-        best = c;
-        bestLag = lag;
-      }
-    }
-    expect(Math.abs(48000 / bestLag - 220)).toBeLessThan(2);
-  });
-
-  it('makes a stereo reverb impulse that dies away', () => {
+describe('reverb impulse', () => {
+  it('is stereo and dies away', () => {
     const ctx = asContext(new FakeContext(48000));
     const b = impulseBuffer(ctx);
     expect(b.numberOfChannels).toBe(2);

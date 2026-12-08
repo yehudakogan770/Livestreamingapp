@@ -7,9 +7,9 @@
 // are dropped, so a damaged, hand-edited or older file never crashes the app.
 // The app's storage uses `repairStyle` on everything it loads, too.
 
-import { CHORD_TYPES, KEYBOARDS, PARTS, PART_NAMES, SECTIONS, newId, sectionTicks } from '../model';
+import { CHORD_TYPES, KEYBOARDS, PARTS, PART_NAMES, RETRIGGERS, SECTIONS, newId, sectionTicks } from '../model';
 import { repairSong } from '../app/song';
-import type { Chord, ChordType, Follow, KeyboardId, Note, PartId, Section, SectionId, Style, Track } from '../model';
+import type { Chord, ChordType, Follow, KeyboardId, Note, PartId, Retrigger, Section, SectionId, Style, Track } from '../model';
 
 export const PROJECT_APP = 'lumora-producer';
 export const PROJECT_VERSION = 1;
@@ -120,7 +120,31 @@ function repairTrack(x: unknown, used: Set<string>): Track | null {
     reverb: num(x.reverb, 0.2, 0, 1),
     mute: bool(x.mute),
     solo: bool(x.solo),
+    ...repairSff(x),
   };
+}
+
+/** The Style Creator's optional SFF settings of a track (left out when missing or invalid). */
+function repairSff(x: Record<string, unknown>): Partial<Track> {
+  const out: Partial<Track> = {};
+  const int = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : undefined);
+  const hk = int(x.highKey, 11);
+  if (hk !== undefined) out.highKey = hk;
+  const lo = int(x.noteLow, 127);
+  const hi = int(x.noteHigh, 127);
+  if (lo !== undefined) out.noteLow = lo;
+  if (hi !== undefined) out.noteHigh = lo !== undefined ? Math.max(lo, hi) : hi;
+  if (typeof x.rtr === 'string' && (RETRIGGERS as readonly string[]).includes(x.rtr)) out.rtr = x.rtr as Retrigger;
+  if (isObject(x.drumLevel)) {
+    const levels: Record<string, number> = {};
+    for (const [k, v] of Object.entries(x.drumLevel)) {
+      const key = Number(k);
+      const level = int(v, 127);
+      if (Number.isInteger(key) && key >= 0 && key <= 127 && level !== undefined) levels[key] = level;
+    }
+    if (Object.keys(levels).length) out.drumLevel = levels;
+  }
+  return out;
 }
 
 function repairNotes(x: unknown, sectionLength: number): Note[] {

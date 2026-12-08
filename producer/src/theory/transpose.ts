@@ -96,10 +96,19 @@ export function chordRoles(type: ChordType): Partial<Record<ChordRole, number>> 
   return roles;
 }
 
-/** The root interval from `from` to `to`, between −5 and +6 (Yamaha's default: transpose up to F#, down from G). */
-export function rootShift(from: number, to: number): number {
+/** The High Key Lumora plays with when a part has none set: F# (roots up to F# go up, from G down). */
+export const DEFAULT_HIGH_KEY = 6;
+
+/**
+ * The root interval from `from` to `to`: roots are ordered C … B as on the
+ * keyboard, and a root above `highKey` (Yamaha's High Key) plays an octave
+ * down. The default (F#) gives −5…+6.
+ */
+export function rootShift(from: number, to: number, highKey = DEFAULT_HIGH_KEY): number {
   const d = mod12(to - from);
-  return d > 6 ? d - 12 : d;
+  if (highKey === DEFAULT_HIGH_KEY) return d > 6 ? d - 12 : d;
+  // Roots are ordered C … B as on the keyboard: a root above the high key plays an octave down.
+  return mod12(to) - mod12(from) - (mod12(to) > mod12(highKey) ? 12 : 0);
 }
 
 /** Moves the semitones-above-root `rel` (0–11) from one scale to the other by degree; chromatic notes keep their offset from the degree below. */
@@ -141,6 +150,26 @@ export interface FitOptions {
   highLimit?: number;
   /** The previous fitted pitch in the same voice: when two octaves are equally near, the one nearer this wins. */
   prev?: number;
+  /** Yamaha's High Key (0–11) for parts that move with the root (bass, melody). Default F#. */
+  highKey?: number;
+}
+
+/** A track's SFF settings (High Key, Note Limit) as fitting options. */
+export function trackFit(track: { highKey?: number; noteLow?: number; noteHigh?: number }): FitOptions {
+  const o: FitOptions = {};
+  if (track.highKey !== undefined) o.highKey = track.highKey;
+  if (track.noteLow !== undefined) o.lowLimit = track.noteLow;
+  if (track.noteHigh !== undefined) o.highLimit = track.noteHigh;
+  return o;
+}
+
+/**
+ * RTR "Retrigger To Root": a note held over a chord change starts again on
+ * the new chord's root (the slash bass for a slash chord) in the octave it
+ * was sounding in.
+ */
+export function rootInOctave(pitch: number, chord: Chord): number {
+  return Math.floor(pitch / 12) * 12 + mod12(chord.bass ?? chord.root);
 }
 
 /** The target of a note `rel` semitones above the source root, by scale degree, as semitones above the target root. */
@@ -186,7 +215,7 @@ function roleTarget(role: ChordRole, target: ChordType): number | null {
 export function fitNote(pitch: number, source: Chord | undefined, target: Chord, follow: Follow, opts: FitOptions = {}): number | null {
   const src = source ?? SOURCE_CHORD;
   if (follow === 'fixed') return pitch;
-  const shift = rootShift(src.root, target.root);
+  const shift = rootShift(src.root, target.root, follow === 'chord' ? DEFAULT_HIGH_KEY : opts.highKey);
   const rel = pitch - src.root;
   const octave = Math.floor(rel / 12) * 12;
   const pcRel = mod12(rel);

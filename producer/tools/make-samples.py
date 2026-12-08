@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Lumora Producer's sampled sounds: renders every General MIDI instrument, a set
 of variations and every drum kit of the MuseScore General soundfont
-(S. Christian Collins, MIT license; parts public domain / CC0) into lossless
-masters for the keyboard and high-quality MP3 files for the app.
+(S. Christian Collins, MIT license; parts public domain / CC0) into MP3 files
+for the app, lossless masters, and a pack of WAVs for the keyboard.
 
     apt-get install -y musescore-general-soundfont-lossless fluidsynth ffmpeg python3-numpy
     python3 producer/tools/make-samples.py                    # everything
@@ -10,16 +10,19 @@ masters for the keyboard and high-quality MP3 files for the app.
 
 Output
 ------
-docs/producer-samples/              the app's playback files (served at lumoraproduction.com/producer-samples/,
+docs/producer-samples/              the app's playback files (committed; served at lumoraproduction.com/producer-samples/,
                                     loaded by producer/src/audio/sampler.ts, kept on the device on first use)
     manifest.json                   every sound (format below)
     LICENSE.txt                     the soundfont's license notice
-    <sound-id>/<root>-<vel>.mp3     MP3, LAME VBR V1 (~190-250 kbps stereo), 44.1 kHz
-docs/producer-hq/                   lossless masters, for exporting sounds to a Yamaha keyboard
-    manifest.json, LICENSE.txt      the same manifest
-    <sound-id>/<root>-<vel>.flac    FLAC, 16-bit (TPDF dither), 44.1 kHz, stereo where the source is stereo
+    <sound-id>/<root>-<vel>.mp3     MP3, LAME VBR V3 (~150-200 kbps stereo, less for mono), 44.1 kHz
+producer/tools/out/                 not committed (too big for the repository)
+    hq/<sound-id>/<root>-<vel>.wav  lossless masters: 16-bit (TPDF dither), 44.1 kHz, stereo where kept
+    hq/manifest.json                the same manifest
+    lumora-sounds-for-keyboard.zip  for Yamaha Expansion Manager: a folder per sound of WAVs named by
+                                    note and velocity, each with a `smpl` chunk (root key, loop) and an
+                                    `inst` chunk (key and velocity range), and a README of the ranges
 
-Both are made from the same master audio: the MP3 is encoded from the FLAC's samples.
+The MP3s are encoded from the masters' samples.
 
 Manifest format (format 1; other packs, such as an EDM pack, use the same)
 --------------------------------------------------------------------------
@@ -37,9 +40,10 @@ Manifest format (format 1; other packs, such as an EDM pack, use the same)
         "vel": 80,                velocity it was recorded at
         "vlo": 61, "vhi": 99,     the velocities it plays (inclusive, 1-127)
         "file": "s-grand/60-80.mp3",        relative to producer-samples/ (may be another sound's folder)
-        "master": "s-grand/60-80.flac",     relative to producer-hq/
+        "master": "s-grand/60-80.wav",      relative to producer/tools/out/hq/ (not served)
         "frames": 264600,         length of the master
         "ch": 1 | 2,              channels
+        "pcm": "<16 hex>",        a hash of the samples (finds the same drum sound in several kits)
         "loop": [start, end]      sustained sounds only: loop frames, end exclusive (a keyboard's
                                   smpl chunk takes end - 1); the audio after `end` repeats the
                                   audio after `start`, so the loop is seamless
@@ -51,7 +55,7 @@ Manifest format (format 1; other packs, such as an EDM pack, use the same)
 
 How each sound is made
 ----------------------
-- One MIDI file per sound plays every zone (every 2-4 semitones over the instrument's real range) at
+- One MIDI file per sound plays every zone (every 3-6 semitones over the instrument's real range) at
   each velocity layer, one after the other; fluidsynth renders it at 44.1 kHz with no reverb or chorus
   (the app adds its own) and the notes are cut apart.
 - Silence before the note is cut (the file starts 1 ms before the sound). Decaying sounds end where they
@@ -74,232 +78,239 @@ import os
 import shutil
 import struct
 import subprocess
+import re
 import sys
 import tempfile
+import zipfile
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'docs', 'producer-samples')
-HQ = os.path.join(ROOT, 'docs', 'producer-hq')
+HQ = os.path.join(ROOT, 'producer', 'tools', 'out', 'hq')
+KEYBOARD_ZIP = os.path.join(ROOT, 'producer', 'tools', 'out', 'lumora-sounds-for-keyboard.zip')
+NAMES_TS = os.path.join(ROOT, 'producer', 'src', 'audio', 'sampled.ts')
 SF2 = os.environ.get('LUMORA_SF2', '/usr/share/sounds/sf2/MuseScore_General_Full.sf2')
 LICENSE_SRC = '/usr/share/doc/musescore-general-soundfont-lossless/copyright'
 SR = 44100
 
 # ---- What to render ------------------------------------------------------------
 #
-# Tiers: the most used sounds get more velocity layers; rarely used ones a zone every 4 semitones.
+# Tiers: the most used sounds get more velocity layers and zones; rarely used ones a zone every
+# 6 semitones. Stereo is kept only where it is part of the sound (pianos, organs, ensembles, pads,
+# choirs) and the source is really stereo; everything else is mono.
 T3 = dict(layers=(40, 80, 118), step=3)
 T2 = dict(layers=(60, 115), step=3)
 T1 = dict(layers=(100,), step=3)
-T0 = dict(layers=(100,), step=4)
+T1W = dict(layers=(100,), step=4)
+T0 = dict(layers=(100,), step=6)
+ONE = dict(layers=(100,), step=12)
 
 
-def mel(id, program, lo, hi, kind, tier, cap=5.0, bank=0, loop_at=1.0, loop_len=1.6):
-    """A melodic sound: kind 'decay' (the whole decay, up to `cap` seconds) or 'sustain' (a loop)."""
+def mel(id, program, lo, hi, kind, tier, cap=4.0, bank=0, loop_at=1.0, loop_len=0.8, stereo=False):
+    """A melodic sound: kind 'decay' (the whole decay, up to `cap` seconds) or 'sustain' (a loop).
+    Rarely used sounds (tier T0) are mono."""
     return dict(id=id, program=program, bank=bank, lo=lo, hi=hi, kind=kind, layers=tier['layers'], step=tier['step'],
-                cap=cap, loop_at=loop_at, loop_len=loop_len, drums=False)
+                cap=cap, loop_at=loop_at, loop_len=loop_len, stereo=stereo and tier is not T0, drums=False)
 
 
 def kit(id, program, cap=4.0):
     return dict(id=id, program=program, bank=128, lo=25, hi=83, kind='drums', layers=(60, 120), step=1, cap=cap,
-                loop_at=0, loop_len=0, drums=True)
+                loop_at=0, loop_len=0, stereo=False, drums=True)
 
 
-LUSH = dict(loop_at=1.2, loop_len=2.2)
-SLOW = dict(loop_at=1.8, loop_len=2.2)
+ST = dict(stereo=True)
+LUSH = dict(loop_at=1.2, loop_len=1.4, stereo=True)
+SLOW = dict(loop_at=1.8, loop_len=1.4, stereo=True)
 
 SOUNDS = [
     # Piano
-    mel('s-grand', 0, 21, 108, 'decay', T3, cap=7.5),
-    mel('s-bright', 1, 21, 108, 'decay', T2, cap=6),
-    mel('s-grand-mellow', 0, 21, 108, 'decay', T1, cap=6, bank=8),
-    mel('s-electric-grand', 2, 28, 103, 'decay', T2, cap=5),
-    mel('s-honky-tonk', 3, 28, 103, 'decay', T1, cap=5),
+    mel('s-grand', 0, 21, 108, 'decay', T3, cap=6, **ST),
+    mel('s-bright', 1, 21, 108, 'decay', T2, cap=4, **ST),
+    mel('s-grand-mellow', 0, 21, 108, 'decay', T1W, cap=4.5, bank=8, **ST),
+    mel('s-electric-grand', 2, 28, 103, 'decay', T1, cap=4, **ST),
+    mel('s-honky-tonk', 3, 28, 103, 'decay', T0, cap=4, **ST),
     # Keys
-    mel('s-ep-tine', 4, 28, 103, 'decay', T3, cap=6),
-    mel('s-ep-fm', 5, 28, 103, 'decay', T3, cap=5),
-    mel('s-ep-tine-detuned', 4, 28, 103, 'decay', T1, cap=5, bank=8),
-    mel('s-ep-fm-detuned', 5, 28, 103, 'decay', T1, cap=5, bank=8),
-    mel('s-harpsichord', 6, 29, 89, 'decay', T1, cap=4),
-    mel('s-harpsichord-coupled', 6, 29, 89, 'decay', T0, cap=4, bank=8),
-    mel('s-clav', 7, 29, 89, 'decay', T2, cap=3),
+    mel('s-ep-tine', 4, 28, 103, 'decay', T3, cap=4.5, **ST),
+    mel('s-ep-fm', 5, 28, 103, 'decay', T2, cap=4, **ST),
+    mel('s-ep-tine-detuned', 4, 28, 103, 'decay', T0, cap=4, bank=8, **ST),
+    mel('s-ep-fm-detuned', 5, 28, 103, 'decay', T0, cap=4, bank=8, **ST),
+    mel('s-harpsichord', 6, 29, 89, 'decay', T1W, cap=3),
+    mel('s-harpsichord-coupled', 6, 29, 89, 'decay', T0, cap=3, bank=8),
+    mel('s-clav', 7, 29, 89, 'decay', T2, cap=2.5),
     # Mallets and bells
-    mel('s-celesta', 8, 60, 108, 'decay', T0, cap=3),
-    mel('s-glockenspiel', 9, 79, 108, 'decay', T0, cap=3),
-    mel('s-music-box', 10, 60, 96, 'decay', T0, cap=3),
-    mel('s-vibraphone', 11, 53, 89, 'decay', T1, cap=5),
-    mel('s-marimba', 12, 45, 96, 'decay', T1, cap=2.5),
-    mel('s-xylophone', 13, 65, 108, 'decay', T0, cap=2),
-    mel('s-tubular-bells', 14, 60, 77, 'decay', T1, cap=6),
-    mel('s-church-bell', 14, 48, 72, 'decay', T0, cap=6, bank=8),
-    mel('s-dulcimer', 15, 48, 84, 'decay', T0, cap=4),
-    mel('s-tinkle-bell', 112, 72, 108, 'decay', T0, cap=3),
+    mel('s-celesta', 8, 60, 108, 'decay', T0, cap=2.5),
+    mel('s-glockenspiel', 9, 79, 108, 'decay', T0, cap=2.5),
+    mel('s-music-box', 10, 60, 96, 'decay', T0, cap=2.5),
+    mel('s-vibraphone', 11, 53, 89, 'decay', T1W, cap=4),
+    mel('s-marimba', 12, 45, 96, 'decay', T1W, cap=2),
+    mel('s-xylophone', 13, 65, 108, 'decay', T0, cap=1.5),
+    mel('s-tubular-bells', 14, 60, 77, 'decay', T1W, cap=5),
+    mel('s-church-bell', 14, 48, 72, 'decay', T0, cap=5, bank=8),
+    mel('s-dulcimer', 15, 48, 84, 'decay', T0, cap=3),
+    mel('s-tinkle-bell', 112, 72, 108, 'decay', T0, cap=2.5),
     # Organ
-    mel('s-organ-drawbar', 16, 36, 96, 'sustain', T1),
-    mel('s-organ-perc', 17, 36, 96, 'sustain', T1),
-    mel('s-organ-rock', 18, 36, 96, 'sustain', T1),
-    mel('s-organ-church', 19, 24, 96, 'sustain', T1, **LUSH),
+    mel('s-organ-drawbar', 16, 36, 96, 'sustain', T1W, **ST),
+    mel('s-organ-perc', 17, 36, 96, 'sustain', T1W, **ST),
+    mel('s-organ-rock', 18, 36, 96, 'sustain', T1W, **ST),
+    mel('s-organ-church', 19, 24, 96, 'sustain', T1W, **LUSH),
     mel('s-organ-reed', 20, 36, 96, 'sustain', T0),
-    mel('s-organ-detuned1', 16, 36, 96, 'sustain', T0, bank=8),
-    mel('s-organ-detuned2', 17, 36, 96, 'sustain', T0, bank=8),
+    mel('s-organ-detuned1', 16, 36, 96, 'sustain', T0, bank=8, **ST),
+    mel('s-organ-detuned2', 17, 36, 96, 'sustain', T0, bank=8, **ST),
     mel('s-organ-church2', 19, 24, 96, 'sustain', T0, bank=8, **LUSH),
     # Accordion and harmonica
-    mel('s-accordion', 21, 53, 89, 'sustain', T1),
+    mel('s-accordion', 21, 53, 89, 'sustain', T1W),
     mel('s-accordion-it', 21, 53, 89, 'sustain', T0, bank=8),
-    mel('s-harmonica', 22, 60, 96, 'sustain', T1),
+    mel('s-harmonica', 22, 60, 96, 'sustain', T1W),
     mel('s-bandoneon', 23, 53, 89, 'sustain', T0),
     # Guitar
-    mel('s-guitar-nylon', 24, 40, 84, 'decay', T3, cap=5),
-    mel('s-guitar-steel', 25, 40, 84, 'decay', T3, cap=5),
-    mel('s-guitar-12', 25, 40, 84, 'decay', T1, cap=5, bank=8),
-    mel('s-mandolin', 25, 55, 91, 'decay', T0, cap=3, bank=16),
-    mel('s-ukulele', 24, 60, 84, 'decay', T0, cap=3, bank=8),
-    mel('s-guitar-jazz', 26, 40, 84, 'decay', T2, cap=4),
-    mel('s-guitar-hawaiian', 26, 40, 84, 'decay', T0, cap=4, bank=8),
-    mel('s-guitar-clean', 27, 40, 86, 'decay', T3, cap=5),
-    mel('s-guitar-muted', 28, 40, 76, 'decay', T2, cap=1.5),
-    mel('s-guitar-funk', 28, 40, 76, 'decay', T1, cap=1.5, bank=8),
-    mel('s-guitar-overdrive', 29, 40, 86, 'decay', T2, cap=4),
-    mel('s-guitar-distortion', 30, 40, 86, 'decay', T2, cap=4),
-    mel('s-guitar-harmonics', 31, 52, 88, 'decay', T0, cap=3),
+    mel('s-guitar-nylon', 24, 40, 84, 'decay', T3, cap=4),
+    mel('s-guitar-steel', 25, 40, 84, 'decay', T3, cap=4),
+    mel('s-guitar-12', 25, 40, 84, 'decay', T0, cap=4, bank=8),
+    mel('s-mandolin', 25, 55, 91, 'decay', T0, cap=2.5, bank=16),
+    mel('s-ukulele', 24, 60, 84, 'decay', T0, cap=2.5, bank=8),
+    mel('s-guitar-jazz', 26, 40, 84, 'decay', T2, cap=3.5),
+    mel('s-guitar-hawaiian', 26, 40, 84, 'decay', T0, cap=3.5, bank=8),
+    mel('s-guitar-clean', 27, 40, 86, 'decay', T3, cap=4),
+    mel('s-guitar-muted', 28, 40, 76, 'decay', T2, cap=1.2),
+    mel('s-guitar-funk', 28, 40, 76, 'decay', T1W, cap=1.2, bank=8),
+    mel('s-guitar-overdrive', 29, 40, 86, 'decay', T2, cap=3.5),
+    mel('s-guitar-distortion', 30, 40, 86, 'decay', T2, cap=3.5),
+    mel('s-guitar-harmonics', 31, 52, 88, 'decay', T0, cap=2.5),
     # Bass
-    mel('s-bass-acoustic', 32, 28, 67, 'decay', T2, cap=4),
-    mel('s-bass-finger', 33, 28, 67, 'decay', T3, cap=4),
-    mel('s-bass-pick', 34, 28, 67, 'decay', T3, cap=4),
-    mel('s-bass-fretless', 35, 28, 67, 'decay', T2, cap=4),
-    mel('s-bass-slap', 36, 28, 67, 'decay', T2, cap=3),
-    mel('s-bass-pop', 37, 28, 67, 'decay', T1, cap=3),
-    mel('s-bass-synth1', 38, 24, 72, 'decay', T2, cap=3),
-    mel('s-bass-synth2', 39, 24, 72, 'decay', T2, cap=3),
-    mel('s-bass-synth3', 38, 24, 72, 'decay', T1, cap=3, bank=8),
-    mel('s-bass-synth4', 39, 24, 72, 'decay', T1, cap=3, bank=8),
+    mel('s-bass-acoustic', 32, 28, 67, 'decay', T2, cap=3),
+    mel('s-bass-finger', 33, 28, 67, 'decay', T3, cap=3),
+    mel('s-bass-pick', 34, 28, 67, 'decay', T3, cap=3),
+    mel('s-bass-fretless', 35, 28, 67, 'decay', T2, cap=3),
+    mel('s-bass-slap', 36, 28, 67, 'decay', T2, cap=2.5),
+    mel('s-bass-pop', 37, 28, 67, 'decay', T1W, cap=2.5),
+    mel('s-bass-synth1', 38, 24, 72, 'decay', T2, cap=2.5),
+    mel('s-bass-synth2', 39, 24, 72, 'decay', T2, cap=2.5),
+    mel('s-bass-synth3', 38, 24, 72, 'decay', T1W, cap=2.5, bank=8),
+    mel('s-bass-synth4', 39, 24, 72, 'decay', T1W, cap=2.5, bank=8),
     # Strings and orchestra
-    mel('s-violin', 40, 55, 100, 'sustain', T2),
-    mel('s-violin-slow', 40, 55, 100, 'sustain', T0, bank=8, **SLOW),
-    mel('s-viola', 41, 48, 91, 'sustain', T1),
-    mel('s-cello', 42, 36, 76, 'sustain', T2),
-    mel('s-contrabass', 43, 28, 60, 'sustain', T1),
-    mel('s-strings-tremolo', 44, 28, 96, 'sustain', T1, **LUSH),
-    mel('s-strings-pizz', 45, 28, 96, 'decay', T1, cap=2),
-    mel('s-harp', 46, 24, 103, 'decay', T1, cap=5),
-    mel('s-timpani', 47, 36, 60, 'decay', T1, cap=4),
+    mel('s-violin', 40, 55, 100, 'sustain', T1),
+    mel('s-violin-slow', 40, 55, 100, 'sustain', T0, bank=8, loop_at=1.8, loop_len=1.2),
+    mel('s-viola', 41, 48, 91, 'sustain', T1W),
+    mel('s-cello', 42, 36, 76, 'sustain', T1),
+    mel('s-contrabass', 43, 28, 60, 'sustain', T1W),
+    mel('s-strings-tremolo', 44, 28, 96, 'sustain', T1W, **LUSH),
+    mel('s-strings-pizz', 45, 28, 96, 'decay', T1W, cap=1.5),
+    mel('s-harp', 46, 24, 103, 'decay', T1W, cap=4),
+    mel('s-timpani', 47, 36, 60, 'decay', T1W, cap=3),
     mel('s-strings', 48, 28, 96, 'sustain', T2, **LUSH),
-    mel('s-strings-slow', 49, 28, 96, 'sustain', T2, **SLOW),
-    mel('s-synth-strings1', 50, 28, 96, 'sustain', T1, **LUSH),
-    mel('s-synth-strings2', 51, 28, 96, 'sustain', T1, **LUSH),
+    mel('s-strings-slow', 49, 28, 96, 'sustain', T1, **SLOW),
+    mel('s-synth-strings1', 50, 28, 96, 'sustain', T1W, **LUSH),
+    mel('s-synth-strings2', 51, 28, 96, 'sustain', T0, **LUSH),
     mel('s-synth-strings3', 50, 28, 96, 'sustain', T0, bank=8, **LUSH),
     mel('s-orchestra-pad', 48, 28, 96, 'sustain', T0, bank=8, **SLOW),
-    mel('s-orchestra-hit', 55, 48, 84, 'decay', T1, cap=2),
+    mel('s-orchestra-hit', 55, 48, 84, 'decay', T1W, cap=1.5),
     mel('s-fiddle', 110, 55, 96, 'sustain', T0),
     # Voices
-    mel('s-choir-aah', 52, 48, 84, 'sustain', T2, **LUSH),
-    mel('s-voice-ooh', 53, 48, 84, 'sustain', T2, **LUSH),
-    mel('s-synth-voice', 54, 48, 84, 'sustain', T1, **LUSH),
+    mel('s-choir-aah', 52, 48, 84, 'sustain', T1, **LUSH),
+    mel('s-voice-ooh', 53, 48, 84, 'sustain', T1, **LUSH),
+    mel('s-synth-voice', 54, 48, 84, 'sustain', T1W, **LUSH),
     # Brass
     mel('s-trumpet', 56, 52, 84, 'sustain', T2),
-    mel('s-trombone', 57, 40, 72, 'sustain', T2),
-    mel('s-tuba', 58, 28, 60, 'sustain', T1),
-    mel('s-trumpet-muted', 59, 55, 82, 'sustain', T1),
-    mel('s-horn', 60, 41, 77, 'sustain', T2),
-    mel('s-brass', 61, 36, 84, 'sustain', T2),
-    mel('s-brass2', 61, 36, 84, 'sustain', T1, bank=8),
-    mel('s-synth-brass1', 62, 36, 84, 'sustain', T2),
-    mel('s-synth-brass2', 63, 36, 84, 'sustain', T2),
-    mel('s-synth-brass3', 62, 36, 84, 'sustain', T1, bank=8),
-    mel('s-synth-brass4', 63, 36, 84, 'sustain', T1, bank=8),
+    mel('s-trombone', 57, 40, 72, 'sustain', T1),
+    mel('s-tuba', 58, 28, 60, 'sustain', T1W),
+    mel('s-trumpet-muted', 59, 55, 82, 'sustain', T1W),
+    mel('s-horn', 60, 41, 77, 'sustain', T1),
+    mel('s-brass', 61, 36, 84, 'sustain', T2, **ST),
+    mel('s-brass2', 61, 36, 84, 'sustain', T0, bank=8, **ST),
+    mel('s-synth-brass1', 62, 36, 84, 'sustain', T1W, **ST),
+    mel('s-synth-brass2', 63, 36, 84, 'sustain', T1W, **ST),
+    mel('s-synth-brass3', 62, 36, 84, 'sustain', T0, bank=8, **ST),
+    mel('s-synth-brass4', 63, 36, 84, 'sustain', T0, bank=8, **ST),
     # Woodwind
-    mel('s-sax-soprano', 64, 56, 87, 'sustain', T1),
+    mel('s-sax-soprano', 64, 56, 87, 'sustain', T1W),
     mel('s-sax-alto', 65, 49, 81, 'sustain', T2),
     mel('s-sax-tenor', 66, 44, 76, 'sustain', T2),
-    mel('s-sax-baritone', 67, 36, 69, 'sustain', T1),
-    mel('s-oboe', 68, 58, 91, 'sustain', T1),
+    mel('s-sax-baritone', 67, 36, 69, 'sustain', T1W),
+    mel('s-oboe', 68, 58, 91, 'sustain', T1W),
     mel('s-english-horn', 69, 52, 81, 'sustain', T0),
     mel('s-bassoon', 70, 34, 72, 'sustain', T0),
-    mel('s-clarinet', 71, 50, 91, 'sustain', T1),
+    mel('s-clarinet', 71, 50, 91, 'sustain', T1W),
     mel('s-piccolo', 72, 74, 108, 'sustain', T0),
-    mel('s-flute', 73, 60, 96, 'sustain', T1),
+    mel('s-flute', 73, 60, 96, 'sustain', T1W),
     mel('s-recorder', 74, 60, 96, 'sustain', T0),
-    mel('s-pan-flute', 75, 60, 96, 'sustain', T1),
+    mel('s-pan-flute', 75, 60, 96, 'sustain', T1W),
     mel('s-bottle', 76, 60, 96, 'sustain', T0),
     mel('s-whistle', 78, 60, 96, 'sustain', T0),
     mel('s-ocarina', 79, 60, 96, 'sustain', T0),
     # Synth lead
-    mel('s-lead-square', 80, 36, 96, 'sustain', T1),
-    mel('s-lead-saw', 81, 36, 96, 'sustain', T1),
-    mel('s-lead-detuned-saw', 81, 36, 96, 'sustain', T1, bank=20),
+    mel('s-lead-square', 80, 36, 96, 'sustain', T1W),
+    mel('s-lead-saw', 81, 36, 96, 'sustain', T1W),
+    mel('s-lead-detuned-saw', 81, 36, 96, 'sustain', T1W, bank=20, **ST),
     mel('s-lead-calliope', 82, 48, 96, 'sustain', T0),
     mel('s-lead-chiff', 83, 48, 96, 'sustain', T0),
     mel('s-lead-charang', 84, 40, 88, 'sustain', T0),
     mel('s-lead-vox', 85, 48, 88, 'sustain', T0),
     mel('s-lead-fifths', 86, 36, 88, 'sustain', T0),
-    mel('s-lead-bass', 87, 28, 84, 'sustain', T1),
+    mel('s-lead-bass', 87, 28, 84, 'sustain', T1W),
     mel('s-sine', 80, 36, 96, 'sustain', T0, bank=8),
     # Pad
     mel('s-pad-fantasia', 88, 36, 96, 'sustain', T0, **SLOW),
-    mel('s-pad-warm', 89, 36, 96, 'sustain', T1, **SLOW),
-    mel('s-pad-poly', 90, 36, 96, 'sustain', T1, **LUSH),
+    mel('s-pad-warm', 89, 36, 96, 'sustain', T1W, **SLOW),
+    mel('s-pad-poly', 90, 36, 96, 'sustain', T1W, **LUSH),
     mel('s-pad-space', 91, 36, 96, 'sustain', T0, **SLOW),
     mel('s-pad-bowed', 92, 36, 96, 'sustain', T0, **SLOW),
     mel('s-pad-metal', 93, 36, 96, 'sustain', T0, **SLOW),
-    mel('s-pad-halo', 94, 36, 96, 'sustain', T1, **SLOW),
-    mel('s-pad-sweep', 95, 36, 96, 'sustain', T1, **SLOW),
-    mel('s-fx-rain', 96, 36, 96, 'decay', T0, cap=4),
+    mel('s-pad-halo', 94, 36, 96, 'sustain', T1W, **SLOW),
+    mel('s-pad-sweep', 95, 36, 96, 'sustain', T1W, **SLOW),
+    mel('s-fx-rain', 96, 36, 96, 'decay', T0, cap=3, **ST),
     mel('s-fx-soundtrack', 97, 36, 96, 'sustain', T0, **SLOW),
-    mel('s-fx-crystal', 98, 48, 96, 'decay', T0, cap=4),
-    mel('s-fx-atmosphere', 99, 36, 96, 'decay', T0, cap=5),
+    mel('s-fx-crystal', 98, 48, 96, 'decay', T0, cap=3, **ST),
+    mel('s-fx-atmosphere', 99, 36, 96, 'decay', T0, cap=4, **ST),
     mel('s-fx-brightness', 100, 36, 96, 'sustain', T0, **SLOW),
     mel('s-fx-goblins', 101, 36, 96, 'sustain', T0, **SLOW),
-    mel('s-fx-echoes', 102, 36, 96, 'decay', T0, cap=5),
-    mel('s-fx-scifi', 103, 36, 96, 'decay', T0, cap=5),
+    mel('s-fx-echoes', 102, 36, 96, 'decay', T0, cap=4, **ST),
+    mel('s-fx-scifi', 103, 36, 96, 'decay', T0, cap=4, **ST),
     # World
-    mel('s-sitar', 104, 48, 84, 'decay', T1, cap=4),
-    mel('s-banjo', 105, 48, 84, 'decay', T1, cap=3),
-    mel('s-shamisen', 106, 50, 84, 'decay', T0, cap=3),
-    mel('s-koto', 107, 55, 91, 'decay', T0, cap=4),
-    mel('s-koto-taisho', 107, 55, 91, 'decay', T0, cap=4, bank=8),
-    mel('s-kalimba', 108, 60, 96, 'decay', T0, cap=3),
+    mel('s-sitar', 104, 48, 84, 'decay', T1W, cap=3),
+    mel('s-banjo', 105, 48, 84, 'decay', T1W, cap=2.5),
+    mel('s-shamisen', 106, 50, 84, 'decay', T0, cap=2.5),
+    mel('s-koto', 107, 55, 91, 'decay', T0, cap=3),
+    mel('s-koto-taisho', 107, 55, 91, 'decay', T0, cap=3, bank=8),
+    mel('s-kalimba', 108, 60, 96, 'decay', T0, cap=2.5),
     mel('s-bagpipe', 109, 55, 84, 'sustain', T0),
     mel('s-shanai', 111, 60, 91, 'sustain', T0),
     mel('s-shakuhachi', 77, 55, 84, 'sustain', T0),
     # Percussion
-    mel('s-steel-drums', 114, 52, 88, 'decay', T1, cap=3),
-    mel('s-agogo', 113, 60, 84, 'decay', T0, cap=1.5),
-    mel('s-woodblock', 115, 60, 84, 'decay', T0, cap=1),
-    mel('s-castanets', 115, 60, 72, 'decay', T0, cap=1, bank=8),
-    mel('s-taiko', 116, 36, 60, 'decay', T0, cap=3),
-    mel('s-concert-bass-drum', 116, 36, 48, 'decay', T0, cap=4, bank=8),
-    mel('s-melodic-tom', 117, 36, 72, 'decay', T0, cap=2),
-    mel('s-synth-drum', 118, 36, 72, 'decay', T0, cap=2),
-    mel('s-808-tom', 118, 36, 72, 'decay', T0, cap=2, bank=8),
+    mel('s-steel-drums', 114, 52, 88, 'decay', T1W, cap=2.5),
+    mel('s-agogo', 113, 60, 84, 'decay', T0, cap=1.2),
+    mel('s-woodblock', 115, 60, 84, 'decay', T0, cap=0.8),
+    mel('s-castanets', 115, 60, 72, 'decay', T0, cap=0.8, bank=8),
+    mel('s-taiko', 116, 36, 60, 'decay', T0, cap=2.5),
+    mel('s-concert-bass-drum', 116, 36, 48, 'decay', T0, cap=3.5, bank=8),
+    mel('s-melodic-tom', 117, 36, 72, 'decay', T0, cap=1.5),
+    mel('s-synth-drum', 118, 36, 72, 'decay', T0, cap=1.5),
+    mel('s-808-tom', 118, 36, 72, 'decay', T0, cap=1.5, bank=8),
     # Sound effects
-    mel('s-reverse-cymbal', 119, 48, 72, 'decay', dict(layers=(100,), step=12), cap=5),
-    mel('s-fret-noise', 120, 48, 72, 'decay', dict(layers=(100,), step=12), cap=1.5),
-    mel('s-breath', 121, 60, 72, 'decay', dict(layers=(100,), step=12), cap=2),
-    mel('s-seashore', 122, 60, 60, 'decay', dict(layers=(100,), step=12), cap=6),
-    mel('s-bird', 123, 72, 72, 'decay', dict(layers=(100,), step=12), cap=3),
-    mel('s-telephone', 124, 72, 72, 'decay', dict(layers=(100,), step=12), cap=3),
-    mel('s-helicopter', 125, 60, 60, 'decay', dict(layers=(100,), step=12), cap=5),
-    mel('s-applause', 126, 60, 60, 'decay', dict(layers=(100,), step=12), cap=5),
-    mel('s-gunshot', 127, 60, 60, 'decay', dict(layers=(100,), step=12), cap=2),
-    # Drum kits (General MIDI / XG kit numbers)
+    mel('s-reverse-cymbal', 119, 48, 72, 'decay', ONE, cap=5),
+    mel('s-fret-noise', 120, 48, 72, 'decay', ONE, cap=1.2),
+    mel('s-breath', 121, 60, 72, 'decay', ONE, cap=1.5),
+    mel('s-seashore', 122, 60, 60, 'decay', ONE, cap=5, **ST),
+    mel('s-bird', 123, 72, 72, 'decay', ONE, cap=2.5),
+    mel('s-telephone', 124, 72, 72, 'decay', ONE, cap=2.5),
+    mel('s-helicopter', 125, 60, 60, 'decay', ONE, cap=4, **ST),
+    mel('s-applause', 126, 60, 60, 'decay', ONE, cap=4, **ST),
+    mel('s-gunshot', 127, 60, 60, 'decay', ONE, cap=1.5),
+    # Drum kits (General MIDI / XG kit numbers; Standard 5 and 8, Room 3 and 8 and Jazz 5 are the
+    # same as another kit of the soundfont, so they are left out)
     kit('s-kit-standard', 0),
     kit('s-kit-standard1', 1),
     kit('s-kit-standard2', 2),
     kit('s-kit-standard3', 3),
-    kit('s-kit-standard4', 4),
     kit('s-kit-standard5', 5),
     kit('s-kit-standard6', 6),
-    kit('s-kit-standard7', 7),
     kit('s-kit-room', 8),
     kit('s-kit-room1', 9),
-    kit('s-kit-room2', 10),
     kit('s-kit-room3', 11),
     kit('s-kit-room4', 12),
     kit('s-kit-room5', 13),
     kit('s-kit-room6', 14),
-    kit('s-kit-room7', 15),
     kit('s-kit-power', 16),
     kit('s-kit-power1', 17),
     kit('s-kit-power2', 18),
@@ -310,7 +321,6 @@ SOUNDS = [
     kit('s-kit-jazz1', 33),
     kit('s-kit-jazz2', 34),
     kit('s-kit-jazz3', 35),
-    kit('s-kit-jazz4', 36),
     kit('s-kit-brush', 40),
     kit('s-kit-brush1', 41),
     kit('s-kit-brush2', 42),
@@ -563,21 +573,42 @@ def same_sound(soft, loud):
     return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-12)) > 0.99
 
 
-def to_pcm16(audio, seed):
-    """16-bit samples with TPDF dither (the same audio always gives the same samples)."""
-    data = audio.mean(axis=1, keepdims=True) if is_mono(audio) else audio
+def to_pcm16(audio, seed, stereo):
+    """16-bit samples with TPDF dither (the same audio always gives the same samples); mono unless
+    the sound keeps its stereo and the source really is stereo."""
+    data = audio if stereo and not is_mono(audio) else audio.mean(axis=1, keepdims=True)
     rnd = np.random.default_rng(seed)
     d = rnd.random(data.shape) - rnd.random(data.shape)
     return np.clip(np.round(data * 32767 + d), -32768, 32767).astype('<i2')
 
 
-def encode(pcm, mp3, flac):
+def wav_bytes(pcm, root=None, lo=None, hi=None, vlo=None, vhi=None, loop=None):
+    """A 16-bit WAV file; with `root`, also the `smpl` chunk (root key, loop) and the `inst` chunk
+    (key and velocity range) that samplers and Yamaha Expansion Manager read."""
     ch = pcm.shape[1]
-    raw = pcm.tobytes()
-    common = ['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(SR), '-ac', str(ch), '-i', '-', '-map_metadata', '-1',
-              '-fflags', '+bitexact', '-flags:a', '+bitexact']
-    subprocess.run(common + ['-c:a', 'flac', '-compression_level', '8', flac], input=raw, check=True)
-    subprocess.run(common + ['-c:a', 'libmp3lame', '-q:a', '1', mp3], input=raw, check=True)
+    data = pcm.tobytes()
+    chunks = [b'fmt ' + struct.pack('<IHHIIHH', 16, 1, ch, SR, SR * ch * 2, ch * 2, 16), b'data' + struct.pack('<I', len(data)) + data]
+    if len(data) % 2:
+        chunks[-1] += b'\x00'
+    if root is not None:
+        loops = [struct.pack('<IIIIII', 0, 0, loop[0], loop[1] - 1, 0, 0)] if loop else []
+        smpl = struct.pack('<IIIIIIIII', 0, 0, round(1e9 / SR), root, 0, 0, 0, len(loops), 0) + b''.join(loops)
+        chunks.append(b'smpl' + struct.pack('<I', len(smpl)) + smpl)
+        inst = struct.pack('<BbbBBBB', root, 0, 0, lo, hi, vlo, vhi) + b'\x00'
+        chunks.append(b'inst' + struct.pack('<I', 7) + inst)
+    body = b'WAVE' + b''.join(chunks)
+    return b'RIFF' + struct.pack('<I', len(body)) + body
+
+
+def encode(pcm, mp3, master):
+    with open(master, 'wb') as f:
+        f.write(wav_bytes(pcm))
+    ch = pcm.shape[1]
+    subprocess.run(
+        ['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(SR), '-ac', str(ch), '-i', '-', '-map_metadata', '-1',
+         '-fflags', '+bitexact', '-flags:a', '+bitexact', '-c:a', 'libmp3lame', '-q:a', '3', mp3],
+        input=pcm.tobytes(), check=True,
+    )
 
 
 # ---- One sound -----------------------------------------------------------------
@@ -634,14 +665,14 @@ def make(s):
             layers = []
             for v, (vlo, vhi) in zip(vels, ranges(vels, 1, 127)):
                 n = made[(k, v)]
-                pcm = to_pcm16(n['audio'], k * 1000 + v)
+                pcm = to_pcm16(n['audio'], k * 1000 + v, s['stereo'])
                 name = f'{k}-{v}'
-                encode(pcm, os.path.join(OUT, s['id'], name + '.mp3'), os.path.join(HQ, s['id'], name + '.flac'))
-                layer = dict(vel=v, vlo=vlo, vhi=vhi, file=f"{s['id']}/{name}.mp3", master=f"{s['id']}/{name}.flac",
+                encode(pcm, os.path.join(OUT, s['id'], name + '.mp3'), os.path.join(HQ, s['id'], name + '.wav'))
+                layer = dict(vel=v, vlo=vlo, vhi=vhi, file=f"{s['id']}/{name}.mp3", master=f"{s['id']}/{name}.wav",
                              frames=len(pcm), ch=pcm.shape[1])
                 if n['loop']:
                     layer['loop'] = [int(n['loop'][0]), int(n['loop'][1])]
-                layer['pcm'] = hashlib.sha256(pcm.tobytes()).hexdigest()
+                layer['pcm'] = hashlib.sha256(pcm.tobytes()).hexdigest()[:16]
                 layers.append(layer)
             if layers:
                 out.append(dict(root=k, lo=k, hi=k, layers=layers))
@@ -673,6 +704,68 @@ def kit_fx(entry, by_id):
                 root = key - how[3] - (how[2] - src['root'])
             layers = [dict(l, vlo=a, vhi=b) for l, (a, b) in zip(src['layers'], ranges([l['vel'] for l in src['layers']], 1, 127))]
             entry['zones'].append(dict(root=root, lo=key, hi=key, layers=layers))
+
+
+NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+
+
+def note_name(k):
+    """As on Yamaha keyboards: middle C (60) is C3."""
+    return f'{NOTE_NAMES[k % 12]}{k // 12 - 2}'
+
+
+def sound_names():
+    with open(NAMES_TS) as f:
+        return dict(re.findall(r"(?:s|kit)\('(s-[a-z0-9-]+)', '([^']+)'", f.read()))
+
+
+def master_pcm(path):
+    """The samples of one of our own master WAVs (16-bit, a 44-byte header)."""
+    with open(path, 'rb') as f:
+        b = f.read()
+    ch = struct.unpack('<H', b[22:24])[0]
+    n = struct.unpack('<I', b[40:44])[0]
+    return np.frombuffer(b[44: 44 + n], dtype='<i2').reshape(-1, ch)
+
+
+README = """Lumora Producer sounds for the keyboard
+=======================================
+
+One folder per sound: 44.1 kHz 16-bit WAV files, named <MIDI note>-<note>-v<velocity>.wav
+(note names as on Yamaha keyboards: middle C, MIDI note 60, is C3). Each file carries its root
+key and loop in a `smpl` chunk and its key and velocity range in an `inst` chunk; the ranges are
+also listed below, for setting them by hand in Yamaha Expansion Manager if it does not take them
+from the file. Sustained sounds loop seamlessly between the loop points listed (sample frames;
+the end is the last frame of the loop).
+
+Drum kits: one file per key (the key is its own range). Keys 84-100 are Lumora's effects keys.
+
+Made from the MuseScore General soundfont (MIT license), see LICENSE.txt.
+
+"""
+
+
+def keyboard_zip(sounds):
+    """The keyboard pack: every sound as WAVs with smpl and inst chunks, and a README of the ranges."""
+    names = sound_names()
+    text = [README]
+    os.makedirs(os.path.dirname(KEYBOARD_ZIP), exist_ok=True)
+    with zipfile.ZipFile(KEYBOARD_ZIP + '.part', 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+        z.write(LICENSE_SRC, 'LICENSE.txt')
+        for e in sounds:
+            folder = names.get(e['id'], e['id']).replace('/', '-')
+            text.append(f"\n{folder}  ({e['id']})\n")
+            for zone in e['zones']:
+                for l in zone['layers']:
+                    pcm = master_pcm(os.path.join(HQ, l['master']))
+                    key = zone['lo'] if e['kind'] == 'drums' else zone['root']
+                    name = f"{key:03d}-{note_name(key)}-v{l['vel']:03d}.wav"
+                    z.writestr(f'{folder}/{name}', wav_bytes(pcm, zone['root'], zone['lo'], zone['hi'], l['vlo'], l['vhi'], l.get('loop')))
+                    loop = f"  loop {l['loop'][0]}-{l['loop'][1] - 1}" if l.get('loop') else ''
+                    text.append(f"  {name}  root {note_name(zone['root'])}  keys {note_name(zone['lo'])}-{note_name(zone['hi'])}"
+                                f"  velocity {l['vlo']}-{l['vhi']}{loop}\n")
+        z.writestr('README.txt', ''.join(text))
+    os.replace(KEYBOARD_ZIP + '.part', KEYBOARD_ZIP)
 
 
 def folder_bytes(base, sound_id):
@@ -735,9 +828,11 @@ def main():
         with open(os.path.join(base, 'manifest.json'), 'w') as f:
             json.dump(manifest, f, separators=(',', ':'))
         shutil.copyfile(LICENSE_SRC, os.path.join(base, 'LICENSE.txt'))
+    keyboard_zip(sounds)
     app = sum(e['bytes'] for e in sounds)
     hq = sum(e['masterBytes'] for e in sounds)
-    print(f'{len(sounds)} sounds; app files {app / 1e6:.1f} MB, masters {hq / 1e6:.1f} MB; version {version}')
+    print(f'{len(sounds)} sounds; app files {app / 1e6:.1f} MB, masters {hq / 1e6:.1f} MB, '
+          f'keyboard pack {os.path.getsize(KEYBOARD_ZIP) / 1e6:.1f} MB; version {version}')
 
 
 if __name__ == '__main__':

@@ -109,6 +109,7 @@ import {
   writeMidi,
 } from './midi';
 import type { MidiEvent, SoundLookup, SoundMatch } from './midi';
+import { BASS_HIGH, BASS_LOW, DEFAULT_HIGH_KEY } from '../theory/transpose';
 
 /** Ticks a quarter note in Yamaha style files. */
 export const STY_PPQ = 1920;
@@ -149,6 +150,19 @@ export function rulesToFollow(ntr: number, ntt: number): Follow {
   // Guitar NTR moves notes like chord voicings.
   if (ntr === NTR.guitar) return 'chord';
   return 'melody';
+}
+
+/** The Style Creator's High Key, Note Limit and RTR from a Ctab entry (only what differs from Lumora's defaults). */
+export function sffOf(c: CasmChannel): Pick<Track, 'highKey' | 'noteLow' | 'noteHigh' | 'rtr'> {
+  const out: Pick<Track, 'highKey' | 'noteLow' | 'noteHigh' | 'rtr'> = {};
+  if (c.highKey !== DEFAULT_HIGH_KEY) out.highKey = c.highKey % 12;
+  if (c.lowLimit > 0 || c.highLimit < 127) {
+    out.noteLow = Math.min(c.lowLimit, c.highLimit) & 0x7f;
+    out.noteHigh = Math.max(c.lowLimit, c.highLimit) & 0x7f;
+  }
+  if (c.rtr === RTR.stop) out.rtr = 'stop';
+  else if (c.rtr === RTR.retriggerToRoot || c.rtr === RTR.pitchShiftToRoot) out.rtr = 'retriggerToRoot';
+  return out;
 }
 
 /** How a part follows the chord when the file doesn't say (Yamaha's usual setup for each part). */
@@ -245,11 +259,12 @@ export function trackCasmChannel(track: Track, source: Chord): Omit<CasmChannel,
     chordType: CHORD_TYPE_CODE[source.type] ?? CHORD_TYPE_CODE.maj7,
     ntr: rules.ntr,
     ntt: rules.ntt,
-    // G: roots from G# up play an octave lower, keeping bass and phrases in a sensible range.
-    highKey: 7,
-    lowLimit: 0,
-    highLimit: 127,
-    rtr: RTR.pitchShift,
+    // What Lumora plays (the Style Creator's SFF Edit page): High Key F# unless set, the bass kept in
+    // its range, and notes started again on a chord change.
+    highKey: track.highKey ?? DEFAULT_HIGH_KEY,
+    lowLimit: track.noteLow ?? (track.follow === 'bass' ? BASS_LOW : 0),
+    highLimit: track.noteHigh ?? (track.follow === 'bass' ? BASS_HIGH : 127),
+    rtr: RTR[track.rtr ?? 'retrigger'],
     special: 0,
   };
 }
@@ -589,6 +604,7 @@ export function readSty(bytes: Uint8Array, options: ReadStyOptions = {}): StyImp
       name: PART_NAMES[part],
       voice: options.voiceFor?.(match, part) ?? '',
       follow: rules && !rules.sff2 ? rulesToFollow(rules.ntr, rules.ntt) : defaultFollow(part),
+      ...(rules && !rules.sff2 ? sffOf(rules) : {}),
       volume: s?.volume !== undefined ? Math.round((s.volume / 127) * 100) / 100 : 0.8,
       pan: s?.pan !== undefined ? ccToPan(s.pan) : 0,
       reverb: s?.reverb !== undefined ? Math.round((s.reverb / 127) * 100) / 100 : 0.2,

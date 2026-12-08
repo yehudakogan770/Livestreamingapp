@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const PUBLIC = resolve(__dirname, 'app/public');
+/** The recorded sounds (producer/tools/make-samples.py): beside the app on the website, not inside its build. */
+const SAMPLES = resolve(__dirname, '../docs/producer-samples');
 
 function publicFiles(dir = PUBLIC): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -47,6 +49,36 @@ function serviceWorker(): Plugin {
   };
 }
 
+/**
+ * The recorded sounds. The website serves them from docs/producer-samples at
+ * /producer-samples/ (the app loads ../producer-samples/), so they are in the
+ * repository once, not again in the app's build. The dev server serves the
+ * same folder at that address; the desktop build copies it in (it loads
+ * ./producer-samples/).
+ */
+function samples(desktop: boolean): Plugin {
+  const types: Record<string, string> = { '.mp3': 'audio/mpeg', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
+  let outDir = '';
+  return {
+    name: 'producer-samples',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use('/producer-samples/', (req, res, next) => {
+        const path = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
+        const file = resolve(SAMPLES, `.${path}`);
+        if (!file.startsWith(SAMPLES + '/') || !existsSync(file) || !statSync(file).isFile()) return next();
+        res.setHeader('Content-Type', types[file.slice(file.lastIndexOf('.'))] ?? 'application/octet-stream');
+        createReadStream(file).pipe(res);
+      });
+    },
+    closeBundle() {
+      if (desktop && existsSync(SAMPLES)) cpSync(SAMPLES, join(outDir, 'producer-samples'), { recursive: true });
+    },
+  };
+}
+
 // Lumora Producer on the web: a static app (source in ./producer/app and
 // ./producer/src), built into the website at docs/producer and served by GitHub
 // Pages with the rest of docs/. Build it with `npm run producer:build` and commit
@@ -58,7 +90,7 @@ export default defineConfig(({ mode }) => {
   return {
     root: 'producer/app',
     base: './',
-    plugins: [react(), ...(desktop ? [] : [serviceWorker()])],
+    plugins: [react(), samples(desktop), ...(desktop ? [] : [serviceWorker()])],
     clearScreen: false,
     server: { port: desktop ? 1437 : 1436, strictPort: true },
     define: { 'import.meta.env.VITE_PRODUCER_DESKTOP': JSON.stringify(desktop ? '1' : '') },

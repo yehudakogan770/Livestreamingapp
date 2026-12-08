@@ -7,9 +7,10 @@ import { FakeBuffer } from './fakeAudio';
 import { SAMPLED } from './sampled';
 import type { Manifest, ManifestLayer, ManifestSound, SampleSource } from './sampler';
 
-export const FAKE_RATE = 44100;
+/** A low rate keeps the fake files small (the engine works in seconds). */
+export const FAKE_RATE = 4000;
 /** Frames of decoder delay in front of every fake file. */
-export const FAKE_DELAY = 1105;
+export const FAKE_DELAY = 100;
 
 const SUSTAINED = new Set(['Organ', 'Strings', 'Vocal', 'Brass', 'Synth brass', 'Woodwind', 'Synth lead', 'Pad', 'Accordion & harmonica']);
 
@@ -69,7 +70,7 @@ export function fakeSource(opts: { fail?: boolean | ((path: string) => boolean);
       const b = new FakeBuffer(f.ch, f.frames + FAKE_DELAY, FAKE_RATE);
       for (let ch = 0; ch < f.ch; ch++) {
         const d = b.getChannelData(ch);
-        for (let i = FAKE_DELAY; i < d.length; i++) d[i] = 0.5 * Math.sin((2 * Math.PI * 220 * (i - FAKE_DELAY)) / FAKE_RATE);
+        for (let i = FAKE_DELAY; i < d.length; i++) d[i] = 0.5 * Math.sin((2 * Math.PI * 110 * (i - FAKE_DELAY)) / FAKE_RATE);
       }
       return b as unknown as AudioBuffer;
     },
