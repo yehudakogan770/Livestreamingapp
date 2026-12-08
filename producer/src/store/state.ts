@@ -314,13 +314,13 @@ export function liveTrackFor(s: Pick<Style, 'tracks'>, chosen: string | null): T
 /** The tracks a new style starts with: one for each of the eight parts. */
 export function defaultTracks(): Track[] {
   const voices: Record<PartId, string> = {
-    rhythm1: 's-kit-standard',
-    rhythm2: 's-kit-standard',
-    bass: 's-bass-finger',
-    chord1: 's-grand',
+    rhythm1: 's-pro-kit',
+    rhythm2: 's-pro-kit',
+    bass: 's-pro-bass-finger',
+    chord1: 's-pro-grand',
     chord2: 's-guitar-steel',
-    pad: 's-strings',
-    phrase1: 's-brass',
+    pad: 's-pro-strings',
+    phrase1: 's-pro-brass',
     phrase2: 's-lead-saw',
   };
   const follow = {

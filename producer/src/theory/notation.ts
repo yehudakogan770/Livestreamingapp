@@ -140,7 +140,14 @@ function clampVel(v: number): number {
 }
 
 /** Times and shades a raw hit. */
-function place(opts: RenderOptions, start: number, end: number, velocity: number, swing: boolean, timing = 1): { start: number; end: number; velocity: number } {
+function place(
+  opts: RenderOptions,
+  start: number,
+  end: number,
+  velocity: number,
+  swing: boolean,
+  timing = 1,
+): { start: number; end: number; velocity: number } {
   const s0 = swing ? swingTick(start, opts.beatT, opts.feel) : start;
   const e0 = swing ? swingTick(end, opts.beatT, opts.feel) : end;
   const h = opts.feel.humanize * timing;
@@ -272,9 +279,7 @@ export function lineNotes(src: string, opts: LineOptions, voicing?: readonly num
 
 /** `notes` kept inside a section of `len` ticks (cut at its end, dropped when they start past it). */
 export function fitInside(notes: Note[], len: number): Note[] {
-  return notes
-    .filter((n) => n.start >= 0 && n.start < len)
-    .map((n) => (n.start + n.length > len ? { ...n, length: Math.max(1, len - n.start) } : n));
+  return notes.filter((n) => n.start >= 0 && n.start < len).map((n) => (n.start + n.length > len ? { ...n, length: Math.max(1, len - n.start) } : n));
 }
 
 /** `notes` moved `by` ticks (a bar later, …). */

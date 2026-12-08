@@ -7,7 +7,17 @@ import type { Style } from '../model';
 import { deleteStyle, listBackups, listStyles, loadStyle, restoreStyle, saveStyle, type Backup, type DeletedStyle, type StyleSummary } from '../store/library';
 import { openStyle, toast } from '../store/state';
 import { blankStyle, openFile } from '../app/files';
-import { GENRES, styleFromGenre } from '../app/starter';
+import { GENRES, styleFromGenre, type Genre } from '../app/starter';
+
+/** The kinds of music, in groups (Pop & Rock, Latin, …) in the order they first appear. */
+function genreGroups(): [string, Genre[]][] {
+  const groups = new Map<string, Genre[]>();
+  for (const g of GENRES) {
+    const key = g.group ?? 'More';
+    groups.set(key, [...(groups.get(key) ?? []), g]);
+  }
+  return [...groups];
+}
 import { newId } from '../model';
 import * as I from './icons';
 import { AccountButton } from './Account';
@@ -243,16 +253,21 @@ export function Library() {
       )}
 
       <h2>Start from a kind of music</h2>
-      <div className="genres">
-        {GENRES.map((g) => (
-          <button key={g.id} className="genre" onClick={() => void start(styleFromGenre(g.id))} title={`A new ${g.name} style: ${g.tempo} BPM, ${g.beat}`}>
-            <strong>{g.name}</strong>
-            <span>
-              {g.tempo} · {g.beat}
-            </span>
-          </button>
-        ))}
-      </div>
+      {genreGroups().map(([group, list]) => (
+        <section key={group} className="genres__group" aria-label={group}>
+          <h3>{group}</h3>
+          <div className="genres">
+            {list.map((g) => (
+              <button key={g.id} className="genre" onClick={() => void start(styleFromGenre(g.id))} title={`A new ${g.name} style: ${g.tempo} BPM, ${g.beat}`}>
+                <strong>{g.name}</strong>
+                <span>
+                  {g.tempo} · {g.beat}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
 
       {asking && (
         <Dialog label={`Delete ${asking.name || 'Untitled'}`} onClose={() => setAsking(null)}>

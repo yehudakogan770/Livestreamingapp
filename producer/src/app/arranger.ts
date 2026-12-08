@@ -203,8 +203,7 @@ function fillDrums(c: Ctx, level: number, from: number, rnd: () => number): Note
 
   // Toms (kit), timbales (Latin), hand drums (darbuka on a drum kit), darbuka strokes (the Darbuka Kit:
   // tek, ka, slap and doum on the snare, side stick, E1 and kick keys), softer toms (ballads).
-  const voices =
-    kind === 'latin' ? [65, 65, 66, 66] : kind === 'darbuka' ? [60, 63, 61, 64] : kind === 'doumbek' ? [38, 37, 40, 36] : TOMS;
+  const voices = kind === 'latin' ? [65, 65, 66, 66] : kind === 'darbuka' ? [60, 63, 61, 64] : kind === 'doumbek' ? [38, 37, 40, 36] : TOMS;
   const lead = kind === 'latin' ? 65 : kind === 'darbuka' ? 63 : SNARE;
   const soft = kind === 'soft' ? 0.72 : 1;
   const pts: number[] = [];
@@ -293,7 +292,13 @@ function phraseRun(c: Ctx, from: number, level: number): Note[] {
   for (let i = 0; i < n; i++) {
     const deg = 7 - n + i;
     const pitch = deg < 0 ? scale[deg + 7]! - 12 : scale[deg]!;
-    out.push({ id: newId('n'), pitch, start: c.barT - (n - i) * step, length: step - 10, velocity: Math.round(78 + (i / Math.max(1, n - 1)) * 34 + (level === 3 ? 4 : 0)) });
+    out.push({
+      id: newId('n'),
+      pitch,
+      start: c.barT - (n - i) * step,
+      length: step - 10,
+      velocity: Math.round(78 + (i / Math.max(1, n - 1)) * 34 + (level === 3 ? 4 : 0)),
+    });
   }
   return out;
 }
@@ -327,7 +332,8 @@ function fillSection(c: Ctx, level: number): Parts {
   const chord1 = level === 0 ? (melodic(c, 'chord1', level, 1, seed) ?? []) : before(melodic(c, 'chord1', level, 1, seed));
   if (level >= 1) {
     const hits = level >= 2 ? [from, c.barT - c.beatT / 2] : [c.barT - c.beatT];
-    for (const t of hits) for (const p of v1) chord1.push({ id: newId('n'), pitch: p, start: Math.round(t), length: Math.round(c.beatT * 0.45), velocity: 112 });
+    for (const t of hits)
+      for (const p of v1) chord1.push({ id: newId('n'), pitch: p, start: Math.round(t), length: Math.round(c.beatT * 0.45), velocity: 112 });
   }
   if (chord1.length) parts.chord1 = chord1;
   const chord2 = before(melodic(c, 'chord2', level, 1, seed));
@@ -370,7 +376,12 @@ function finalHit(c: Ctx, level: number): Parts {
   const hold = Math.round(Math.min(c.barT - PPQ / 4, c.beatT * 3));
   const n = (pitch: number, start: number, length: number, velocity: number): Note => ({ id: newId('n'), pitch, start, length, velocity });
   const parts: Parts = {
-    rhythm1: [n(KICK, 0, 60, 120), n(CRASH, 0, 60, 120), n(57, 0, 60, 100), ...(c.def.fills === 'edm' || c.def.fills === 'trap' ? [n(86, 0, 60, 110)] : [n(SNARE, 0, 60, 104)])],
+    rhythm1: [
+      n(KICK, 0, 60, 120),
+      n(CRASH, 0, 60, 120),
+      n(57, 0, 60, 100),
+      ...(c.def.fills === 'edm' || c.def.fills === 'trap' ? [n(86, 0, 60, 110)] : [n(SNARE, 0, 60, 104)]),
+    ],
     bass: [n(36, 0, hold, 114), n(24, 0, hold, 90)].filter((x) => x.pitch >= 28),
     chord1: c.def.voicings.chord1.map((p) => n(p, 0, hold, 112)),
     chord2: c.def.voicings.chord2.map((p, i) => n(p, i * 12, hold - i * 12, 104)),
@@ -388,7 +399,13 @@ function finalHit(c: Ctx, level: number): Parts {
  * played at Main `level` with `phrases`, a fill at `fill` (a level) in bar
  * `fillBar`, and for an ending a final hit in its last bar.
  */
-function framed(c: Ctx, seed: string, degrees: readonly number[], level: number, o: { phrase1: boolean; phrase2: boolean; fillBar: number; fill: number; ending: boolean; crash: boolean }): Parts {
+function framed(
+  c: Ctx,
+  seed: string,
+  degrees: readonly number[],
+  level: number,
+  o: { phrase1: boolean; phrase2: boolean; fillBar: number; fill: number; ending: boolean; crash: boolean },
+): Parts {
   const playBars = o.ending ? degrees.length - 1 : degrees.length;
   const parts: Parts = {};
   const add = (p: PartId, ns: Note[] | null | undefined) => {
@@ -410,7 +427,8 @@ function framed(c: Ctx, seed: string, degrees: readonly number[], level: number,
     const lv = melodicLevel(p);
     if (lv < 0) continue;
     // A part that is out at this level still plays here when a higher Main has it (a full intro).
-    const ns = melodic(c, p, lv, playBars, seed, degrees) ?? (p === 'pad' || p === 'chord2' ? melodic(c, p, Math.min(3, lv + 1), playBars, seed, degrees) : null);
+    const ns =
+      melodic(c, p, lv, playBars, seed, degrees) ?? (p === 'pad' || p === 'chord2' ? melodic(c, p, Math.min(3, lv + 1), playBars, seed, degrees) : null);
     add(p, ns);
   }
   if (o.ending) {

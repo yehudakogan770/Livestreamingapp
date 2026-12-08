@@ -223,7 +223,8 @@ export const SAMPLED: SampledSound[] = [
   s('s-horn', 'French Horn', 'Brass', 60, ['horn', 'mellow', 'orchestra']),
   s('s-pro-horn', 'Studio French Horn', 'Brass', 60, ['horn', 'mellow', 'orchestra', 'real']),
   s('s-tuba', 'Tuba', 'Brass', 58, ['tuba', 'low brass', 'oompah']),
-  s('s-pro-tuba', 'Studio Tuba', 'Brass', 58, ['tuba', 'low brass', 'real']),
+  // The recordings are soft: about 4 dB up to sit with the other brass.
+  s('s-pro-tuba', 'Studio Tuba', 'Brass', 58, ['tuba', 'low brass', 'real'], { level: (LEVEL.Brass ?? 1.4) * 1.58 }),
   s('s-trumpet-muted', 'Muted Trumpet', 'Brass', 59, ['trumpet', 'mute', 'jazz']),
   s('s-brass2', 'Brass Section 2', 'Brass', 61, ['brass', 'section', 'bright']),
 

@@ -3456,3 +3456,14 @@ select.keysize {
     transform: rotate(360deg);
   }
 }
+
+/* Library: kinds of music in groups */
+.genres__group {
+  margin-bottom: 10px;
+}
+.genres__group h3 {
+  margin: 0 0 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
