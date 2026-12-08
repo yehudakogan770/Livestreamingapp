@@ -177,10 +177,10 @@ describe('styleToSty', () => {
       2, // source chord Maj7
       NTR.rootTransposition,
       NTT.melody | NTT_BASS_ON,
-      7, // high key G
-      0,
-      127,
-      1, // RTR pitch shift
+      6, // high key F# (what Lumora plays)
+      28, // note limit: the bass range Lumora keeps the bass in (E0–G2)
+      55,
+      3, // RTR retrigger
       0,
     ]);
     const drums = ctabs[0] ?? new Uint8Array();
