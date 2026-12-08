@@ -577,6 +577,12 @@ def brush_kit():
         49: rusty('crash_17', 'brush', 2, 4.0),
         51: rusty('ride_22', 'brush', 3, 3.0),
         53: rusty('ride_22', 'bl', 2, 3.0),
+        # The rest of the GM kit keys, so a pattern written for the Standard Kit has no gaps.
+        40: rusty('snare_14', 'brush', 2, 1.4),
+        57: [dict(l, root=56) for l in rusty('crash_17', 'brush', 2, 4.0)],
+        52: rusty('china_18', 'cn', 2, 4.0),
+        55: [dict(l, root=50) for l in rusty('crash_17', 'brush', 2, 2.5)],
+        59: [dict(l, root=58) for l in rusty('ride_22', 'brush', 2, 3.0)],
     }
 
 
@@ -604,6 +610,12 @@ def darbuka_kit():
         44: vcsl_layers(V + 'Tambourine 1/Tamb1_Hit_v*_rr1_Mid.wav', 1.5, 0.35),
         46: vcsl_layers(V + 'Tambourine 1/Tamb1_Roll_v*_rr1_Mid.wav', 2.0, 0.35, n=2),
         49: vcsl_layers(V + 'Finger Cymbals/Fing_Cymb.wav', 3.0, 0.4),
+        # The rest of the GM kit keys: higher frame drums for the high toms, finger cymbals for the cymbals.
+        48: [dict(l, root=45) for l in frame('HDrumS_Hit', 2.0, -0.3)],
+        50: [dict(l, root=44) for l in frame('HDrumS_HitMuted', 1.2, -0.3)],
+        51: [dict(l, root=50) for l in vcsl_layers(V + 'Finger Cymbals/Fing_Cymb.wav', 3.0, -0.4)],
+        53: [dict(l, root=55) for l in vcsl_layers(V + 'Finger Cymbals/Fing_Cymb.wav', 2.0, -0.4)],
+        57: [dict(l, root=56) for l in vcsl_layers(V + 'Finger Cymbals/Fing_Cymb.wav', 3.0, 0.4)],
     }
     return with_percussion(kit)
 
@@ -620,8 +632,8 @@ def mel(id, name, kind, build, stereo=False, tune=True, cap=4.0, loop_len=2.0, s
                 settle=settle, xf=xf, prep=prep, stereo_ref=stereo_ref)
 
 
-def drums(id, name, build):
-    return dict(id=id, name=name, kind='drums', build=build, stereo=True, tune=False)
+def drums(id, name, build, ref='s-kit-standard'):
+    return dict(id=id, name=name, kind='drums', build=build, stereo=True, tune=False, ref=ref)
 
 
 def amp_tone(x):
@@ -699,7 +711,7 @@ SOUNDS = [
         lambda: simple('vcsl', 'Idiophones/Struck Idiophones/Tubular Bells 2/*.wav', r'_([A-G]\d)_(v[24])_', 60, K2(['v2', 'v4']), 2),
         stereo=True, tune=False, cap=6.0),
     drums('s-pro-kit', 'Studio Kit', lambda: with_percussion(studio_kit())),
-    drums('s-pro-kit-brush', 'Studio Brush Kit', lambda: with_percussion(brush_kit())),
+    drums('s-pro-kit-brush', 'Studio Brush Kit', lambda: with_percussion(brush_kit()), ref='s-kit-brush'),
     drums('s-pro-kit-darbuka', 'Darbuka Kit', darbuka_kit),
 ]
 
@@ -771,15 +783,18 @@ def render(job):
 
 
 def loudness(r, drums, snd=None):
-    """Loudness as make-samples.py measures it (the mono sum). The app plays a mono file at -3 dB a side
-    (its pan law) and a stereo file as it is, so a file kept stereo is measured by both sides' power
-    (+3 dB over a mono file of the same level), unless its General MIDI counterpart is stereo too."""
+    """Loudness as make-samples.py measures it (the mono sum), for a file kept stereo as the app hears it.
+    On a track of mono sounds the app's panner plays a mono file at -3 dB a side and a stereo file as it
+    is, so a stereo file is measured by both sides' power (+3 dB over a mono file of the same level),
+    unless its General MIDI counterpart is stereo too. A drum kit's room effect makes its track stereo,
+    which plays a mono hit at full level on both sides: there a stereo hit is measured per side."""
     a = r['audio']
     both = snd is not None and snd['stereo'] and not snd.get('stereo_ref') and not is_mono(a)
     chans = [a[:, 0], a[:, 1]] if both else [a.mean(axis=1)]
+    per = len(chans) if drums else 1
 
     def meter(x0, x1):
-        return float(np.sqrt(sum(gm.weighted_rms(c[x0: x1]) ** 2 for c in chans)))
+        return float(np.sqrt(sum(gm.weighted_rms(c[x0: x1]) ** 2 for c in chans) / per))
 
     n = len(a)
     if r['loop']:
@@ -842,16 +857,15 @@ def level_melodic(res, snd):
             apply_gain(r, g, 0.0 if r['loop'] else LIMIT_PLUCKED)
 
 
-_GM_REF = None
+_GM_REF = {}
 
 
-def gm_kit_levels():
-    """The General MIDI Standard Kit's loudness per key (its loudest layer), from its masters."""
-    global _GM_REF
-    if _GM_REF is None:
-        _GM_REF = {}
+def gm_kit_levels(kit='s-kit-standard'):
+    """A General MIDI kit's loudness per key (its loudest layer), from its masters."""
+    if kit not in _GM_REF:
+        ref = _GM_REF[kit] = {}
         with open(os.path.join(OUT, 'manifest.json')) as f:
-            std = next(e for e in json.load(f)['sounds'] if e['id'] == 's-kit-standard')
+            std = next(e for e in json.load(f)['sounds'] if e['id'] == kit)
         for z in std['zones']:
             if z['lo'] >= 84:
                 continue
@@ -861,22 +875,24 @@ def gm_kit_levels():
                 pcm = gm.master_pcm(p).astype(np.float64) / 32768
                 a = pcm if pcm.shape[1] == 2 else np.repeat(pcm, 2, axis=1)
             else:  # no masters here: decode the app's file
-                a = decode_mp3(os.path.join(OUT, l['file']))
-            _GM_REF[z['lo']] = loudness(dict(audio=a, loop=None), True)
-    return _GM_REF
+                a = decode_mp3(os.path.join(OUT, l['file']), l['ch'])
+            ref[z['lo']] = loudness(dict(audio=a, loop=None), True)
+    return _GM_REF[kit]
 
 
-def decode_mp3(path):
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True, check=True).stdout
-    return np.frombuffer(raw, dtype='<f4').reshape(-1, 2).astype(np.float64)
+def decode_mp3(path, ch):
+    # Decoded with its own channels: ffmpeg's mono-to-stereo upmix would turn it down 3 dB.
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'f32le', '-ac', str(ch), '-ar', str(SR), '-'], capture_output=True, check=True).stdout
+    a = np.frombuffer(raw, dtype='<f4').reshape(-1, ch).astype(np.float64)
+    return a if ch == 2 else np.repeat(a, 2, axis=1)
 
 
 SOFT_KEEP = 0.5  # a kit's softer layers keep half of their natural level difference (the app scales by velocity too)
 
 
 def level_drums(res, snd):
-    """Each piece at the level of the same piece in the GM Standard Kit (else -6 dB under the kick)."""
-    ref = gm_kit_levels()
+    """Each piece at the level of the same piece in its General MIDI kit (else -6 dB under the kick)."""
+    ref = gm_kit_levels(snd['ref'])
     kick = ref.get(36, 10 ** (-17 / 20))
     for key in sorted({r['key'] for r in res}):
         group = sorted([r for r in res if r['key'] == key], key=lambda r: r['vel'])
