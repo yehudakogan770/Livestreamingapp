@@ -4090,7 +4090,7 @@ select.keysize {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: min(520px, calc(100vw - 32px));
+  min-width: 0;
 }
 .kvoices__list {
   display: flex;

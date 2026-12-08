@@ -205,7 +205,8 @@ class Biquad {
 interface OscVoice {
   tb: Float32Array;
   f: number;
-  cents: number;
+  /** Fixed detune as a frequency factor. */
+  det: number;
   phase: number;
   gl: number;
   gr: number;
@@ -245,7 +246,7 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
         const [gl, gr] = panGains(pan);
         const lvl = unisonLevel(o) * chordLevel;
         const f = mtof(pitch + o.semi + nn);
-        const v: OscVoice = { tb: table(o.wave, unisonPhase(o.wave, u), f, sr), f, cents: o.cents + uv.cents, phase: 0, gl: gl * lvl, gr: gr * lvl };
+        const v: OscVoice = { tb: table(o.wave, unisonPhase(o.wave, u), f, sr), f, det: Math.pow(2, (o.cents + uv.cents) / 1200), phase: 0, gl: gl * lvl, gr: gr * lvl };
         if (o.fm && o.fm.index > 0) {
           const dev = f * o.fm.ratio;
           v.fm = { tb: table('sine', 0, f * o.fm.ratio, sr), ratio: o.fm.ratio, phase: 0, peak: o.fm.index * dev, sus: o.fm.index * o.fm.sustain * dev, tau: Math.max(o.fm.decay, 0.005) / 4 };
@@ -257,7 +258,7 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
   }
   if (patch.sub && patch.sub.level > 0) {
     const f = mtof(pitch - 12 * patch.sub.octave);
-    voices.push({ tb: table(patch.sub.wave, 0, f, sr), f, cents: 0, phase: 0, gl: patch.sub.level, gr: patch.sub.level });
+    voices.push({ tb: table(patch.sub.wave, 0, f, sr), f, det: 1, phase: 0, gl: patch.sub.level, gr: patch.sub.level });
   }
 
   const noiseLevel = (patch.noise?.level ?? 0) + patch.osc.filter((o) => o.wave === 'noise').reduce((a, o) => a + o.level, 0);
@@ -330,7 +331,7 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
     let l = 0;
     let r = 0;
     for (const v of voices) {
-      const det = detFactor * Math.pow(2, v.cents / 1200);
+      const det = detFactor * v.det;
       let freq = v.f * det;
       if (v.fm) {
         const fm = v.fm;

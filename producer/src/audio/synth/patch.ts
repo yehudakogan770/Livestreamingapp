@@ -68,6 +68,8 @@ export interface Osc {
   detune: number;
   /** Stereo spread of the unison voices, 0-1. */
   spread: number;
+  /** Analog drift in cents: each unison voice sits a little off, differently (0 for none). */
+  drift?: number;
   /** Two-operator FM: a sine modulator on this oscillator's frequency. */
   fm?: FmMod;
   /** Pulse width modulation (saw oscillators only). */
@@ -145,11 +147,18 @@ export interface Patch {
   glide: number;
   /** One note at a time (a new note cuts the one before). */
   mono: boolean;
-  /** Effect in front of the track's channel (the engine's chorus, room, or tempo delay). */
-  fx?: 'chorus' | 'room' | 'delay';
+  /** The preset's own effect, in front of the track's channel (see fx.ts). */
+  fx?: SynthFx;
   /** Output gain (set when the library is made, so every preset sits at the bank's level). */
   gain: number;
 }
+
+/**
+ * A preset's own effect: the engine's chorus or room, or the synth's tempo
+ * delay, hall, chorus with hall ("wide") or delay with hall ("space").
+ */
+export type SynthFx = 'chorus' | 'room' | 'delay' | 'hall' | 'wide' | 'space';
+export const SYNTH_FX: readonly SynthFx[] = ['chorus', 'room', 'delay', 'hall', 'wide', 'space'];
 
 export const DEFAULT_FILTER: Filter = { type: 'lp', slope: 12, cutoff: 20000, res: 0, drive: 0, keytrack: 0, env: 0, vel: 0 };
 
@@ -229,13 +238,18 @@ export function driveAmount(f: Filter): number {
 
 /** Unison voice `i` of `n`: its detune (cents) and pan, spread evenly with the outer voices a little further out. */
 export function unisonVoice(o: Osc, i: number): { cents: number; pan: number } {
-  if (o.unison <= 1) return { cents: 0, pan: 0 };
+  const drift = (o.drift ?? 0) * DRIFT[i % DRIFT.length]!;
+  if (o.unison <= 1) return { cents: drift, pan: 0 };
   const x = (i / (o.unison - 1)) * 2 - 1;
-  const curved = Math.sign(x) * Math.pow(Math.abs(x), 0.85);
-  // Alternate sides so neighbours in pitch sit on opposite sides.
+  // The supersaw curve: the inner voices close together, the outer ones further out.
+  const curved = Math.sign(x) * (0.55 * Math.abs(x) + 0.45 * Math.pow(Math.abs(x), 2.2));
+  // Alternate sides so neighbors in pitch sit on opposite sides.
   const pan = (i % 2 === 0 ? 1 : -1) * Math.abs(x) * o.spread;
-  return { cents: (curved * o.detune) / 2, pan };
+  return { cents: (curved * o.detune) / 2 + drift, pan };
 }
+
+/** Fixed offsets (-1..1) for analog drift, a different one per unison voice. */
+const DRIFT = [0.31, -0.74, 0.92, -0.18, -0.55, 0.67, -0.95];
 
 /** Each unison voice's level, so a wider stack keeps about the same loudness. */
 export function unisonLevel(o: Osc): number {
