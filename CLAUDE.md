@@ -49,6 +49,11 @@ Lumora is a free family of production apps, all in this one repo
   teammates don't need an approved Lumora account.
 - **Everything stays free** for users (stay on free tiers: Supabase free plan
   is kept awake by `.github/workflows/keep-awake.yml`).
+- **Lumora Producer: computers, laptops and tablets come first** (the Windows
+  desktop app and the web app on a computer/tablet). Phones are extra: they
+  must work, but never shape the main layout. On a phone, playing the piano
+  keys is for the phone held sideways (bigger keys); held upright it shows a
+  short "turn your phone sideways" hint instead of tiny keys.
 - **Works offline** for the basic system; internet only for features that need it.
 - **Owner communication:** give a **% progress** in every update. Don't ask
   questions unless it's a big decision — otherwise decide and keep building.

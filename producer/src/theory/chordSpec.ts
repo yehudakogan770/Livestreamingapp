@@ -433,7 +433,10 @@ export function toneNames(chord: Chord): string[] {
 export const ALL_CHORDS: { title: string; suffixes: string[] }[] = [
   { title: 'Major', suffixes: ['', '6', '6/9', 'maj7', 'maj9', 'maj11', 'maj13', 'maj7#11', 'maj9#11', 'add9', 'add2', 'add4', 'add11', '5'] },
   { title: 'Minor', suffixes: ['m', 'm6', 'm6/9', 'm7', 'm9', 'm11', 'm13', 'madd9', 'm(maj7)', 'm(maj9)', 'm7b9', 'm7#5'] },
-  { title: 'Dominant', suffixes: ['7', '9', '11', '13', '7b5', '7#5', '7b9', '7#9', '7#11', '7b13', '9b5', '9#5', '9#11', '13b9', '13#11', '7b9#9', '7b9b13', '7alt'] },
+  {
+    title: 'Dominant',
+    suffixes: ['7', '9', '11', '13', '7b5', '7#5', '7b9', '7#9', '7#11', '7b13', '9b5', '9#5', '9#11', '13b9', '13#11', '7b9#9', '7b9b13', '7alt'],
+  },
   { title: 'Suspended', suffixes: ['sus2', 'sus4', '7sus4', '9sus4', '13sus4', '7sus2', '7(no3)'] },
   { title: 'Dim / Aug', suffixes: ['dim', 'dim7', 'm7b5', 'm9b5', 'aug', 'aug7', 'augmaj7', 'aug9'] },
 ];
