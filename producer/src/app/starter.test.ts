@@ -192,7 +192,15 @@ describe('starting styles', () => {
     }
   });
 
-  it('uses recorded sounds the bank has (never the optional Pro pack) and an arranger mix', () => {
+  it('plays the acoustic genres on the Pro sounds, and the Middle Eastern style on the Darbuka Kit', () => {
+    for (const id of ['pop', 'ballad', 'swing', 'bossa', 'waltz', 'tango', 'salsa', 'march', 'freylekhs']) {
+      expect(Object.values(GENRE_SOUNDS[id]!).filter((v) => v.startsWith('s-pro-')).length, id).toBeGreaterThanOrEqual(3);
+    }
+    expect(GENRE_SOUNDS.maqsum!.rhythm1).toBe('s-pro-kit-darbuka');
+    expect(GENRE_SOUNDS.house!.rhythm1).toBe('s-kit-edm');
+  });
+
+  it('uses recorded sounds the bank has (the Pro pack for the acoustic genres) and an arranger mix', () => {
     const ids = new Set(SAMPLED.map((x) => x.id));
     for (const g of GENRES) {
       expect(Object.keys(GENRE_SOUNDS[g.id]!).sort()).toEqual([...PARTS].sort());
@@ -200,7 +208,6 @@ describe('starting styles', () => {
       const at = (p: PartId) => s.tracks.find((t) => t.part === p)!;
       for (const t of s.tracks) {
         expect(ids.has(t.voice), `${g.id} ${t.voice}`).toBe(true);
-        expect(t.voice.startsWith('s-pro-'), `${g.id} ${t.voice}`).toBe(false);
         expect(t.volume).toBeGreaterThan(0);
         expect(t.volume).toBeLessThanOrEqual(1);
         expect(Math.abs(t.pan)).toBeLessThanOrEqual(0.6);

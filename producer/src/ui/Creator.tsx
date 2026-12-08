@@ -59,6 +59,7 @@ import { SoundPicker, soundName, useSoundName } from './SoundPicker';
 import { startRecording, stopAll, usePosition } from './TopBar';
 import { useTouch } from './layout';
 import { useDialog } from './Dialog';
+import { Keyboard as KeysIcon } from './icons';
 import { KeyBed, KeySizeChoice, OctaveShift, keysFrom, shiftWhites, useKeySize, whitesThatFit, type KeySize } from './Keyboard';
 
 function media(q: string) {
@@ -220,9 +221,16 @@ export function Creator() {
       <div className="kb__panel">
         {!phone && <StyleButtons style={style} />}
         <Screen style={style} />
-        {phone && <StyleButtons style={style} keys={{ shown: keys, toggle: toggleKeys }} />}
+        {phone && <StyleButtons style={style} keys={sideways ? { shown: keys, toggle: toggleKeys } : undefined} />}
       </div>
-      {showKeys && <Keys />}
+      {showKeys ? (
+        <Keys onHide={phone && !sideways ? toggleKeys : undefined} />
+      ) : sideways ? null : (
+        <button className="kb__showkeys" onClick={toggleKeys}>
+          <KeysIcon />
+          Show the keys
+        </button>
+      )}
     </div>
   );
 }
@@ -232,6 +240,7 @@ function Lamp({ on, color = 'green', blink = false }: { on: boolean; color?: 'gr
   return <span className="lamp" data-on={on} data-color={color} data-blink={blink} aria-hidden="true" />;
 }
 
+/** `keys`: a phone on its side shows the Keys button with the style buttons. */
 function StyleButtons({ style, keys }: { style: Style; keys?: { shown: boolean; toggle: () => void } }) {
   const { ui } = useApp();
   const pos = usePosition();
@@ -319,6 +328,7 @@ function StyleButtons({ style, keys }: { style: Style; keys?: { shown: boolean; 
               Keys
             </button>
           )}
+
         </div>
       </div>
     </div>
@@ -2304,7 +2314,7 @@ const BED_KEY_WIDTH: Record<KeySize, number> = { small: 22, medium: 44, large: 6
  * names them), the chord area marked, with octave buttons when they don't
  * all fit (a phone shows one or two octaves, big enough to play).
  */
-function Keys() {
+function Keys({ onHide }: { onHide?: () => void }) {
   const { ui } = useApp();
   const touch = useTouch();
   const phone = useSmall();
@@ -2332,7 +2342,14 @@ function Keys() {
             canLower={!all && start > 24}
             canHigher={!all && top < 108}
           />
-          <KeySizeChoice compact={phone} />
+          <span className="kb__keyright">
+            <KeySizeChoice compact={phone} />
+            {onHide && (
+              <button className="btn kb__hidekeys" onClick={onHide}>
+                Hide
+              </button>
+            )}
+          </span>
         </div>
       )}
       <KeyBed

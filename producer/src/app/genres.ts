@@ -10,10 +10,13 @@
 import type { GenreDef } from './arranger';
 
 // General MIDI drum keys (the keyboard's drum map).
+/** On the Darbuka Kit: K doum, SN tek, RIM ka, SLAP slap, FRAME the large frame drum. */
+const FRAME = 35;
 const K = 36;
 const RIM = 37;
 const SN = 38;
 const CLAP = 39;
+const SLAP = 40;
 const HH = 42;
 const PH = 44;
 const OH = 46;
@@ -68,7 +71,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Modern pop: piano and strummed guitar, strings, a guitar hook and brass in Main D.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-grand', chord2: 's-guitar-steel', pad: 's-strings', phrase1: 's-guitar-clean', phrase2: 's-brass' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-pro-grand', chord2: 's-guitar-steel', pad: 's-pro-strings', phrase1: 's-pro-guitar-clean', phrase2: 's-pro-brass' },
     fills: 'pop',
     drums: [
       [[K, 'X.......X.x.....'], [SN, '....X.......X...'], [HH, 'x.m.x.m.x.m.x.m.']],
@@ -101,7 +104,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'The classic straight eighths of pop rock: piano, picked guitar, strings and a brass line.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-grand', chord2: 's-guitar-clean', pad: 's-strings', phrase1: 's-brass', phrase2: 's-synth-strings1' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-pro-grand', chord2: 's-pro-guitar-clean', pad: 's-pro-strings', phrase1: 's-pro-brass', phrase2: 's-synth-strings1' },
     fills: 'pop',
     drums: [
       [[K, 'X.......X.......'], [SN, '....X.......X...'], [HH, 'x.m.x.m.x.m.x.m.']],
@@ -132,7 +135,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Sixteenth-note hats and muted guitar under electric piano: smooth pop and soft rock.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-ep-tine', chord2: 's-guitar-muted', pad: 's-pad-warm', phrase1: 's-brass', phrase2: 's-sax-alto' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-ep-tine', chord2: 's-guitar-muted', pad: 's-pad-warm', phrase1: 's-pro-brass', phrase2: 's-pro-sax-alto' },
     fills: 'pop',
     humanize: 5,
     drums: [
@@ -163,7 +166,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Power chords, a driving pick bass and a rock organ, with a riff in the top Mains.',
-    sounds: { rhythm1: 's-kit-power', rhythm2: 's-kit-standard', bass: 's-bass-pick', chord1: 's-guitar-overdrive', chord2: 's-organ-rock', pad: 's-synth-strings2', phrase1: 's-guitar-distortion', phrase2: 's-synth-brass3' },
+    sounds: { rhythm1: 's-kit-power', rhythm2: 's-pro-kit', bass: 's-bass-pick', chord1: 's-guitar-overdrive', chord2: 's-organ-rock', pad: 's-synth-strings2', phrase1: 's-guitar-distortion', phrase2: 's-synth-brass3' },
     fills: 'rock',
     humanize: 4,
     drums: [
@@ -191,7 +194,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Boom-chick bass, strummed steel guitar and banjo rolls, with fiddle and slide guitar on top.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-pick', chord1: 's-guitar-steel', chord2: 's-banjo', pad: 's-strings', phrase1: 's-fiddle', phrase2: 's-guitar-hawaiian' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-bass-pick', chord1: 's-guitar-steel', chord2: 's-banjo', pad: 's-pro-strings', phrase1: 's-pro-violin', phrase2: 's-pro-harmonica' },
     fills: 'pop',
     drums: [
       [[K, 'X.......X.......'], [SN, '....x.......x...'], [HH, 'x.x.x.x.x.x.x.x.']],
@@ -206,7 +209,6 @@ export const GENRE_DEFS: GenreDef[] = [
     pad: [null, null, '* - - - | - - - -'],
     phrase1: [null, null, 'E5 G5 A5 - G5 E5 D5 - | C5 D5 E5 - D5 - - -', 'G5 A5 C6 - A5 G5 E5 - | D5 E5 G5 - E5 D5 C5 -'],
     phrase2: [null, null, null, 'E5 - - - G5 - - - | A5 - - - G5 - - -'],
-    double: { phrase1: -12 },
     voicings: { chord1: GUITAR_TRIAD, chord2: [55, 60, 64, 67, 72], pad: PAD_TRIAD },
     strum: { chord1: 11 },
     gate: { chord1: 0.8, chord2: 0.6 },
@@ -221,7 +223,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'A slow pop ballad: piano arpeggios and slow strings, nylon guitar and a violin line.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-fretless', chord1: 's-grand', chord2: 's-guitar-nylon', pad: 's-strings-slow', phrase1: 's-violin-slow', phrase2: 's-horn' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-bass-fretless', chord1: 's-pro-grand', chord2: 's-guitar-nylon', pad: 's-pro-strings', phrase1: 's-pro-violin', phrase2: 's-pro-horn' },
     fills: 'soft',
     humanize: 8,
     drums: [
@@ -237,7 +239,6 @@ export const GENRE_DEFS: GenreDef[] = [
     pad: ['* - - - | - - - -'],
     phrase1: [null, null, 'E5 - - - D5 - C5 - | D5 - - - - - - -', 'G5 - - - E5 - D5 - | C5 - D5 - E5 - - -'],
     phrase2: [null, null, null, 'C5 - - - - - - - | B4 - - - G4 - - -'],
-    double: { phrase1: -12 },
     voicings: { chord1: PIANO_ARP, chord2: GUITAR, pad: PAD },
     strum: { chord2: 22 },
     gate: { chord1: 1.6 },
@@ -251,7 +252,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 6,
     beatUnit: 8,
     about: 'A rolling 6/8 slow ballad: piano arpeggios, slow strings, flute and violin.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-fretless', chord1: 's-grand', chord2: 's-guitar-nylon', pad: 's-strings-slow', phrase1: 's-flute', phrase2: 's-violin-slow' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-bass-fretless', chord1: 's-pro-grand', chord2: 's-guitar-nylon', pad: 's-pro-strings', phrase1: 's-pro-flute', phrase2: 's-pro-violin' },
     fills: 'soft',
     humanize: 8,
     drums: [
@@ -267,7 +268,6 @@ export const GENRE_DEFS: GenreDef[] = [
     pad: ['* - - - - -'],
     phrase1: [null, null, 'E5 - - D5 - C5 | D5 - - - - -', 'G5 - E5 D5 - C5 | E5 - - D5 - -'],
     phrase2: [null, null, null, 'C6 - - - - - | B5 - - G5 - -'],
-    double: { phrase2: -12 },
     voicings: { chord1: PIANO_ARP, chord2: GUITAR, pad: PAD },
     strum: { chord2: 20 },
     gate: { chord1: 1.5 },
@@ -319,7 +319,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Octave bass, chicken-scratch guitar, sixteenth tambourine and sweeping strings.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-guitar-funk', chord2: 's-ep-tine', pad: 's-synth-strings1', phrase1: 's-strings', phrase2: 's-brass' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-guitar-funk', chord2: 's-ep-tine', pad: 's-synth-strings1', phrase1: 's-pro-strings', phrase2: 's-pro-brass' },
     fills: 'pop',
     humanize: 3,
     drums: [
@@ -350,7 +350,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Two-step breaks at 174 with a Reese bass, airy pads and FM keys.',
-    sounds: { rhythm1: 's-kit-edm', rhythm2: 's-kit-standard', bass: 's-edm-reese', chord1: 's-ep-fm', chord2: 's-edm-pluck', pad: 's-edm-airy-pad', phrase1: 's-edm-supersaw', phrase2: 's-strings' },
+    sounds: { rhythm1: 's-kit-edm', rhythm2: 's-kit-standard', bass: 's-edm-reese', chord1: 's-ep-fm', chord2: 's-edm-pluck', pad: 's-edm-airy-pad', phrase1: 's-edm-supersaw', phrase2: 's-pro-strings' },
     fills: 'edm',
     humanize: 2,
     drums: [
@@ -434,7 +434,7 @@ export const GENRE_DEFS: GenreDef[] = [
     swing: 0.6,
     swingGrid: 16,
     about: 'Dusty swung drums, finger bass and Rhodes, with an alto sax line.',
-    sounds: { rhythm1: 's-kit-room', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-ep-tine', chord2: 's-guitar-jazz', pad: 's-strings', phrase1: 's-sax-alto', phrase2: 's-trumpet-muted' },
+    sounds: { rhythm1: 's-kit-room', rhythm2: 's-kit-standard', bass: 's-pro-bass-finger', chord1: 's-ep-tine', chord2: 's-pro-guitar-archtop', pad: 's-pro-strings', phrase1: 's-pro-sax-alto', phrase2: 's-trumpet-muted' },
     fills: 'pop',
     humanize: 7,
     drums: [
@@ -461,7 +461,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Sixteenth-note funk: slap bass, clavinet and scratch guitar, with horn stabs.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-slap', chord1: 's-clav', chord2: 's-guitar-funk', pad: 's-organ-drawbar', phrase1: 's-brass', phrase2: 's-sax-tenor' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-bass-slap', chord1: 's-clav', chord2: 's-guitar-funk', pad: 's-organ-drawbar', phrase1: 's-pro-brass', phrase2: 's-pro-sax-tenor' },
     fills: 'pop',
     humanize: 4,
     drums: [
@@ -489,7 +489,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatUnit: 4,
     swing: 0.67,
     about: 'A rolling 12/8 shuffle: drawbar organ, triplet piano, choir pad, horns and tenor sax.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-organ-drawbar', chord2: 's-grand', pad: 's-choir-aah', phrase1: 's-brass', phrase2: 's-sax-tenor' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-organ-drawbar', chord2: 's-pro-grand', pad: 's-choir-aah', phrase1: 's-pro-brass', phrase2: 's-pro-sax-tenor' },
     fills: 'pop',
     humanize: 6,
     drums: [
@@ -555,7 +555,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Cross-stick bossa with nylon-string comping, Rhodes, flute and vibraphone.',
-    sounds: { rhythm1: 's-kit-jazz', rhythm2: 's-kit-standard', bass: 's-bass-acoustic', chord1: 's-guitar-nylon', chord2: 's-ep-tine', pad: 's-strings', phrase1: 's-flute', phrase2: 's-vibraphone' },
+    sounds: { rhythm1: 's-pro-kit-brush', rhythm2: 's-pro-kit', bass: 's-pro-bass-upright', chord1: 's-guitar-nylon', chord2: 's-ep-tine', pad: 's-pro-strings', phrase1: 's-pro-flute', phrase2: 's-pro-vibraphone' },
     fills: 'soft',
     humanize: 6,
     drums: [
@@ -582,7 +582,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Son clave 2-3: piano montuno in octaves, conga tumbao, anticipated bass and mambo horns.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-bright', chord2: 's-guitar-nylon', pad: 's-strings', phrase1: 's-brass', phrase2: 's-trumpet' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-pro-grand', chord2: 's-guitar-nylon', pad: 's-pro-strings', phrase1: 's-pro-brass', phrase2: 's-pro-trombone' },
     fills: 'latin',
     humanize: 4,
     drums: [
@@ -613,7 +613,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Rumba flamenca strumming with claps and congas: Latin pop with piano, brass and violin.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-guitar-nylon', chord2: 's-grand', pad: 's-strings', phrase1: 's-brass', phrase2: 's-violin' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-guitar-nylon', chord2: 's-pro-grand', pad: 's-pro-strings', phrase1: 's-pro-brass', phrase2: 's-pro-violin' },
     fills: 'latin',
     drums: [
       [[K, 'X..x....X..x....'], [CLAP, '....x.......x...'], [HH, 'x.x.x.x.x.x.x.x.']],
@@ -645,7 +645,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Bongo martillo, guiro and picked requinto guitar over a syncopated bass.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-guitar-nylon', chord2: 's-guitar-steel', pad: 's-strings', phrase1: 's-guitar-12', phrase2: 's-violin' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-guitar-nylon', chord2: 's-guitar-steel', pad: 's-pro-strings', phrase1: 's-guitar-12', phrase2: 's-pro-violin' },
     fills: 'latin',
     drums: [
       [[BGH, 'x.m.x.m.x.m.x.m.'], [BGL, '......x.......x.'], [K, 'x.......x.......']],
@@ -674,7 +674,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Ballroom cha-cha: cowbell and guiro, congas, piano and nylon guitar with a brass line.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-grand', chord2: 's-guitar-nylon', pad: 's-strings', phrase1: 's-brass', phrase2: 's-flute' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-pro-grand', chord2: 's-guitar-nylon', pad: 's-pro-strings', phrase1: 's-pro-brass', phrase2: 's-pro-flute' },
     fills: 'latin',
     drums: [
       [[K, 'X.......X.......'], [RIM, '....x.......x.x.'], [CB, 'x...x...x...x...']],
@@ -704,7 +704,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 3,
     beatUnit: 4,
     about: 'Oom-pah-pah with brushes: piano, pizzicato strings, a violin melody and flute.',
-    sounds: { rhythm1: 's-kit-brush', rhythm2: 's-kit-standard', bass: 's-bass-acoustic', chord1: 's-grand', chord2: 's-strings-pizz', pad: 's-strings', phrase1: 's-violin', phrase2: 's-flute' },
+    sounds: { rhythm1: 's-pro-kit-brush', rhythm2: 's-pro-kit', bass: 's-pro-bass-upright', chord1: 's-pro-grand', chord2: 's-pro-pizz', pad: 's-pro-strings', phrase1: 's-pro-violin', phrase2: 's-pro-flute' },
     fills: 'soft',
     humanize: 7,
     drums: [
@@ -720,7 +720,6 @@ export const GENRE_DEFS: GenreDef[] = [
     pad: ['* - -'],
     phrase1: [null, null, 'E5 - - | G5 - F5 | E5 - D5 | C5 - -', 'G5 - E5 | C6 - B5 | A5 - G5 | E5 - D5'],
     phrase2: [null, null, null, 'C6 - - | - - - | B5 - - | G5 - -'],
-    double: { phrase1: -12 },
     voicings: { chord1: PIANO_HI, chord2: [60, 64, 67, 72], pad: PAD_TRIAD },
     gate: { chord1: 0.6, chord2: 0.5 },
   },
@@ -732,7 +731,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Staccato ballroom tango: bandoneon, marcato piano on the habanera, violin and cello.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-acoustic', chord1: 's-bandoneon', chord2: 's-grand', pad: 's-strings', phrase1: 's-violin', phrase2: 's-cello' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-upright', chord1: 's-bandoneon', chord2: 's-pro-grand', pad: 's-pro-strings', phrase1: 's-pro-violin', phrase2: 's-pro-cellos' },
     fills: 'pop',
     humanize: 4,
     drums: [
@@ -748,7 +747,6 @@ export const GENRE_DEFS: GenreDef[] = [
     pad: [null, null, '* - - - | - - - -'],
     phrase1: [null, null, 'E5 - - D5 E5 - F5 - | G5 - - - . . . .', 'G5 - - F#5 G5 - A5 - | B5 - C6 - B5 - G5 -'],
     phrase2: [null, null, null, 'C4 - - - B3 - - - | A3 - - - G3 - - -'],
-    double: { phrase1: -12 },
     voicings: { chord1: PIANO_HI, chord2: PIANO, pad: PAD_TRIAD },
     gate: { chord1: 0.4, chord2: 0.5, bass: 0.6 },
   },
@@ -763,7 +761,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatUnit: 4,
     swing: 0.67,
     about: 'A big-band swing: walking bass, ride and brushes, piano comping, guitar on the beat, sax and brass.',
-    sounds: { rhythm1: 's-kit-jazz', rhythm2: 's-kit-brush', bass: 's-bass-acoustic', chord1: 's-grand', chord2: 's-guitar-jazz', pad: 's-strings', phrase1: 's-sax-tenor', phrase2: 's-brass' },
+    sounds: { rhythm1: 's-kit-jazz', rhythm2: 's-pro-kit-brush', bass: 's-pro-bass-upright', chord1: 's-pro-grand', chord2: 's-pro-guitar-archtop', pad: 's-pro-strings', phrase1: 's-pro-sax-tenor', phrase2: 's-pro-brass' },
     fills: 'jazz',
     humanize: 8,
     drums: [
@@ -793,7 +791,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'The 3+3+2 dance beat: oom-pah accordion, nylon guitar, a violin melody and clarinet.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-acoustic', chord1: 's-accordion', chord2: 's-guitar-nylon', pad: 's-strings', phrase1: 's-violin', phrase2: 's-clarinet' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit-darbuka', bass: 's-pro-bass-upright', chord1: 's-accordion', chord2: 's-guitar-nylon', pad: 's-pro-strings', phrase1: 's-pro-violin', phrase2: 's-pro-clarinet' },
     fills: 'pop',
     drums: [
       [[K, 'X.....X.....X...'], [SN, '....x.......x...'], [HH, 'x.m.x.m.x.m.x.m.']],
@@ -808,7 +806,6 @@ export const GENRE_DEFS: GenreDef[] = [
     pad: [null, null, '* - - - | - - - -'],
     phrase1: [null, null, 'C5 Db5 E5 F5 G5 - F5 E5 | F5 E5 Db5 - C5 - - -', 'G5 Ab5 G5 F5 E5 F5 G5 - | F5 E5 Db5 E5 C5 - - -'],
     phrase2: [null, null, null, '. . . . . . E5+G5 . | . . . . F5+Ab5 . E5+G5 .'],
-    double: { phrase1: -12 },
     voicings: { chord1: TRIAD, chord2: GUITAR_TRIAD, pad: PAD_TRIAD },
     gate: { chord1: 0.55, chord2: 0.8 },
   },
@@ -820,7 +817,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'A lively bulgar-style 3+3+2 dance: accordion and piano, a clarinet line in the freygish mode, trumpet answers.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-acoustic', chord1: 's-accordion', chord2: 's-grand', pad: 's-strings', phrase1: 's-clarinet', phrase2: 's-trumpet' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit-darbuka', bass: 's-pro-bass-upright', chord1: 's-accordion', chord2: 's-pro-grand', pad: 's-pro-strings', phrase1: 's-pro-clarinet', phrase2: 's-pro-trumpet' },
     fills: 'pop',
     drums: [
       [[K, 'X.......X.......'], [SN, '......x.....x...'], [HH, 'x.x.x.x.x.x.x.x.']],
@@ -845,15 +842,15 @@ export const GENRE_DEFS: GenreDef[] = [
     tempo: 100,
     beatsPerBar: 4,
     beatUnit: 4,
-    about: 'The maqsum (dum-tek-tek-dum-tek) on hand drums, with tambourine, accordion and a violin line in the hijaz mode.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-accordion', chord2: 's-guitar-nylon', pad: 's-strings', phrase1: 's-violin', phrase2: 's-flute' },
-    fills: 'darbuka',
+    about: 'The maqsum (dum-tek-tek-dum-tek) on darbuka and frame drum, with tambourine, accordion and a violin line in the hijaz mode.',
+    sounds: { rhythm1: 's-pro-kit-darbuka', rhythm2: 's-pro-kit-darbuka', bass: 's-pro-bass-finger', chord1: 's-accordion', chord2: 's-guitar-nylon', pad: 's-pro-strings', phrase1: 's-pro-violin', phrase2: 's-pro-flute' },
+    fills: 'doumbek',
     humanize: 5,
     drums: [
-      [[CGL, 'X.......X.......'], [K, 'm.......m.......'], [BGH, '..x...x.....x...']],
-      [[CGL, 'X.......X.......'], [K, 'm.......m.......'], [BGH, '..x...x.....x...'], [BGL, '...o.....o...o..']],
-      [[CGL, 'X.......X.......'], [K, 'm.......m.......'], [BGH, '..x...x.....x...'], [BGL, '...o.....o...o..'], [CGH, '.o.o.o.o.o.o.o.o']],
-      [[CGL, 'X.X.....X.......'], [K, 'm.m.....m.......'], [BGH, '..x...x.....x.x.'], [BGL, '...o.....o...o..'], [CGH, '.o.o.o.o.o.o.o.o']],
+      [[K, 'X.......X.......'], [SN, '..x...x.....x...']],
+      [[K, 'X.......X.......'], [SN, '..x...x.....x...'], [RIM, '...o.....o.....o']],
+      [[K, 'X.......X.......'], [SN, '..x...x.....x...'], [RIM, '.o.o.o.o.o.o.o.o'], [FRAME, 'm.......m.......']],
+      [[K, 'X.X.....X.......'], [SN, '..x...x.....x.x.'], [RIM, '.o.o.o.o.o.o.o.o'], [FRAME, 'm.m.....m.......'], [SLAP, '....x.......']],
     ],
     perc: [[[TB, 'x...x...x...x...']], [[TB, 'x.m.x.m.x.m.x.m.']], [[TB, 'x.m.x.m.x.m.x.m.'], [CLAP, '....x.......x...']], [[TB, 'xmomxmomxmomxmom'], [CLAP, '....x.......x...'], [TRO, '..x...x...x...x.']]],
     bass: ['C2 - - - C2 - - -', 'C2 - - G1 C2 - G1 -', null, 'C2 - - G1 C2 - Bb1 -'].map((x) => x ?? undefined),
@@ -862,7 +859,6 @@ export const GENRE_DEFS: GenreDef[] = [
     pad: [null, null, '* - - - | - - - -'],
     phrase1: [null, null, 'C5 Db5 E5 F5 G5 - F5 E5 | F5 E5 Db5 E5 C5 - - -', 'G5 Ab5 Bb5 Ab5 G5 F5 E5 F5 | G5 - F5 E5 Db5 - C5 -'],
     phrase2: [null, null, null, 'C6 - - - - - Db6 C6 | Bb5 - - - G5 - - -'],
-    double: { phrase1: -12 },
     voicings: { chord1: TRIAD, chord2: GUITAR_TRIAD, pad: PAD_TRIAD },
     gate: { chord1: 0.5, chord2: 0.5 },
     mix: { rhythm1: { pan: 0 }, rhythm2: { pan: 0.25 } },
@@ -877,7 +873,7 @@ export const GENRE_DEFS: GenreDef[] = [
     swing: 0.58,
     swingGrid: 16,
     about: 'One drop to steppers: off-beat guitar skank, organ bubble, a melodic bass and horns.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-guitar-clean', chord2: 's-organ-drawbar', pad: 's-pad-warm', phrase1: 's-brass', phrase2: 's-trombone' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-pro-guitar-clean', chord2: 's-organ-drawbar', pad: 's-pad-warm', phrase1: 's-pro-brass', phrase2: 's-pro-trombone' },
     fills: 'pop',
     humanize: 6,
     drums: [
@@ -904,7 +900,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatsPerBar: 4,
     beatUnit: 4,
     about: 'Highlife guitar picking, shaker and congas, a bell pattern, horns and marimba.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-bass-finger', chord1: 's-guitar-clean', chord2: 's-ep-tine', pad: 's-pad-warm', phrase1: 's-brass', phrase2: 's-marimba' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-bass-finger', chord1: 's-pro-guitar-clean', chord2: 's-ep-tine', pad: 's-pad-warm', phrase1: 's-pro-brass', phrase2: 's-pro-marimba' },
     fills: 'darbuka',
     humanize: 5,
     drums: [
@@ -939,7 +935,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatUnit: 4,
     mainBars: [8, 8, 8, 8],
     about: 'A brass-band march in 2/4: tuba, off-beat brass, horns, a trumpet melody and piccolo.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-orchestra', bass: 's-tuba', chord1: 's-brass', chord2: 's-horn', pad: 's-strings', phrase1: 's-trumpet', phrase2: 's-piccolo' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-kit-orchestra', bass: 's-pro-tuba', chord1: 's-pro-brass', chord2: 's-pro-horn', pad: 's-pro-strings', phrase1: 's-pro-trumpet', phrase2: 's-piccolo' },
     fills: 'march',
     humanize: 3,
     drums: [
@@ -968,7 +964,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatUnit: 4,
     mainBars: [8, 8, 8, 8],
     about: 'Oom-pah polka in 2/4: tuba, accordion off-beats, guitar chops, clarinet and trumpet.',
-    sounds: { rhythm1: 's-kit-standard', rhythm2: 's-kit-standard', bass: 's-tuba', chord1: 's-accordion', chord2: 's-guitar-steel', pad: 's-strings', phrase1: 's-clarinet', phrase2: 's-trumpet' },
+    sounds: { rhythm1: 's-pro-kit', rhythm2: 's-pro-kit', bass: 's-pro-tuba', chord1: 's-accordion', chord2: 's-guitar-steel', pad: 's-pro-strings', phrase1: 's-pro-clarinet', phrase2: 's-pro-trumpet' },
     fills: 'pop',
     drums: [
       [[K, 'X...x...'], [SN, '..x...x.']],

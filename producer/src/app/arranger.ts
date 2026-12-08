@@ -15,7 +15,7 @@ import { STRAIGHT, dedupe, drumNotes, fitInside, lineNotes, offset, seeded } fro
 export type Levels<T> = readonly (T | null | undefined)[];
 
 /** How a kind of music's fills are played. */
-export type FillKind = 'pop' | 'rock' | 'soft' | 'edm' | 'trap' | 'latin' | 'jazz' | 'march' | 'darbuka';
+export type FillKind = 'pop' | 'rock' | 'soft' | 'edm' | 'trap' | 'latin' | 'jazz' | 'march' | 'darbuka' | 'doumbek';
 
 export interface PartMix {
   volume: number;
@@ -201,9 +201,10 @@ function fillDrums(c: Ctx, level: number, from: number, rnd: () => number): Note
     return out;
   }
 
-  // Toms (kit), timbales (Latin), hand drums (darbuka), softer toms (ballads).
+  // Toms (kit), timbales (Latin), hand drums (darbuka on a drum kit), darbuka strokes (the Darbuka Kit:
+  // tek, ka, slap and doum on the snare, side stick, E1 and kick keys), softer toms (ballads).
   const voices =
-    kind === 'latin' ? [65, 65, 66, 66] : kind === 'darbuka' ? [60, 63, 61, 64] : TOMS;
+    kind === 'latin' ? [65, 65, 66, 66] : kind === 'darbuka' ? [60, 63, 61, 64] : kind === 'doumbek' ? [38, 37, 40, 36] : TOMS;
   const lead = kind === 'latin' ? 65 : kind === 'darbuka' ? 63 : SNARE;
   const soft = kind === 'soft' ? 0.72 : 1;
   const pts: number[] = [];
@@ -239,6 +240,7 @@ function turnaround(c: Ctx, level: number, barStart: number): Note[] {
   if (kind === 'jazz') return [n(SNARE, t0 + (2 * c.beatT) / 3, level >= 2 ? 84 : 60)];
   if (kind === 'latin') return level >= 2 ? [n(65, t0 + 2 * s, 84), n(66, t0 + 3 * s, 100)] : [n(65, t0 + 3 * s, 80)];
   if (kind === 'darbuka') return [n(63, t0 + 2 * s, 70), n(60, t0 + 3 * s, 88)];
+  if (kind === 'doumbek') return [n(37, t0 + 2 * s, 70), n(SNARE, t0 + 3 * s, 92)];
   const soft = kind === 'soft' ? 0.75 : 1;
   return level >= 2
     ? [n(SNARE, t0 + 2 * s, Math.round(70 * soft)), n(TOMS[1]!, t0 + 3 * s, Math.round(96 * soft))]

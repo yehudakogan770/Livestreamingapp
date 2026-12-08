@@ -3107,8 +3107,8 @@ select.keysize {
 .kb[data-phone='true'] .kb__style {
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 6px 10px;
-  padding: 8px;
+  gap: 6px 8px;
+  padding: 6px;
   overflow: visible;
 }
 .kb[data-phone='true'] .kb__group {
@@ -3121,7 +3121,7 @@ select.keysize {
   font-size: 12px;
 }
 .kb[data-phone='true'] .kb__btn--start {
-  width: 70px;
+  width: 52px;
 }
 .kb[data-phone='true'] .kb__keys {
   padding: 0 8px 8px;
@@ -3336,9 +3336,6 @@ select.keysize {
 .kb[data-phone='true'] .keys__oct {
   width: 44px;
 }
-.kb[data-phone='true'][data-keys='false'] {
-  grid-template-rows: minmax(0, 1fr);
-}
 
 /* A phone on its side: the style buttons on the left, the screen beside them
    with its tabs down the left as on the keyboard, the keys behind Keys. */
@@ -3346,7 +3343,7 @@ select.keysize {
   grid-template-rows: minmax(0, 1fr) minmax(150px, 46%);
 }
 .kb[data-sideways='true'] .kb__panel {
-  grid-template-columns: 214px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
 }
@@ -3365,7 +3362,10 @@ select.keysize {
   padding-top: 12px;
 }
 .kb[data-sideways='true'] .kb__btn--start {
-  width: 62px;
+  width: 54px;
+}
+.kb[data-sideways='true'][data-keys='false'] {
+  grid-template-rows: minmax(0, 1fr);
 }
 .kb[data-sideways='true'] .kb__screen .sc {
   grid-template-columns: 104px minmax(0, 1fr);
@@ -3390,4 +3390,34 @@ select.keysize {
   border-right: 0;
   border-bottom: 1px solid var(--sc-line);
   text-align: left;
+}
+/* The keys put away: one bar brings them back; Hide (above the keys) puts them away. */
+.kb__showkeys {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  margin: 0 8px max(8px, env(safe-area-inset-bottom));
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.kb__showkeys svg {
+  width: 18px;
+  height: 18px;
+}
+.kb[data-keys='false'] {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.kb__keyright {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.kb[data-phone='true'] .kb__hidekeys {
+  height: 40px;
 }
