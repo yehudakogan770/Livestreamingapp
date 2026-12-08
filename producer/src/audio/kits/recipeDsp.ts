@@ -4,22 +4,8 @@
 // keyboard export and the checks); recipeDsp.test.ts compares the two.
 
 export const SR = 44100;
-const RR_SEMIS = [0, 0.12, -0.1];
+const RR_SEMIS = [0, 0.07, -0.06];
 const RR_DB = [0, -0.3, 0.2];
-const RR_TILT = [0, -1.5, 1.2];
-/** Value of a curve given at velocities 0.1, 0.2 ... 1 at velocity v (straight lines between, flat outside). */
-function curve(c: number[], v: number): number {
-  const x = v * 10 - 1;
-  if (x <= 0) return c[0] ?? 0;
-  if (x >= c.length - 1) return c[c.length - 1] ?? 0;
-  const i = Math.floor(x);
-  const f = x - i;
-  return c[i]! * (1 - f) + c[i + 1]! * f;
-}
-
-/** The attack edge: the band over EDGE_HZ, in the first few milliseconds (time constant EDGE_S). */
-const EDGE_HZ = 2000;
-const EDGE_S = 0.005;
 const ROOM_MS = [7.1, 11.3, 17.9, 23.7, 31.1, 41.3, 53.9, 67.1, 83.3, 101.9];
 
 /** One layer of a recipe: [source index, gain dB, semitones, delay ms, velocity sensitivity]. */
@@ -39,12 +25,6 @@ export interface Recipe {
   dv?: number;
   tr?: number;
   tv?: number;
-  /** Attack edge: the high band (over 2 kHz) of the first milliseconds, more on hard hits (+ at·(v−0.5), at least −0.9). */
-  at?: number;
-  /** The velocity shelf's own curve: dB added at velocities 0.1, 0.2 ... 1 (straight lines between). */
-  hc?: number[];
-  /** The attack edge's own velocity curve: edge added at velocities 0.1, 0.2 ... 1 (straight lines between). */
-  ae?: number[];
   a?: number;
   h?: number;
   d?: number;
@@ -120,32 +100,12 @@ function filter(y: Float64Array, [b0, b1, b2, a1, a2]: [number, number, number, 
 }
 
 /** A one-pole follower of |x| (time constant `tau` seconds). */
-/** Samples of the peak hold of the envelope followers: 12 ms, longer than half a period of a 50 Hz kick. */
-const HOLD = 2 * Math.round(0.006 * SR) + 1;
-
-/** The peak of |y| over the last HOLD samples (so the followers ride the level, not each wave). */
-function peakHold(y: Float64Array): Float64Array {
-  const out = new Float64Array(y.length);
-  const q = new Int32Array(y.length);
-  let head = 0;
-  let tail = 0;
-  for (let i = 0; i < y.length; i++) {
-    const a = Math.abs(y[i]!);
-    while (tail > head && Math.abs(y[q[tail - 1]!]!) <= a) tail--;
-    q[tail++] = i;
-    if (q[head]! <= i - HOLD) head++;
-    out[i] = Math.abs(y[q[head]!]!);
-  }
-  return out;
-}
-
-/** A one-pole follower (time constant `tau` s) of the held peak of |y|. */
-function follow(held: Float64Array, tau: number): Float64Array {
+function follow(y: Float64Array, tau: number): Float64Array {
   const c = 1 - Math.exp(-1 / (tau * SR));
-  const e = new Float64Array(held.length);
+  const e = new Float64Array(y.length);
   let s = 0;
-  for (let i = 0; i < held.length; i++) {
-    s += c * (held[i]! - s);
+  for (let i = 0; i < y.length; i++) {
+    s += c * (Math.abs(y[i]!) - s);
     e[i] = s;
   }
   return e;
@@ -190,8 +150,7 @@ export function recipeFiles(r: Recipe, sources: PoolSource[], v: number, rr: num
  */
 export function renderRecipe(r: Recipe, v: number, rr: number, sources: PoolSource[], load: (file: string) => Float32Array | undefined): Float32Array {
   v = Math.min(1, Math.max(0, v));
-  // Round robins of a single recording differ a little too (as a drummer's hits do): pitch, level and
-  // brightness (RR_TILT, dB on the velocity shelf).
+  // Round robins of a single recording differ a little too (as a drummer's hits do): pitch and level.
   const hum = RR_SEMIS[rr % 3]!;
   const parts: { d: number; y: Float32Array; rate: number; k: number; len: number }[] = [];
   for (const [s, gain, semis, delay, vs] of r.l) {
@@ -232,60 +191,29 @@ export function renderRecipe(r: Recipe, v: number, rr: number, sources: PoolSour
   }
   if ((r.hp ?? 0) > 0) filter(y, biquad('hp', r.hp!, Math.SQRT1_2));
   if ((r.lp ?? 0) > 0) filter(y, biquad('lp', Math.min(r.lp! * Math.pow(2, -(r.lv ?? 0) * (1 - v)), SR * 0.45), Math.SQRT1_2));
-  if (r.hs) filter(y, biquad('hs', r.hs[0], Math.SQRT1_2, r.hs[1] * (v - 0.6) + RR_TILT[rr % 3]! + (r.hc ? curve(r.hc, v) : 0)));
+  if (r.hs) filter(y, biquad('hs', r.hs[0], Math.SQRT1_2, r.hs[1] * (v - 0.6)));
   if (r.eq) filter(y, biquad('peak', r.eq[0], r.eq[2], r.eq[1]));
   const k = (r.dr ?? 0) + (r.dv ?? 0) * v;
   if (k > 0.001) for (let i = 0; i < n; i++) y[i] = Math.tanh(k * y[i]!) / k;
   const a = (r.tr ?? 0) + (r.tv ?? 0) * (v - 0.5);
   if (Math.abs(a) > 0.001) {
-    const held = peakHold(y);
-    const fast = follow(held, 0.0005);
-    const slow = follow(held, 0.015);
+    const fast = follow(y, 0.0005);
+    const slow = follow(y, 0.015);
     for (let i = 0; i < n; i++) y[i]! *= Math.pow(Math.min(4, Math.max(0.25, (fast[i]! + 1e-5) / (slow[i]! + 1e-5))), a);
-  }
-  if ((r.at ?? 0) !== 0 || r.ae) {
-    // The stick's edge: a hard hit has more of the high band in its first milliseconds, a soft one less
-    // (plus the key's own velocity curve, ae, where its recordings need it).
-    const ka = Math.max(-0.9, (r.at ?? 0) * (v - 0.5) + (r.ae ? curve(r.ae, v) : 0));
-    const c = 1 - Math.exp((-2 * Math.PI * EDGE_HZ) / SR);
-    // From the hit's onset (its first sample at a tenth of the peak of its first 200 ms)
-    const head = Math.min(n, Math.round(0.2 * SR));
-    let mx = 0;
-    for (let i = 0; i < head; i++) mx = Math.max(mx, Math.abs(y[i]!));
-    let on = 0;
-    while (on < head && Math.abs(y[on]!) < 0.1 * mx) on++;
-    if (on >= head) on = 0;
-    let lp = 0;
-    const k = Math.exp(-1 / (EDGE_S * SR));
-    let w = 1;
-    for (let i = 0; i < n; i++) {
-      lp += c * (y[i]! - lp);
-      if (w < 1e-12) continue;
-      y[i]! += ka * (y[i]! - lp) * w;
-      if (i >= on) w *= k;
-    }
   }
   const att = (r.a ?? 0) / 1000;
   const d = (r.d ?? 0) * (1 + (r.dk ?? 0) * (v - 0.5));
   const h = r.h ?? 0;
   if (att > 0 || d > 0) {
-    // The decay by a factor per sample once the hold is over (the same curve as exp(-(t - h) / d))
-    const k = d > 0 ? Math.exp(-1 / (d * SR)) : 1;
-    let fall = 1;
-    let falling = false;
     for (let i = 0; i < n; i++) {
       const t = i / SR;
       let e = att > 0 ? Math.min(1, t / att) : 1;
-      if (d > 0 && t > h) {
-        fall = falling ? fall * k : Math.exp(-(t - h) / d);
-        falling = true;
-        e *= fall;
-      }
+      if (d > 0) e *= Math.exp(-Math.max(t - h, 0) / d);
       y[i]! *= e;
     }
   }
   if ((r.cp ?? 0) > 0) {
-    const e = follow(peakHold(y), 0.005);
+    const e = follow(y, 0.005);
     let mx = 0;
     for (let i = 0; i < n; i++) if (e[i]! > mx) mx = e[i]!;
     const thr = 0.3 * mx + 1e-12;

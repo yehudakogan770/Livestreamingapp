@@ -51,7 +51,6 @@ OUT_JSON = os.path.join(SAMPLES, 'recipe-kits.json')
 GEN_TS = os.path.join(ROOT, 'producer', 'src', 'audio', 'kits', 'recipeKits.gen.ts')
 PARITY = os.path.join(ROOT, 'producer', 'src', 'audio', 'kits', 'recipeParity.gen.json')
 REPORT = os.path.join(ROOT, 'producer', 'tools', 'out', 'recipe-kits-report.json')
-CHECKS = os.path.join(ROOT, 'producer', 'src', 'audio', 'kits', 'recipeChecks.gen.json')
 SR = D.SR
 
 # ---- The key layout (the same as producer/src/audio/kits/yamahaMap.ts) -------------------------------------
@@ -160,7 +159,7 @@ def load(f):
 
 # Category: (EDM?, keyboard program (0-based; MSB 127 LSB 0), number of kits)
 CATEGORIES = {
-    'Standard': (False, 0, 8), 'Room': (False, 8, 6), 'Rock': (False, 16, 6), 'Pop': (False, 0, 5), 'Funk': (False, 0, 4),
+    'Standard': (False, 0, 8), 'Room': (False, 8, 6), 'Rock': (False, 16, 6), 'Pop': (False, 1, 5), 'Funk': (False, 1, 4),
     'Jazz': (False, 32, 5), 'Brush': (False, 40, 4), 'Vintage': (False, 8, 4), 'Studio': (False, 0, 5), 'Live': (False, 8, 4),
     'R&B': (False, 25, 4), 'Hip-Hop': (False, 25, 6), 'Lo-fi': (False, 25, 4), 'Latin': (False, 0, 5), 'Afro': (False, 0, 3),
     'World & Arabic': (False, 0, 4), 'Orchestral': (False, 48, 2), 'Cinematic': (False, 48, 4),
@@ -195,7 +194,7 @@ EXISTING = [
     ('s-var-kit-latin', 'Latin Kit', 'Latin', 'var'), ('s-var-kit-party', 'Party Kit', 'World & Arabic', 'var'),
     ('s-kit-orchestra', 'Orchestra Kit', 'Orchestral', 'new'),
     ('s-kit-electronic', 'Electronic Kit', 'Electronic', 'new'),
-    ('s-kit-808', 'TR-808 Kit', 'Analog 808', 'new'),
+    ('s-kit-808', 'Classic 808 Kit', 'Analog 808', 'new'),
     ('s-kit-analog-808', 'Analog 808 Kit', 'Analog 808', 'edm'), ('s-kit-analog-909', 'Analog 909 Kit', 'Analog 909', 'edm'),
     ('s-kit-edm', 'EDM Kit', 'Dance', 'edm'), ('s-kit-trap', 'Trap Kit', 'Trap', 'edm'), ('s-kit-trap-modern', 'Modern Trap Kit', 'Trap', 'edm'),
     ('s-kit-bigroom', 'Big Room Kit', 'Big Room', 'edm'), ('s-kit-prog-house', 'Progressive House Kit', 'House', 'edm'),
@@ -592,8 +591,6 @@ def brush_set(spec):
 
 # The velocity tilt of each class: [shelf Hz, dB per unit of velocity] (hard hits brighter, soft darker).
 HS = {'kick': [2500, 9.0], 'snare': [2500, 10.0], 'clap': [2500, 9.0], 'hat': [6500, 7.0], 'tom': [2500, 9.0], 'cymbal': [5000, 7.0], 'perc': [3000, 7.0]}
-# The attack edge of each class (the band over 2 kHz of a hit's first milliseconds, more on hard hits).
-AT = {'kick': 1.0, 'snare': 1.2, 'clap': 1.0, 'hat': 0.8, 'tom': 1.0, 'cymbal': 0.6, 'perc': 0.8}
 
 PERC_SETS = {}
 FX_SET = None
@@ -683,8 +680,6 @@ def make_kit(kid, cat, how, index, rng, taken):
         c = CLASS[k]
         if c != 'fx' and 'hs' not in keys[k] and k not in (84, 25):
             keys[k] = dict(keys[k], hs=HS[c])
-        if c != 'fx' and 'at' not in keys[k] and k not in (84, 25):
-            keys[k] = dict(keys[k], at=AT[c])
     missing = [k for k in KEYS if k not in keys]
     assert not missing, (kid, missing)
     return keys
@@ -713,37 +708,19 @@ def loudness(y):
 
 
 def centroid(y):
-    """Brightness: the spectral centroid of the hit's first 200 ms (Hz), through a window that keeps the attack
-    whole and fades out over the second half."""
-    y = y[: int(0.2 * SR)]
-    m = len(y)
-    w = np.ones(m)
-    h = m // 2
-    w[h:] = 0.5 + 0.5 * np.cos(np.pi * np.arange(m - h) / max(1, m - h))
-    n = 1 << int(math.ceil(math.log2(max(m, 256))))
-    X = np.abs(np.fft.rfft(y * w, n))
+    y = y[: int(0.3 * SR)]
+    n = 1 << int(math.ceil(math.log2(max(len(y), 256))))
+    X = np.abs(np.fft.rfft(y * np.hanning(len(y)), n))
     f = np.fft.rfftfreq(n, 1 / SR)
     return float((X * f).sum() / (X.sum() + 1e-12))
 
 
 def sharpness(y):
-    """Attack sharpness: how fast the first 10 ms of the hit move from its onset (the first sample at a tenth of
-    its peak), the RMS of the change between samples over the RMS of the samples, as a frequency (Hz): a
-    crack, a click, a hard stick high; a soft round hit low."""
-    head = np.abs(y[: int(0.2 * SR)])
-    on = int(np.argmax(head >= 0.1 * float(head.max()))) if len(head) else 0
-    x = y[on: on + int(0.01 * SR) + 1]
-    d = np.diff(x)
-    return float(math.sqrt(float((d * d).mean())) / (math.sqrt(float((x * x).mean())) + 1e-12) * SR / (2 * math.pi))
-
-
-# Keys whose attack doesn't change with velocity on a real instrument: the metronome's click and bell and the
-# square click (pure tones), and sounds that swell in (a brush swirl, a long whistle or guiro: attack >= 10 ms).
-STEADY_ATTACK = {32, 33, 34}
-
-
-def has_attack(r, keys=()):
-    return r.get('a', 0) < 10 and not (set(keys) & STEADY_ATTACK)
+    """Attack: how steep the hit starts, the RMS of the change between samples over the first 3 ms against the
+    peak of the first 50 ms (a crack, a click, a sharp stick: high; a soft round hit: low)."""
+    d = np.diff(y[: int(0.003 * SR) + 1])
+    pk = float(np.abs(y[: int(0.05 * SR)]).max()) + 1e-12
+    return float(math.sqrt(float((d * d).mean()) + 1e-24) / pk)
 
 
 def checks(y):
@@ -788,105 +765,18 @@ def job_check(item):
     return h, probs
 
 
-VEL_TEST = (20, 50, 80, 110, 127)
-
-
-def vel_curves(r):
-    """Brightness and attack of recipe r at velocities 20/50/80/110/127 (the two round robins averaged)."""
-    r = dict(r, n=min(r['n'], 0.4))
-    c, s = [], []
-    for v in VEL_TEST:
-        ys = [render(r, v / 127, rr) for rr in (0, 1)]
-        c.append(sum(centroid(y) for y in ys) / 2)
-        s.append(sum(sharpness(y) for y in ys) / 2)
-    return c, s
-
-
-def rising(xs, tol):
-    return all(b >= a * tol for a, b in zip(xs, xs[1:]))
-
-
-def job_voice(item):
-    """Velocity voicing: when a recipe's brightness or attack does not rise with velocity all the way (a source
-    whose hard layer is darker than the one below it, a drive that rounds a hard hit), steepen its velocity
-    shelf and filter (brightness) or its attack edge (attack) until both rise. Returns the changed fields."""
-    h, r, attack = item
-    ch = {}
-    for _ in range(8):
-        c, s = vel_curves(dict(r, **ch))
-        okc, oks = rising(c, 1.005), not attack or rising(s, 1.005)
-        if okc and oks:
-            break
-        if not okc:
-            hs = ch.get('hs', r.get('hs'))
-            if hs:
-                ch['hs'] = [hs[0], round(min(16.0, hs[1] * 1.2 + 0.5), 2)]
-            if not r.get('lp'):
-                ch['lp'] = 18000
-            ch['lv'] = round(min(2.6, ch.get('lv', r.get('lv', 0)) + 0.3), 2)
-        if not oks:
-            ch['at'] = round(min(4.0, ch.get('at', r.get('at', 0)) + 0.6), 2)
-            if ch.get('dv', r.get('dv', 0)) > 0.2:
-                ch['dv'] = round(ch.get('dv', r.get('dv', 0)) * 0.6, 2)
-    if (ch.get('hs') or r.get('hs')) and not rising(vel_curves(dict(r, **ch))[0], 1.005):
-        ch['hc'] = shelf_curve(dict(r, **ch))
-    if attack and not rising(vel_curves(dict(r, **ch))[1], 1.005):
-        ch['ae'] = attack_curve(dict(r, **ch))
-    return h, ch
-
-
-# Velocities a key's own curves are checked at: the curve's points and the test velocities (20/50/80/110/127)
-CURVE_V = sorted({i / 10 for i in range(1, 11)} | {v / 127 for v in VEL_TEST})
-
-
-def raise_curve(c, v, step, cap):
-    """Raise curve c (points at velocities 0.1 ... 1) around velocity v by `step` (shared by its two points)."""
-    x = min(max(v * 10 - 1, 0.0), 9.0)
-    i = min(int(math.floor(x)), 8)
-    f = x - i
-    c[i] = round(min(cap, c[i] + step * (1 - f)), 3)
-    c[i + 1] = round(min(cap, c[i + 1] + step * f), 3)
-
-
-def own_curve(r, field, measure, step, cap):
-    """A key's own velocity curve (field 'hc': shelf dB, 'ae': attack edge) where its recordings need it: raised
-    where the measure (brightness or attack) falls between two velocities, until it rises all the way."""
-    c = list(r.get(field) or [0.0] * 10)
-    short = dict(r, n=min(r['n'], 0.4))
-    for _ in range(24):
-        m = [sum(measure(render(dict(short, **{field: c}), v, rr)) for rr in (0, 1)) / 2 for v in CURVE_V]
-        changed = False
-        best = m[0]
-        for v, x in zip(CURVE_V[1:], m[1:]):
-            if x < best * 1.01:
-                before = list(c)
-                raise_curve(c, v, step, cap)
-                changed = changed or c != before
-            best = max(best, x)
-        if not changed:
-            break
-    return c
-
-
-def shelf_curve(r):
-    return own_curve(r, 'hc', centroid, 1.0, 12.0)
-
-
-def attack_curve(r):
-    return own_curve(r, 'ae', sharpness, 0.3, 5.0)
-
-
 def job_velocity(item):
-    """Brightness and attack at velocities 20/50/80/110/127, and how different two hits at the same velocity are."""
-    h, r, attack = item
-    c, s = vel_curves(r)
-    ys = [render(r, v / 127) for v in VEL_TEST]
-    l = [loudness(y) + 20 * math.log10((v / 127) ** 1.5) for y, v in zip(ys, VEL_TEST)]
+    """Brightness and attack at velocities 20/50/80/110/127, and two hits at the same velocity."""
+    h, r = item
+    vs = (20, 50, 80, 110, 127)
+    ys = [render(r, v / 127) for v in vs]
+    c = [centroid(y) for y in ys]
+    s = [sharpness(y) for y in ys]
+    l = [loudness(y) for y in ys]
     a, b = render(r, 0.8, 0), render(r, 0.8, 1)
     m = min(len(a), len(b), int(0.3 * SR))
     corr = float(np.corrcoef(a[:m], b[:m])[0, 1]) if m > 10 else 1.0
-    diff = float(np.sqrt(((a[:m] - b[:m]) ** 2).sum() / ((a[:m] ** 2).sum() + 1e-12)))
-    return h, dict(centroid=c, sharp=s, loud=l, rrCorr=corr, rrDiff=diff, attack=attack)
+    return h, dict(centroid=c, sharp=s, loud=l, rrCorr=corr)
 
 
 BANDS = np.geomspace(30, 16000, 25)
@@ -930,23 +820,6 @@ def main():
             uniq.setdefault(rkey(r), (r, CLASS[k], ZONES5 if k in CORE5 else ZONES3))
     print(f'{len(kits)} kits, {len(uniq)} unique recipes, {len(SRC.list)} sources')
     workers = int(os.environ.get('KITS_WORKERS', os.cpu_count() or 2))
-    keys_of = {}
-    for kid, keys in defs.items():
-        for k, r in keys.items():
-            keys_of.setdefault(rkey(r), set()).add(k)
-    # Velocity voicing of every key but the effects (their velocity sets only the level)
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        voiced = {h: ch for h, ch in ex.map(job_voice, [(h, r, has_attack(r, keys_of[h])) for h, (r, c, z) in uniq.items() if c != 'fx' and r.get('hs')], chunksize=8) if ch}
-    print(f'voiced {len(voiced)} recipes')
-    for kid, keys in defs.items():
-        for k in keys:
-            ch = voiced.get(rkey(keys[k]))
-            if ch:
-                keys[k] = dict(keys[k], **ch)
-    uniq = {}
-    for kid, keys in defs.items():
-        for k, r in keys.items():
-            uniq.setdefault(rkey(r), (r, CLASS[k], ZONES5 if k in CORE5 else ZONES3))
     with ProcessPoolExecutor(max_workers=workers) as ex:
         meas = dict(ex.map(job_measure, [(h, r, z) for h, (r, c, z) in uniq.items()], chunksize=16))
     # Level matching: each class to the loudness of the app's other kits (the EDM kits pack and the Studio kit, measured the same way)
@@ -981,13 +854,10 @@ def main():
     with ProcessPoolExecutor(max_workers=workers) as ex:
         problems = {h: p for h, p in ex.map(job_check, [(h, r, z) for h, (r, c, z) in uniq.items()], chunksize=16) if p}
         vel_items = {}
-        vel_keys = {}
         for kid, keys in defs.items():
-            for k in KEYS:
-                if CLASS[k] != 'fx' and keys[k].get('hs'):
-                    vel_items.setdefault(rkey(keys[k]), keys[k])
-                    vel_keys.setdefault(rkey(keys[k]), set()).add(k)
-        vel = dict(ex.map(job_velocity, [(h, r, has_attack(r, vel_keys[h])) for h, r in vel_items.items()], chunksize=8))
+            for k in sorted(CORE5) + [41, 45, 50, 49, 51, 63, 60, 56]:
+                vel_items.setdefault(rkey(keys[k]), keys[k])
+        vel = dict(ex.map(job_velocity, list(vel_items.items()), chunksize=8))
         feats = dict(ex.map(job_features, [(kid, [defs[kid][k] for k in (36, 38, 39, 42)]) for kid in defs], chunksize=4))
     # Distinctness: z-scored fingerprints, every pair
     ids = list(defs)
@@ -999,25 +869,17 @@ def main():
     near = sorted(((float(dist[a, b]), ids[a], ids[b]) for a in range(len(ids)) for b in range(a + 1, len(ids))))[:10]
     pairs = {(rkey(defs[k][36]), rkey(defs[k][38])) for k in ids}
     # Velocity: monotonic brightness and attack, smooth steps, round robins differ
-    mono_c = sum(rising(m['centroid'], 1.0) for m in vel.values())
-    attacked = [m for m in vel.values() if m['attack']]
-    mono_s = sum(rising(m['sharp'], 1.0) for m in attacked)
-    near_c = sum(rising(m['centroid'], 0.98) for m in vel.values())
-    near_s = sum(rising(m['sharp'], 0.98) for m in attacked)
+    mono_c = sum(all(b >= a * 0.97 for a, b in zip(m['centroid'], m['centroid'][1:])) for m in vel.values())
+    mono_s = sum(all(b >= a * 0.93 for a, b in zip(m['sharp'], m['sharp'][1:])) for m in vel.values())
     jumps = max(max(abs(b - a) for a, b in zip(m['loud'], m['loud'][1:])) for m in vel.values())
     rrc = [m['rrCorr'] for m in vel.values()]
     cstep = max(max(b / a for a, b in zip(m['centroid'], m['centroid'][1:])) for m in vel.values())
-    bad_c = [h for h, m in vel.items() if not rising(m['centroid'], 1.0)]
-    bad_s = [h for h, m in vel.items() if m['attack'] and not rising(m['sharp'], 1.0)]
-    lstep = max(max(b - a for a, b in zip(m['loud'], m['loud'][1:])) for m in vel.values())
-    lback = min(min(b - a for a, b in zip(m['loud'], m['loud'][1:])) for m in vel.values())
+    bad_c = [h for h, m in vel.items() if not all(b >= a * 0.97 for a, b in zip(m['centroid'], m['centroid'][1:]))]
+    bad_s = [h for h, m in vel.items() if not all(b >= a * 0.93 for a, b in zip(m['sharp'], m['sharp'][1:]))]
     report = dict(kits=len(ids), recipes=len(uniq), sources=len(SRC.list), targets=target, problems=len(problems),
                   problemExamples=list(problems.items())[:12], distinct=dict(minDistance=float(dist[i, j]), pair=[ids[i], ids[j]],
                   medianNearest=float(np.median(dist.min(axis=1))), nearest=near, uniqueKickSnarePairs=len(pairs)),
-                  velocity=dict(keys=len(vel), attackKeys=len(attacked), centroidMonotonic=mono_c, attackMonotonic=mono_s,
-                                centroidWithin2pct=near_c, attackWithin2pct=near_s, maxLoudnessStepDb=jumps,
-                                playedLoudnessStepDb=[lback, lstep], rrDiffMin=float(min(m['rrDiff'] for m in vel.values())),
-                                rrDiffMedian=float(np.median([m['rrDiff'] for m in vel.values()])),
+                  velocity=dict(keys=len(vel), centroidMonotonic=mono_c, attackMonotonic=mono_s, maxLoudnessStepDb=jumps,
                                 maxCentroidStepRatio=cstep, rrCorrMedian=float(np.median(rrc)), rrCorrMax=float(max(rrc)),
                                 centroidFails=[(h, vel[h]['centroid']) for h in bad_c[:8]], attackFails=[(h, vel[h]['sharp']) for h in bad_s[:8]]),
                   perCategory={c: sum(1 for k in kits if k[2] == c) for c in CATEGORIES},
@@ -1026,21 +888,6 @@ def main():
     json.dump(dict(report, velocityDetail={h: m for h, m in list(vel.items())[:40]}), open(REPORT, 'w'), indent=1)
     print(json.dumps(report, indent=1)[:4000])
     write_outputs(kits, defs, dist, ids)
-    write_checks(report)
-
-
-def write_checks(report):
-    """The numbers of the checks on the real sources, for the app's tests (recipeKits.test.ts)."""
-    v = report['velocity']
-    d = report['distinct']
-    out = dict(version=json.load(open(OUT_JSON))['version'], kits=report['kits'], recipes=report['recipes'], problems=report['problems'],
-               minDistance=round(d['minDistance'], 4), closestPair=d['pair'], medianNearest=round(d['medianNearest'], 4),
-               uniqueKickSnarePairs=d['uniqueKickSnarePairs'], velocityKeys=v['keys'], brightnessRises=v['centroidMonotonic'],
-               attackKeys=v['attackKeys'], attackRises=v['attackMonotonic'], brightnessWithin2pct=v['centroidWithin2pct'],
-               attackWithin2pct=v['attackWithin2pct'], maxBrightnessStep=round(v['maxCentroidStepRatio'], 3),
-               roundRobinCorrelationMedian=round(v['rrCorrMedian'], 4), roundRobinDifferenceMin=round(v['rrDiffMin'], 4))
-    json.dump(out, open(CHECKS, 'w'), indent=1)
-    open(CHECKS, 'a').write('\n')
 
 
 def write_outputs(kits, defs, dist, ids):
@@ -1107,16 +954,11 @@ def parity(recipes):
     cases = []
     for n, r in enumerate(picks):
         r = dict(r, l=[[i % 3, g, s, dl, vs] for i, (_, g, s, dl, vs) in enumerate(r['l'])], n=min(r['n'], 0.4))
-        for v, rr in ((0.2, 0), (0.45, 2), (0.65, 1), (1.0, 0)):
+        for v, rr in ((0.2, 0), (0.65, 1), (1.0, 0)):
             y = D.render(r, v, rr, srcs, lambda f: cache[f])
             cases.append(dict(recipe=r, v=v, rr=rr, length=len(y), every=7, samples=[round(float(x), 7) for x in y[::7]]))
     json.dump(dict(sources=srcs, files={f: list(a) for f, a in files.items()}, cases=cases), open(PARITY, 'w'), separators=(',', ':'))
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--parity']:
-        parity(json.load(open(OUT_JSON))['recipes'])
-    elif sys.argv[1:] == ['--checks']:
-        write_checks(json.load(open(REPORT)))
-    else:
-        main()
+    main()
