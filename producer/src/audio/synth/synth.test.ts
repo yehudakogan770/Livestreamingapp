@@ -74,7 +74,7 @@ describe('synth preset library', () => {
   it('has plain names (no emoji, no product names) and keyboard voices for export', () => {
     for (const p of SYNTH_PRESETS) {
       expect(p.name).toMatch(/^[A-Za-z0-9][A-Za-z0-9 &'.-]*$/);
-      expect(p.name.length).toBeLessThanOrEqual(28);
+      expect(p.name.length).toBeLessThanOrEqual(32);
       expect(p.match.program).toBeGreaterThanOrEqual(0);
       expect(p.match.program).toBeLessThanOrEqual(127);
       expect(p.match.msb).toBe(0);

@@ -284,29 +284,54 @@ function choose(ms: Measured[], target: number): { kept: Measured[]; minDistance
 
 const SAMPLED_NAMES = new Set(SAMPLED.map((s) => s.name.toLowerCase()));
 
+/** Longest name the sound browser shows in full. */
+const NAME_MAX = 26;
+
 function nameOf(m: Measured, used: Set<string>): string {
   const a = ARCHETYPES.get(m.arch)!;
-  let name: string;
-  if (/^0+$/.test(m.code)) name = a.name;
+  const taken = (n: string) => used.has(n.toLowerCase()) || SAMPLED_NAMES.has(n.toLowerCase());
+  const candidates: string[] = [];
+  // No word twice in a row ("Warm Warm Synth Bass", "Orchestra Pad Pad").
+  const once = (n: string) => n.replace(/\b(\w+)( \1\b)+/gi, '$1');
+  if (/^0+$/.test(m.code)) candidates.push(once(a.name));
   else {
-    const seed = hash(m.arch + m.code);
-    const words = variationWords(a.axes, m.code, seed).filter((w) => !a.nouns[0]!.includes(w));
-    const noun = a.nouns[seed % a.nouns.length]!;
-    // Two words at most, and short enough for the sound browser.
-    let w = words.slice(0, 2);
-    name = [...w, noun].join(' ');
-    while (name.length > 26 && w.length > 1) {
-      w = w.slice(0, -1);
-      name = [...w, noun].join(' ');
+    // A few tries with other word choices before a number is added.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const seed = hash(m.arch + m.code + (attempt ? String(attempt) : ''));
+      const noun = a.nouns[seed % a.nouns.length]!;
+      const nounWords = new Set(noun.toLowerCase().split(/\s+/));
+      // No word twice ("Warm Warm Synth Bass").
+      const words = variationWords(a.axes, m.code, seed).filter((w) => !nounWords.has(w.toLowerCase()));
+      // Two words at most, and short enough for the sound browser.
+      let w = words.slice(0, 2);
+      let name = [...w, noun].join(' ');
+      while (name.length > NAME_MAX && w.length > 0) {
+        w = w.slice(0, -1);
+        name = [...w, noun].join(' ');
+      }
+      candidates.push(once(name));
     }
   }
-  let unique = name;
-  for (let i = 2; used.has(unique.toLowerCase()) || SAMPLED_NAMES.has(unique.toLowerCase()); i++) unique = `${name} ${i}`;
+  let unique = candidates.find((c) => !taken(c)) ?? candidates[0]!;
+  for (let i = 2; taken(unique); i++) unique = `${candidates[0]} ${i}`;
   used.add(unique.toLowerCase());
   return unique;
 }
 
+/** SYNTH_RENAME=1: name the catalog's presets again (after a change to nameOf) without measuring. */
+function renameOnly() {
+  const text = readFileSync(OUT, 'utf8');
+  const used = new Set<string>();
+  const out = text.replace(/\[("[^"]+"), ("[^"]+"), "[^"]+", (-?[0-9.]+), ([01])\]/g, (_all, arch: string, code: string, gain: string, f: string) => {
+    const m = { arch: JSON.parse(arch), code: JSON.parse(code), ok: true, gainDb: Number(gain), fp: [] } as Measured;
+    return `[${arch}, ${code}, ${JSON.stringify(nameOf(m, used))}, ${gain}, ${f}]`;
+  });
+  writeFileSync(OUT, out);
+  console.log(`renamed ${used.size} presets`);
+}
+
 async function main() {
+  if (process.env.SYNTH_RENAME) return renameOnly();
   const layers = sampleProvider();
   if (!layers) console.warn('No masters in producer/tools/out/hq: the Brass, Strings and Bass families cannot be leveled.');
   const cands: Candidate[] = [];
