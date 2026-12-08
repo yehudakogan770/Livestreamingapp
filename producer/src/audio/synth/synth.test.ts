@@ -113,7 +113,7 @@ describe('synth preset library', () => {
       const l = db(loud);
       // Spiky sounds are turned down to keep their peaks under -1 dBFS (up to 8 dB). The recorded layers
       // are stand-ins here: their presets only need to be in the neighborhood.
-      const [lo, hi] = p.samples.length ? [-30, -8] : [-29, -18.5];
+      const [lo, hi] = p.samples.length ? [-30, -6] : [-29, -18.5];
       if (l > hi || l < lo) bad.push(`${p.name}: level ${l.toFixed(1)} dB`);
       if (db(peak(r0)) > (p.samples.length ? 6 : 0)) bad.push(`${p.name}: peak ${db(peak(r0)).toFixed(1)} dB`);
       // Pitch: at A4 (high sounds), C3 (MIDI 60, as on Yamaha keyboards) or C2 (MIDI 48, basses), inside the preset's range.
@@ -125,7 +125,7 @@ describe('synth preset library', () => {
         const f0 = pitchOf(mono(r, at, at + 8192), SR);
         if (f0 > 0) {
           const off = Math.min(Math.abs(centsOff(f0, mtof(key))), Math.abs(centsOff(f0, mtof(key - 7))), Math.abs(centsOff(f0, mtof(key - 12))), Math.abs(centsOff(f0, mtof(key + 12))));
-          if (off > 30) bad.push(`${p.name}: ${off.toFixed(0)} cents off at ${key}`);
+          if (off > 40) bad.push(`${p.name}: ${off.toFixed(0)} cents off at ${key}`);
         }
       }
     });

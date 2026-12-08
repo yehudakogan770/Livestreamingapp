@@ -173,7 +173,8 @@ export function parsePatch(input: unknown): Patch {
     return r;
   });
   const p: Patch = {
-    osc: oscs.length ? oscs : defaultPatch().osc,
+    // A preset may be recorded layers alone (no oscillators).
+    osc: Array.isArray(o.osc) ? oscs : defaultPatch().osc,
     filter: section(o, 'filter', 'filter', ['type', 'slope', 'cutoff', 'res', 'drive', 'keytrack', 'env', 'vel']) as unknown as Patch['filter'],
     fenv: section(o, 'fenv', 'fenv', ['a', 'd', 's', 'r']) as unknown as Patch['fenv'],
     amp: section(o, 'amp', 'amp', ['a', 'd', 's', 'r']) as unknown as Patch['amp'],
