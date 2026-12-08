@@ -4067,6 +4067,9 @@ select.keysize {
 }
 
 /* Typed chords: suggestions, the reading of the notes, and every chord (ChordPicker.tsx) */
+.song__picker > * {
+  flex-shrink: 0;
+}
 .chordsuggest {
   display: flex;
   flex-wrap: wrap;

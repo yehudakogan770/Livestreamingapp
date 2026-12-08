@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SOUNDS } from './bank';
 import { DRUM_NOTE_NAMES } from './drums';
-import { MASTER_LIMITER, MASTER_TRIM, MAX_VOICES, createEngine, migrateVoice } from './engine';
+import { MASTER_LIMITER, MASTER_TRIM, MAX_VOICES, createEngine, migrateVoice, noteRing } from './engine';
 import { FakeBufferSource, FakeCompressor, FakeContext, FakeDelay, FakeGain, FakeNode, FakeOscillator, FakeParam, FakeSource, asContext } from './fakeAudio';
 import { fakeSource } from './fakeSamples';
 import { setSampleSource } from './sampler';
@@ -345,5 +345,13 @@ describe('engine', () => {
       // Still a unit sine (sin² + cos² = 1).
       expect(re! * re! + im! * im!).toBeCloseTo(1, 5);
     });
+  });
+
+  it('tells how long a drum hit rings by itself (to split a long render), not a held sound', () => {
+    const ctx = asContext(new FakeContext());
+    const kick = noteRing(ctx, 's-kit-standard', 36, 100);
+    expect(kick).toBeGreaterThan(0);
+    expect(kick).toBeLessThan(10);
+    expect(noteRing(ctx, 's-pad-warm', 60, 100)).toBeUndefined();
   });
 });

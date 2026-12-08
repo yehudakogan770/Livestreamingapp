@@ -6,7 +6,7 @@ import type { SectionId, SongPart, Style, Track } from '../model';
 import { PARTS, SECTIONS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
 import type { SoundEngine } from '../audio/types';
 import { SOUNDS, soundDef } from '../audio/bank';
-import { createEngine } from '../audio/engine';
+import { createEngine, noteRing } from '../audio/engine';
 import { parseKeyboardVoice } from '../audio/keyboardVoice';
 import { styleToSty, readSty } from '../formats/sty';
 import { styleToMidi, importMidi, notesToMidi, type SoundMatch, type TimedNote } from '../formats/midi';
@@ -309,7 +309,7 @@ export interface NoteSpan {
 
 /** Seconds drawn before a piece's first kept frame at least, for the master limiter to settle. */
 const SETTLE = 2;
-/** Longest a drum hit rings (the longest drum sample is about 9.2 s), and a note after its key is let go. */
+/** Longest a drum hit rings (the longest drum sample is about 9.2 s; most are under a second), and a note after its key is let go. */
 const DRUM_RING = 10;
 const RELEASE_RING = 2;
 /** Longest reverb tail (the shared reverb is 2.5 s, a kit's room under 1 s). */
@@ -381,11 +381,18 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
 
   const sorted = [...notes].sort((a, b) => a.start - b.start);
   const tracks = new Map(style.tracks.map((t) => [t.id, t]));
+  // How long each drum hit rings (its sample's length), worked out once per key and strength.
+  const rings = new Map<string, number>();
+  const probe = new OfflineAudioContext(1, QUANTUM, rate);
   const spans: NoteSpan[] = sorted.map((n) => {
     const at = LEAD + n.start * tickSec;
     const t = tracks.get(n.track);
-    const drums = !!t && !!soundDef(soundAt(t, n.pitch).voice)?.drums;
-    return { at, until: (drums ? at + DRUM_RING : at + n.length * tickSec + RELEASE_RING) + REVERB_RING };
+    const sound = t ? soundAt(t, n.pitch) : null;
+    if (!sound || !soundDef(sound.voice)?.drums) return { at, until: at + n.length * tickSec + RELEASE_RING + REVERB_RING };
+    const key = `${sound.voice} ${sound.pitch} ${n.velocity}`;
+    let ring = rings.get(key);
+    if (ring === undefined) rings.set(key, (ring = Math.min(DRUM_RING, (noteRing(probe, sound.voice, sound.pitch, n.velocity) ?? DRUM_RING) + 0.05)));
+    return { at, until: at + ring + REVERB_RING };
   });
   const pieces = typeof OfflineAudioContext.prototype.suspend === 'function' ? renderPieces(frames, rate, spans, pieceCount(seconds)) : [{ from: 0, keep: 0, to: frames }];
   const done = pieces.map(() => 0);

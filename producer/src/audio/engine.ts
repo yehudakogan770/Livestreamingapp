@@ -102,6 +102,24 @@ export interface EngineOptions {
   origin?: number;
 }
 
+/**
+ * How long a note of `soundId` on key `pitch` rings by itself, from its
+ * start (seconds): a drum hit, or a sound that dies away even with the key
+ * held. Undefined for a sound that lasts while the key is held, or one not
+ * loaded yet. `ctx` is any context: nothing made here is played.
+ */
+export function noteRing(ctx: BaseAudioContext, soundId: string, pitch: number, velocity: number): number | undefined {
+  const d = soundDef(soundId) ?? soundDef(FALLBACK);
+  if (!d || sampleState(d.id) !== 'ready') return undefined;
+  const voice = new Voice(ctx, ctx.createGain(), 0);
+  try {
+    if (!d.build(voice, Math.round(clamp(pitch, 0, 127)), clamp(velocity / 127, 0, 1))) return 0;
+    return voice.oneShotEnd ?? voice.naturalEnd;
+  } finally {
+    voice.dispose();
+  }
+}
+
 export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opts: EngineOptions = {}): LumoraEngine {
   const dest = destination ?? ctx.destination;
   const origin = opts.origin ?? 0;
