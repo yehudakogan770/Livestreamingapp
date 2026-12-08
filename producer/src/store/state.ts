@@ -7,7 +7,7 @@ import type { Note, PartId, SectionId, Style, Track } from '../model';
 import { PARTS, PART_NAMES, newId } from '../model';
 import { saveStyle } from './library';
 
-export type View = 'create' | 'live' | 'library';
+export type View = 'create' | 'keyboard' | 'song' | 'live' | 'library';
 export type Panel = 'keys' | 'drums' | 'guitar' | 'chords';
 
 export interface UiState {
@@ -149,6 +149,24 @@ export function openStyle(s: Style) {
     rec: 'off',
   };
   emit();
+}
+
+/**
+ * A newer version of the open style came from another device: show it, if
+ * nothing changed here since the one with `expected` as its time (undo brings
+ * back the one before). Returns false if it was not shown.
+ */
+export function replaceOpen(s: Style, expected: number): boolean {
+  if (!style || style.id !== s.id || style.updated !== expected || pending) return false;
+  past.push(style);
+  if (past.length > UNDO_LIMIT) past.shift();
+  future = [];
+  lastMerge = null;
+  style = s;
+  if (!s.sections[ui.section]) ui = { ...ui, section: (Object.keys(s.sections)[0] as SectionId | undefined) ?? 'mainA' };
+  if (ui.track && !s.tracks.some((t) => t.id === ui.track)) ui = { ...ui, track: s.tracks[0]?.id ?? null };
+  emit();
+  return true;
 }
 
 export function closeStyle() {

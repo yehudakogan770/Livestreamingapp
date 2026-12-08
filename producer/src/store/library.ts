@@ -109,6 +109,12 @@ export async function loadStyle(id: string): Promise<Style | null> {
  * minute, the last KEEP_BACKUPS of them).
  */
 export async function saveStyle(style: Style): Promise<void> {
+  await put(style);
+  forgetDeleted([style.id]);
+  changed({ kind: 'saved', id: style.id });
+}
+
+async function put(style: Style): Promise<void> {
   const db = await open();
   const tx = db.transaction([STYLES, BACKUPS], 'readwrite');
   const styles = tx.objectStore(STYLES);
@@ -129,12 +135,94 @@ export async function saveStyle(style: Style): Promise<void> {
 }
 
 export async function deleteStyle(id: string): Promise<void> {
+  await remove(id);
+  // Remembered so the delete reaches the account (and the person's other devices).
+  markDeleted(id);
+  changed({ kind: 'deleted', id });
+}
+
+async function remove(id: string): Promise<void> {
   const db = await open();
   const tx = db.transaction([STYLES, BACKUPS], 'readwrite');
   tx.objectStore(STYLES).delete(id);
   const keys = (await result(tx.objectStore(BACKUPS).index('styleId').getAllKeys(id))) as string[];
   for (const k of keys) tx.objectStore(BACKUPS).delete(k);
   await done(tx);
+}
+
+// ---- For syncing with the account (store/cloud.ts) ----------------------------
+
+export interface LocalChange {
+  kind: 'saved' | 'deleted';
+  id: string;
+}
+
+const changeListeners = new Set<(c: LocalChange) => void>();
+
+/** Called after each save or delete made on this device (not the ones a sync makes). */
+export function onLocalChange(f: (c: LocalChange) => void): () => void {
+  changeListeners.add(f);
+  return () => changeListeners.delete(f);
+}
+
+function changed(c: LocalChange) {
+  for (const f of changeListeners) {
+    try {
+      f(c);
+    } catch {
+      // A listener's trouble never stops a save.
+    }
+  }
+}
+
+/** A version that came from the account: saved like any other (the one it replaces is kept as a backup), without counting as a change made here. */
+export async function saveSyncedStyle(style: Style): Promise<void> {
+  await put(style);
+  forgetDeleted([style.id]);
+}
+
+/** Deleted on another device: deleted here too, without counting as a delete made here. */
+export async function deleteSyncedStyle(id: string): Promise<void> {
+  await remove(id);
+}
+
+const DELETED_KEY = 'lumora.producer.deleted';
+/** Delete markers kept at most (the oldest are let go). */
+const KEEP_DELETED = 5000;
+
+/** Styles deleted on this device that the account has not heard about yet (id → when). */
+export function deletedStyles(): Record<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DELETED_KEY) ?? '{}') as unknown;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw)) if (typeof v === 'number') out[k] = v;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeDeleted(d: Record<string, number>) {
+  try {
+    const entries = Object.entries(d);
+    if (entries.length === 0) localStorage.removeItem(DELETED_KEY);
+    else localStorage.setItem(DELETED_KEY, JSON.stringify(Object.fromEntries(entries.sort((a, b) => b[1] - a[1]).slice(0, KEEP_DELETED))));
+  } catch {
+    // Not remembered: at worst the style comes back from the account.
+  }
+}
+
+function markDeleted(id: string) {
+  writeDeleted({ ...deletedStyles(), [id]: Date.now() });
+}
+
+/** The account has heard about these deletes (or the styles are back). */
+export function forgetDeleted(ids: string[]): void {
+  const d = deletedStyles();
+  if (!ids.some((id) => id in d)) return;
+  for (const id of ids) delete d[id];
+  writeDeleted(d);
 }
 
 /** The earlier versions of a style, newest first. */

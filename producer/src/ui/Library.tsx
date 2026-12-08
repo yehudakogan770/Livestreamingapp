@@ -9,6 +9,8 @@ import { blankStyle, openFile } from '../app/files';
 import { GENRES, styleFromGenre } from '../app/starter';
 import { newId } from '../model';
 import * as I from './icons';
+import { AccountButton } from './Account';
+import { onLibraryChanged } from '../store/cloud';
 
 function when(t: number): string {
   const d = new Date(t);
@@ -34,6 +36,8 @@ export function Library() {
       .catch(() => setFailed(true));
   useEffect(() => {
     void refresh();
+    // Beats made on another device arrive here when the account syncs.
+    return onLibraryChanged(() => void refresh());
   }, []);
 
   const open = async (id: string) => {
@@ -44,11 +48,17 @@ export function Library() {
 
   return (
     <div className="lib">
+      <div className="lib__top">
+        <AccountButton />
+      </div>
       <h1>
         <img src="./icon.svg" alt="" width={26} height={26} style={{ verticalAlign: '-5px', marginRight: 8 }} />
         Lumora Producer
       </h1>
-      <p className="lib__sub">Make beats and styles, play them live, and take them to your keyboard. Everything is saved on this device as you go.</p>
+      <p className="lib__sub">
+        Make beats and styles, play them live, and take them to your keyboard. Everything is saved on this device as you go; sign in to have it on your phone,
+        tablet and computer.
+      </p>
       <div className="lib__actions">
         <button className="btn btn--primary" onClick={() => void start(blankStyle())}>
           <I.Plus />

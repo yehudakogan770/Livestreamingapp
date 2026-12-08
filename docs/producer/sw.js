@@ -5,8 +5,8 @@
 // first used, like rendering). Anything from elsewhere (a data source's
 // address) goes straight to the network, as if there were no service worker.
 
-const VERSION = 'ee62bfafef87';
-const FILES = ["./assets/index-I46Mt_Dn.js","./assets/index-pGOmgbMQ.css","./assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2","./assets/inter-cyrillic-wght-normal-DqGufNeO.woff2","./assets/inter-greek-ext-wght-normal-DlzME5K_.woff2","./assets/inter-greek-wght-normal-CkhJZR-_.woff2","./assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2","./assets/inter-latin-wght-normal-Dx4kXJAl.woff2","./assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2","./index.html","./favicon-32.png","./icon-180.png","./icon-192.png","./icon-512.png","./icon.svg","./manifest.webmanifest"];
+const VERSION = 'd12f6c2efa95';
+const FILES = ["./assets/index-C4r2pzQS.css","./assets/index-CiDo-0-g.js","./assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2","./assets/inter-cyrillic-wght-normal-DqGufNeO.woff2","./assets/inter-greek-ext-wght-normal-DlzME5K_.woff2","./assets/inter-greek-wght-normal-CkhJZR-_.woff2","./assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2","./assets/inter-latin-wght-normal-Dx4kXJAl.woff2","./assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2","./assets/TwoStep-ckMXOo9S.js","./index.html","./favicon-32.png","./icon-180.png","./icon-192.png","./icon-512.png","./icon.svg","./manifest.webmanifest"];
 const SHELL = `producer-shell-${VERSION}`;
 /** The fonts' other alphabets, kept once first used (their file names never change). */
 const FONTS = 'producer-fonts-1';

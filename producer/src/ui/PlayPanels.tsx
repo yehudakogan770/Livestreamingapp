@@ -11,8 +11,10 @@ import { down, noteDown, noteUp, onKeys, playChord, connectMidi, midi, computerO
 import { chordName } from '../theory/chords';
 import { guitarVoicing, GUITAR_TUNING } from '../theory/patterns';
 import { DRUM_KEYS } from './drums';
-import { isBlack, NOTE_NAMES } from './canvas';
+import { isBlack, NOTE_NAMES, useCanvasSize } from './canvas';
 import { useChordName } from './TopBar';
+import { usePhone } from './layout';
+import { DrumKit } from './DrumKit';
 
 let keysVersion = 0;
 const keysSub = (l: () => void) =>
@@ -49,8 +51,14 @@ function MidiButton() {
 export function KeysPanel({ track }: { track: Track }) {
   const { ui } = useApp();
   const held = useKeysDown();
+  const phone = usePhone();
   const [low, setLow] = useState(48);
-  const span = 36;
+  const box = useRef<HTMLDivElement>(null);
+  const { w } = useCanvasSize(box);
+  // As many keys as fit at a finger's width: three octaves on a computer or
+  // tablet, one or two on a phone.
+  const octaves = w === 0 ? 3 : Math.max(1, Math.min(3, Math.floor(w / (7 * 34))));
+  const span = octaves * 12 + (octaves < 3 ? 1 : 0);
   const whites: number[] = [];
   for (let p = low; p < low + span; p++) if (!isBlack(p)) whites.push(p);
   const pressed = useRef(new Map<number, number>());
@@ -82,17 +90,20 @@ export function KeysPanel({ track }: { track: Track }) {
         <button className="btn btn--small" onClick={() => setLow((l) => Math.min(84, l + 12))} aria-label="Higher octave">
           +
         </button>
+        <span className="hint">{`C${low / 12 - 1}`}</span>
         <label className="bar__group" title="Keys left of the split make the chord the style follows">
           <input type="checkbox" checked={ui.arranger} onChange={(e) => setUi({ arranger: e.target.checked })} />
           <span className="bar__label">Left hand plays chords</span>
         </label>
-        <span className="hint">
-          Playing: {track.name}. Computer keys A–K play notes (Z / X: octave {computerOctave()}).
-        </span>
+        {!phone && (
+          <span className="hint">
+            Playing: {track.name}. Computer keys A–K play notes (Z / X: octave {computerOctave()}).
+          </span>
+        )}
         <span className="bar__grow" />
         <MidiButton />
       </div>
-      <div className="keys" style={{ top: 40 }} onPointerUp={release} onPointerCancel={release} onPointerLeave={release}>
+      <div ref={box} className="keys" style={{ top: 40 }} onPointerUp={release} onPointerCancel={release} onPointerLeave={release}>
         {whites.map((p) => {
           const black = p + 1;
           const hasBlack = isBlack(black) && black < low + span;
@@ -129,7 +140,16 @@ export function KeysPanel({ track }: { track: Track }) {
   );
 }
 
+const PAD_GROUPS = [
+  ['kit', 'Kit pads'],
+  ['perc', 'Percussion'],
+  ['fx', 'Effects'],
+] as const;
+
 export function PadsPanel({ track }: { track: Track }) {
+  const phone = usePhone();
+  const [group, setGroup] = useState<'kit' | 'perc' | 'fx'>('kit');
+  const [view, setView] = useState<'kit' | 'pads'>('kit');
   const [hit, setHit] = useState<number | null>(null);
   const drums = track.part.startsWith('rhythm');
   const strike = (e: React.PointerEvent, p: number) => {
@@ -150,14 +170,47 @@ export function PadsPanel({ track }: { track: Track }) {
       </p>
     );
   }
-  return (
-    <div className="pads">
-      {DRUM_KEYS.map((k) => (
-        <button key={k.pitch} className="pad" data-group={k.group} data-down={hit === k.pitch} onPointerDown={(e) => strike(e, k.pitch)}>
-          {k.name}
+  // A phone shows one group of pads at a time, four across.
+  const keys = phone ? DRUM_KEYS.filter((k) => k.group === group) : DRUM_KEYS;
+  const choose = (
+    <div className="tabs pads__groups" role="tablist" aria-label="Pads">
+      <button className="tab" role="tab" aria-selected={view === 'kit'} onClick={() => setView('kit')}>
+        Drum kit
+      </button>
+      {(phone ? PAD_GROUPS : ([['all', 'Pads']] as const)).map(([id, label]) => (
+        <button
+          key={id}
+          className="tab"
+          role="tab"
+          aria-selected={view === 'pads' && (id === 'all' || group === id)}
+          onClick={() => {
+            setView('pads');
+            if (id !== 'all') setGroup(id);
+          }}
+        >
+          {label}
         </button>
       ))}
     </div>
+  );
+  if (view === 'kit')
+    return (
+      <>
+        {choose}
+        <DrumKit track={track} />
+      </>
+    );
+  return (
+    <>
+      {choose}
+      <div className={phone ? 'pads pads--phone' : 'pads pads--below'}>
+        {keys.map((k) => (
+          <button key={k.pitch} className="pad" data-group={k.group} data-down={hit === k.pitch} onPointerDown={(e) => strike(e, k.pitch)}>
+            {k.name}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 

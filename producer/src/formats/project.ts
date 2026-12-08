@@ -8,6 +8,7 @@
 // The app's storage uses `repairStyle` on everything it loads, too.
 
 import { CHORD_TYPES, KEYBOARDS, PARTS, PART_NAMES, SECTIONS, newId, sectionTicks } from '../model';
+import { repairSong } from '../app/song';
 import type { Chord, ChordType, Follow, KeyboardId, Note, PartId, Section, SectionId, Style, Track } from '../model';
 
 export const PROJECT_APP = 'lumora-producer';
@@ -190,6 +191,8 @@ export function repairStyle(x: unknown): Style | null {
   const keyboard: KeyboardId =
     typeof x.keyboard === 'string' && Object.prototype.hasOwnProperty.call(KEYBOARDS, x.keyboard) ? (x.keyboard as KeyboardId) : 'psr-sx720';
   const created = num(x.created, now, 0, 8.64e15, true);
+  // The song (Song mode) is optional: styles from before it have none.
+  const song = repairSong(x.song);
   return {
     v: 1,
     id: safeId(x.id, new Set(), 's'),
@@ -204,5 +207,6 @@ export function repairStyle(x: unknown): Style | null {
     notes: str(x.notes, '', 10_000),
     created,
     updated: num(x.updated, created, 0, 8.64e15, true),
+    ...(song ? { song } : {}),
   };
 }

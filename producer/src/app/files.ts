@@ -2,12 +2,13 @@
 // MIDI file for other apps, the sound itself (.wav), and Lumora Producer's own
 // project file (.lumbeat), which keeps everything.
 
-import type { SectionId, Style, Track } from '../model';
-import { SECTIONS, newId, PPQ, sectionTicks, tickSeconds, PART_NAMES } from '../model';
+import type { SectionId, SongPart, Style, Track } from '../model';
+import { SECTIONS, SECTION_LABELS, newId, PPQ, sectionTicks, tickSeconds, PART_NAMES } from '../model';
 import { SOUNDS } from '../audio/bank';
 import { createEngine } from '../audio/engine';
 import { styleToSty, readSty } from '../formats/sty';
-import { styleToMidi, importMidi, type SoundMatch } from '../formats/midi';
+import { styleToMidi, importMidi, notesToMidi, type SoundMatch, type TimedNote } from '../formats/midi';
+import { songMarkers, songNotes, songOf, songTicks } from './song';
 import { encodeWav } from '../formats/wav';
 import { writeProject, readProject, PROJECT_EXTENSION } from '../formats/project';
 import { defaultTracks } from '../store/state';
@@ -49,28 +50,64 @@ export function saveProject(style: Style) {
  * chord), drawn without playing it (faster than real time), as a WAV file.
  */
 export async function renderWav(style: Style, sections: readonly SectionId[], times = 1): Promise<Blob> {
-  const rate = 48000;
   const order: SectionId[] = [];
   for (const s of sections) for (let i = 0; i < (s.startsWith('main') ? times : 1); i++) order.push(s);
-  const tickSec = tickSeconds(style.tempo);
-  const total = order.reduce((sum, id) => sum + sectionTicks(style, style.sections[id]!), 0) * tickSec;
-  const tail = 2.5;
-  const ctx = new OfflineAudioContext(2, Math.ceil((total + tail) * rate), rate);
-  const engine = createEngine(ctx);
-  const solo = style.tracks.some((t) => t.solo);
-  for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo) });
-  let at = 0.05;
+  const notes: TimedNote[] = [];
+  let at = 0;
   for (const id of order) {
     const sec = style.sections[id]!;
-    for (const t of style.tracks) {
-      if (t.mute || (solo && !t.solo)) continue;
-      for (const n of sec.notes[t.id] ?? []) engine.play(t.id, t.voice, n.pitch, n.velocity, at + n.start * tickSec, Math.max(0.02, n.length * tickSec));
-    }
-    at += sectionTicks(style, sec) * tickSec;
+    for (const t of style.tracks)
+      for (const n of sec.notes[t.id] ?? []) notes.push({ track: t.id, pitch: n.pitch, velocity: n.velocity, start: at + n.start, length: n.length });
+    at += sectionTicks(style, sec);
   }
-  const buf = await ctx.startRendering();
+  return renderNotes(style, notes, at);
+}
+
+/** The whole song (Song mode), every bar in its chord, as a WAV file (48 kHz, 24-bit). */
+export async function renderSongWav(style: Style, song: readonly SongPart[] = songOf(style)): Promise<Blob> {
+  return renderNotes(style, songNotes(style, song), songTicks(style, song));
+}
+
+/** The whole song as one MIDI file (General MIDI channels, chords applied, a marker at each part). */
+export function songMidi(style: Style, song: readonly SongPart[] = songOf(style)): Uint8Array {
+  const markers = songMarkers(style, song).map((m) => ({ tick: m.tick, text: SECTION_LABELS[m.section] }));
+  return notesToMidi(style, songNotes(style, song), markers, songTicks(style, song), lookup, { channels: 'gm' });
+}
+
+export function saveSongMidi(style: Style, song: readonly SongPart[] = songOf(style)) {
+  download(songMidi(style, song), fileName(style, ' (song).mid'), 'audio/midi');
+}
+
+/**
+ * Notes laid out in time, drawn offline with the style's mix (muted and
+ * unsoloed tracks left out), plus a short tail for the reverb, as a WAV file
+ * (48 kHz, 24-bit). `length` is in ticks.
+ */
+async function renderNotes(style: Style, notes: readonly TimedNote[], length: number): Promise<Blob> {
+  const buf = await renderBuffer(style, notes, length);
   const chans = [buf.getChannelData(0), buf.getChannelData(1)];
-  return new Blob([encodeWav(chans, rate, 24) as BlobPart], { type: 'audio/wav' });
+  return new Blob([encodeWav(chans, RENDER_RATE, 24) as BlobPart], { type: 'audio/wav' });
+}
+
+const RENDER_RATE = 48000;
+
+/** The rendered sound itself (exported for checks of the sound in a browser). */
+export async function renderBuffer(style: Style, notes: readonly TimedNote[], length: number): Promise<AudioBuffer> {
+  const rate = RENDER_RATE;
+  const tickSec = tickSeconds(style.tempo);
+  const lead = 0.05;
+  const tail = 2.5;
+  const ctx = new OfflineAudioContext(2, Math.ceil((lead + length * tickSec + tail) * rate), rate);
+  const engine = createEngine(ctx);
+  const solo = style.tracks.some((t) => t.solo);
+  const tracks = new Map(style.tracks.map((t) => [t.id, t]));
+  for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo) });
+  for (const n of notes) {
+    const t = tracks.get(n.track);
+    if (!t || t.mute || (solo && !t.solo)) continue;
+    engine.play(t.id, t.voice, n.pitch, n.velocity, lead + n.start * tickSec, Math.max(0.02, n.length * tickSec));
+  }
+  return ctx.startRendering();
 }
 
 /** The sound of the bank closest to a keyboard voice (General MIDI program), for files from elsewhere. */

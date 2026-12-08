@@ -3,14 +3,19 @@
 // stop), every part fitted to the chord the left hand holds, and loop
 // recording into the part being made.
 //
+// Song mode plays the style's song (`style.song`, see app/song.ts) from
+// start to end: each part loops its section to fill its bars, every bar in
+// its own chord.
+//
 // Notes are scheduled a little ahead on the audio clock (never with timers
 // alone, which drift), so playback stays exact even while the screen is busy.
 
-import type { Chord, Note, SectionId, Style, Track } from '../model';
+import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
 import { PPQ, barTicks, newId, sectionTicks, tickSeconds } from '../model';
 import type { NoteHandle, SoundEngine } from '../audio/types';
 import { createEngine } from '../audio/engine';
 import { fitNote } from '../theory/transpose';
+import { partAt, songBars, songOf, songChords, songNotes, type SongNote } from '../app/song';
 
 /** How far ahead notes are scheduled (seconds) and how often (ms). */
 const AHEAD = 0.12;
@@ -27,6 +32,10 @@ export interface Position {
   next: SectionId | null;
   /** The bar of the count-in (1…), while counting in. */
   countBar: number;
+  /** Song mode: ticks from the start of the song (undefined when not playing the song). */
+  songTick?: number;
+  /** Song mode: the bar of the song playing (0-based, with the fraction of the bar played). */
+  songBar?: number;
 }
 
 /** A recorded note, given to the app when its key is let go. */
@@ -79,6 +88,23 @@ export class Transport {
   /** Loop the one section shown (making a style) instead of playing like a keyboard. */
   loopOne = true;
 
+  /** Playing sections (making a style, playing live) or the whole song. */
+  private mode: 'section' | 'song' = 'section';
+  /** Song mode: start again at the end instead of stopping. */
+  loopSong = false;
+  /** Song mode: the song being played, its notes (fitted to the chords), and each bar's chord. */
+  private song: SongPart[] = [];
+  private songList: SongNote[] = [];
+  private songChordList: Chord[] = [];
+  /** Song mode: the next note of `songList` to schedule. */
+  private songCursor = 0;
+  /** Song mode: audio-clock time of the song's tick 0, and the ticks scheduled so far. */
+  private songStart = 0;
+  private songTo = 0;
+  private songLen = 0;
+  /** Song mode: the bar whose chord is shown. */
+  private songShownBar = -1;
+
   chord: Chord;
   private sounding: Sounding[] = [];
   private held = new Map<number, Held>();
@@ -119,6 +145,41 @@ export class Transport {
     }
     this.chord = this.chord ?? style.source;
     if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
+    if (this.mode === 'song' && this.state !== 'stopped' && this.ctx) {
+      // An edit while the song plays: what is not yet scheduled follows it at once.
+      const oldTickSec = this.songTickSec;
+      this.loadSong(style);
+      const tickSec = tickSeconds(style.tempo);
+      if (tickSec !== oldTickSec) {
+        // A new tempo: keep the place being heard now, and go on from there.
+        const now = this.ctx.currentTime;
+        const heard = (now - this.songStart) / oldTickSec;
+        this.songStart = now - heard * tickSec;
+      }
+      this.songTickSec = tickSec;
+      this.songCursor = this.firstNoteFrom(this.songTo);
+    }
+  }
+  private songTickSec = 0;
+
+  /** Load the style's song into song mode's lists. */
+  private loadSong(style: Style) {
+    this.song = songOf(style);
+    this.songList = songNotes(style, this.song);
+    this.songChordList = songChords(this.song, style.source);
+    this.songLen = songBars(this.song) * barTicks(style);
+  }
+
+  /** Index of the first song note starting at or after `tick`. */
+  private firstNoteFrom(tick: number): number {
+    let lo = 0;
+    let hi = this.songList.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.songList[mid]!.start < tick) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
   }
 
   private mixOf(t: Track, s: Style) {
@@ -128,6 +189,7 @@ export class Transport {
 
   position(): Position {
     const now = this.ctx?.currentTime ?? 0;
+    if (this.mode === 'song' && this.style) return this.songPosition(now, this.style);
     let tick = 0;
     if (this.style && this.section && this.state !== 'stopped') {
       tick = Math.max(0, (now - this.passStart) / tickSeconds(this.style.tempo));
@@ -141,6 +203,126 @@ export class Transport {
     return { state: this.state, section: this.section, tick, next: this.next, countBar };
   }
 
+  private songPosition(now: number, style: Style): Position {
+    const base: Position = { state: this.state, section: this.section, tick: 0, next: null, countBar: 0 };
+    if (this.state === 'stopped' || this.songLen <= 0) return base;
+    const tickSec = tickSeconds(style.tempo);
+    let songTick = (now - this.songStart) / tickSec;
+    // Just after a loop back to the start was scheduled, the end of the song is still being heard.
+    if (songTick < 0 && this.loopSong) songTick += this.songLen;
+    songTick = Math.min(this.songLen, Math.max(0, songTick));
+    const bar = barTicks(style);
+    const songBar = songTick / bar;
+    const at = partAt(this.song, Math.min(songBar, this.songLen / bar - 1e-9));
+    let tick = 0;
+    let section = this.section;
+    if (at) {
+      const part = this.song[at.index]!;
+      section = part.section;
+      const secBars = style.sections[part.section]?.bars ?? part.bars;
+      tick = (at.offset % Math.max(1, secBars)) * bar + (songTick - Math.floor(songBar) * bar);
+    }
+    return { ...base, section, tick, songTick, songBar };
+  }
+
+  /** In song mode (the last thing played was the song). */
+  isSong() {
+    return this.mode === 'song';
+  }
+
+  /**
+   * Play the style's song from bar `fromBar` (0-based) to its end: each part
+   * loops its section to fill its bars, each bar in its chord. Stops at the
+   * end, or starts again when `loopSong` is on.
+   */
+  async playSong(fromBar = 0): Promise<void> {
+    const style = this.style;
+    if (!style) return;
+    const engine = await this.start();
+    for (const t of style.tracks) engine.mix(t.id, this.mixOf(t, style));
+    this.stopSounding(this.ctx!.currentTime);
+    this.mode = 'song';
+    this.recTrack = null;
+    this.loadSong(style);
+    const total = songBars(this.song);
+    if (!total) return;
+    const bar = barTicks(style);
+    const tickSec = tickSeconds(style.tempo);
+    this.songTickSec = tickSec;
+    const from = Math.max(0, Math.min(total - 1, Math.floor(Number.isFinite(fromBar) ? fromBar : 0)));
+    this.songTo = from * bar;
+    this.songStart = this.ctx!.currentTime + 0.06 - this.songTo * tickSec;
+    this.songCursor = this.firstNoteFrom(this.songTo);
+    this.songShownBar = -1;
+    this.next = null;
+    this.pendingMain = null;
+    this.countBars = 0;
+    const at = partAt(this.song, from);
+    this.section = at ? this.song[at.index]!.section : null;
+    this.state = 'playing';
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.pump(), TICK_MS);
+    this.pump();
+    this.emit();
+  }
+
+  /** Song mode's scheduling: the notes of the next AHEAD seconds, the chord shown, the end. */
+  private pumpSong(style: Style, engine: SoundEngine, now: number) {
+    this.sounding = this.sounding.filter((s) => s.end > now);
+    const tickSec = tickSeconds(style.tempo);
+    const until = now + AHEAD;
+    const len = this.songLen;
+    if (len <= 0) {
+      this.stop();
+      return;
+    }
+    const tracks = new Map(style.tracks.map((t) => [t.id, t]));
+    const solo = style.tracks.some((t) => t.solo);
+    for (let guard = 0; guard < 4; guard++) {
+      const toTick = Math.min(len, (until - this.songStart) / tickSec);
+      if (toTick > this.songTo) {
+        for (; this.songCursor < this.songList.length; this.songCursor++) {
+          const n = this.songList[this.songCursor]!;
+          if (n.start >= toTick) break;
+          if (n.start < this.songTo) continue;
+          const track = tracks.get(n.track);
+          if (!track || track.mute || (solo && !track.solo)) continue;
+          const when = this.songStart + n.start * tickSec;
+          const dur = Math.max(0.02, n.length * tickSec);
+          const handle = engine.noteOn(track.id, track.voice, n.pitch, n.velocity, when);
+          handle.stop(when + dur);
+          this.sounding.push({ handle, track, written: n.pitch, velocity: n.velocity, end: when + dur });
+        }
+        this.songTo = toTick;
+      }
+      if (toTick < len) break;
+      if (!this.loopSong) {
+        // Everything is scheduled: stop once the last bar has been heard (the notes ring on).
+        if (now >= this.songStart + len * tickSec) {
+          clearInterval(this.timer);
+          this.timer = undefined;
+          this.state = 'stopped';
+          this.emit();
+        }
+        return;
+      }
+      this.songStart += len * tickSec;
+      this.songTo = 0;
+      this.songCursor = 0;
+    }
+    // The chord shown follows the bar being heard.
+    let heard = (now - this.songStart) / tickSec;
+    if (heard < 0 && this.loopSong) heard += len;
+    const b = Math.floor(heard / barTicks(style));
+    if (b >= 0 && b !== this.songShownBar && b < this.songChordList.length) {
+      this.songShownBar = b;
+      this.chord = this.songChordList[b]!;
+      const at = partAt(this.song, b);
+      if (at) this.section = this.song[at.index]!.section;
+      this.emit();
+    }
+  }
+
   isPlaying() {
     return this.state !== 'stopped';
   }
@@ -148,6 +330,7 @@ export class Transport {
   /** Play from the start of `section` (after `countIn` bars of clicks). */
   async play(section: SectionId, countIn = 0) {
     if (!this.style?.sections[section]) return;
+    this.mode = 'section';
     const engine = await this.start();
     for (const t of this.style.tracks) engine.mix(t.id, this.mixOf(t, this.style));
     this.stopSounding(this.ctx!.currentTime);
@@ -190,7 +373,7 @@ export class Transport {
    */
   queue(section: SectionId) {
     if (!this.style?.sections[section]) return;
-    if (this.state === 'stopped') {
+    if (this.state === 'stopped' || this.mode === 'song') {
       void this.play(section);
       return;
     }
@@ -208,6 +391,11 @@ export class Transport {
   /** Changing the chord: sounding notes of the parts that follow it move at once. */
   setChord(chord: Chord) {
     this.chord = chord;
+    // The song has its own chords: a chord played over it only changes what is shown.
+    if (this.mode === 'song' && this.state !== 'stopped') {
+      this.emit();
+      return;
+    }
     if (!this.ctx || !this.style || !this.engine) return;
     const now = this.ctx.currentTime;
     const keep: Sounding[] = [];
@@ -264,7 +452,12 @@ export class Transport {
     const ctx = this.ctx;
     const style = this.style;
     const engine = this.engine;
-    if (!ctx || !style || !engine || !this.section) return;
+    if (!ctx || !style || !engine) return;
+    if (this.mode === 'song') {
+      this.pumpSong(style, engine, ctx.currentTime);
+      return;
+    }
+    if (!this.section) return;
     const now = ctx.currentTime;
     if (this.state === 'counting' && now >= this.passStart - 0.005) {
       this.state = 'playing';
@@ -421,7 +614,7 @@ export class Transport {
   private recordNote(track: Track, h: Held, upAt: number) {
     const style = this.style;
     const ctx = this.ctx;
-    if (!style || !ctx || this.recTrack !== track.id || this.state !== 'playing' || !this.section) return;
+    if (!style || !ctx || this.mode === 'song' || this.recTrack !== track.id || this.state !== 'playing' || !this.section) return;
     const sec = style.sections[this.section];
     if (!sec) return;
     // What was heard was late by the output's latency: the player played to that.

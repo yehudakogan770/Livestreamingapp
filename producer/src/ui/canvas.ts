@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 /** The canvas's size in CSS pixels, kept up to date; it is drawn at the screen's pixel density. */
-export function useCanvasSize(ref: RefObject<HTMLCanvasElement | null>): { w: number; h: number } {
+export function useCanvasSize(ref: RefObject<HTMLElement | null>): { w: number; h: number } {
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const c = ref.current;

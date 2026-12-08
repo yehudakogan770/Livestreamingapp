@@ -642,23 +642,96 @@ export function midiChannels(style: Style, mode: 'style' | 'gm'): Map<string, nu
  * (format 1) or one track for all (format 0).
  */
 export function styleToMidi(style: Style, sections: readonly SectionId[] | 'all', lookup: SoundLookup, options: StyleToMidiOptions = {}): Uint8Array {
+  const scale = (options.ppq ?? PPQ) / PPQ;
+  const spans = layoutSections(style, sections);
+  const end = spans.length ? (spans[spans.length - 1]?.start ?? 0) + (spans[spans.length - 1]?.length ?? 0) : barTicks(style);
+  return writeStyleMidi(
+    style,
+    spans.map((s) => ({ tick: s.start, text: SECTION_NAMES[s.id] })),
+    end,
+    (t, ch) => trackNoteEvents(style, t, spans, ch, scale),
+    lookup,
+    options,
+  );
+}
+
+/** A note at a time of its own (model ticks from the start of the file), already in its final pitch. */
+export interface TimedNote {
+  track: string;
+  pitch: number;
+  velocity: number;
+  start: number;
+  length: number;
+}
+
+/**
+ * Notes laid out in time (a whole song, chords already applied) as a MIDI
+ * file, with the style's sounds, tempo and a marker for each `markers` entry.
+ * `end` is the length of the file in model ticks.
+ */
+export function notesToMidi(
+  style: Style,
+  notes: readonly TimedNote[],
+  markers: readonly { tick: number; text: string }[],
+  end: number,
+  lookup: SoundLookup,
+  options: StyleToMidiOptions = {},
+): Uint8Array {
+  const scale = (options.ppq ?? PPQ) / PPQ;
+  const byTrack = new Map<string, TimedNote[]>();
+  for (const n of notes) {
+    const list = byTrack.get(n.track);
+    if (list) list.push(n);
+    else byTrack.set(n.track, [n]);
+  }
+  return writeStyleMidi(
+    style,
+    markers,
+    end,
+    (t, channel) => {
+      const out: MidiEvent[] = [];
+      for (const n of byTrack.get(t.id) ?? []) {
+        const on = Math.round(n.start * scale);
+        const off = Math.max(on + 1, Math.round((n.start + Math.max(1, n.length)) * scale));
+        out.push({ tick: on, type: 'noteOn', channel, note: data7(n.pitch), velocity: Math.max(1, data7(n.velocity)) });
+        out.push({ tick: off, type: 'noteOff', channel, note: data7(n.pitch), velocity: 64 });
+      }
+      return out;
+    },
+    lookup,
+    options,
+  );
+}
+
+/**
+ * The part both writers share: a conductor track (name, tempo, time
+ * signature, markers) and each part's setup and notes, in format 1 or 0.
+ * `markers` and `end` are in model ticks; `noteEvents` gives file ticks.
+ */
+function writeStyleMidi(
+  style: Style,
+  markers: readonly { tick: number; text: string }[],
+  endTicks: number,
+  noteEvents: (track: Track, channel: number) => MidiEvent[],
+  lookup: SoundLookup,
+  options: StyleToMidiOptions,
+): Uint8Array {
   const format = options.format ?? 1;
   const ppq = options.ppq ?? PPQ;
   const scale = ppq / PPQ;
-  const spans = layoutSections(style, sections);
-  const end = Math.round((spans.length ? (spans[spans.length - 1]?.start ?? 0) + (spans[spans.length - 1]?.length ?? 0) : barTicks(style)) * scale);
+  const end = Math.round(endTicks * scale);
   const channels = midiChannels(style, options.channels ?? 'style');
 
   const conductor: MidiEvent[] = [
     trackNameEvent(0, style.name || 'Lumora Producer'),
     tempoEvent(0, style.tempo),
     timeSignatureEvent(0, style.beatsPerBar, style.beatUnit),
-    ...spans.map((s) => markerEvent(Math.round(s.start * scale), SECTION_NAMES[s.id])),
+    ...markers.map((m) => markerEvent(Math.round(m.tick * scale), m.text)),
   ];
 
   const partTracks = style.tracks.map((t) => {
     const ch = channels.get(t.id) ?? 0;
-    return { track: t, events: [...trackSetupEvents(t, ch, lookup), ...trackNoteEvents(style, t, spans, ch, scale)] };
+    return { track: t, events: [...trackSetupEvents(t, ch, lookup), ...noteEvents(t, ch)] };
   });
 
   if (format === 0) {

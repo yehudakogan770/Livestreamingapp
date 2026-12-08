@@ -10,6 +10,8 @@ import { computerKey, setRouting } from '../play/input';
 import { Library } from './Library';
 import { Make } from './Make';
 import { Live } from './Live';
+import { Song } from './Song';
+import { Creator } from './Creator';
 import { TopBar } from './TopBar';
 
 export function App() {
@@ -44,6 +46,18 @@ export function App() {
       if (len > 0) note.start %= len;
       setNotes(r.section, r.track, (ns) => [...ns, note], 'rec');
     };
+    // Phones: sound plays even with the ring switch on silent (as music apps
+    // do), and the audio starts on the first touch, as phones require.
+    const firstTouch = () => {
+      const nav = navigator as Navigator & { audioSession?: { type: string } };
+      try {
+        if (nav.audioSession) nav.audioSession.type = 'playback';
+      } catch {
+        // Older browsers: nothing to set.
+      }
+      void transport.start();
+    };
+    window.addEventListener('pointerdown', firstTouch, { once: true, capture: true });
     const onUpdate = () => setUpdate(true);
     window.addEventListener('producer-update', onUpdate);
     return () => window.removeEventListener('producer-update', onUpdate);
@@ -115,7 +129,19 @@ export function App() {
         </div>
       )}
       {style && ui.view !== 'library' && <TopBar />}
-      <main className="pr__main">{!style || ui.view === 'library' ? <Library /> : ui.view === 'live' ? <Live /> : <Make />}</main>
+      <main className="pr__main">
+        {!style || ui.view === 'library' ? (
+          <Library />
+        ) : ui.view === 'live' ? (
+          <Live />
+        ) : ui.view === 'song' ? (
+          <Song />
+        ) : ui.view === 'keyboard' ? (
+          <Creator />
+        ) : (
+          <Make />
+        )}
+      </main>
       {ui.toast && (
         <div className="toast" role="status">
           {ui.toast}

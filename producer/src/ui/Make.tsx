@@ -14,6 +14,8 @@ import { KeysPanel, PadsPanel, GuitarPanel, ChordsPanel } from './PlayPanels';
 import { SoundPicker, useSoundName } from './SoundPicker';
 import { Generate } from './Generate';
 import * as I from './icons';
+import { usePhone } from './layout';
+import { RecordOptions } from './RecordOptions';
 
 const GROUPS: { title: string; ids: SectionId[]; cols?: 4 }[] = [
   { title: 'Intro', ids: ['introA', 'introB', 'introC'] },
@@ -122,7 +124,7 @@ function SectionHead({ style, id }: { style: Style; id: SectionId }) {
         }}
       >
         <I.Trash />
-        Remove section
+        <span className="hide-phone">Remove section</span>
       </button>
       {gen && <Generate section={id} onClose={() => setGen(false)} />}
     </div>
@@ -252,12 +254,13 @@ function Lane({ style, track, onPick }: { style: Style; track: Track; onPick: ()
 
 function Lower() {
   const { style, ui } = useApp();
-  const [tab, setTab] = useState<'edit' | 'play'>('edit');
+  const phone = usePhone();
+  const [tab, setTab] = useState<'edit' | 'play' | 'mix'>('edit');
   const track = style?.tracks.find((t) => t.id === ui.track) ?? null;
   const drums = !!track?.part.startsWith('rhythm');
   const panels = [
     ['keys', 'Piano'],
-    ['drums', 'Drum pads'],
+    ['drums', 'Drums'],
     ['guitar', 'Guitar strum'],
     ['chords', 'Chords'],
   ] as const;
@@ -281,30 +284,20 @@ function Lower() {
             {label}
           </button>
         ))}
-        <span className="bar__grow" />
-        <label className="bar__group" title="Recorded notes are moved onto this grid">
-          <input type="checkbox" checked={ui.tidy} onChange={(e) => setUi({ tidy: e.target.checked })} />
-          <span className="bar__label">Tidy timing to</span>
-        </label>
-        <select className="input" aria-label="Grid" value={ui.grid} onChange={(e) => setUi({ grid: Number(e.target.value) })}>
-          <option value={480}>1/4</option>
-          <option value={240}>1/8</option>
-          <option value={160}>1/8 triplet</option>
-          <option value={120}>1/16</option>
-          <option value={80}>1/16 triplet</option>
-          <option value={60}>1/32</option>
-        </select>
-        <label className="bar__group" title="New recordings add to what is there">
-          <input type="checkbox" checked={ui.overdub} onChange={(e) => setUi({ overdub: e.target.checked })} />
-          <span className="bar__label">Keep what is there</span>
-        </label>
-        <label className="bar__group">
-          <input type="checkbox" checked={ui.countIn} onChange={(e) => setUi({ countIn: e.target.checked })} />
-          <span className="bar__label">Count in</span>
-        </label>
+        <button className="tab" role="tab" aria-selected={tab === 'mix'} onClick={() => setTab('mix')}>
+          Mix
+        </button>
+        {!phone && (
+          <>
+            <span className="bar__grow" />
+            <RecordOptions />
+          </>
+        )}
       </div>
       <div className="lower__body">
-        {!track || !style?.sections[ui.section] ? (
+        {tab === 'mix' && style ? (
+          <Mixer style={style} />
+        ) : !track || !style?.sections[ui.section] ? (
           <p className="hint" style={{ padding: 12 }}>
             Start the section, then choose a part to record into or draw in.
           </p>
@@ -321,5 +314,68 @@ function Lower() {
         )}
       </div>
     </section>
+  );
+}
+
+/** Every part side by side: its sound, mute and solo, volume, left-right and reverb. */
+function Mixer({ style }: { style: Style }) {
+  const [picking, setPicking] = useState<Track | null>(null);
+  return (
+    <div className="mixer" role="group" aria-label="Mix">
+      {style.tracks.map((t) => (
+        <MixStrip key={t.id} track={t} onPick={() => setPicking(t)} />
+      ))}
+      {picking && (
+        <SoundPicker
+          value={picking.voice}
+          drums={picking.part.startsWith('rhythm')}
+          onPick={(id) => change((s) => ({ ...s, tracks: s.tracks.map((t) => (t.id === picking.id ? { ...t, voice: id } : t)) }))}
+          onClose={() => setPicking(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function MixStrip({ track, onPick }: { track: Track; onPick: () => void }) {
+  const sound = useSoundName(track.voice);
+  const slider = (label: string, key: 'volume' | 'pan' | 'reverb', min: number, max: number, shown: string) => (
+    <label className="mix__row">
+      <span>{label}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={0.01}
+        value={track[key]}
+        aria-label={`${track.name} ${label.toLowerCase()}`}
+        onChange={(e) => setTrack(track.id, { [key]: Number(e.target.value) }, `${key}-${track.id}`)}
+        onDoubleClick={() => key === 'pan' && setTrack(track.id, { pan: 0 })}
+      />
+      <output>{shown}</output>
+    </label>
+  );
+  const pan = Math.round(track.pan * 50);
+  return (
+    <div className="mix" data-muted={track.mute}>
+      <span className="mix__color" style={{ background: PART_COLOR[track.part] }} />
+      <div className="mix__head">
+        <strong>{track.name}</strong>
+        <button className="btn btn--ghost btn--small mix__sound" title="Choose the sound" onClick={onPick}>
+          {sound} ▾
+        </button>
+        <span className="trk__btns">
+          <button className="ms" data-kind="m" aria-pressed={track.mute} title="Mute" onClick={() => setTrack(track.id, { mute: !track.mute })}>
+            M
+          </button>
+          <button className="ms" data-kind="s" aria-pressed={track.solo} title="Solo" onClick={() => setTrack(track.id, { solo: !track.solo })}>
+            S
+          </button>
+        </span>
+      </div>
+      {slider('Volume', 'volume', 0, 1, `${Math.round(track.volume * 100)}`)}
+      {slider('Left–right', 'pan', -1, 1, pan === 0 ? 'C' : pan < 0 ? `L${-pan}` : `R${pan}`)}
+      {slider('Reverb', 'reverb', 0, 1, `${Math.round(track.reverb * 100)}`)}
+    </div>
   );
 }

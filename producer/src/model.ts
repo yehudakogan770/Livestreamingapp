@@ -209,6 +209,21 @@ export interface Style {
   /** Milliseconds since 1970. */
   created: number;
   updated: number;
+  /**
+   * The whole song, part after part (Song mode). Optional: styles made before
+   * Song mode have none, and the Song view starts one from the sections.
+   */
+  song?: SongPart[];
+}
+
+/** One block of the song: a section played for a number of bars, with a chord for each bar. */
+export interface SongPart {
+  id: string;
+  section: SectionId;
+  /** How many bars it plays. More than the section's length: the section loops to fill them. */
+  bars: number;
+  /** One chord name a bar ("Am", "F", "G7"); an empty string keeps the chord before it. */
+  chords: string[];
 }
 
 /** Keyboards the export knows. The PSR-SX720 first; the others share its format. */

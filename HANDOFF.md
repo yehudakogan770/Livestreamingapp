@@ -442,6 +442,14 @@ Work branch `claude/lumora-live-updates`, shipped by pushing HEAD to
   Plan and later stages: `docs/PRODUCER.md`.
 - Not yet checked on hardware: the `.sty` loading on a real PSR-SX720, and
   Web MIDI with the keyboard.
+- Producer stage 2a (same day, owner: "make full beats from a browser, even
+  not on a computer"; "it has to work on phones, tablets and computers";
+  "make it look like the Style Creator on the PSR-SX720"): phone/tablet
+  layout, Drum kit, Mix, Song mode, Keyboard screen (Style Creator), sign-in
+  and sync (owner must run `supabase/update-13-producer.sql`). A one-click/tap
+  drum-removal fix shipped first on its own. In progress: recorded sounds
+  (MuseScore General soundfont, MIT) replacing every synthesized sound, and an
+  EDM pack; lossless masters kept for a later "export to the keyboard".
 
 ---
 

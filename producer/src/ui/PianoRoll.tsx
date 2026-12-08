@@ -1,8 +1,10 @@
 // The note editor: a piano roll for instruments, a grid of named rows for
 // drums. Click an empty spot to add a note (drag to make it longer), drag a
 // note to move it, drag its right edge to change its length, double-click or
-// right-click it to remove it (a drum hit: click or tap it once), Delete removes the chosen notes. The mouse
-// wheel scrolls up and down; Ctrl + wheel zooms.
+// right-click it to remove it (a drum hit: click it once), Delete removes the chosen notes. The mouse
+// wheel scrolls up and down; Ctrl + wheel zooms. With fingers: tap to add,
+// tap a note to remove it, drag a note to move it, drag the names or keys on
+// the left to scroll. On a narrow screen it shows a bar or two at a time.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Note, Track } from '../model';
@@ -12,6 +14,7 @@ import { transport } from '../play/transport';
 import { context, isBlack, pitchName, useCanvasSize, useFrames } from './canvas';
 import { DRUM_KEYS, drumName } from './drums';
 import { usePosition } from './TopBar';
+import { useTouch } from './layout';
 
 const KEYS_W = 64;
 const EDGE = 6;
@@ -34,7 +37,8 @@ export function PianoRoll({ track }: { track: Track }) {
   const bar = barTicks(style!);
   const beat = bar / style!.beatsPerBar;
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [rowH, setRowH] = useState(drums ? 20 : 12);
+  const touch = useTouch();
+  const [rowH, setRowH] = useState(drums ? (touch ? 28 : 20) : touch ? 20 : 12);
   const [lastLen, setLastLen] = useState(drums ? 60 : 240);
   const drag = useRef<Drag | null>(null);
   const [, repaint] = useState(0);
@@ -58,8 +62,14 @@ export function PianoRoll({ track }: { track: Track }) {
   });
 
   const gridW = Math.max(1, w - KEYS_W);
-  const x = (t: number) => KEYS_W + (t / len) * gridW;
-  const tAt = (px: number) => ((px - KEYS_W) / gridW) * len;
+  // The bars shown: all of them when there is room, otherwise a page at a time.
+  const shown = gridW / sec.bars >= 160 ? sec.bars : Math.max(1, Math.min(sec.bars, Math.floor(gridW / 200)));
+  const [page, setPage] = useState(0);
+  const first = Math.min(page, Math.max(0, sec.bars - shown));
+  const from = first * bar;
+  const span = shown * bar;
+  const x = (t: number) => KEYS_W + ((t - from) / span) * gridW;
+  const tAt = (px: number) => from + ((px - KEYS_W) / gridW) * span;
   const y = (row: number) => row * rowH - scroll;
   const rowAt = (py: number) => Math.floor((py + scroll) / rowH);
   const snap = (t: number) => (ui.grid > 0 ? Math.round(t / ui.grid) * ui.grid : Math.round(t));
@@ -89,10 +99,10 @@ export function PianoRoll({ track }: { track: Track }) {
     if (!g) return;
     g.fillStyle = '#1d1d21';
     g.fillRect(0, 0, w, h);
-    const first = Math.max(0, Math.floor(scroll / rowH));
+    const firstRow = Math.max(0, Math.floor(scroll / rowH));
     const last = Math.min(rows.length - 1, Math.ceil((scroll + h) / rowH));
     // Rows.
-    for (let r = first; r <= last; r++) {
+    for (let r = firstRow; r <= last; r++) {
       const p = rows[r]!;
       const ry = y(r);
       g.fillStyle = !drums && isBlack(p) ? '#1a1a1d' : r % 2 && drums ? '#212126' : '#232328';
@@ -110,8 +120,8 @@ export function PianoRoll({ track }: { track: Track }) {
       }
     }
     // Beats and bars.
-    const step = ui.grid > 0 && (ui.grid / len) * gridW > 6 ? ui.grid : beat;
-    for (let t = 0; t <= len + 1; t += step) {
+    const step = ui.grid > 0 && (ui.grid / span) * gridW > 6 ? ui.grid : beat;
+    for (let t = from; t <= from + span + 1; t += step) {
       g.fillStyle = t % bar === 0 ? '#4a4a52' : t % beat === 0 ? '#34343b' : '#2a2a30';
       g.fillRect(Math.round(x(t)), 0, 1, h);
     }
@@ -119,7 +129,7 @@ export function PianoRoll({ track }: { track: Track }) {
     const color = PART_COLOR[track.part];
     for (const n of notes) {
       const r = rowOf(n.pitch);
-      if (r < first - 1 || r > last + 1) continue;
+      if (r < firstRow - 1 || r > last + 1 || n.start + n.length < from || n.start > from + span) continue;
       const nx = x(n.start);
       const nw = Math.max(3, x(n.start + n.length) - nx);
       const ny = y(r) + 1;
@@ -142,8 +152,15 @@ export function PianoRoll({ track }: { track: Track }) {
     // Playhead.
     const p = transport.position();
     if (p.state === 'playing' && p.section === ui.section) {
-      g.fillStyle = '#ececef';
-      g.fillRect(Math.round(x(p.tick)), 0, 1, h);
+      // A page at a time: turn the page with the music (not while editing).
+      if (shown < sec.bars && !drag.current) {
+        const playing = Math.floor(p.tick / bar);
+        if (playing < first || playing >= first + shown) setPage(Math.min(playing, sec.bars - shown));
+      }
+      if (p.tick >= from && p.tick <= from + span) {
+        g.fillStyle = '#ececef';
+        g.fillRect(Math.round(x(p.tick)), 0, 1, h);
+      }
     }
   });
 
@@ -172,18 +189,30 @@ export function PianoRoll({ track }: { track: Track }) {
     });
   };
 
+  // A finger on the names or keys: scroll when it moves, play the row when it taps.
+  const scrolling = useRef<{ y: number; from: number; moved: boolean } | null>(null);
+  // A finger on a note: a tap (no move) removes it.
+  const tapped = useRef<{ id: string; x: number; y: number } | null>(null);
+  const maxScroll = Math.max(0, rows.length * rowH - h + 4);
+
   const onDown = (e: React.PointerEvent) => {
     if (e.button === 2) return;
     const [px, py] = local(e);
     ref.current!.setPointerCapture(e.pointerId);
+    const finger = e.pointerType !== 'mouse';
     if (px < KEYS_W) {
+      if (finger) {
+        scrolling.current = { y: py, from: scroll, moved: false };
+        return;
+      }
       const p = rows[rowAt(py)];
       if (p !== undefined) preview(p, 100);
       return;
     }
+    tapped.current = null;
     const hit = hitNote(px, py);
-    // A drum hit: one click (or tap) that does not move removes it.
-    tapped.current = hit && drums && !e.shiftKey ? { id: hit.note.id, x: px, y: py } : null;
+    // A tap (or, for drums, a click) on a note that does not move removes it.
+    if (hit && !hit.edge && (finger || drums) && !e.shiftKey) tapped.current = { id: hit.note.id, x: px, y: py };
     if (hit) {
       if (hit.edge) {
         drag.current = { kind: 'size', id: hit.note.id, orig: hit.note };
@@ -213,10 +242,15 @@ export function PianoRoll({ track }: { track: Track }) {
     preview(pitch, 100);
   };
 
-  const tapped = useRef<{ id: string; x: number; y: number } | null>(null);
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current;
     const [px, py] = local(e);
+    const sc = scrolling.current;
+    if (sc) {
+      if (Math.abs(py - sc.y) > 6) sc.moved = true;
+      if (sc.moved) setScroll(Math.max(0, Math.min(maxScroll, sc.from - (py - sc.y))));
+      return;
+    }
     const tp = tapped.current;
     if (tp && Math.hypot(px - tp.x, py - tp.y) < 8) return;
     tapped.current = null;
@@ -259,6 +293,12 @@ export function PianoRoll({ track }: { track: Track }) {
   };
 
   const onUp = (e: React.PointerEvent) => {
+    const sc = scrolling.current;
+    scrolling.current = null;
+    if (sc && !sc.moved && e.type === 'pointerup') {
+      const p = rows[rowAt(sc.y)];
+      if (p !== undefined) preview(p, 100);
+    }
     const tp = tapped.current;
     tapped.current = null;
     if (tp && e.type === 'pointerup') {
@@ -284,9 +324,29 @@ export function PianoRoll({ track }: { track: Track }) {
           setRowH((v) => Math.max(8, Math.min(32, v + (e.deltaY < 0 ? 2 : -2))));
           return;
         }
-        setScroll((s) => Math.max(0, Math.min(rows.length * rowH - h + 4, s + e.deltaY)));
+        if (shown < sec.bars && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+          if (Math.abs(e.deltaX) > 20) setPage(Math.max(0, Math.min(sec.bars - shown, first + Math.sign(e.deltaX))));
+          return;
+        }
+        setScroll((s) => Math.max(0, Math.min(maxScroll, s + e.deltaY)));
       }}
     >
+      {shown < sec.bars && (
+        <div className="roll__pages">
+          <button className="btn btn--small" aria-label="Earlier bars" disabled={first === 0} onClick={() => setPage(Math.max(0, first - shown))}>
+            ‹
+          </button>
+          <span>{shown === 1 ? `Bar ${first + 1} of ${sec.bars}` : `Bars ${first + 1}–${first + shown} of ${sec.bars}`}</span>
+          <button
+            className="btn btn--small"
+            aria-label="Later bars"
+            disabled={first + shown >= sec.bars}
+            onClick={() => setPage(Math.min(sec.bars - shown, first + shown))}
+          >
+            ›
+          </button>
+        </div>
+      )}
       <canvas
         ref={ref}
         tabIndex={0}

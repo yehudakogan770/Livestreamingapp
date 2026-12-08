@@ -36,8 +36,22 @@ synths, pads…); starting styles for 9 kinds of music and "Make parts for me";
 save as Yamaha style (.sty), MIDI, WAV, backup project; open .sty, .mid and
 projects; works offline; everything saved on the device as you go.
 
-**Stage 2 — account and sharing.** Sign-in (the Lumora account), library synced
-across devices (Supabase table, owner runs an update SQL), owner/admin view of
+**Stage 2a — phones, tablets, full beats, the keyboard screen (2026-12-08).**
+Works by touch on phones and tablets (two-row top bar with "More", one bar
+at a time in the editor, finger scrolling, drum pads by group, the piano
+sized to the screen, installable from the browser). A drum kit drawn as one
+to play (snare rim, open/closed hat, ride bell). A Mix page (volume, pan,
+reverb per part). Song: the whole beat from start to finish (parts and a
+chord per bar), played and exported as WAV or MIDI (`app/song.ts`). The
+Keyboard screen: the Style Creator laid out like the instrument (style
+buttons with lamps, ACMP, sync start, start/stop; Basic, Assembly, Groove,
+Channel and Parameter pages; 61 keys with the chord area), with a "keyboard
+screen" look (`ui/Creator.tsx`, edits in `app/creator.ts`). Sign-in and sync
+of the library through the Lumora account (`store/cloud.ts`, `store/sync.ts`,
+`supabase/update-13-producer.sql` — the owner runs it once).
+
+**Stage 2 — account and sharing.** Done: sign-in (the Lumora account), library
+synced across devices. Still to do: owner/admin view of
 everything made (the notes ask that sounds people make go to the admin
 library — needs a privacy notice), public library, comments, chats.
 

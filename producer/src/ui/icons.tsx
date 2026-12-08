@@ -63,3 +63,10 @@ export const Panic = () => (
     <path {...p} d="M3 6v4h2.5L9 13V3L5.5 6zM11.5 6l3 4M14.5 6l-3 4" />
   </svg>
 );
+export const More = () => (
+  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <circle cx="3.5" cy="8" r="1.4" />
+    <circle cx="8" cy="8" r="1.4" />
+    <circle cx="12.5" cy="8" r="1.4" />
+  </svg>
+);
