@@ -5,20 +5,45 @@
 // so it can be heard before keeping it. Favorites are kept on this device.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { SOUNDS, migrateVoice } from '../audio/bank';
+import { SOUNDS, migrateVoice, onUserSoundsChange, soundDef } from '../audio/bank';
 import type { SoundCategory, SoundInfo } from '../audio/types';
 import { transport } from '../play/transport';
+import { isMissingUserSound } from '../audio/userBank';
 import { Dialog } from './Dialog';
 import * as I from './icons';
 import { useCompactParts } from './layout';
 
+// Kept in step with SOUNDS, which grows and shrinks as sounds are imported.
 const BY_ID = new Map(SOUNDS.map((s) => [s.id, s]));
+let soundsVersion = 0;
+const listeners = new Set<() => void>();
+onUserSoundsChange(() => {
+  BY_ID.clear();
+  for (const s of SOUNDS) BY_ID.set(s.id, s);
+  soundsVersion++;
+  for (const f of listeners) f();
+});
+
+/** Re-renders when imported sounds are added, renamed or removed. */
+export function useSoundsVersion(): number {
+  const [v, setV] = useState(soundsVersion);
+  useEffect(() => {
+    const f = () => setV(soundsVersion);
+    listeners.add(f);
+    return () => void listeners.delete(f);
+  }, []);
+  return v;
+}
 
 export function soundName(id: string): string {
-  return BY_ID.get(migrateVoice(id))?.name ?? 'Choose a sound';
+  const id2 = migrateVoice(id);
+  return BY_ID.get(id2)?.name ?? soundDef(id2)?.name ?? 'Choose a sound';
 }
+/** The part's sound name; an imported sound missing on this device names its stand-in and says so. */
 export function useSoundName(id: string): string {
-  return soundName(id);
+  useSoundsVersion();
+  const name = soundName(id);
+  return isMissingUserSound(migrateVoice(id)) ? `${name} (imported sound not on this device)` : name;
 }
 
 /** A sound of the bank in the category a part usually uses (for a sound id that no longer exists). */
@@ -174,6 +199,7 @@ function usePageSize(grid: RefObject<HTMLDivElement | null>, on: boolean) {
 }
 
 export function SoundPicker({ value, drums, onPick, onClose }: { value: string; drums: boolean; onPick: (id: string) => void; onClose: () => void }) {
+  const version = useSoundsVersion();
   const current = BY_ID.get(migrateVoice(value));
   const [favorites, setFavorites] = useState<string[]>(loadFavorites);
   const [tab, setTab] = useState<VoiceTab>(current ? voiceTab(current) : drums ? 'Perc & Drum' : 'Piano');
@@ -187,7 +213,8 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   const words = q.trim().toLowerCase();
   const shown = useMemo(
     () => (words ? SOUNDS.filter((s) => `${s.name} ${s.tags.join(' ')} ${s.category}`.toLowerCase().includes(words)) : voicesOf(tab, favorites)),
-    [words, tab, favorites],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [words, tab, favorites, version],
   );
   const pages = paged ? Math.max(1, Math.ceil(shown.length / per)) : 1;
   const [page, setPage] = useState(0);

@@ -382,7 +382,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     },
     sound(id: string): SoundInfo | undefined {
       // A voice of the keyboard itself (played there over MIDI; here, Lumora's nearest sound).
-      return soundById.get(id) ?? keyboardVoiceInfo(id);
+      // Imported sounds come and go while the engine runs: look them up in the live list too.
+      return soundById.get(id) ?? SOUNDS.find((s) => s.id === id) ?? keyboardVoiceInfo(id);
     },
     noteOn(track, sound, pitch, velocity, when) {
       return start(track, sound, pitch, velocity, when);

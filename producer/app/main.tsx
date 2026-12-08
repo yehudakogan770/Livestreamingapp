@@ -3,6 +3,7 @@
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { loadUserSounds } from '../src/audio/userBank';
 import '@fontsource-variable/inter/wght.css';
 import { App } from '../src/ui/App';
 
@@ -35,6 +36,9 @@ if (desktop) {
   // The Save dialog, the file it was opened with, and updates (loaded only there).
   void import('../src/desktop/desktop').then((m) => m.startDesktop());
 }
+
+// Sounds imported on this device (bought sound packs) join the sound lists.
+void loadUserSounds();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

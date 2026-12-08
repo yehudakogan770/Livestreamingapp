@@ -1,6 +1,8 @@
 // The contract between the sound engine (audio/engine.ts, audio/bank.ts,
 // audio/sampler.ts) and the rest of Lumora Producer.
 
+import type { KeyTone } from './drumParams';
+
 export type SoundCategory =
   | 'Drum kits'
   | 'Piano'
@@ -52,10 +54,14 @@ export interface SoundEngine {
   /** Every sound in the bank. */
   sounds(): SoundInfo[];
   sound(id: string): SoundInfo | undefined;
-  /** Start `pitch` on `sound` through track `track`'s channel at time `when` (ctx seconds). */
-  noteOn(track: string, sound: string, pitch: number, velocity: number, when: number): NoteHandle;
+  /**
+   * Start `pitch` on `sound` through track `track`'s channel at time `when`
+   * (ctx seconds). `tone`: the Drum Setup of the drum key played (keyTone in
+   * audio/drumParams.ts), when it has one.
+   */
+  noteOn(track: string, sound: string, pitch: number, velocity: number, when: number, tone?: KeyTone): NoteHandle;
   /** A note of known length (scheduled playback). */
-  play(track: string, sound: string, pitch: number, velocity: number, when: number, duration: number): void;
+  play(track: string, sound: string, pitch: number, velocity: number, when: number, duration: number, tone?: KeyTone): void;
   /** Set a track's mix (made on first use with defaults). */
   mix(track: string, m: TrackMix): void;
   /** Main volume 0–1. */

@@ -3,10 +3,13 @@
 // Large, remembered on the device), every finger on its own key (chords),
 // a finger sliding across the keys plays each key it reaches (a glissando),
 // and a key is louder the further down it is pressed, as on a real one.
+// A phone plays the keys held sideways (Medium or Large, a little over an
+// octave); held upright it shows "Turn your phone sideways" instead.
 
 import { useRef, useSyncExternalStore, type ReactNode } from 'react';
 import * as I from './icons';
 import { isBlack } from './canvas';
+import { PHONE_SIDEWAYS, PHONE_UPRIGHT, usePhoneKeys, usePhoneSideways } from './layout';
 
 export type KeySize = 'small' | 'medium' | 'large';
 export const KEY_SIZES: readonly [KeySize, string][] = [
@@ -27,8 +30,10 @@ function readSize(): KeySize {
   } catch {
     // Storage blocked: the default for this screen.
   }
-  const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-  size = saved === 'small' || saved === 'medium' || saved === 'large' ? saved : coarse ? 'medium' : 'small';
+  const has = typeof matchMedia !== 'undefined';
+  const coarse = has && matchMedia('(pointer: coarse)').matches;
+  const phone = has && matchMedia(`${PHONE_UPRIGHT}, ${PHONE_SIDEWAYS}`).matches;
+  size = saved === 'small' || saved === 'medium' || saved === 'large' ? saved : phone ? 'large' : coarse ? 'medium' : 'small';
   return size;
 }
 
@@ -42,25 +47,38 @@ export function setKeySize(s: KeySize) {
   for (const l of sizeListeners) l();
 }
 
-/** The chosen key size (the same for every set of keys on the screen). */
+/** The chosen key size (the same for every set of keys on the screen); a phone has no Small. */
 export function useKeySize(): KeySize {
-  return useSyncExternalStore(
+  const s = useSyncExternalStore(
     (l) => {
       sizeListeners.add(l);
       return () => sizeListeners.delete(l);
     },
     readSize,
-    () => 'small',
+    () => 'small' as KeySize,
   );
+  const phone = usePhoneKeys();
+  return phone && s === 'small' ? 'large' : s;
 }
 
-/** Small / Medium / Large (a list on a phone, where the width is needed for the keys). */
+/** Key width (CSS pixels, at least) on a phone held sideways: Medium shows about an octave and a half, Large about an octave. */
+const PHONE_KEY_WIDTH: Record<KeySize, number> = { small: 80, medium: 64, large: 80 };
+
+/** The least width of a white key at the chosen size: `widths` on a computer or tablet, finger-sized on a phone. */
+export function useKeyWidth(widths: Record<KeySize, number>): number {
+  const size = useKeySize();
+  return usePhoneSideways() ? PHONE_KEY_WIDTH[size] : widths[size];
+}
+
+/** Small / Medium / Large (a list on a phone, where the width is needed for the keys; no Small there). */
 export function KeySizeChoice({ compact = false }: { compact?: boolean }) {
   const s = useKeySize();
+  const phone = usePhoneKeys();
+  const sizes = phone ? KEY_SIZES.filter(([id]) => id !== 'small') : KEY_SIZES;
   if (compact)
     return (
       <select className="input keysize" aria-label="Key size" value={s} onChange={(e) => setKeySize(e.target.value as KeySize)}>
-        {KEY_SIZES.map(([id, label]) => (
+        {sizes.map(([id, label]) => (
           <option key={id} value={id}>
             {`${label} keys`}
           </option>
@@ -69,11 +87,21 @@ export function KeySizeChoice({ compact = false }: { compact?: boolean }) {
     );
   return (
     <div className="seg" role="radiogroup" aria-label="Key size">
-      {KEY_SIZES.map(([id, label]) => (
+      {sizes.map(([id, label]) => (
         <button key={id} className="seg__btn" role="radio" aria-checked={s === id} onClick={() => setKeySize(id)}>
           {label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** In place of the keys on a phone held upright, where keys big enough to play don't fit. */
+export function TurnSideways() {
+  return (
+    <div className="turnhint" role="note">
+      <I.Rotate />
+      <span>Turn your phone sideways to play the keys.</span>
     </div>
   );
 }

@@ -27,6 +27,7 @@ import { LiveConsole } from './LiveConsole';
 import { SECTION_GROUPS, sectionName, sectionShort } from './sectionNames';
 import { OfflineSoundsDialog } from './OfflineSounds';
 import { Keyboard as KeysIcon, Stop as StopIcon } from './icons';
+import { usePhoneSideways } from './layout';
 
 function media(q: string) {
   const subscribe = (l: () => void) => {
@@ -105,6 +106,7 @@ export function Live() {
   const chord = useChordName();
   const short = useShortScreen();
   const wideShort = useWideShort();
+  const sideways = usePhoneSideways();
   const [keys, setKeys] = useState(keysShown);
   const [offline, setOffline] = useState(false);
 
@@ -223,22 +225,28 @@ export function Live() {
 
   const more = <LiveConsole style={style} pos={pos} startMain={act.startMain} onOffline={() => setOffline(true)} />;
 
+  // A phone held sideways: the tabs go in the keys' bar, so the keys get the row they took.
+  const keysTab = ui.panel !== 'chords';
+  const inBar = sideways && keysTab;
+  const tabs = (
+    <div className={inBar ? 'live__ktabs' : 'tabs'} role="tablist">
+      <button className="tab" role="tab" aria-selected={keysTab} onClick={() => setUi({ panel: 'keys', arranger: true })}>
+        Keyboard
+      </button>
+      <button className="tab" role="tab" aria-selected={!keysTab} onClick={() => setUi({ panel: 'chords' })}>
+        Chord buttons
+      </button>
+    </div>
+  );
   const lower = showKeys && (
-    <div className="lower live__lower">
-      <div className="tabs" role="tablist">
-        <button className="tab" role="tab" aria-selected={ui.panel !== 'chords'} onClick={() => setUi({ panel: 'keys', arranger: true })}>
-          Keyboard
-        </button>
-        <button className="tab" role="tab" aria-selected={ui.panel === 'chords'} onClick={() => setUi({ panel: 'chords' })}>
-          Chord buttons
-        </button>
-      </div>
-      <div className="lower__body">{ui.panel === 'chords' ? <ChordsPanel /> : panel ? <LiveKeys panel={panel} /> : null}</div>
+    <div className="lower live__lower" data-flat={inBar || undefined}>
+      {!inBar && tabs}
+      <div className="lower__body">{!keysTab ? <ChordsPanel /> : panel ? <LiveKeys panel={panel} lead={inBar ? tabs : undefined} /> : null}</div>
     </div>
   );
 
   return (
-    <div className={short ? 'livegrid livegrid--short' : 'livegrid'} data-keys={showKeys}>
+    <div className={short ? 'livegrid livegrid--short' : 'livegrid'} data-keys={showKeys} data-bigkeys={(sideways && showKeys && keysTab) || undefined}>
       {short ? (
         <>
           <div className="live__strip">

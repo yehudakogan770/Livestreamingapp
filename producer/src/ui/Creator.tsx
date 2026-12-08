@@ -57,10 +57,10 @@ import { KITS, auditionKey, kitGroups, useKitKeys } from './KeySoundPicker';
 import { drumCategory, drumKeyName } from '../audio/drums';
 import { SoundPicker, soundName, useSoundName } from './SoundPicker';
 import { startRecording, stopAll, usePosition } from './TopBar';
-import { useTouch } from './layout';
+import { usePhoneUpright, useTouch } from './layout';
 import { useDialog } from './Dialog';
 import { Keyboard as KeysIcon } from './icons';
-import { KeyBed, KeySizeChoice, OctaveShift, keysFrom, shiftWhites, useKeySize, whitesThatFit, type KeySize } from './Keyboard';
+import { KeyBed, KeySizeChoice, OctaveShift, TurnSideways, keysFrom, shiftWhites, useKeyWidth, whitesThatFit, type KeySize } from './Keyboard';
 
 function media(q: string) {
   const subscribe = (l: () => void) => {
@@ -197,8 +197,10 @@ export function Creator() {
   const { style } = useApp();
   const phone = useSmall();
   const sideways = useSideways();
+  // A phone held upright: "Turn your phone sideways" where the keys would be.
+  const upright = usePhoneUpright();
   const [keys, setKeys] = useState(keysAtFirst);
-  const showKeys = !phone || keys;
+  const showKeys = !upright && (!phone || keys);
   const toggleKeys = () => {
     setKeys(!keys);
     try {
@@ -223,7 +225,9 @@ export function Creator() {
         <Screen style={style} />
         {phone && <StyleButtons style={style} keys={sideways ? { shown: keys, toggle: toggleKeys } : undefined} />}
       </div>
-      {showKeys ? (
+      {upright ? (
+        <TurnSideways />
+      ) : showKeys ? (
         <Keys onHide={phone && !sideways ? toggleKeys : undefined} />
       ) : sideways ? null : (
         <button className="kb__showkeys" onClick={toggleKeys}>
@@ -518,6 +522,7 @@ function Header({ style }: { style: Style }) {
         title="Edit the notes one by one"
         onClick={() => {
           stopAll();
+          openStepEdit();
           setUi({ view: 'create', track: stepTrack?.id ?? null });
         }}
       >
@@ -2318,12 +2323,12 @@ function Keys({ onHide }: { onHide?: () => void }) {
   const { ui } = useApp();
   const touch = useTouch();
   const phone = useSmall();
-  const size = useKeySize();
+  const keyWidth = useKeyWidth(BED_KEY_WIDTH);
   const box = useRef<HTMLDivElement>(null);
   const { w } = useCanvasSize(box);
   const [, force] = useState(0);
   useEffect(() => onKeys(() => force((n) => n + 1)), []);
-  const whites = whitesThatFit(w, BED_KEY_WIDTH[size], 5, 36);
+  const whites = whitesThatFit(w, keyWidth, 5, 36);
   const all = whites >= 36;
   const [low, setLow] = useState(48);
   // The lowest white key: C1 when all 61 fit, else where the octave buttons put it (kept within C0–C8).

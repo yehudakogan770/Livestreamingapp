@@ -840,3 +840,103 @@ input[type='range'] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---- The keys on a phone (Keyboard.tsx, layout.ts) -------------------------------
+   Held upright: no keys too small to play, a short hint to turn the phone in
+   the keys' place (chord buttons, pads and everything else stay). Held
+   sideways: the keys get the height, the bars above them slimmer. Computers
+   and tablets are not touched by any of this. */
+
+.turnhint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--psr-field);
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+}
+.turnhint svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--psr-green);
+}
+/* Make's Piano tab: the hint in the middle of the panel. */
+.lower__body > .turnhint {
+  position: absolute;
+  inset: 8px;
+  flex-direction: column;
+  text-align: center;
+}
+.lower__body > .turnhint svg {
+  width: 40px;
+  height: 40px;
+}
+/* Play live and the Keyboard screen: a slim bar where the keys were. */
+.live__lower .lower__body > .turnhint {
+  position: static;
+  flex-direction: row;
+  margin: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  text-align: left;
+}
+.live__lower .lower__body > .turnhint svg {
+  width: 28px;
+  height: 28px;
+}
+.livegrid--short:has(.turnhint) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.kb > .turnhint {
+  margin: 0 8px max(8px, env(safe-area-inset-bottom));
+}
+
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  /* Make's Piano tab: slimmer tabs and bar above the keys. */
+  .lower > .tabs {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .keys__bar {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .keys {
+    inset: 40px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  .key__label {
+    font-size: 12px;
+  }
+
+  /* Play live: the Keyboard / Chord buttons tabs in the keys' bar, the keys
+     taking most of the height (the section buttons scroll above them). */
+  .livegrid--short[data-bigkeys] {
+    grid-template-rows: auto minmax(52px, 1fr) minmax(0, 62%);
+  }
+  .live__lower[data-flat] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .live__ktabs {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    margin-right: 4px;
+    padding-right: 6px;
+    border-right: 1px solid var(--line-2);
+  }
+
+  /* The Keyboard screen: with the keys shown they get most of the height. */
+  .kb[data-sideways='true'][data-keys='true'] {
+    grid-template-rows: minmax(96px, 1fr) minmax(0, 60%);
+  }
+  .kb[data-sideways='true'] .kb__keyhead {
+    padding-bottom: 4px;
+  }
+}

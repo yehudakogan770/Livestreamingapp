@@ -10,6 +10,7 @@
 
 import { clamp, type Voice } from './voice';
 import { isDesktop, pageAddress, samplesFolder } from '../app/platform';
+import { isUserSoundId, loadUserSound, onUserSoundsChange, userKitKeys } from './userBank';
 
 // ---- The manifest (format 1, see producer/tools/make-samples.py) --------------
 
@@ -66,6 +67,8 @@ interface Layer {
   offset: number;
   /** Loop start and end in seconds of the buffer. */
   loop?: [number, number];
+  /** The layer's own root key (imported sounds, whose layers can differ); else the zone's. */
+  root?: number;
 }
 
 interface Zone {
@@ -89,6 +92,10 @@ interface Entry {
 }
 
 const entries = new Map<string, Entry>();
+// An imported sound that is deleted or changed to drums (or back) loads again next time.
+onUserSoundsChange(({ removed }) => {
+  for (const id of removed) entries.delete(id);
+});
 const buffers = new Map<string, Promise<{ buffer: AudioBuffer; offset: number }>>();
 let manifestPromise: Promise<Manifest> | null = null;
 let source: SampleSource | null = null;
@@ -274,6 +281,7 @@ async function loadLayer(l: ManifestLayer, m: Manifest, version: string, ctx?: B
 
 /** The keys drum kit `id` has a sound on (from the list of samples; undefined when it can't be read or `id` isn't a kit). */
 export async function kitKeys(id: string): Promise<number[] | undefined> {
+  if (isUserSoundId(id)) return userKitKeys(id);
   try {
     const s = (await manifest()).sounds.find((x) => x.id === id);
     if (!s || s.kind !== 'drums') return undefined;
@@ -286,6 +294,8 @@ export async function kitKeys(id: string): Promise<number[] | undefined> {
 }
 
 async function loadSound(id: string, ctx?: BaseAudioContext): Promise<Loaded> {
+  // Imported sounds: from this device's own store (audio/userBank.ts), never the network.
+  if (isUserSoundId(id)) return loadUserSound(id, ctx);
   const m = await manifest();
   const s = m.sounds.find((x) => x.id === id);
   if (!s) throw new Error(`no samples for ${id}`);
@@ -472,7 +482,7 @@ export function playSample(v: Voice, id: string, pitch: number, vel: number, rel
   if (!z) return false;
   const l = layerFor(z, clamp(Math.round(vel * 127), 1, 127));
   if (!l) return false;
-  const rate = Math.pow(2, (pitch - z.root) / 12);
+  const rate = Math.pow(2, (pitch - (l.root ?? z.root)) / 12);
   const src = v.buffer(l.buffer, rate, v.t, l.offset);
   if (l.loop) {
     src.loop = true;

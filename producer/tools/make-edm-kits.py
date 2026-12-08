@@ -211,7 +211,9 @@ def kick(v, rng, **kw):
     ph = phase_of(f)
     sine = np.sin(ph)
     # Sub: the sine, clean, with the long decay.
-    sub = sine * env_hold(t, p['body_hold'] + 0.02, p['sub'])
+    # The sub's tail: long for an 808, tight for the four-on-the-floor kicks (so the bass line has room:
+    # about 350-450 ms to -20 dB).
+    sub = sine * env_hold(t, p['body_hold'] + 0.02, p['sub'] * (1.0 if style == '808' else 0.62))
     sub = lp(sub, 140)
     # Punch: the sweep driven into saturation, focused on 100-120 Hz.
     drive = p['drive'] * (0.7 + 0.5 * v)
@@ -223,13 +225,13 @@ def kick(v, rng, **kw):
     cf = p['click_f']
     tick = np.sin(2 * np.pi * cf * t) * np.exp(-t / 0.0012)
     burst = bp(noise(n, rng), cf * 0.5, min(cf * 3, 16000)) * np.exp(-t / 0.0022)
-    click = (0.6 * tick + 0.8 * norm(burst)) * p['click'] * (0.35 + 0.65 * v)
+    click = (0.45 * tick + 0.55 * norm(burst)) * p['click'] * (0.35 + 0.65 * v)
     if style == '909':
         # The 909's noisy attack: a band of noise over the first few milliseconds.
         click += 0.5 * norm(bp(noise(n, rng), 2000, 9000)) * np.exp(-t / 0.006) * (0.4 + 0.6 * v)
     x = 0.75 * sub + 0.7 * punch + click
     # Transient shaping: lift the first few milliseconds.
-    x *= 1 + 0.6 * np.exp(-t / 0.004)
+    x *= 1 + 0.5 * np.exp(-t / 0.004)
     if style == 'distorted':
         # Hardstyle: a hard-clipped, pitched tail ("the kick is the lead").
         tail = np.sin(ph) * env_hold(t, 0.12, 0.18)
@@ -243,8 +245,10 @@ def kick(v, rng, **kw):
     x = hp(x, 24)
     x = peq(x, 300, -3.0, 1.2)
     x = peq(x, max(p['end'], 45), 1.5, 1.0)
-    x = down(stereo(x))
-    x = compress(x, -10, 3, 0.004, 0.08, fs=SR)
+    x = down(stereo(norm(x)))
+    # Glue: a slow-attack compressor would pull the body down under the click, so the kick is glued by
+    # the soft clip above and only the loudest peaks are caught here (fast, gentle).
+    x = compress(x, -3, 1.6, 0.0005, 0.25, fs=SR)
     if style == 'lofi':
         x = bitcrush(x, 12, 4)
     if p['room']:
@@ -264,7 +268,7 @@ def bitcrush(x, bits, hold):
 
 # ---- Snare ------------------------------------------------------------------------------------------
 
-SNARE = dict(tone=200.0, modes=(1.0, 1.58, 2.3), body=0.07, crack=0.6, crack_f=1500.0, wires=0.12, sizzle=0.8,
+SNARE = dict(tone=200.0, modes=(1.0, 1.58, 2.3), body=0.07, crack=0.75, crack_f=1500.0, wires=0.12, sizzle=0.8,
              sizzle_f=6500.0, real='B', real_mix=0.45, drive=1.6, room=0.16, space='room', length=0.6, tight=1.0)
 
 
@@ -285,7 +289,7 @@ def snare(v, rng, **kw):
     wires = lp(wires, 9500 + 5000 * v)
     wenv = (0.7 * np.exp(-t / (p['wires'] * p['tight'])) + 0.3 * np.exp(-t / (p['wires'] * 2.4 * p['tight']))) * np.minimum(1, t / 0.0007)
     wires *= wenv[:, None]
-    x = pan(body * (0.8 + 0.25 * v), 0) + pan(norm(crack) * p['crack'] * (0.5 + 0.5 * v), 0) + norm(wires) * p['sizzle'] * (0.5 + 0.4 * v)
+    x = pan(body * (0.8 + 0.25 * v), 0) + pan(norm(crack) * p['crack'] * (0.5 + 0.5 * v), 0) + norm(wires) * p['sizzle'] * 1.25 * (0.5 + 0.4 * v)
     x = down(x)
     if p['real_mix'] > 0:
         layer = {'A': ('snA1', 'snA2', 'snA3'), 'B': ('snB1', 'snB2', 'snB3')}[p['real']]
@@ -945,8 +949,8 @@ def metrics(x):
     time (10 % to 90 % of the peak envelope), decay to -20 dB, and the share of energy in the bands that
     make a kick or a snare."""
     m = x.mean(axis=1) if x.ndim == 2 else x
-    a = np.abs(m)
-    envl = np.convolve(a, np.ones(44) / 44, mode='same')
+    # Envelope: the analytic signal's magnitude (no dips at a low kick's zero crossings), smoothed 2 ms.
+    envl = np.convolve(np.abs(signal.hilbert(m)), np.ones(88) / 88, mode='same')
     pk_i = int(np.argmax(envl))
     pk = envl[pk_i]
     i10 = int(np.argmax(envl > 0.1 * pk))
@@ -955,16 +959,26 @@ def metrics(x):
     d20 = int(np.argmax(after < pk * 0.1)) if np.any(after < pk * 0.1) else len(after)
     first = m[: int(0.1 * SR)]
     crest = 20 * np.log10(np.abs(first).max() / (np.sqrt(np.mean(first ** 2)) + 1e-12) + 1e-12)
-    spec = np.abs(np.fft.rfft(m[: int(0.5 * SR)] * np.hanning(min(len(m), int(0.5 * SR))))) ** 2
-    f = np.fft.rfftfreq(min(len(m), int(0.5 * SR)), 1 / SR)
-    tot = spec.sum() + 1e-20
+
+    def shares(seg):
+        # No fade-in on the window: the transient at the start must count. A short fade-out only.
+        w = np.ones(len(seg))
+        k = max(1, len(seg) // 10)
+        w[-k:] = np.hanning(2 * k)[k:]
+        sp = np.abs(np.fft.rfft(seg * w, n=max(len(seg), 8192))) ** 2
+        fr = np.fft.rfftfreq(max(len(seg), 8192), 1 / SR)
+        return sp, fr, sp.sum() + 1e-20
+
+    spec, f, tot = shares(m[: int(0.5 * SR)])
+    s30, f30, t30 = shares(m[: int(0.03 * SR)])
 
     def band(lo, hi):
         return 10 * np.log10(spec[(f >= lo) & (f < hi)].sum() / tot + 1e-12)
 
     return dict(loud=20 * np.log10(E.loudness(stereo(x), None, window=0) + 1e-12), peak=20 * np.log10(np.abs(x).max() + 1e-12),
                 crest=crest, attack_ms=(i90 - i10) / SR * 1000, decay20_ms=d20 / SR * 1000,
-                sub=band(40, 70), punch=band(90, 130), body=band(170, 260), crack=band(1000, 2200), click=band(3000, 5500), sizzle=band(5000, 9000))
+                sub=band(40, 70), punch=band(90, 130), body=band(170, 260), crack=band(1000, 2200), click=band(3000, 5500), sizzle=band(5000, 9000),
+                click30=10 * np.log10(s30[(f30 >= 3000) & (f30 < 5500)].sum() / t30 + 1e-12))
 
 
 def read_wav(path):
@@ -994,7 +1008,7 @@ def measure():
                 if z['root'] in (36, 38, 39, 42):
                     rows.append((s['id'] + (' (new)' if s['id'] in UPGRADES else ''), z['root'], metrics(read_wav(os.path.join(HQ, z['layers'][-1]['master'])))))
     names = {36: 'kick', 38: 'snare', 39: 'clap', 42: 'hat'}
-    cols = ['loud', 'peak', 'crest', 'attack_ms', 'decay20_ms', 'sub', 'punch', 'body', 'crack', 'click', 'sizzle']
+    cols = ['loud', 'peak', 'crest', 'attack_ms', 'decay20_ms', 'sub', 'punch', 'body', 'crack', 'click', 'sizzle', 'click30']
     print(f"{'kit':28s} {'piece':6s} " + ' '.join(f'{c:>9s}' for c in cols))
     out = []
     for label, key, mt in sorted(rows, key=lambda r: (r[1], r[0])):

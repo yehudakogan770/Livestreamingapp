@@ -18,6 +18,7 @@
 
 import { PART_CHANNEL, type PartId, type Track } from '../model';
 import type { NoteHandle, SoundEngine, SoundInfo, TrackMix } from '../audio/types';
+import type { KeyTone } from '../audio/drumParams';
 import { soundDef } from '../audio/bank';
 import { parseKeyboardVoice, type KeyboardVoiceRef } from '../audio/keyboardVoice';
 import { levelToCc, panToCc } from '../formats/midi';
@@ -583,10 +584,10 @@ export class MidiOut {
     if (tempo) this.tempo = tempo;
     if (this.settings.output) void this.connect();
     const mixes = new Map<string, TrackMix>();
-    const start = (trackId: string, sound: string, pitch: number, velocity: number, when: number): NoteHandle => {
+    const start = (trackId: string, sound: string, pitch: number, velocity: number, when: number, tone?: KeyTone): NoteHandle => {
       const track = trackOf(trackId);
       const r = this.route(track, sound);
-      const local = r.local ? engine.noteOn(trackId, sound, pitch, velocity, when) : null;
+      const local = r.local ? engine.noteOn(trackId, sound, pitch, velocity, when, tone) : null;
       if (!r.voice || !track) return local ?? { stop() {} };
       const channel = PART_CHANNEL[track.part];
       const m = mixes.get(trackId) ?? track;
@@ -605,10 +606,10 @@ export class MidiOut {
       ctx: engine.ctx,
       sounds: (): SoundInfo[] => engine.sounds(),
       sound: (id) => engine.sound(id),
-      noteOn: (track, sound, pitch, velocity, when) => start(track, sound, pitch, velocity, when),
-      play: (track, sound, pitch, velocity, when, duration) => {
+      noteOn: (track, sound, pitch, velocity, when, tone) => start(track, sound, pitch, velocity, when, tone),
+      play: (track, sound, pitch, velocity, when, duration, tone) => {
         const len = Math.max(Number.isFinite(duration) ? duration : 0, 0.005);
-        start(track, sound, pitch, velocity, when).stop(when + len);
+        start(track, sound, pitch, velocity, when, tone).stop(when + len);
       },
       mix: (track, m) => {
         engine.mix(track, m);

@@ -13,8 +13,8 @@ import { guitarVoicing, GUITAR_TUNING } from '../theory/patterns';
 import { DRUM_KEYS } from './drums';
 import { NOTE_NAMES, useCanvasSize } from './canvas';
 import { useChordName } from './TopBar';
-import { useCompact, usePhone, useTouch } from './layout';
-import { KeyBed, KeySizeChoice, OctaveShift, keysFrom, useKeySize, whitesThatFit, type KeySize } from './Keyboard';
+import { useCompact, usePhone, usePhoneSideways, usePhoneUpright, useTouch } from './layout';
+import { KeyBed, KeySizeChoice, OctaveShift, TurnSideways, keysFrom, useKeyWidth, whitesThatFit, type KeySize } from './Keyboard';
 import { DrumKit } from './DrumKit';
 import { KeySoundPicker, keySoundLabel } from './KeySoundPicker';
 import { soundName } from './SoundPicker';
@@ -51,17 +51,24 @@ const sciName = (p: number) => `${NOTE_NAMES[p % 12]}${Math.floor(p / 12) - 1}`;
 
 /** `live`: on Play live, where the left hand always makes the chords (no switch for it). */
 export function KeysPanel({ track, live = false }: { track: Track; live?: boolean }) {
+  // A phone held upright: no keys too small to play, a hint to turn it.
+  if (usePhoneUpright()) return <TurnSideways />;
+  return <KeysPanelKeys track={track} live={live} />;
+}
+
+function KeysPanelKeys({ track, live }: { track: Track; live: boolean }) {
   const { ui } = useApp();
   const held = useKeysDown();
   const phone = usePhone();
+  const sideways = usePhoneSideways();
   const compact = useCompact();
-  const size = useKeySize();
+  const keyWidth = useKeyWidth(KEY_WIDTH);
   const [low, setLow] = useState(48);
   const box = useRef<HTMLDivElement>(null);
   const { w } = useCanvasSize(box);
   // As many keys as fit at the key size (up to three octaves): about an
-  // octave on a phone held upright, two on its side.
-  const whites = whitesThatFit(w, KEY_WIDTH[size], 5, 22);
+  // octave and a half on a phone held sideways.
+  const whites = whitesThatFit(w, keyWidth, 5, 22);
   const keys = keysFrom(low, whites);
   const top = keys[keys.length - 1] ?? low;
   const leftHand = ui.arranger && ui.rec === 'off';
@@ -78,7 +85,7 @@ export function KeysPanel({ track, live = false }: { track: Track; live?: boolea
         {!live && (
           <label className="bar__group" title="Keys left of the split make the chord the style follows">
             <input type="checkbox" checked={ui.arranger} onChange={(e) => setUi({ arranger: e.target.checked })} />
-            <span className="bar__label">{phone ? 'Chords' : compact ? 'Left hand chords' : 'Left hand plays chords'}</span>
+            <span className="bar__label">{phone || sideways ? 'Chords' : compact ? 'Left hand chords' : 'Left hand plays chords'}</span>
           </label>
         )}
         {!compact && (
@@ -88,7 +95,7 @@ export function KeysPanel({ track, live = false }: { track: Track; live?: boolea
         )}
         <span className="bar__grow" />
         <KeySizeChoice compact={phone} />
-        {!phone && <MidiButton />}
+        {!phone && !sideways && <MidiButton />}
       </div>
       <KeyBed
         boxRef={box}

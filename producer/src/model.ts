@@ -198,6 +198,35 @@ export interface Track {
    * the keyboard keeps the kit's own sound on each key.
    */
   keySounds?: Record<number, KeySound>;
+  /**
+   * Drum Setup: the rest of the keyboard's per-key settings (pan, effect
+   * depths, pitch, filter, envelope, alternate group, note off), by MIDI
+   * pitch. Only values changed from their defaults are kept (see
+   * audio/drumParams.ts); the level stays in `drumLevel`.
+   */
+  drumSetup?: Record<string, DrumKeySetup>;
+}
+
+/**
+ * One drum key's Drum Setup values, in the keyboard's own numbers (all
+ * optional: left out means the default). Pan 0 is Random, 1–127 is L63–R63
+ * (64 = center); the effect depths are 0–127; pitch, filter and envelope
+ * are −64 … +63 around the kit's own; group 0 is the kit's own; keyOff 1
+ * lets go of the hit at note-off.
+ */
+export interface DrumKeySetup {
+  pan?: number;
+  reverb?: number;
+  chorus?: number;
+  variation?: number;
+  coarse?: number;
+  fine?: number;
+  cutoff?: number;
+  resonance?: number;
+  attack?: number;
+  decay?: number;
+  group?: number;
+  keyOff?: number;
 }
 
 /** The sound a drum key plays instead of its kit's own: key `pitch` of kit `voice`. */
@@ -231,14 +260,15 @@ export type Retrigger = 'stop' | 'retrigger' | 'retriggerToRoot';
 export const RETRIGGERS: readonly Retrigger[] = ['stop', 'retrigger', 'retriggerToRoot'];
 
 /**
- * The velocity a note of `track` plays at, with the Drum Setup level of its
- * key applied. 0 means the key is silent.
+ * The velocity a note of `track` plays at: as written, or 0 when its key's
+ * Drum Setup level is 0 (the key is silent and left out of files). Other
+ * levels are a volume, as on the keyboard: the sound engine applies them
+ * (audio/drumParams.ts keyTone) and the files write them as XG Drum Setup
+ * messages (formats/drumNrpn.ts).
  */
 export function noteVelocity(track: Pick<Track, 'drumLevel'>, pitch: number, velocity: number): number {
   const level = track.drumLevel?.[pitch];
-  if (level === undefined || level >= 127) return velocity;
-  if (level <= 0) return 0;
-  return Math.max(1, Math.round((velocity * level) / 127));
+  return level !== undefined && level <= 0 ? 0 : velocity;
 }
 
 export interface Section {

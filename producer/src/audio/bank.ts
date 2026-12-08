@@ -1,5 +1,6 @@
 // Lumora Producer's sound bank: recorded instruments and drum kits (sampled.ts,
-// played by sampler.ts). Sounds of earlier versions (made by synthesis) are no
+// played by sampler.ts), and the sounds imported on this device (userBank.ts:
+// listed after the built-in ones, kept up to date as they change). Sounds of earlier versions (made by synthesis) are no
 // longer offered; a style saved with one plays the sampled sound that takes
 // its place (migrateVoice).
 
@@ -8,6 +9,7 @@ import { keyboardVoiceFallback } from './keyboardVoice';
 import { RETIRED, SAMPLED, type SampledSound, type SoundFx } from './sampled';
 import { playSample } from './sampler';
 import type { SoundInfo } from './types';
+import { isUserSoundId, onUserSoundsChange, userSoundFallback, userSoundInfos, type UserSoundInfo } from './userBank';
 import type { Voice } from './voice';
 
 /** How a sound is played. */
@@ -21,15 +23,35 @@ export interface SoundDef extends SoundInfo {
   build(v: Voice, pitch: number, vel: number): boolean;
 }
 
-function def(s: SampledSound): SoundDef {
-  return { ...s, build: (v, pitch, vel) => playSample(v, s.id, pitch, vel, s.release) };
+function def(s: SampledSound | UserSoundInfo): SoundDef {
+  const { id, name, category, drums, match, tags, release, level } = s;
+  const fx = 'fx' in s ? s.fx : undefined;
+  return { id, name, category, drums, match, tags, release, level, ...(fx ? { fx } : {}), build: (v, pitch, vel) => playSample(v, id, pitch, vel, release) };
 }
 
+const info = ({ id, name, category, drums, match, tags }: SoundDef): SoundInfo => ({ id, name, category, drums, match, tags });
+
 const DEFS: SoundDef[] = SAMPLED.map(def);
+const BUILT_IN: SoundInfo[] = DEFS.map(info);
 const BY_ID = new Map(DEFS.map((d) => [d.id, d]));
 
-/** Every sound in the bank, for the sound browser and the engine. */
-export const SOUNDS: SoundInfo[] = DEFS.map(({ id, name, category, drums, match, tags }) => ({ id, name, category, drums, match, tags }));
+/**
+ * Every sound in the bank, for the sound browser and the engine: the built-in
+ * ones, then the ones imported on this device (the array is updated in place
+ * when they change; onUserSoundsChange says when).
+ */
+export const SOUNDS: SoundInfo[] = [...BUILT_IN];
+
+function syncUserSounds() {
+  for (const id of [...BY_ID.keys()]) if (isUserSoundId(id)) BY_ID.delete(id);
+  const user = userSoundInfos().map(def);
+  for (const d of user) BY_ID.set(d.id, d);
+  SOUNDS.splice(BUILT_IN.length, SOUNDS.length, ...user.map(info));
+}
+onUserSoundsChange(syncUserSounds);
+syncUserSounds();
+
+export { onUserSoundsChange };
 
 /** The sound a part plays when its sound is unknown. */
 export const FALLBACK_SOUND = 's-grand';
@@ -41,7 +63,7 @@ export const FALLBACK_KIT = 's-kit-standard';
  * (unknown; the engine plays the grand piano). Call it when a style opens.
  */
 export function migrateVoice(id: string): string {
-  return BY_ID.has(id) ? id : (RETIRED[id] ?? id);
+  return BY_ID.has(id) || isUserSoundId(id) ? id : (RETIRED[id] ?? id);
 }
 
 /**
@@ -51,7 +73,12 @@ export function migrateVoice(id: string): string {
  * the keyboard.
  */
 export function soundDef(id: string): SoundDef | undefined {
-  return BY_ID.get(migrateVoice(id)) ?? BY_ID.get(keyboardVoiceFallback(id) ?? '');
+  const m = migrateVoice(id);
+  const d = BY_ID.get(m);
+  if (d) return d;
+  // An imported sound that isn't on this device (a style from another device): the closest built-in sound.
+  if (isUserSoundId(m)) return BY_ID.get(userSoundFallback(m, BUILT_IN) ?? '');
+  return BY_ID.get(keyboardVoiceFallback(id) ?? '');
 }
 
 /** Names of the keys of a drum kit (General MIDI map plus Lumora's extras). */

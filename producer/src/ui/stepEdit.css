@@ -1,0 +1,441 @@
+/* ==== Step Rec / Edit (StepEdit.tsx) ==========================================
+   The Style Creator's event list as the keyboard's display draws it: a black
+   list, a grey header bar (Meas, Beat, Clock…), the cursor row in the
+   display's green with its field boxed, the step-record settings as grey
+   parameter bars with green values, and a row of function buttons along the
+   bottom. Digits are tabular so columns stay put. */
+
+.stp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #000;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  --stp-ctl: 30px;
+}
+.stp[data-touch='true'] {
+  --stp-ctl: 40px;
+}
+
+/* ---- Title bar --------------------------------------------------------------- */
+
+.stp__title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 3px 8px;
+  border-bottom: 2px solid var(--psr-tab);
+  background: var(--panel);
+  white-space: nowrap;
+}
+.stp__chip {
+  width: 4px;
+  height: 18px;
+  flex: none;
+  border-radius: 1px;
+}
+.stp__name {
+  overflow: hidden;
+  min-width: 0;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.stp__pos {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--panel-2);
+}
+.stp__label {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.stp__pos output,
+.stp__ppos {
+  color: var(--psr-green);
+  font-weight: 600;
+}
+.stp__grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- Buttons ------------------------------------------------------------------ */
+
+.stp__btn,
+.stp__fbtn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--stp-ctl);
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.stp__btn:hover:not(:disabled),
+.stp__fbtn:hover:not(:disabled) {
+  background: var(--panel-3);
+}
+.stp__btn:disabled,
+.stp__fbtn:disabled {
+  color: var(--ink-3);
+  cursor: default;
+  opacity: 0.55;
+}
+.stp__btn[aria-pressed='true'],
+.stp__btn[aria-checked='true'] {
+  border-color: #4f8f52;
+  background: var(--psr-tab);
+  color: #fff;
+}
+.stp__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #5a2224;
+}
+.stp__recbtn[aria-pressed='true'] {
+  border-color: var(--rec);
+  background: #3a1214;
+}
+.stp__recbtn[aria-pressed='true'] .stp__dot {
+  background: var(--rec);
+}
+
+/* ---- The list -------------------------------------------------------------------- */
+
+.stp__main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.stp__listwrap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.stp__head,
+.stp__row {
+  display: grid;
+  grid-template-columns: 18px 46px 40px 46px 64px minmax(92px, 1.6fr) 52px 60px minmax(0, 1fr);
+  align-items: center;
+}
+.stp__head {
+  flex: none;
+  height: 24px;
+  border-bottom: 1px solid var(--line-2);
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.stp__head > span,
+.stp__row > span {
+  padding: 0 6px;
+}
+.stp__list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.stp__row {
+  height: var(--row, 24px);
+  border-bottom: 1px solid #141514;
+  font-size: 13px;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stp__row:hover {
+  background: #121312;
+}
+.stp__cell {
+  display: flex;
+  align-items: center;
+  height: calc(100% - 4px);
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+.stp__note {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.stp__ev {
+  color: var(--ink-2);
+}
+.stp__row[data-range='true'] {
+  background: #17301a;
+}
+.stp__row[data-cur='true'] {
+  background: var(--psr-tab);
+  color: #fff;
+}
+.stp__row[data-cur='true'] .stp__ev {
+  color: #dfe9dc;
+}
+.stp__row[data-cur='true'] .stp__cell {
+  cursor: ns-resize;
+  touch-action: none;
+}
+.stp__row[data-cur='true'] .stp__cell[data-on='true'] {
+  border-color: #b9f08f;
+  background: #1f4a23;
+  color: var(--psr-green);
+  font-weight: 600;
+}
+.stp__row--end {
+  color: var(--ink-3);
+}
+/* The step position: a green pointer and a line above the row it goes before. */
+.stp__row[data-pos='true'] {
+  box-shadow: inset 0 2px 0 var(--psr-green);
+}
+.stp__row[data-pos='true'] > .stp__mark::before {
+  content: '';
+  display: block;
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 7px solid var(--psr-green);
+}
+.stp__row[data-cur='true'][data-pos='true'] > .stp__mark::before {
+  border-left-color: #fff;
+}
+/* The event playing. */
+.stp__row[data-play='true']:not([data-cur='true']) {
+  background: #262a24;
+}
+.stp__row[data-play='true'] > .stp__mark {
+  align-self: stretch;
+  border-left: 3px solid var(--ink);
+}
+
+.stp__in {
+  width: 64px;
+  height: calc(var(--stp-ctl) - 4px);
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: var(--psr-field);
+  color: var(--psr-green);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.stp__in--cell {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border-color: #b9f08f;
+  background: #000;
+}
+
+/* ---- Step Rec settings ------------------------------------------------------------ */
+
+.stp__panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 5px;
+  width: 300px;
+  padding: 6px 8px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line-2);
+  background: var(--panel);
+}
+.stp__ptitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stp__param {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--stp-ctl);
+  padding-left: 8px;
+  border-radius: 3px;
+  background: var(--panel-2);
+}
+.stp__plabel {
+  flex: none;
+  width: 70px;
+  color: #fff;
+  font-size: 13px;
+}
+.stp__pval {
+  flex: 1;
+  color: var(--psr-green);
+  font-weight: 600;
+  white-space: pre;
+}
+.stp__arrows {
+  display: flex;
+  align-self: stretch;
+}
+.stp__arrows button {
+  width: 34px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-3);
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+}
+.stp__arrows button:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+.stp__arrows button:last-child {
+  border-radius: 0 3px 3px 0;
+}
+.stp__lens {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.stp__lens .stp__btn {
+  padding: 0 4px;
+}
+.stp__acts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.stp__hint {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* A small screen: the settings in one row that scrolls sideways. */
+.stp__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line-2);
+  background: var(--panel);
+}
+.stp__sel {
+  flex: none;
+  height: var(--stp-ctl);
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: var(--psr-field);
+  color: var(--psr-green);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* ---- Keys on the screen ---------------------------------------------------------------- */
+
+.stp__keys {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  height: 72px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--line-2);
+  background: var(--panel);
+}
+.stp[data-touch='true'] .stp__keys {
+  height: 96px;
+}
+.stp__oct {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stp__oct .stp__btn {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px;
+}
+.stp__bed {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.keys.stp__kb {
+  inset: 0;
+}
+
+/* ---- Function buttons ----------------------------------------------------------------- */
+
+.stp__fn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-top: 2px solid var(--psr-tab);
+  background: var(--panel);
+}
+.stp__fbtn {
+  min-width: 64px;
+}
+.stp__fbtn--arrow {
+  min-width: 44px;
+  font-size: 11px;
+}
+.stp__jump {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: 8px;
+}
+.stp__dial {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding-left: 8px;
+  border-radius: 3px;
+  background: var(--panel-2);
+}
+.stp__dialname {
+  min-width: 64px;
+  color: var(--psr-green);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Phones and small windows: a narrower list. */
+.stp[data-compact='true'] .stp__head,
+.stp[data-compact='true'] .stp__row {
+  grid-template-columns: 14px 40px 30px 42px 46px minmax(80px, 1fr) 44px 52px;
+}
+.stp[data-compact='true'] .stp__fbtn {
+  min-width: 56px;
+}
+.stp[data-compact='true'] .stp__dialname {
+  display: none;
+}
+.stp[data-compact='true'] .stp__keys {
+  height: 84px;
+}

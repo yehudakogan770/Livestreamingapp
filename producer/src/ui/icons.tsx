@@ -58,6 +58,13 @@ export const Keyboard = () => (
     <path {...p} d="M5 4v5M8 4v5M11 4v5" />
   </svg>
 );
+/** A phone held upright, with an arrow turning it onto its side. */
+export const Rotate = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <rect {...p} x="1.5" y="5.5" width="6" height="9" rx="1" />
+    <path {...p} d="M3.8 12.6h1.4M4.5 2.5a8 8 0 0 1 9 6.8M11.4 8.1l2.1 1.4 1.2-2.2" />
+  </svg>
+);
 export const Panic = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path {...p} d="M3 6v4h2.5L9 13V3L5.5 6zM11.5 6l3 4M14.5 6l-3 4" />

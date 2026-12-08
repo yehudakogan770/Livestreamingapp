@@ -3,13 +3,14 @@
 // is two rows, with tempo, beat and the keyboard under "More".
 
 import { OfflineSoundsDialog } from './OfflineSounds';
+import { ImportSounds } from './ImportSounds';
 import { isDesktop } from '../app/platform';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
 import { change, closeStyle, redo, setUi, undo, useApp, getState, type View } from '../store/state';
 import { transport } from '../play/transport';
 import { onKeys } from '../play/input';
-import { chordName } from '../theory/chords';
+import { exactName } from '../theory/chordSpec';
 import { ExportMenu } from './ExportMenu';
 import * as I from './icons';
 import { usePhone } from './layout';
@@ -56,7 +57,7 @@ const chordSub = (l: () => void) => {
 };
 export function useChordName(): string {
   useSyncExternalStore(chordSub, () => chordVersion);
-  return chordName(transport.chord);
+  return exactName(transport.chord);
 }
 
 /** Start recording into the chosen part (count-in first, when on). */
@@ -357,6 +358,7 @@ export function TopBar() {
   const [exporting, setExporting] = useState(false);
   const [more, setMore] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [importing, setImporting] = useState(false);
   const exportBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const width = useWidth(bar);
@@ -453,12 +455,26 @@ export function TopBar() {
           Keep all sounds for offline
         </button>
       )}
+      <button
+        className="btn"
+        onClick={() => {
+          setMore(false);
+          setImporting(true);
+        }}
+      >
+        Import purchased sounds and styles
+      </button>
       <button className="btn btn--ghost" onClick={() => setMore(false)}>
         Done
       </button>
     </Dialog>
   );
-  const offlineSheet = offline && <OfflineSoundsDialog onClose={() => setOffline(false)} />;
+  const offlineSheet = (
+    <>
+      {offline && <OfflineSoundsDialog onClose={() => setOffline(false)} />}
+      {importing && <ImportSounds onClose={() => setImporting(false)} />}
+    </>
+  );
 
   if (phone) {
     return (

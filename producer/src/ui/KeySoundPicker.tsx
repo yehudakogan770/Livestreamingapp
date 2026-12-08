@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Track } from '../model';
 import { soundAt } from '../model';
-import { SOUNDS, migrateVoice } from '../audio/bank';
+import { SOUNDS, migrateVoice, onUserSoundsChange } from '../audio/bank';
 import { DRUM_CATEGORIES, DRUM_NOTE_NAMES, drumCategory, drumKeyName, type DrumCategory } from '../audio/drums';
 import { kitKeys } from '../audio/sampler';
 import { Dialog } from './Dialog';
@@ -15,6 +15,8 @@ import { transport } from '../play/transport';
 import { soundName } from './SoundPicker';
 
 export const KITS = SOUNDS.filter((s) => s.drums);
+// Imported kits join (and leave) the list in place, so every user sees them.
+onUserSoundsChange(() => KITS.splice(0, KITS.length, ...SOUNDS.filter((s) => s.drums)));
 
 /** "TR-808 Kit · Kick": what a key plays, for the pads and the pickers. */
 export function keySoundLabel(sound: { voice: string; pitch: number }): string {

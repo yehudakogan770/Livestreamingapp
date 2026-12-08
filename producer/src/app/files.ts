@@ -5,6 +5,7 @@
 import type { SectionId, SongPart, Style, Track } from '../model';
 import { PARTS, SECTIONS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
 import type { SoundEngine } from '../audio/types';
+import { isUserSoundId } from '../audio/userBank';
 import { SOUNDS, soundDef } from '../audio/bank';
 import { createEngine, noteRing } from '../audio/engine';
 import { parseKeyboardVoice } from '../audio/keyboardVoice';
@@ -21,7 +22,7 @@ import { sectionName } from '../ui/sectionNames';
 /** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
 export const soundMatch = (id: string): SoundMatch | undefined => {
   const kv = parseKeyboardVoice(id);
-  return kv ? { program: kv.program, msb: kv.msb, lsb: kv.lsb } : SOUNDS.find((s) => s.id === id)?.match;
+  return kv ? { program: kv.program, msb: kv.msb, lsb: kv.lsb } : soundDef(id)?.match;
 };
 const lookup = soundMatch;
 
@@ -497,7 +498,8 @@ export function playNotes(engine: SoundEngine, style: Style, notes: readonly Tim
 
 /** The sound of the bank closest to a keyboard voice (General MIDI program), for files from elsewhere. */
 export function soundFor(match: SoundMatch, drums: boolean): string {
-  const same = SOUNDS.filter((s) => s.drums === drums);
+  // Built-in sounds only: a file from elsewhere opens the same on every device.
+  const same = SOUNDS.filter((s) => s.drums === drums && !isUserSoundId(s.id));
   const exact = same.find((s) => s.match.program === match.program && s.match.msb === match.msb);
   if (exact) return exact.id;
   // Nearest program in the same family of eight (General MIDI groups instruments by eights).
@@ -522,7 +524,7 @@ export async function openFile(file: File): Promise<Opened> {
     // A copy: opening the same file twice never overwrites the first.
     return { style: { ...style, id: newId('s'), updated: Date.now() }, notes: [] };
   }
-  if (/\.(sty|prs|bcs|sst|fps)$/.test(lower)) {
+  if (/\.(sty|prs|bcs|sst|fps|pst|pcs)$/.test(lower)) {
     const res = readSty(bytes, { voiceFor: (m, part) => soundFor(m, part.startsWith('rhythm')) });
     const style = { ...res.style, id: newId('s'), name: res.style.name || name, created: Date.now(), updated: Date.now() };
     for (const t of style.tracks) if (!t.voice) t.voice = soundFor({ program: 0, msb: 0, lsb: 0 }, t.part.startsWith('rhythm'));

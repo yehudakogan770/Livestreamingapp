@@ -14,8 +14,10 @@ import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
 import { PPQ, barTicks, newId, noteVelocity, sectionTicks, soundAt, tickSeconds, trackVoices } from '../model';
 import type { NoteHandle, SoundEngine, TrackMix } from '../audio/types';
 import { createEngine } from '../audio/engine';
+import { keyTone } from '../audio/drumParams';
 import { failedVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
-import { fitNote, rootInOctave, trackFit } from '../theory/transpose';
+import { rootInOctave, trackFit } from '../theory/transpose';
+import { fitExact } from '../theory/follow';
 import { partAt, songBars, songOf, songChords, songNotes, type SongNote } from '../app/song';
 import { FADE_SECONDS, fadeLevel, type FadeState } from './fade';
 
@@ -361,7 +363,7 @@ export class Transport {
           const when = this.songStart + n.start * tickSec;
           const dur = Math.max(0.02, n.length * tickSec);
           const sound = soundAt(track, n.pitch);
-          const handle = engine.noteOn(track.id, sound.voice, sound.pitch, n.velocity, when);
+          const handle = engine.noteOn(track.id, sound.voice, sound.pitch, n.velocity, when, keyTone(track, n.pitch));
           handle.stop(when + dur);
           this.sounding.push({ handle, track, written: n.pitch, velocity: n.velocity, end: when + dur });
         }
@@ -503,7 +505,7 @@ export class Transport {
     if (!this.style || track.follow === 'fixed') return pitch;
     // While recording, parts are written over the source chord: play them as written.
     if (this.recTrack) return pitch;
-    return fitNote(pitch, this.style.source, this.chord, track.follow, trackFit(track));
+    return fitExact(pitch, this.style.source, this.chord, track.follow, trackFit(track));
   }
 
   private beatsPerBar() {
@@ -647,7 +649,7 @@ export class Transport {
         // A note is cut at the section's end (left from a longer section, a bar removed).
         const dur = Math.max(0.02, Math.min(n.length, len - n.start) * tickSec);
         const sound = soundAt(track, pitch);
-        const handle = engine.noteOn(track.id, sound.voice, sound.pitch, velocity, when);
+        const handle = engine.noteOn(track.id, sound.voice, sound.pitch, velocity, when, keyTone(track, pitch));
         handle.stop(when + dur);
         this.sounding.push({ handle, track, written: n.pitch, velocity, end: when + dur });
       }
@@ -776,7 +778,7 @@ export class Transport {
     const at = this.ctx!.currentTime;
     this.held.get(pitch)?.handle.stop(at);
     const sound = soundAt(track, pitch);
-    const handle = engine.noteOn(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), at);
+    const handle = engine.noteOn(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), at, keyTone(track, pitch));
     this.held.set(pitch, { pitch, velocity, at, handle });
   }
 
@@ -794,7 +796,7 @@ export class Transport {
     const engine = await this.start();
     const at = this.ctx!.currentTime;
     const sound = soundAt(track, pitch);
-    engine.play(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), at, 0.5);
+    engine.play(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), at, 0.5, keyTone(track, pitch));
     this.recordNote(track, { pitch, velocity, at, handle: { stop() {} } }, at + 0.05);
   }
 

@@ -46,6 +46,22 @@ export function catchingKey(): boolean {
   return catcher !== null;
 }
 
+/**
+ * Something that takes the keys played instead of the arranger (Step Rec):
+ * every key, from any keyboard, still sounds on the chosen part, and is also
+ * handed to `down` and `up`. Null to stop.
+ */
+export interface NoteTap {
+  down(pitch: number, velocity: number): void;
+  up(pitch: number): void;
+}
+let tap: NoteTap | null = null;
+const tapped = new Set<number>();
+export function setNoteTap(t: NoteTap | null) {
+  tap = t;
+  if (!t) tapped.clear();
+}
+
 export interface Routing {
   /** The part being played and recorded. */
   track(): Track | null;
@@ -89,6 +105,14 @@ export function noteDown(pitch: number, velocity: number) {
   const r = routing;
   if (!r) return;
   down.add(pitch);
+  if (tap && !toHands()) {
+    tapped.add(pitch);
+    const t = r.track();
+    if (t) void transport.keyDown(t, pitch, velocity);
+    tap.down(pitch, velocity);
+    emit();
+    return;
+  }
   if (toHands()) {
     hands.down(pitch, velocity);
     emit();
@@ -109,6 +133,13 @@ export function noteDown(pitch: number, velocity: number) {
 export function noteUp(pitch: number) {
   const r = routing;
   down.delete(pitch);
+  if (tapped.delete(pitch)) {
+    const t = r?.track();
+    if (t) transport.keyUp(t, pitch);
+    tap?.up(pitch);
+    emit();
+    return;
+  }
   if (toHands() || (handsOn && hands.keys().includes(pitch))) {
     hands.up(pitch);
     emit();

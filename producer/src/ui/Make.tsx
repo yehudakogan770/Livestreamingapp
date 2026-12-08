@@ -17,6 +17,7 @@ import * as I from './icons';
 import { useCompactParts, usePhone } from './layout';
 import { SECTION_GROUPS, sectionKey, sectionName, sectionShort } from './sectionNames';
 import { RecordOptions } from './RecordOptions';
+import { StepEdit, onStepEditRequest, takeStepEditRequest } from './StepEdit';
 
 const DEFAULT_BARS: Partial<Record<SectionId, number>> = { fillA: 1, fillB: 1, fillC: 1, fillD: 1, break: 1 };
 
@@ -311,7 +312,16 @@ function Lane({ style, track, onPick }: { style: Style; track: Track; onPick: ()
 function Lower() {
   const { style, ui } = useApp();
   const phone = usePhone();
-  const [tab, setTab] = useState<'edit' | 'play' | 'mix'>('edit');
+  const [tab, setTab] = useState<'step' | 'edit' | 'play' | 'mix'>(() => (takeStepEditRequest() ? 'step' : 'edit'));
+  // The Style Creator's StepEdit button: show Step edit.
+  useEffect(
+    () =>
+      onStepEditRequest(() => {
+        takeStepEditRequest();
+        setTab('step');
+      }),
+    [],
+  );
   const track = style?.tracks.find((t) => t.id === ui.track) ?? null;
   const drums = !!track?.part.startsWith('rhythm');
   const panels = [
@@ -325,6 +335,9 @@ function Lower() {
       <div className="tabs" role="tablist">
         <button className="tab" role="tab" aria-selected={tab === 'edit'} onClick={() => setTab('edit')}>
           {phone ? 'Editor' : drums ? 'Drum editor' : 'Note editor'}
+        </button>
+        <button className="tab" role="tab" aria-selected={tab === 'step'} onClick={() => setTab('step')}>
+          Step edit
         </button>
         {panels.map(([id, label]) => (
           <button
@@ -362,6 +375,8 @@ function Lower() {
           <p className="hint" style={{ padding: 12 }}>
             Start the section, then choose a part to record into or draw in.
           </p>
+        ) : tab === 'step' ? (
+          <StepEdit track={track} />
         ) : tab === 'edit' ? (
           <PianoRoll key={`${ui.section}-${track.id}`} track={track} />
         ) : ui.panel === 'keys' ? (
