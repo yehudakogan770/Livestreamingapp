@@ -14,7 +14,7 @@ import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
 import { PPQ, barTicks, newId, noteVelocity, sectionTicks, soundAt, tickSeconds, trackVoices } from '../model';
 import type { NoteHandle, SoundEngine } from '../audio/types';
 import { createEngine } from '../audio/engine';
-import { loadVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
+import { failedVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
 import { fitNote, rootInOctave, trackFit } from '../theory/transpose';
 import { partAt, songBars, songOf, songChords, songNotes, type SongNote } from '../app/song';
 
@@ -138,18 +138,23 @@ export class Transport {
    * when Play or Stop was pressed again meanwhile, or no sound could be
    * loaded at all (then onSoundsMissing has been told).
    */
-  private async soundsFor(style: Style): Promise<boolean> {
+  private async soundsFor(style: Style, started: Promise<SoundEngine>): Promise<SoundEngine | null> {
     const token = ++this.startToken;
     const voices = trackVoices(style.tracks);
-    if (voicesReady(voices)) return true;
-    this.loadingSounds = true;
-    this.emit();
-    const missing = await loadVoices(voices);
-    if (token !== this.startToken) return false;
-    this.loadingSounds = false;
+    if (!voicesReady(voices)) {
+      this.loadingSounds = true;
+      this.emit();
+    }
+    const engine = await started;
+    await engine.ready(voices);
+    if (token !== this.startToken) return null;
+    const missing = failedVoices(voices);
+    if (this.loadingSounds) {
+      this.loadingSounds = false;
+      this.emit();
+    }
     if (missing.length) this.onSoundsMissing?.(missing);
-    this.emit();
-    return missing.length < sampleIds(voices).length;
+    return missing.length < sampleIds(voices).length ? engine : null;
   }
 
   /** Make the audio (it can only start from a tap or a key). */
@@ -178,7 +183,8 @@ export class Transport {
       return;
     }
     // Loaded now, so Play starts at once (no audio context needed to load them).
-    preloadVoices(trackVoices(style.tracks));
+    if (this.engine) this.engine.preload(trackVoices(style.tracks));
+    else preloadVoices(trackVoices(style.tracks));
     if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
     if (this.mode === 'song' && this.state !== 'stopped' && this.ctx) {
       // An edit while the song plays: what is not yet scheduled follows it at once.
@@ -275,10 +281,9 @@ export class Transport {
     if (!style) return;
     // The audio starts now (while the tap counts as one), the sounds load meanwhile.
     const started = this.start();
-    started.catch(() => undefined);
     // Recorded sounds load on first use: wait for this style's, so no note is lost.
-    if (!(await this.soundsFor(style))) return;
-    const engine = await started;
+    const engine = await this.soundsFor(style, started);
+    if (!engine) return;
     if (!this.style) return;
     for (const t of style.tracks) engine.mix(t.id, this.mixOf(t, style));
     this.stopSounding(this.ctx!.currentTime);
@@ -374,9 +379,8 @@ export class Transport {
     if (!this.style?.sections[section]) return;
     this.mode = 'section';
     const started = this.start();
-    started.catch(() => undefined);
-    if (!(await this.soundsFor(this.style))) return;
-    const engine = await started;
+    const engine = await this.soundsFor(this.style, started);
+    if (!engine) return;
     if (!this.style?.sections[section]) return;
     for (const t of this.style.tracks) engine.mix(t.id, this.mixOf(t, this.style));
     this.stopSounding(this.ctx!.currentTime);

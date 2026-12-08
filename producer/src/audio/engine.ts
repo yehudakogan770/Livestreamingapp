@@ -27,17 +27,15 @@ const FALLBACK = FALLBACK_SOUND;
 export { migrateVoice } from './bank';
 
 /**
- * The master limiter: soft knee, so it leaves normal levels alone (unity gain
- * up to about −3 dBFS) and holds peaks near −1 dBFS (a full-scale sine comes
- * out at −1.7 dBFS, one at +6 dB at −1.2; a drum hit at +3 dB at −0.8).
+ * The master limiter: a soft knee, so normal levels pass untouched (a fixed
+ * gain, no compression, below about −8 dBFS in), easing into a ceiling near
+ * −1 dBFS: measured in Chromium, a full-scale sine comes out at −1.7 dBFS, one
+ * 6 dB over at −1.2, and a drum hit 3 dB over at −0.8. (A browser's
+ * compressor adds a fixed "makeup gain" worked out from its settings, +2.31 dB
+ * for these, as the limiter it replaces did with +2.28 dB, so every style
+ * plays as loud as before.)
  */
 export const MASTER_LIMITER = { threshold: -6, knee: 6, ratio: 20, attack: 0.001, release: 0.12 } as const;
-/**
- * A browser's compressor raises everything by a fixed "makeup gain" worked
- * out from its settings (+2.31 dB for these, measured in Chromium): this
- * takes it back off, so quiet music plays at the level it was mixed at.
- */
-export const MASTER_TRIM = Math.pow(10, -2.31 / 20);
 
 const DEFAULT_MIX: TrackMix = { volume: 0.8, pan: 0, reverb: 0.15, mute: false };
 
@@ -88,19 +86,16 @@ function faderGain(v: number): number {
 export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): LumoraEngine {
   const dest = destination ?? ctx.destination;
 
-  // Master bus: gain → trim → soft-knee limiter → output (live and every export).
+  // Master bus: gain → soft-knee limiter → output (live and every export).
   const masterGain = ctx.createGain();
   masterGain.gain.value = faderGain(0.8);
-  const trim = ctx.createGain();
-  trim.gain.value = MASTER_TRIM;
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = MASTER_LIMITER.threshold;
   limiter.knee.value = MASTER_LIMITER.knee;
   limiter.ratio.value = MASTER_LIMITER.ratio;
   limiter.attack.value = MASTER_LIMITER.attack;
   limiter.release.value = MASTER_LIMITER.release;
-  masterGain.connect(trim);
-  trim.connect(limiter);
+  masterGain.connect(limiter);
   limiter.connect(dest);
 
   // One reverb shared by every track: the lows are kept out so it stays clear.

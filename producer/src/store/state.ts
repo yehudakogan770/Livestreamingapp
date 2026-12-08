@@ -7,6 +7,8 @@ import type { KeySound, Note, PartId, SectionId, Style, Track } from '../model';
 import { PARTS, PART_NAMES, newId } from '../model';
 import { saveStyle } from './library';
 import { migrateVoice } from '../audio/bank';
+import { NEEDS_INTERNET } from '../audio/needed';
+import { transport } from '../play/transport';
 
 export type View = 'create' | 'keyboard' | 'song' | 'live' | 'library';
 export type Panel = 'keys' | 'drums' | 'guitar' | 'chords';
@@ -16,6 +18,8 @@ export interface UiState {
   section: SectionId;
   /** The track being edited (piano roll) and recorded. */
   track: string | null;
+  /** The part the right hand plays in Play live (null: Phrase 1, see liveTrackFor). */
+  liveTrack: string | null;
   panel: Panel;
   /** Recording: armed waits for Play; counting in; recording. */
   rec: 'off' | 'armed' | 'counting' | 'on';
@@ -52,6 +56,7 @@ let ui: UiState = {
   view: 'library',
   section: 'mainA',
   track: null,
+  liveTrack: null,
   panel: 'keys',
   rec: 'off',
   overdub: true,
@@ -98,6 +103,9 @@ export function toast(message: string) {
   setUi({ toast: message });
   toastTimer = setTimeout(() => setUi({ toast: null }), 3200);
 }
+
+// Sounds that could not be loaded for playing (no internet, never kept here): say so.
+transport.onSoundsMissing = () => toast(NEEDS_INTERNET);
 
 // ---- Saving ---------------------------------------------------------------
 
@@ -286,6 +294,21 @@ export function setBars(id: SectionId, bars: number) {
     if (!sec) return s;
     return { ...s, sections: { ...s.sections, [id]: { ...sec, bars } } };
   });
+}
+
+/**
+ * The part the right hand plays live: the one chosen there, else Phrase 1 (a
+ * melody part, as a keyboard's right-hand voice is), else the first part
+ * that is not drums. Never the part chosen in Make, which is often a drum part.
+ */
+export function liveTrackFor(s: Pick<Style, 'tracks'>, chosen: string | null): Track | null {
+  return (
+    s.tracks.find((t) => t.id === chosen) ??
+    s.tracks.find((t) => t.part === 'phrase1') ??
+    s.tracks.find((t) => !t.part.startsWith('rhythm')) ??
+    s.tracks[0] ??
+    null
+  );
 }
 
 /** The tracks a new style starts with: one for each of the eight parts. */

@@ -55,6 +55,8 @@ export interface GenreDef {
   gate?: Partial<Record<PartId, number>>;
   /** Ticks between strings of a strum, by part. */
   strum?: Partial<Record<PartId, number>>;
+  /** Parts doubled at an interval (−12: an octave below), as a string section plays a solo line. */
+  double?: Partial<Record<PartId, number>>;
   /** Changes to the usual arranger mix (see DEFAULT_MIX). */
   mix?: Partial<Record<PartId, Partial<PartMix>>>;
   /** Bars of Main A–D (default 4, 4, 8, 8). */
@@ -76,7 +78,7 @@ export const DEFAULT_MIX: Record<PartId, PartMix> = {
 };
 
 /** How hard each Main is played (A is a touch softer, D a touch harder). */
-const LEVEL_DYNAMICS = [0.9, 0.95, 1, 1.04];
+const LEVEL_DYNAMICS = [0.94, 0.97, 1, 1.03];
 
 /** The setting for Main `level` (0–3): the last one given at or before it. */
 export function atLevel<T>(levels: Levels<T>, level: number): T | null {
@@ -129,9 +131,13 @@ function voicing(c: Ctx, part: PartId): readonly number[] | undefined {
 
 /** A melodic part at `level` for `bars` bars (null when the part is out at that level). */
 function melodic(c: Ctx, part: PartId, level: number, bars: number, seed: string, degrees?: readonly number[]): Note[] | null {
-  const src = atLevel(c.def[part as 'bass'] as Levels<string>, level);
+  let src = atLevel(c.def[part as 'bass'] as Levels<string>, level);
   if (!src) return null;
-  return lineNotes(src, lineOpts(c, part, opts(c, `${seed}:${part}`, bars, level, degrees)), voicing(c, part));
+  // Over written chord changes the bass plays its first bar (the one on the root) on every chord.
+  if (degrees && part === 'bass') src = src.split('|')[0]!;
+  const ns = lineNotes(src, lineOpts(c, part, opts(c, `${seed}:${part}`, bars, level, degrees)), voicing(c, part));
+  const by = c.def.double?.[part];
+  return by ? [...ns, ...ns.map((n) => ({ ...n, id: newId('n'), pitch: n.pitch + by, velocity: Math.max(1, n.velocity - 6) }))] : ns;
 }
 
 // ---- Fills -----------------------------------------------------------------
@@ -315,7 +321,8 @@ function fillSection(c: Ctx, level: number): Parts {
   }
   if (bass.length) parts.bass = bass;
   const v1 = c.def.voicings.chord1;
-  const chord1 = before(melodic(c, 'chord1', level, 1, seed));
+  // Fill A keeps the comping going; the bigger fills stop it for band hits.
+  const chord1 = level === 0 ? (melodic(c, 'chord1', level, 1, seed) ?? []) : before(melodic(c, 'chord1', level, 1, seed));
   if (level >= 1) {
     const hits = level >= 2 ? [from, c.barT - c.beatT / 2] : [c.barT - c.beatT];
     for (const t of hits) for (const p of v1) chord1.push({ id: newId('n'), pitch: p, start: Math.round(t), length: Math.round(c.beatT * 0.45), velocity: 112 });
@@ -428,7 +435,10 @@ export function arrange(def: GenreDef): Partial<Record<SectionId, { bars: number
     const clean: Parts = {};
     for (const p of PARTS) {
       const ns = parts[p];
-      if (ns?.length) clean[p] = fitInside(ns, len).sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+      if (!ns?.length) continue;
+      // The bass stays on a four-string bass (E1 and up) wherever the written chords moved it.
+      const ranged = p === 'bass' ? ns.map((n) => (n.pitch < 28 ? { ...n, pitch: n.pitch + 12 } : n)) : ns;
+      clean[p] = dedupe(fitInside(ranged, len));
     }
     out[id] = { bars, parts: clean };
   };
@@ -444,19 +454,23 @@ export function arrange(def: GenreDef): Partial<Record<SectionId, { bars: number
   return out;
 }
 
-/** The style a kind of music makes (sections, sounds, mix), with `volumes` from the measured mix where given. */
-export function styleFromDef(def: GenreDef, base: Style, volumes: Partial<Record<PartId, number>> = {}): Style {
+/** A part's measured level: its fader (0–1) and how much harder its notes are played (1 as written). */
+export type PartLevel = readonly [volume: number, velocity: number];
+
+/** The style a kind of music makes (sections, sounds, mix), with `levels` from the measured mix where given. */
+export function styleFromDef(def: GenreDef, base: Style, levels: Partial<Record<PartId, PartLevel>> = {}): Style {
   const style: Style = { ...base, name: def.name, tempo: def.tempo, beatsPerBar: def.beatsPerBar, beatUnit: def.beatUnit, notes: def.about, sections: {} };
   style.tracks = base.tracks.map((t) => {
     const m = { ...DEFAULT_MIX[t.part], ...def.mix?.[t.part] };
-    return { ...t, voice: def.sounds[t.part], volume: volumes[t.part] ?? m.volume, pan: m.pan, reverb: m.reverb };
+    return { ...t, voice: def.sounds[t.part], volume: levels[t.part]?.[0] ?? m.volume, pan: m.pan, reverb: m.reverb };
   });
   const sections = arrange(def);
   for (const [id, sec] of Object.entries(sections) as [SectionId, { bars: number; parts: Parts }][]) {
     const notes: Record<string, Note[]> = {};
     for (const t of style.tracks) {
       const ns = sec.parts[t.part];
-      if (ns?.length) notes[t.id] = ns.map((n) => ({ ...n, id: newId('n') }));
+      const vel = levels[t.part]?.[1] ?? 1;
+      if (ns?.length) notes[t.id] = ns.map((n) => ({ ...n, id: newId('n'), velocity: Math.max(1, Math.min(127, Math.round(n.velocity * vel))) }));
     }
     style.sections[id] = { bars: sec.bars, notes };
   }

@@ -12,10 +12,11 @@
 // gets the same pages laid out for its width. Everything works the same with
 // a USB keyboard plugged in.
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Chord, ChordType, SectionId, Style, Track } from '../model';
-import { CHORD_TYPES, PART_NAMES, SECTIONS, SECTION_LABELS, barTicks, soundAt } from '../model';
+import { CHORD_TYPES, PART_NAMES, barTicks, soundAt } from '../model';
+import { SECTION_GROUPS, sectionName } from './sectionNames';
 import { addSection, change, flush, getState, setBars, setKeySound, setNotes, setTrack, setUi, toast, undo, useApp } from '../store/state';
 import { listStyles, loadStyle, saveStyle, type StyleSummary } from '../store/library';
 import { transport } from '../play/transport';
@@ -56,8 +57,39 @@ import { KITS, auditionKey, kitGroups, useKitKeys } from './KeySoundPicker';
 import { drumCategory, drumKeyName } from '../audio/drums';
 import { SoundPicker, soundName, useSoundName } from './SoundPicker';
 import { startRecording, stopAll, usePosition } from './TopBar';
-import { usePhone, useTouch } from './layout';
+import { useTouch } from './layout';
+import { useDialog } from './Dialog';
 import { KeyBed, KeySizeChoice, OctaveShift, keysFrom, shiftWhites, useKeySize, whitesThatFit, type KeySize } from './Keyboard';
+
+function media(q: string) {
+  const subscribe = (l: () => void) => {
+    if (typeof matchMedia === 'undefined') return () => {};
+    const m = matchMedia(q);
+    m.addEventListener('change', l);
+    return () => m.removeEventListener('change', l);
+  };
+  const get = () => typeof matchMedia !== 'undefined' && matchMedia(q).matches;
+  return () => useSyncExternalStore(subscribe, get, () => false);
+}
+/** A phone either way up (or a small window): the screen's pages flow to the space, with big buttons. */
+const useSmall = media('(max-width: 700px), (max-height: 520px)');
+/** A phone on its side: the style buttons on the left, the screen beside them. */
+const useSideways = media('(max-height: 520px) and (min-width: 560px)');
+
+const KEYS_KEY = 'producer-creator-keys';
+/** The keys are shown (a phone: as last chosen, else only when the screen is tall enough for both). */
+function keysAtFirst(): boolean {
+  try {
+    const kept = localStorage.getItem(KEYS_KEY);
+    if (kept) return kept === 'shown';
+  } catch {
+    // Not kept here.
+  }
+  return typeof innerHeight === 'undefined' || innerHeight > 760;
+}
+
+/** Every section in the order of the keyboard's panel (Intro 1–3, Main A–D, Fill A–D, Break, Ending 1–3). */
+const PANEL_ORDER: SectionId[] = SECTION_GROUPS.flatMap((g) => g.ids);
 
 /** The instrument's screen, in CSS pixels before scaling. */
 const SCREEN_W = 800;
@@ -162,7 +194,18 @@ const PANEL: { label: string; ids: [SectionId, string][] }[] = [
 
 export function Creator() {
   const { style } = useApp();
-  const phone = usePhone();
+  const phone = useSmall();
+  const sideways = useSideways();
+  const [keys, setKeys] = useState(keysAtFirst);
+  const showKeys = !phone || keys;
+  const toggleKeys = () => {
+    setKeys(!keys);
+    try {
+      localStorage.setItem(KEYS_KEY, keys ? 'hidden' : 'shown');
+    } catch {
+      // Not kept: back to the default next time.
+    }
+  };
   useEffect(() => {
     transport.loopOne = true;
     transport.clickAlways = true;
@@ -173,13 +216,13 @@ export function Creator() {
   }, []);
   if (!style) return null;
   return (
-    <div className="kb">
+    <div className="kb" data-phone={phone} data-sideways={phone && sideways} data-keys={showKeys}>
       <div className="kb__panel">
         {!phone && <StyleButtons style={style} />}
         <Screen style={style} />
-        {phone && <StyleButtons style={style} />}
+        {phone && <StyleButtons style={style} keys={{ shown: keys, toggle: toggleKeys }} />}
       </div>
-      <Keys />
+      {showKeys && <Keys />}
     </div>
   );
 }
@@ -189,7 +232,7 @@ function Lamp({ on, color = 'green', blink = false }: { on: boolean; color?: 'gr
   return <span className="lamp" data-on={on} data-color={color} data-blink={blink} aria-hidden="true" />;
 }
 
-function StyleButtons({ style }: { style: Style }) {
+function StyleButtons({ style, keys }: { style: Style; keys?: { shown: boolean; toggle: () => void } }) {
   const { ui } = useApp();
   const pos = usePosition();
   const playing = pos.state !== 'stopped';
@@ -243,7 +286,7 @@ function StyleButtons({ style }: { style: Style }) {
           <span className="kb__label">{g.label}</span>
           <div className="kb__row">
             {g.ids.map(([id, text]) => (
-              <button key={id} className="kb__btn" data-empty={!has(id)} aria-pressed={ui.section === id} title={SECTION_LABELS[id]} onClick={() => press(id)}>
+              <button key={id} className="kb__btn" data-empty={!has(id)} aria-pressed={ui.section === id} title={sectionName(id)} onClick={() => press(id)}>
                 <Lamp
                   on={(playing && pos.section === id) || (!playing && ui.section === id)}
                   color={pos.next === id ? 'amber' : 'green'}
@@ -270,6 +313,12 @@ function StyleButtons({ style }: { style: Style }) {
             <Lamp on={playing} color={ui.rec === 'on' || ui.rec === 'counting' ? 'red' : 'green'} blink={playing} />
             Start / Stop
           </button>
+          {keys && (
+            <button className="kb__btn" aria-pressed={keys.shown} title={keys.shown ? 'Put the keys away' : 'Show the keys'} onClick={keys.toggle}>
+              <Lamp on={keys.shown} />
+              Keys
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -343,10 +392,12 @@ function recTrack(style: Style, ui: { track: string | null; rec: string }): Trac
 
 function Screen({ style }: { style: Style }) {
   const { ui } = useApp();
-  const phone = usePhone();
+  const phone = useSmall();
   const box = useRef<HTMLDivElement>(null);
   const { w, h } = useCanvasSize(box);
   const zoom = phone || !w || !h ? 1 : Math.max(0.4, Math.min(w / SCREEN_W, h / SCREEN_H));
+  // Scaled to fill the height, and as wide as the space there is (the pages stretch).
+  const fill = phone || !w || !h ? undefined : { zoom, width: Math.max(SCREEN_W, w / zoom), height: Math.max(SCREEN_H, h / zoom) };
   const [page, setPage] = useState<Page>('basic');
   const [win, setWin] = useState<Win | null>(null);
   const [list, setList] = useState<ListPopup | null>(null);
@@ -368,7 +419,7 @@ function Screen({ style }: { style: Style }) {
   return (
     <ScreenCtx.Provider value={api}>
       <div ref={box} className="kb__screen" data-phone={phone}>
-        <div className="sc" role="region" aria-label="Style Creator" style={phone ? undefined : { zoom }}>
+        <div className="sc" role="region" aria-label="Style Creator" style={fill}>
           <Header style={style} />
           <div className="sc__tabs" role="tablist" aria-label="Style Creator pages">
             {PAGES.map(([id, label]) => (
@@ -410,7 +461,7 @@ function Screen({ style }: { style: Style }) {
 function Header({ style }: { style: Style }) {
   const { ui } = useApp();
   const pos = usePosition();
-  const phone = usePhone();
+  const phone = useSmall();
   const [saved, setSaved] = useState(false);
   const rec = recTrack(style, ui);
   const bar = barTicks(style);
@@ -570,9 +621,11 @@ function stepper<T>(options: readonly T[], value: T, set: (v: T) => void) {
 
 function ListBox({ p, onClose }: { p: ListPopup; onClose: () => void }) {
   const cols = p.cols ?? (p.options.length > 16 ? 4 : p.options.length > 8 ? 2 : 1);
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose);
   return (
     <div className="sc__scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sc__popup" role="dialog" aria-label={p.title}>
+      <div ref={box} className="sc__popup" role="dialog" aria-label={p.title} tabIndex={-1}>
         <div className="sc__wtitle">
           <span>{p.title}</span>
           <button className="sc__x" aria-label="Close" onClick={onClose}>
@@ -613,9 +666,11 @@ function EntryBox({ p, onClose }: { p: EntryPopup; onClose: () => void }) {
     p.onEnter(v);
     onClose();
   };
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose);
   return (
     <div className="sc__scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sc__popup sc__popup--small" role="dialog" aria-label={p.title}>
+      <div ref={box} className="sc__popup sc__popup--small" role="dialog" aria-label={p.title} tabIndex={-1}>
         <div className="sc__wtitle">
           <span>{p.title}</span>
           <button className="sc__x" aria-label="Close" onClick={onClose}>
@@ -635,7 +690,6 @@ function EntryBox({ p, onClose }: { p: EntryPopup; onClose: () => void }) {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') enter();
-              if (e.key === 'Escape') onClose();
             }}
           />
           <span className="sc__range">
@@ -657,9 +711,11 @@ function EntryBox({ p, onClose }: { p: EntryPopup; onClose: () => void }) {
 }
 
 function MessageBox({ m, onClose }: { m: Message; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose);
   return (
     <div className="sc__scrim">
-      <div className="sc__popup sc__popup--msg" role="alertdialog" aria-label={m.text}>
+      <div ref={box} className="sc__popup sc__popup--msg" role="alertdialog" aria-label={m.text} tabIndex={-1}>
         <p>{m.text}</p>
         <div className="sc__foot sc__foot--center">
           <button
@@ -684,12 +740,12 @@ function MessageBox({ m, onClose }: { m: Message; onClose: () => void }) {
 /** A section that has nothing yet: make it, as setting its Pattern Length on the keyboard does. */
 function NoSection({ style, section }: { style: Style; section: SectionId }) {
   const screen = useScreen();
-  const others = SECTIONS.filter((s) => style.sections[s]);
+  const others = PANEL_ORDER.filter((s) => style.sections[s]);
   const bars = section.startsWith('fill') || section === 'break' ? 1 : section.startsWith('main') ? 4 : 2;
   return (
     <div className="sc__empty">
       <Metronome />
-      <p>{SECTION_LABELS[section]} has no data yet.</p>
+      <p>{sectionName(section)} has no data yet.</p>
       <div className="sc__btns">
         <button className="sc__btn" onClick={() => addSection(section, bars)}>
           Make it empty ({bars} {bars === 1 ? 'bar' : 'bars'})
@@ -700,7 +756,7 @@ function NoSection({ style, section }: { style: Style; section: SectionId }) {
             onClick={() =>
               screen.list({
                 title: 'Copy From',
-                options: others.map((o) => ({ value: o, label: SECTION_LABELS[o] })),
+                options: others.map((o) => ({ value: o, label: sectionName(o) })),
                 value: others[0]!,
                 onPick: (o) => addSection(section, 4, o),
               })
@@ -747,14 +803,14 @@ function BasicPage({ style }: { style: Style }) {
   const pickSection = () =>
     screen.list({
       title: 'Section',
-      options: SECTIONS.map((s) => ({ value: s, label: SECTION_LABELS[s], dim: !style.sections[s] })),
+      options: PANEL_ORDER.map((s) => ({ value: s, label: sectionName(s), dim: !style.sections[s] })),
       value: ui.section,
       cols: 3,
       onPick: (s) => setUi({ section: s }),
     });
   const length = () =>
     screen.entry({
-      title: `Pattern Length - ${SECTION_LABELS[ui.section]}`,
+      title: `Pattern Length - ${sectionName(ui.section)}`,
       value: sec?.bars ?? 4,
       min: 1,
       max: 255,
@@ -794,7 +850,7 @@ function BasicPage({ style }: { style: Style }) {
         <Row label="Basic Time Signature" value={sig} onTap={() => chooseSig('Basic Time Signature')} />
       </div>
       <div className="sc__group">
-        <Row label="Section" value={SECTION_LABELS[ui.section]} onTap={pickSection} {...stepper(SECTIONS, ui.section, (s) => setUi({ section: s }))} />
+        <Row label="Section" value={sectionName(ui.section)} onTap={pickSection} {...stepper(PANEL_ORDER, ui.section, (s) => setUi({ section: s }))} />
         <Row label="Pattern Length" value={sec ? sec.bars : '–'} onTap={length} />
         <Row label="Section Time Signature" value={sig} onTap={() => chooseSig('Section Time Signature')} note="The same for every section in Lumora" />
       </div>
@@ -901,7 +957,7 @@ function RecColumn({ style, track }: { style: Style; track: Track }) {
         disabled={!notes.length}
         onClick={() =>
           screen.ask({
-            text: `Delete the data of ${CH_NAME(track)} in ${SECTION_LABELS[ui.section]}?`,
+            text: `Delete the data of ${CH_NAME(track)} in ${sectionName(ui.section)}?`,
             yes: 'Yes',
             onYes: () => setNotes(ui.section, track.id, () => []),
           })
@@ -965,7 +1021,7 @@ function AssemblyPage({ style }: { style: Style }) {
       const now = getState().style;
       const srcNow = src.id === style.id && now ? now : src;
       change((s) => copyChannel(s, ui.section, t.id, srcNow, section, trackId));
-      toast(`${CH_NAME(t)} now plays ${CH_NAME(from)} of ${src.id === style.id ? '' : `${src.name}, `}${SECTION_LABELS[section]}`);
+      toast(`${CH_NAME(t)} now plays ${CH_NAME(from)} of ${src.id === style.id ? '' : `${src.name}, `}${sectionName(section)}`);
     }
     assembled.set(`${style.id}|${ui.section}|${t.id}`, {
       styleId: src.id,
@@ -987,7 +1043,7 @@ function AssemblyPage({ style }: { style: Style }) {
       onPick: (id) =>
         void load(id).then((s) => {
           if (!s) return;
-          const section = s.sections[src.section] ? src.section : (SECTIONS.find((x) => s.sections[x]) ?? null);
+          const section = s.sections[src.section] ? src.section : (PANEL_ORDER.find((x) => s.sections[x]) ?? null);
           const track = s.tracks.find((x) => x.part === t.part) ?? s.tracks[0];
           if (section && track) copy(t, s, section, track.id);
         }),
@@ -999,7 +1055,7 @@ function AssemblyPage({ style }: { style: Style }) {
       if (!s) return;
       screen.list({
         title: 'Copy From: Section',
-        options: SECTIONS.filter((x) => s.sections[x]).map((x) => ({ value: x, label: SECTION_LABELS[x] })),
+        options: PANEL_ORDER.filter((x) => s.sections[x]).map((x) => ({ value: x, label: sectionName(x) })),
         value: src.section,
         cols: 3,
         onPick: (x) => copy(t, s, x, s.tracks.some((y) => y.id === src.trackId) ? src.trackId : (s.tracks.find((y) => y.part === t.part)?.id ?? '')),
@@ -1047,7 +1103,7 @@ function AssemblyPage({ style }: { style: Style }) {
                 {src.styleName}
               </button>
               <button className="sc__td" role="cell" onClick={() => pickSection(t)}>
-                {SECTION_LABELS[src.section]}
+                {sectionName(src.section)}
               </button>
               <button className="sc__td" role="cell" onClick={() => pickChannel(t)}>
                 {src.trackName}
@@ -1181,9 +1237,11 @@ function Window({ win, style, onClose }: { win: Win; style: Style; onClose: () =
 }
 
 function WinFrame({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onClose);
   return (
     <div className="sc__scrim sc__scrim--win" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sc__win" data-wide={wide || undefined} role="dialog" aria-label={title}>
+      <div ref={box} className="sc__win" data-wide={wide || undefined} role="dialog" aria-label={title} tabIndex={-1}>
         <div className="sc__wtitle">
           <span>{title}</span>
           <button className="sc__x" aria-label="Close" onClick={onClose}>
@@ -1282,7 +1340,7 @@ function GrooveWin({ style, onClose }: { style: Style; onClose: () => void }) {
   const any = Object.values(sec.notes).some((ns) => ns.length > 0);
   return (
     <EditWin
-      title={`Groove - ${SECTION_LABELS[section]}`}
+      title={`Groove - ${sectionName(section)}`}
       params={g}
       onClose={onClose}
       disabled={!any || (g.converter === 'Off' && swing === 'Off' && fine === 'Off')}
@@ -1342,7 +1400,7 @@ function GrooveWin({ style, onClose }: { style: Style; onClose: () => void }) {
         }
         {...stepper(FINES, fine, setFine)}
       />
-      <p className="sc__note">Applied to every channel of {SECTION_LABELS[section]}.</p>
+      <p className="sc__note">Applied to every channel of {sectionName(section)}.</p>
     </EditWin>
   );
 }
@@ -1363,7 +1421,7 @@ function DynamicsWin({ style, track, onClose }: { style: Style; track: Track; on
   });
   return (
     <EditWin
-      title={`Dynamics - ${all ? SECTION_LABELS[section] : CH_NAME(track)}`}
+      title={`Dynamics - ${all ? sectionName(section) : CH_NAME(track)}`}
       params={{ ...d, all, track: track.id }}
       onClose={onClose}
       disabled={!ids.some((id) => sec.notes[id]?.length)}
@@ -1912,7 +1970,7 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
         <div className="sc__drumbottom">
           <Fader value={level} onChange={setLevel} label="Level" />
           <div className="sc__drumkeys">
-            <span className="sc__sub">Instruments in {SECTION_LABELS[ui.section]}</span>
+            <span className="sc__sub">Instruments in {sectionName(ui.section)}</span>
             <div className="sc__chips">
               {used.map((p) => (
                 <button key={p} className="sc__chip" aria-pressed={p === note} onClick={() => audition(p)}>
@@ -2249,7 +2307,7 @@ const BED_KEY_WIDTH: Record<KeySize, number> = { small: 22, medium: 44, large: 6
 function Keys() {
   const { ui } = useApp();
   const touch = useTouch();
-  const phone = usePhone();
+  const phone = useSmall();
   const size = useKeySize();
   const box = useRef<HTMLDivElement>(null);
   const { w } = useCanvasSize(box);

@@ -111,10 +111,31 @@ export async function connectMidi(): Promise<MidiStatus> {
     hook();
     midiStatus = 'on';
   } catch {
-    midiStatus = 'denied';
+    // Refused by the player (or blocked for the site): "Allow the keyboard
+    // again". Anything else (no prompt could be shown yet): ask again later.
+    midiStatus = (await midiPermission()) === 'denied' ? 'denied' : 'off';
   }
   emit();
   return midiStatus;
+}
+
+/** The browser's answer about MIDI for this site ('prompt': not asked yet, or unknown). */
+export async function midiPermission(): Promise<PermissionState> {
+  try {
+    const p = await navigator.permissions?.query({ name: 'midi' as PermissionName });
+    return p?.state ?? 'prompt';
+  } catch {
+    return 'prompt';
+  }
+}
+
+/**
+ * Connect without asking when the site may use MIDI already (opening a page
+ * never pops up a question; "Use my keyboard (USB)" asks).
+ */
+export async function connectMidiIfAllowed(): Promise<void> {
+  if (midiStatus !== 'off') return;
+  if ((await midiPermission()) === 'granted') await connectMidi();
 }
 
 // ---- The computer's keys ------------------------------------------------------

@@ -1,12 +1,19 @@
-// Starting points: a whole style from a kind of music (Intro, Main A and B,
-// fills with a snare build-up, an Ending), and parts made for a section on
-// request. Everything is written over the source chord (CMaj7), the way
-// Yamaha styles are written, so it follows every chord played.
+// Starting points: a whole style from a kind of music, made the way an
+// arranger keyboard's preset styles are (Intro A–C, Main A–D from sparse to
+// full, a fill into each Main, a Break and Ending A–C, all eight parts, a
+// placed and balanced mix; see arranger.ts and genres.ts), and parts made
+// for a section on request. Everything is written over the source chord
+// (CMaj7), the way Yamaha styles are written, so it follows every chord played.
 
-import type { Note, SectionId, Style, Track } from '../model';
+import type { Note, PartId, SectionId, Style, Track } from '../model';
 import { barTicks, newId, PPQ } from '../model';
 import { basicBeat, basicBeats, snareBuildUp, autoPad, type BeatPattern } from '../theory/patterns';
+import { drumNotes, seeded, STRAIGHT } from '../theory/notation';
+import { atLevel, styleFromDef } from './arranger';
+import { GENRE_DEFS } from './genres';
+import { STARTER_LEVELS } from './starterMix';
 import { blankStyle } from './files';
+import { makePart } from './song';
 
 export interface Genre {
   id: string;
@@ -15,28 +22,43 @@ export interface Genre {
   beat: string;
   /** Slow music gets a soft pad by itself. */
   slow: boolean;
+  /** Where it is listed: "Pop & Rock", "Latin", … */
+  group?: string;
 }
 
-export const GENRES: Genre[] = basicBeats().map((b) => ({
-  id: b.id,
-  name: b.name,
-  tempo: b.tempo,
-  beat: `${b.beatsPerBar}/${b.beatUnit}`,
-  slow: b.tempo < 90,
+/** Every kind of music a style can start from, grouped as the keyboard lists them. */
+export const GENRES: Genre[] = GENRE_DEFS.map((d) => ({
+  id: d.id,
+  name: d.name,
+  tempo: d.tempo,
+  beat: `${d.beatsPerBar}/${d.beatUnit}`,
+  slow: d.tempo < 90,
+  group: d.group,
 }));
 
-/** Recorded sounds that suit each kind of music (parts not listed keep the defaults). */
-const GENRE_SOUNDS: Record<string, Partial<Record<Track['part'], string>>> = {
-  house: { rhythm1: 's-kit-edm', rhythm2: 's-kit-edm', bass: 's-edm-dark-bass', chord1: 's-edm-house-piano', chord2: 's-edm-pluck', pad: 's-edm-warm-pad', phrase1: 's-edm-saw-brass', phrase2: 's-edm-supersaw' },
-  trap: { rhythm1: 's-kit-trap', rhythm2: 's-kit-trap', bass: 's-edm-808', chord1: 's-ep-tine', chord2: 's-edm-pluck', pad: 's-edm-airy-pad', phrase1: 's-edm-future-stab', phrase2: 's-lead-square' },
-  pop: {},
-  reggaeton: { rhythm1: 's-kit-trap', rhythm2: 's-kit-trap', bass: 's-edm-808', chord1: 's-guitar-nylon', pad: 's-pad-warm', phrase1: 's-synth-brass1' },
-  'boom-bap': { rhythm1: 's-kit-808', rhythm2: 's-kit-808', bass: 's-bass-finger', chord1: 's-ep-tine', pad: 's-strings', phrase1: 's-sax-alto' },
-  dnb: { rhythm1: 's-kit-edm', rhythm2: 's-kit-edm', bass: 's-edm-reese', chord1: 's-ep-fm', pad: 's-edm-airy-pad', phrase1: 's-edm-supersaw' },
-  hora: { chord1: 's-accordion', chord2: 's-guitar-nylon', phrase1: 's-clarinet', phrase2: 's-violin' },
-  'six-eight': { chord1: 's-grand', chord2: 's-guitar-nylon', pad: 's-strings-slow', phrase1: 's-flute' },
-  waltz: { rhythm1: 's-kit-brush', rhythm2: 's-kit-brush', bass: 's-bass-acoustic', chord1: 's-grand', pad: 's-strings', phrase1: 's-violin' },
-};
+/** The groups of GENRES, in order. */
+export const GENRE_GROUPS: string[] = [...new Set(GENRE_DEFS.map((d) => d.group))];
+
+/** Recorded sounds each kind of music plays, by part. */
+export const GENRE_SOUNDS: Record<string, Record<PartId, string>> = Object.fromEntries(GENRE_DEFS.map((d) => [d.id, d.sounds]));
+
+/**
+ * A kind of music's Main A beat as a starter beat (for "make parts for me"
+ * with a kind of music that has no beat of its own in the beat library).
+ */
+export function genreBeat(id: string): BeatPattern | null {
+  const def = GENRE_DEFS.find((d) => d.id === id);
+  const groove = def && atLevel(def.drums, 0);
+  if (!def || !groove) return null;
+  const barT = barTicks(def);
+  const bars = Math.max(1, ...groove.map(([, b]) => (typeof b === 'string' ? 1 : b.length)));
+  const notes = drumNotes(groove, { barT, beatT: (PPQ * 4) / def.beatUnit, bars, feel: STRAIGHT, rnd: seeded(id) });
+  return { id: def.id, name: def.name, tempo: def.tempo, beatsPerBar: def.beatsPerBar, beatUnit: def.beatUnit, bars, swing: def.swing ? (def.swing - 0.5) * 6 : 0, notes };
+}
+
+function beatFor(id: string): BeatPattern {
+  return basicBeat(id) ?? genreBeat(id) ?? basicBeats()[0]!;
+}
 
 const fresh = (ns: Note[]) => ns.map((n) => ({ ...n, id: newId('n') }));
 
@@ -111,77 +133,16 @@ export function fillFor(beat: BeatPattern, barT: number, beatsPerBar: number, be
   return [...groove, ...fresh(roll)];
 }
 
-type Parts = Partial<Record<Track['part'], Note[]>>;
-
-function put(style: Style, id: SectionId, bars: number, parts: Parts) {
-  const notes: Record<string, Note[]> = {};
-  for (const t of style.tracks) {
-    const ns = parts[t.part];
-    if (ns?.length) notes[t.id] = ns;
-  }
-  style.sections[id] = { bars, notes };
-}
-
-/** A whole style from a kind of music. */
+/** A whole style from a kind of music (an unknown id gives the first one). */
 export function styleFromGenre(id: string): Style {
-  const beat = basicBeat(id) ?? basicBeats()[0]!;
-  const genre = GENRES.find((g) => g.id === beat.id)!;
-  const style = blankStyle(beat.name);
-  const sounds = GENRE_SOUNDS[beat.id] ?? {};
-  style.tracks = style.tracks.map((t) => ({ ...t, voice: sounds[t.part] ?? t.voice }));
-  style.tempo = beat.tempo;
-  style.beatsPerBar = beat.beatsPerBar;
-  style.beatUnit = beat.beatUnit;
-  const barT = barTicks(style);
-  const bpb = beat.beatsPerBar;
-  const slow = genre.slow;
-
-  const mainBars = 4;
-  const drumsA = drumsFor(beat, mainBars, barT);
-  // Main B: the same groove with the open hat and a crash at the top (busier).
-  const drumsB = [
-    ...drumsFor(beat, mainBars, barT),
-    { id: newId('n'), pitch: 49, start: 0, length: PPQ, velocity: 110 },
-    ...Array.from({ length: mainBars * bpb }, (_, i) => ({
-      id: newId('n'),
-      pitch: 46,
-      start: i * (barT / bpb) + barT / bpb / 2,
-      length: PPQ / 4,
-      velocity: 80,
-    })),
-  ];
-  put(style, 'mainA', mainBars, {
-    rhythm1: drumsA,
-    bass: bassFor(drumsA, mainBars, barT, bpb),
-    chord1: chordsFor(mainBars, barT, bpb, slow),
-    pad: slow ? padFor(mainBars, barT) : [],
-  });
-  put(style, 'mainB', mainBars, {
-    rhythm1: drumsB,
-    bass: bassFor(drumsA, mainBars, barT, bpb),
-    chord1: chordsFor(mainBars, barT, bpb, slow),
-    pad: padFor(mainBars, barT),
-    phrase1: phraseFor(mainBars, barT),
-  });
-  put(style, 'fillA', 1, { rhythm1: fillFor(beat, barT, bpb, beat.beatUnit), bass: bassFor(drumsA, 1, barT, bpb).filter((n) => n.start < barT / 2) });
-  put(style, 'fillB', 1, { rhythm1: fillFor(beat, barT, bpb, beat.beatUnit), bass: bassFor(drumsA, 1, barT, bpb).filter((n) => n.start < barT / 2) });
-  put(style, 'introA', 2, {
-    rhythm1: drumsFor(beat, 2, barT).filter((n) => n.pitch !== 36 && n.pitch !== 35),
-    pad: padFor(2, barT),
-    chord1: chordsFor(2, barT, bpb, true),
-  });
-  put(style, 'endingA', 2, {
-    rhythm1: [
-      ...drumsFor(beat, 1, barT),
-      { id: newId('n'), pitch: 36, start: barT, length: PPQ, velocity: 120 },
-      { id: newId('n'), pitch: 49, start: barT, length: PPQ * 2, velocity: 120 },
-    ],
-    bass: [...bassFor(drumsA, 1, barT, bpb), { id: newId('n'), pitch: 36, start: barT, length: barT - PPQ / 4, velocity: 110 }],
-    chord1: [64, 67, 71, 72].map((p) => ({ id: newId('n'), pitch: p, start: barT, length: barT - PPQ / 4, velocity: 90 })),
-    pad: padFor(2, barT),
-  });
+  const def = GENRE_DEFS.find((d) => d.id === id) ?? GENRE_DEFS[0]!;
+  const style = styleFromDef(def, blankStyle(def.name), STARTER_LEVELS[def.id]);
+  style.song = DEMO_SONG.map((s) => makePart(style, s));
   return style;
 }
+
+/** The song a new style opens with (Song mode): every section in a row, building from Main A to Main D, as a preset's demo does. */
+const DEMO_SONG: readonly SectionId[] = ['introB', 'mainA', 'fillA', 'mainB', 'fillB', 'mainC', 'fillC', 'mainD', 'break', 'mainD', 'endingC'];
 
 /** What "Make parts for me" can make for a section. */
 export interface MakeChoice {
@@ -198,7 +159,7 @@ export interface MakeChoice {
 export function makeParts(style: Style, section: SectionId, c: MakeChoice): Style {
   const sec = style.sections[section];
   if (!sec) return style;
-  const beat = basicBeat(c.beat) ?? basicBeats()[0]!;
+  const beat = beatFor(c.beat);
   const barT = barTicks(style);
   const bpb = style.beatsPerBar;
   const bars = sec.bars;

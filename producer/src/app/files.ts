@@ -13,7 +13,7 @@ import { songMarkers, songNotes, songOf, songTicks } from './song';
 import { encodeWav } from '../formats/wav';
 import { writeProject, readProject, PROJECT_EXTENSION } from '../formats/project';
 import { defaultTracks } from '../store/state';
-import { loadVoices, SoundsMissingError } from '../audio/needed';
+import { failedVoices, SoundsMissingError } from '../audio/needed';
 import { sectionName } from '../ui/sectionNames';
 
 const lookup = (id: string): SoundMatch | undefined => SOUNDS.find((s) => s.id === id)?.match;
@@ -182,13 +182,16 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
   const tail = 2.5;
   // Every sound (the drum keys' own sounds too) is loaded first: a sound not in yet plays nothing.
   onProgress?.({ phase: 'loading', done: 0 });
-  const used = new Set(notes.map((n) => n.track));
-  const missing = await loadVoices(trackVoices(style.tracks.filter((t) => used.has(t.id) && !t.mute)));
-  if (signal?.aborted) throw abortError();
-  if (missing.length) throw new SoundsMissingError(missing);
   const seconds = lead + length * tickSec + tail;
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
   const engine = createEngine(ctx);
+  const used = new Set(notes.map((n) => n.track));
+  const voices = trackVoices(style.tracks.filter((t) => used.has(t.id) && !t.mute));
+  await engine.ready(voices);
+  if (signal?.aborted) throw abortError();
+  // Never a silent (or partly silent) file: say what is needed instead.
+  const missing = failedVoices(voices);
+  if (missing.length) throw new SoundsMissingError(missing);
   playNotes(engine, style, notes, lead);
   onProgress?.({ phase: 'rendering', done: 0 });
   // The browser tells nothing while it draws: it stops at points along the

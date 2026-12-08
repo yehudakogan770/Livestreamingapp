@@ -28,6 +28,11 @@ export function voicesReady(voices: readonly string[]): boolean {
   return sampleIds(voices).every((id) => sampleState(id) === 'ready');
 }
 
+/** The sample sets of `voices` that were tried and could not be loaded. */
+export function failedVoices(voices: readonly string[]): string[] {
+  return sampleIds(voices).filter((id) => sampleState(id) === 'failed');
+}
+
 /** Load `voices` (trying again the ones that failed before); the ones that could not be loaded. */
 export async function loadVoices(voices: readonly string[]): Promise<string[]> {
   const ids = sampleIds(voices);

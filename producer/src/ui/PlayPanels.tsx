@@ -49,7 +49,8 @@ const KEY_WIDTH: Record<KeySize, number> = { small: 34, medium: 44, large: 60 };
 
 const sciName = (p: number) => `${NOTE_NAMES[p % 12]}${Math.floor(p / 12) - 1}`;
 
-export function KeysPanel({ track }: { track: Track }) {
+/** `live`: on Play live, where the left hand always makes the chords (no switch for it). */
+export function KeysPanel({ track, live = false }: { track: Track; live?: boolean }) {
   const { ui } = useApp();
   const held = useKeysDown();
   const phone = usePhone();
@@ -74,13 +75,15 @@ export function KeysPanel({ track }: { track: Track }) {
           canLower={low > 12}
           canHigher={low < 96}
         />
-        <label className="bar__group" title="Keys left of the split make the chord the style follows">
-          <input type="checkbox" checked={ui.arranger} onChange={(e) => setUi({ arranger: e.target.checked })} />
-          <span className="bar__label">{phone ? 'Chords' : compact ? 'Left hand chords' : 'Left hand plays chords'}</span>
-        </label>
+        {!live && (
+          <label className="bar__group" title="Keys left of the split make the chord the style follows">
+            <input type="checkbox" checked={ui.arranger} onChange={(e) => setUi({ arranger: e.target.checked })} />
+            <span className="bar__label">{phone ? 'Chords' : compact ? 'Left hand chords' : 'Left hand plays chords'}</span>
+          </label>
+        )}
         {!compact && (
-          <span className="hint">
-            Playing: {track.name}. Computer keys A–K play notes (Z / X: octave {computerOctave()}).
+          <span className="hint keys__hint">
+            Right hand: {track.name}. Computer keys A–K play notes (Z / X: octave {computerOctave()}).
           </span>
         )}
         <span className="bar__grow" />

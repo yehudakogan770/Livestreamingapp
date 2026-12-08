@@ -9,6 +9,7 @@ import { soundAt } from '../model';
 import { SOUNDS, migrateVoice } from '../audio/bank';
 import { DRUM_CATEGORIES, DRUM_NOTE_NAMES, drumCategory, drumKeyName, type DrumCategory } from '../audio/drums';
 import { kitKeys } from '../audio/sampler';
+import { Dialog } from './Dialog';
 import { setKeySound } from '../store/state';
 import { transport } from '../play/transport';
 import { soundName } from './SoundPicker';
@@ -68,8 +69,7 @@ export function KeySoundPicker({ track, pitch, onClose }: { track: Track; pitch:
   }, []);
   const changed = key !== null && (kit !== migrateVoice(now.voice) || key !== now.pitch);
   return (
-    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog keysound" role="dialog" aria-label={`Sound of the ${drumKeyName(pitch)} key`}>
+    <Dialog label={`Sound of the ${drumKeyName(pitch)} key`} onClose={onClose} className="dialog keysound">
         <h2>Sound of the {drumKeyName(pitch)} key</h2>
         <p className="keysound__now">
           Plays now: <b>{keySoundLabel(now)}</b>
@@ -122,7 +122,6 @@ export function KeySoundPicker({ track, pitch, onClose }: { track: Track; pitch:
             Set
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SOUNDS } from './bank';
 import { DRUM_NOTE_NAMES } from './drums';
-import { MASTER_LIMITER, MASTER_TRIM, MAX_VOICES, createEngine, migrateVoice } from './engine';
+import { MASTER_LIMITER, MAX_VOICES, createEngine, migrateVoice } from './engine';
 import { FakeBufferSource, FakeCompressor, FakeContext, FakeDelay, FakeGain, FakeNode, FakeParam, FakeSource, asContext } from './fakeAudio';
 import { fakeSource } from './fakeSamples';
 import { setSampleSource } from './sampler';
@@ -39,25 +39,25 @@ describe('engine', () => {
     expect(toDest[0]?.constructor.name).toBe('FakeCompressor');
   });
 
-  it('ends in a gentle soft-knee limiter with a ceiling near −1 dBFS, its makeup gain taken back off', () => {
+  it('ends in a gentle soft-knee limiter with a ceiling near −1 dBFS, right after the master volume', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
     const lim = ctx.created.find((n): n is FakeCompressor => n instanceof FakeCompressor && n.outputs.includes(ctx.destination))!;
     expect(lim.threshold.value).toBe(MASTER_LIMITER.threshold);
+    expect(lim.knee.value).toBe(MASTER_LIMITER.knee);
     expect(lim.knee.value).toBeGreaterThan(0);
     expect(lim.ratio.value).toBeGreaterThanOrEqual(12);
     expect(lim.attack.value).toBeLessThanOrEqual(0.002);
-    // Soft knee: it starts working at threshold − knee/2 ≈ −9 dBFS before the trim, i.e. about −3 dBFS of music.
-    expect(MASTER_LIMITER.threshold - MASTER_LIMITER.knee / 2).toBeLessThan(-6);
-    // The trim sits right before it, in from the master fader, and lowers by the measured makeup gain.
-    const trim = ctx.created.find((n): n is FakeGain => n instanceof FakeGain && n.outputs.includes(lim))!;
-    expect(trim.gain.value).toBeCloseTo(MASTER_TRIM, 6);
-    expect(20 * Math.log10(MASTER_TRIM)).toBeCloseTo(-2.31, 2);
-    const master = ctx.created.filter((n) => n instanceof FakeGain && n.outputs.includes(trim));
-    expect(master).toHaveLength(1);
-    // The master volume still works through it.
+    expect(lim.release.value).toBeGreaterThan(0.05);
+    // Soft knee: it starts working at threshold − knee/2, well below full scale.
+    expect(MASTER_LIMITER.threshold - MASTER_LIMITER.knee / 2).toBeLessThanOrEqual(-8);
+    // Only the master volume feeds it (and the master volume still works).
+    const into = ctx.created.filter((n) => n.outputs.includes(lim));
+    expect(into).toHaveLength(1);
+    expect(into[0]).toBeInstanceOf(FakeGain);
     e.master(0.5);
-    expect(e.sounds().length).toBeGreaterThan(0);
+    ctx.runUntil(1);
+    expect((into[0] as FakeGain).gain.value).toBeLessThan(0.64);
   });
 
   it('plays every sound at many pitches and velocities without errors', () => {

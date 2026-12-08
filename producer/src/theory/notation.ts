@@ -146,7 +146,8 @@ function place(opts: RenderOptions, start: number, end: number, velocity: number
   const h = opts.feel.humanize * timing;
   const jitter = h ? Math.round((opts.rnd() * 2 - 1) * h) : 0;
   const vj = opts.feel.velocityJitter ? (opts.rnd() * 2 - 1) * opts.feel.velocityJitter : 0;
-  const s = Math.max(0, s0 + (s0 === 0 ? Math.abs(jitter) : jitter));
+  // A note on a bar line is only ever late: early, it would sound in the bar before (and its chord).
+  const s = Math.max(0, s0 + (s0 % opts.barT === 0 ? Math.abs(jitter) : jitter));
   return { start: s, end: Math.max(s + 1, e0 + jitter), velocity: clampVel(velocity * (opts.dynamics ?? 1) + vj) };
 }
 

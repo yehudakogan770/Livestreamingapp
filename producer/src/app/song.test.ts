@@ -298,9 +298,9 @@ describe('the song notes', () => {
     const text = (d: Uint8Array) => new TextDecoder().decode(d);
     const markers = file.tracks[0]!.filter((e) => e.type === 'meta' && e.meta === 6);
     expect(markers.map((e) => [e.tick, e.type === 'meta' ? text(e.data) : ''])).toEqual([
-      [0, 'Intro A'],
+      [0, 'Intro 1'],
       [BAR, 'Main A'],
-      [5 * BAR, 'Ending A'],
+      [5 * BAR, 'Ending 1'],
     ]);
     const end = file.tracks[0]!.at(-1)!;
     expect(end.tick).toBe(7 * BAR);
