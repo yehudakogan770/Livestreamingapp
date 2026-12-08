@@ -1,21 +1,24 @@
-// The contract between the sound engine (audio/engine.ts, audio/bank.ts) and
-// the rest of Lumora Producer.
+// The contract between the sound engine (audio/engine.ts, audio/bank.ts,
+// audio/sampler.ts) and the rest of Lumora Producer.
 
 export type SoundCategory =
   | 'Drum kits'
-  | 'Bass'
-  | 'Synth lead'
-  | 'Synth pluck'
-  | 'Synth brass'
-  | 'Pad'
-  | 'Keys'
   | 'Piano'
+  | 'Keys'
   | 'Organ'
+  | 'Accordion & harmonica'
   | 'Guitar'
+  | 'Bass'
   | 'Strings'
-  | 'Brass'
   | 'Vocal'
+  | 'Brass'
+  | 'Synth brass'
+  | 'Woodwind'
+  | 'Synth lead'
+  | 'Pad'
   | 'Bells'
+  | 'World'
+  | 'Percussion'
   | 'FX';
 
 /** One playable sound of the bank. */
@@ -59,4 +62,11 @@ export interface SoundEngine {
   master(volume: number): void;
   /** Stop everything at once (panic). */
   silence(): void;
+  /**
+   * Start loading sounds' samples (fetched once, kept on the device for use
+   * with no internet). A sound plays nothing until its samples are in.
+   */
+  preload(ids: readonly string[]): void;
+  /** Resolves once the sounds' samples are in, or could not be loaded (it never rejects). */
+  ready(ids: readonly string[]): Promise<void>;
 }

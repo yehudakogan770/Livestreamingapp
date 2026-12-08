@@ -1,10 +1,16 @@
-// Lumora Producer's sound engine: plays the bank's sounds through a channel
-// strip per track (volume, pan, reverb send) into one shared reverb and a
-// limiter. Works the same in an AudioContext (playing live) and an
-// OfflineAudioContext (rendering a WAV file).
+// Lumora Producer's sound engine: plays the bank's recorded sounds through a
+// channel strip per track (built-in effect, volume, pan, reverb send) into one
+// shared reverb and a limiter. Works the same in an AudioContext (playing live)
+// and an OfflineAudioContext (rendering a WAV file).
+//
+// A sound's samples load on first use; until they are in, its notes are
+// silent. Call preload() when a style opens and await ready() before playing
+// or rendering.
 
-import { SOUNDS, soundDef } from './bank';
+import { FALLBACK_SOUND, SOUNDS, soundDef } from './bank';
 import { EXCLUSIVE } from './drums';
+import type { SoundFx } from './sampled';
+import { requestSound, sampleState } from './sampler';
 import type { NoteHandle, SoundEngine, SoundInfo, TrackMix } from './types';
 import { Voice, clamp, impulseBuffer } from './voice';
 
@@ -14,8 +20,11 @@ export const MAX_VOICES = 96;
 const STEAL_FADE = 0.015;
 /** Seconds to fade everything on silence(). */
 const SILENCE_FADE = 0.03;
-/** Sound used for an id the bank doesn't have (an old project). */
-const FALLBACK = 'piano-grand';
+/** Sound used for an id the bank doesn't have. */
+const FALLBACK = FALLBACK_SOUND;
+
+/** The sound id that replaces a sound of an earlier version (call when a style opens). */
+export { migrateVoice } from './bank';
 
 const DEFAULT_MIX: TrackMix = { volume: 0.8, pan: 0, reverb: 0.15, mute: false };
 
@@ -30,6 +39,8 @@ interface Strip {
   fader: GainNode;
   pan: StereoPannerNode | null;
   send: GainNode;
+  /** The built-in effects used on this track so far (made on first use). */
+  fx: Map<SoundFx, AudioNode>;
 }
 
 interface Live {
@@ -127,10 +138,55 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): Lu
     post.connect(masterGain);
     post.connect(send);
     send.connect(reverbIn);
-    s = { input, fader, pan, send };
+    s = { input, fader, pan, send, fx: new Map() };
     strips.set(track, s);
     applyMix(s, m ?? DEFAULT_MIX, true);
     return s;
+  }
+
+  /**
+   * A built-in effect in front of a track's channel: a stereo chorus (electric
+   * pianos) or a short room (drum kits), mixed with the dry sound.
+   */
+  function fxInput(s: Strip, fx: SoundFx): AudioNode {
+    const made = s.fx.get(fx);
+    if (made) return made;
+    const input = ctx.createGain();
+    input.connect(s.input);
+    if (fx === 'chorus') {
+      // Two slowly moving short delays, one each side.
+      [-1, 1].forEach((side, i) => {
+        const delay = ctx.createDelay(0.05);
+        delay.delayTime.value = 0.011 + i * 0.004;
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = 0.6 + i * 0.17;
+        const depth = ctx.createGain();
+        depth.gain.value = 0.0022;
+        lfo.connect(depth);
+        depth.connect(delay.delayTime);
+        lfo.start(0);
+        const wet = ctx.createGain();
+        wet.gain.value = 0.4;
+        const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+        input.connect(delay);
+        delay.connect(wet);
+        if (pan) {
+          pan.pan.value = side * 0.8;
+          wet.connect(pan);
+          pan.connect(s.input);
+        } else wet.connect(s.input);
+      });
+    } else {
+      const room = ctx.createConvolver();
+      room.buffer = impulseBuffer(ctx, 0.45);
+      const wet = ctx.createGain();
+      wet.gain.value = 0.2;
+      input.connect(room);
+      room.connect(wet);
+      wet.connect(s.input);
+    }
+    s.fx.set(fx, input);
+    return input;
   }
 
   /** Fade a note out quickly from `t` (stealing, choking, silence). */
@@ -158,6 +214,11 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): Lu
   function start(track: string, soundId: string, pitch: number, velocity: number, when: number, duration?: number): NoteHandle {
     const d = soundDef(soundId) ?? soundDef(FALLBACK);
     if (!d) return SILENT;
+    if (sampleState(d.id) !== 'ready') {
+      // First use: load it (the note is lost; preload() and ready() avoid that).
+      void requestSound(d.id, ctx);
+      return SILENT;
+    }
     const t = Math.max(Number.isFinite(when) ? when : 0, ctx.currentTime);
     const key = Math.round(clamp(Number.isFinite(pitch) ? pitch : 60, 0, 127));
     const vel = clamp((Number.isFinite(velocity) ? velocity : 100) / 127, 0, 1);
@@ -180,7 +241,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): Lu
       voice.dispose();
       return SILENT;
     }
-    gain.connect(s.input);
+    gain.connect(d.fx ? fxInput(s, d.fx) : s.input);
 
     const exclusive = d.drums ? EXCLUSIVE[key] : undefined;
     const l: Live = {
@@ -260,6 +321,20 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): Lu
     silence() {
       const now = ctx.currentTime;
       for (const l of live) fade(l, now, SILENCE_FADE);
+    },
+    preload(ids) {
+      for (const id of ids) {
+        const d = soundDef(id);
+        if (d) void requestSound(d.id, ctx);
+      }
+    },
+    async ready(ids) {
+      await Promise.all(
+        ids.map((id) => {
+          const d = soundDef(id);
+          return d ? requestSound(d.id, ctx) : undefined;
+        }),
+      );
     },
     voiceCount(at?: number) {
       const t = at ?? ctx.currentTime;

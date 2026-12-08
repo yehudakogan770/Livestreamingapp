@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SOUNDS } from './bank';
 import { DRUM_NOTE_NAMES } from './drums';
-import { MAX_VOICES, createEngine } from './engine';
-import { FakeBufferSource, FakeContext, FakeGain, FakeNode, FakeParam, FakeSource, asContext } from './fakeAudio';
+import { MAX_VOICES, createEngine, migrateVoice } from './engine';
+import { FakeBufferSource, FakeContext, FakeDelay, FakeGain, FakeNode, FakeParam, FakeSource, asContext } from './fakeAudio';
+import { fakeSource } from './fakeSamples';
+import { setSampleSource } from './sampler';
 
 function engineOn(ctx: FakeContext) {
   return createEngine(asContext(ctx));
@@ -13,12 +15,24 @@ function newSources(ctx: FakeContext, from: number): FakeSource[] {
   return ctx.created.slice(from).filter((n): n is FakeSource => n instanceof FakeSource);
 }
 
+/** Note sources only (not the chorus's LFOs). */
+function notes(ctx: FakeContext, from: number): FakeBufferSource[] {
+  return ctx.created.slice(from).filter((n): n is FakeBufferSource => n instanceof FakeBufferSource);
+}
+
+beforeAll(async () => {
+  setSampleSource(fakeSource());
+  await engineOn(new FakeContext()).ready(SOUNDS.map((s) => s.id));
+});
+
+afterAll(() => setSampleSource(null));
+
 describe('engine', () => {
   it('builds the master chain once: limiter to the output, reverb in', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
     expect(e.sounds()).toBe(SOUNDS);
-    expect(e.sound('kit-edm')?.name).toBe('EDM Kit');
+    expect(e.sound('s-kit-standard')?.name).toBe('Standard Kit');
     expect(e.sound('nope')).toBeUndefined();
     const toDest = ctx.created.filter((n) => n.outputs.includes(ctx.destination));
     expect(toDest).toHaveLength(1);
@@ -31,14 +45,14 @@ describe('engine', () => {
       const e = engineOn(ctx);
       let t = 0.1;
       for (const s of SOUNDS) {
-        const pitches = s.drums ? Object.keys(DRUM_NOTE_NAMES).map(Number) : [21, 36, 48, 60, 72, 84, 96, 108];
+        const pitches = s.drums ? Object.keys(DRUM_NOTE_NAMES).map(Number).filter((k) => k >= 27 && k <= 87 && k !== 30) : [21, 36, 48, 60, 72, 84, 96, 108];
         for (const p of pitches) {
           for (const vel of [1, 64, 127]) {
             const from = ctx.created.length;
             const h = e.noteOn('t1', s.id, p, vel, t);
             h.stop(t + 0.3);
             e.play('t2', s.id, p, vel, t + 0.01, 0.2);
-            expect(newSources(ctx, from).length, `${s.id} ${p}`).toBeGreaterThan(0);
+            expect(notes(ctx, from).length, `${s.id} ${p}`).toBe(2);
             t += 0.001;
           }
         }
@@ -48,15 +62,25 @@ describe('engine', () => {
     }
   });
 
+  it('plays the sampled sound that took the place of a sound of an earlier version', () => {
+    expect(migrateVoice('kit-edm')).toBe('s-kit-electronic');
+    expect(migrateVoice('s-grand')).toBe('s-grand');
+    const ctx = new FakeContext();
+    const e = engineOn(ctx);
+    const from = ctx.created.length;
+    e.play('t', 'keys-piano-synth', 60, 100, 0.1, 0.5);
+    const src = notes(ctx, from)[0]!;
+    expect((src.buffer as unknown as { length: number }).length).toBeGreaterThan(0);
+  });
+
   it('releases with a fade, never a cut', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
-    for (const id of ['pad-soft', 'lead-supersaw', 'brass-saw', 'organ-drawbar', 'vocal-nah', 'keys-ep']) {
+    for (const id of ['s-pad-warm', 's-lead-saw', 's-synth-brass1', 's-organ-drawbar', 's-choir-aah', 's-ep-tine', 's-grand']) {
       const from = ctx.created.length;
       const h = e.noteOn('t', id, 60, 100, 1);
       h.stop(2);
-      const sources = newSources(ctx, from);
-      for (const s of sources) {
+      for (const s of notes(ctx, from)) {
         expect(s.stopTime, id).not.toBeNull();
         expect(s.stopTime!, id).toBeGreaterThan(2.02);
       }
@@ -68,51 +92,63 @@ describe('engine', () => {
     }
   });
 
-  it('releases from the exact level during a slow attack', () => {
+  it('loops sustained sounds and lets decaying ones end by themselves', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
-    const from = ctx.created.length;
-    // Soft Pad's attack is 0.8 s; let go halfway.
-    e.noteOn('t', 'pad-soft', 60, 100, 1).stop(1.4);
-    const gains = ctx.created.slice(from).filter((n): n is FakeGain => n instanceof FakeGain);
-    const amp = gains.find((g) => g.gain.events.some((ev) => ev.type === 'set' && ev.time === 1.4));
-    expect(amp).toBeDefined();
-    const at = amp!.gain.events.find((ev) => ev.type === 'set' && ev.time === 1.4)!;
-    // Partway up: not zero (a cut) and not the peak (a jump).
-    expect(at.value).toBeGreaterThan(0.3);
-    expect(at.value).toBeLessThan(1);
+    let from = ctx.created.length;
+    e.noteOn('t', 's-strings', 60, 100, 1);
+    const held = notes(ctx, from)[0]!;
+    expect(held.loop).toBe(true);
+    expect(held.loopEnd).toBeGreaterThan(held.loopStart);
+    expect(held.stopTime).toBeNull();
+    from = ctx.created.length;
+    e.noteOn('t', 's-grand', 60, 100, 1);
+    const piano = notes(ctx, from)[0]!;
+    expect(piano.loop).toBe(false);
+    // Ends when the recording ends (3 s at the root key, plus the decoder's delay skipped).
+    expect(piano.stopTime!).toBeGreaterThan(3.9);
+    expect(piano.stopTime!).toBeLessThan(4.1);
   });
 
   it('can bring a scheduled release earlier (stopping the transport)', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
     const from = ctx.created.length;
-    const h = e.noteOn('t', 'strings-ensemble', 60, 100, 1);
+    const h = e.noteOn('t', 's-strings', 60, 100, 1);
     h.stop(5);
     h.stop(2);
-    for (const s of newSources(ctx, from)) expect(s.stopTime!).toBeLessThan(4);
+    for (const s of notes(ctx, from)) expect(s.stopTime!).toBeLessThan(4);
   });
 
   it('lets drum hits ring out after the note ends', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
     const from = ctx.created.length;
-    const h = e.noteOn('d', 'kit-edm', 49, 120, 1);
+    const h = e.noteOn('d', 's-kit-standard', 49, 120, 1);
     h.stop(1.05);
-    const src = newSources(ctx, from).find((s): s is FakeBufferSource => s instanceof FakeBufferSource)!;
-    expect(src.stopTime!).toBeGreaterThan(2.5);
+    const src = notes(ctx, from)[0]!;
+    expect(src.stopTime!).toBeGreaterThan(3.9);
+  });
+
+  it('plays nothing on a drum key the kit has no sound for', () => {
+    const ctx = new FakeContext();
+    const e = engineOn(ctx);
+    const from = ctx.created.length;
+    e.noteOn('d', 's-kit-standard', 30, 120, 1).stop(2);
+    e.noteOn('d', 's-kit-standard', 120, 120, 1).stop(2);
+    expect(notes(ctx, from)).toHaveLength(0);
   });
 
   it('chokes an open hat with a closed hat on the same track only', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
     let from = ctx.created.length;
-    e.noteOn('d', 'kit-house', 46, 100, 1);
-    const open = newSources(ctx, from)[0]!;
+    e.noteOn('d', 's-kit-room', 46, 100, 1);
+    const open = notes(ctx, from)[0]!;
     from = ctx.created.length;
-    e.noteOn('other', 'kit-house', 46, 100, 1);
-    const otherOpen = newSources(ctx, from)[0]!;
-    e.noteOn('d', 'kit-house', 42, 100, 1.1);
+    e.noteOn('other', 's-kit-room', 46, 100, 1);
+    const otherOpen = notes(ctx, from)[0]!;
+    e.noteOn('d', 's-kit-room', 42, 100, 1.1);
     expect(open.stopTime!).toBeLessThan(1.13);
     expect(open.stopTime!).toBeGreaterThan(1.1);
     expect(otherOpen.stopTime!).toBeGreaterThan(1.3);
@@ -121,13 +157,33 @@ describe('engine', () => {
     expect(noteGain?.gain.events.some((ev) => ev.type === 'linear' && ev.value === 0 && Math.abs(ev.time - 1.115) < 1e-9)).toBe(true);
   });
 
+  it('puts a chorus on electric pianos and a room on drum kits, once per track', () => {
+    const ctx = new FakeContext();
+    const e = engineOn(ctx);
+    const from = ctx.created.length;
+    e.play('keys', 's-ep-tine', 60, 100, 0.1, 0.5);
+    e.play('keys', 's-ep-tine', 64, 100, 0.1, 0.5);
+    const delays = ctx.created.slice(from).filter((n): n is FakeDelay => n instanceof FakeDelay);
+    expect(delays).toHaveLength(2);
+    // Each delay time moves (an LFO is connected to it).
+    for (const d of delays) expect(d.delayTime.inputs.length).toBe(1);
+    const before = ctx.created.filter((n) => n.constructor.name === 'FakeConvolver').length;
+    e.play('drums', 's-kit-standard', 38, 100, 0.1, 0.1);
+    e.play('drums', 's-kit-standard', 36, 100, 0.2, 0.1);
+    expect(ctx.created.filter((n) => n.constructor.name === 'FakeConvolver').length).toBe(before + 1);
+    // No effect on a piano.
+    const n = ctx.created.length;
+    e.play('piano', 's-grand', 60, 100, 0.1, 0.5);
+    expect(ctx.created.slice(n).some((x) => x instanceof FakeDelay || x.constructor.name === 'FakeConvolver')).toBe(false);
+  });
+
   it('caps the voices, fading the oldest', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
     const firstFrom = ctx.created.length;
-    e.noteOn('t', 'organ-drawbar', 40, 100, 0.5);
-    const first = newSources(ctx, firstFrom);
-    for (let i = 0; i < 200; i++) e.noteOn('t', 'organ-drawbar', 40 + (i % 40), 100, 1 + i * 0.001);
+    e.noteOn('t', 's-organ-drawbar', 40, 100, 0.5);
+    const first = notes(ctx, firstFrom);
+    for (let i = 0; i < 200; i++) e.noteOn('t', 's-organ-drawbar', 40 + (i % 40), 100, 1 + i * 0.001);
     expect(e.voiceCount(1.5)).toBeLessThanOrEqual(MAX_VOICES);
     expect(e.voiceCount(1.5)).toBeGreaterThan(MAX_VOICES - 5);
     for (const s of first) expect(s.stopTime!).toBeLessThan(1.12);
@@ -136,14 +192,12 @@ describe('engine', () => {
   it('counts overlapping notes, not all scheduled notes (offline rendering)', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
-    // A long song scheduled up front, as when rendering a WAV: one note at a time.
     const sources: FakeSource[] = [];
     for (let i = 0; i < 500; i++) {
       const from = ctx.created.length;
-      e.play('t', 'lead-saw', 60, 100, i * 0.5, 0.25);
+      e.play('t', 's-lead-saw', 60, 100, i * 0.5, 0.25);
       sources.push(...newSources(ctx, from));
     }
-    // None were stolen: each stops after its own release.
     for (const s of sources) expect(s.stopTime! - s.startTime!).toBeGreaterThan(0.25);
   });
 
@@ -151,8 +205,8 @@ describe('engine', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
     const from = ctx.created.length;
-    e.play('t', 'keys-ep', 60, 100, 0.1, 0.5);
-    e.play('d', 'kit-trap', 36, 100, 0.1, 0.5);
+    e.play('t', 's-grand', 60, 100, 0.1, 0.5);
+    e.play('d', 's-bass-finger', 36, 100, 0.1, 0.5);
     const made = ctx.created.slice(from);
     expect(e.voiceCount(0.2)).toBe(2);
     ctx.runUntil(20);
@@ -166,12 +220,12 @@ describe('engine', () => {
     const e = engineOn(ctx);
     ctx.currentTime = 2;
     const from = ctx.created.length;
-    e.noteOn('a', 'pad-warm', 60, 100, 2);
-    e.noteOn('b', 'kit-edm', 84, 100, 2);
-    e.noteOn('c', 'fx-siren', 72, 100, 2.5);
+    e.noteOn('a', 's-pad-warm', 60, 100, 2);
+    e.noteOn('b', 's-kit-standard', 49, 100, 2);
+    e.noteOn('c', 's-strings', 72, 100, 2.5);
     ctx.currentTime = 3;
     e.silence();
-    for (const s of newSources(ctx, from)) expect(s.stopTime!).toBeLessThanOrEqual(3.05);
+    for (const s of notes(ctx, from)) expect(s.stopTime!).toBeLessThanOrEqual(3.05);
     expect(e.voiceCount(3.1)).toBe(0);
   });
 
@@ -196,8 +250,8 @@ describe('engine', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
     expect(() => e.noteOn('t', 'no-such-sound', 60, 100, 0)).not.toThrow();
-    expect(() => e.noteOn('t', 'pad-soft', Number.NaN, 100, Number.NaN).stop(Number.NaN)).not.toThrow();
-    expect(() => e.play('t', 'pad-soft', 200, 300, -1, -1)).not.toThrow();
-    expect(() => e.noteOn('t', 'kit-edm', 10, 100, 0).stop(1)).not.toThrow();
+    expect(() => e.noteOn('t', 's-pad-warm', Number.NaN, 100, Number.NaN).stop(Number.NaN)).not.toThrow();
+    expect(() => e.play('t', 's-pad-warm', 200, 300, -1, -1)).not.toThrow();
+    expect(() => e.noteOn('t', 's-kit-standard', 10, 100, 0).stop(1)).not.toThrow();
   });
 });

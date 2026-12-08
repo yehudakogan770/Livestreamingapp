@@ -2,14 +2,14 @@
 // sound plays a short phrase when chosen, so it can be heard before keeping it.
 
 import { useMemo, useState } from 'react';
-import { SOUNDS } from '../audio/bank';
+import { SOUNDS, migrateVoice } from '../audio/bank';
 import type { SoundCategory } from '../audio/types';
 import { transport } from '../play/transport';
 
 const BY_ID = new Map(SOUNDS.map((s) => [s.id, s]));
 
 export function soundName(id: string): string {
-  return BY_ID.get(id)?.name ?? 'Choose a sound';
+  return BY_ID.get(migrateVoice(id))?.name ?? 'Choose a sound';
 }
 export function useSoundName(id: string): string {
   return soundName(id);
@@ -22,6 +22,8 @@ export function fallbackSound(drums: boolean): string {
 
 async function audition(id: string, drums: boolean) {
   const engine = await transport.start();
+  // The sound's samples load on first use (from the device after that): wait for them, a little.
+  await Promise.race([engine.ready([id]), new Promise((r) => setTimeout(r, 4000))]);
   const t = transport.ctx!.currentTime + 0.03;
   const ch = '__audition';
   engine.mix(ch, { volume: 0.85, pan: 0, reverb: 0.15, mute: false });
@@ -43,7 +45,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
     for (const s of SOUNDS) if (!list.includes(s.category)) list.push(s.category);
     return list;
   }, []);
-  const current = BY_ID.get(value);
+  const current = BY_ID.get(migrateVoice(value));
   const [cat, setCat] = useState<SoundCategory>(current?.category ?? (drums ? 'Drum kits' : cats[0]!));
   const [q, setQ] = useState('');
   const shown = SOUNDS.filter((s) =>
@@ -67,7 +69,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
               <button
                 key={s.id}
                 role="option"
-                aria-selected={s.id === value}
+                aria-selected={s.id === current?.id}
                 onClick={() => {
                   onPick(s.id);
                   void audition(s.id, s.drums);

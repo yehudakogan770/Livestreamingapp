@@ -1,8 +1,7 @@
-// Building blocks of the sound bank. A Voice collects the Web Audio nodes of
+// Building blocks of the sound engine. A Voice collects the Web Audio nodes of
 // one note, so the engine can release it, steal it and disconnect it when it
 // has finished. Also here: envelopes that can be released at any moment
-// without a click, and the buffers that are made once and kept (noise, plucked
-// strings, the reverb's impulse) and wave shapes.
+// without a click, and the reverb's impulse (made once and kept).
 //
 // Everything works in an OfflineAudioContext too (used to render WAV files).
 
@@ -119,24 +118,7 @@ export class Env {
   }
 }
 
-// ---- Cached buffers and shapes --------------------------------------------
-
-/** AudioBuffers are not tied to one context, so they are kept by sample rate. */
-const noiseCache = new Map<number, AudioBuffer>();
-
-/** Two seconds of white noise (looped for longer sounds). */
-export function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
-  let b = noiseCache.get(ctx.sampleRate);
-  if (!b) {
-    const len = Math.floor(ctx.sampleRate * 2);
-    b = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = b.getChannelData(0);
-    const r = rng(1234);
-    for (let i = 0; i < len; i++) d[i] = r() * 2 - 1;
-    noiseCache.set(ctx.sampleRate, b);
-  }
-  return b;
-}
+// ---- The reverb's impulse ----------------------------------------------------
 
 const impulseCache = new Map<number, AudioBuffer>();
 
@@ -166,167 +148,6 @@ export function impulseBuffer(ctx: BaseAudioContext, seconds = 2.2): AudioBuffer
       }
     }
     impulseCache.set(key, b);
-  }
-  return b;
-}
-
-const curveCache = new Map<number, Float32Array<ArrayBuffer>>();
-
-/** A soft-clipping (tanh) shape; `amount` 0–1 from warm to hard. */
-export function driveCurve(amount: number): Float32Array<ArrayBuffer> {
-  const key = Math.round(clamp(amount, 0, 1) * 100);
-  let c = curveCache.get(key);
-  if (!c) {
-    const k = 1 + key * 0.12;
-    const n = 1024;
-    c = new Float32Array(n);
-    const norm = Math.tanh(k);
-    for (let i = 0; i < n; i++) {
-      const x = (i / (n - 1)) * 2 - 1;
-      c[i] = Math.tanh(k * x) / norm;
-    }
-    curveCache.set(key, c);
-  }
-  return c;
-}
-
-/** Periodic waves belong to one context, so they are kept per context. */
-const waveCache = new WeakMap<BaseAudioContext, Map<string, PeriodicWave>>();
-
-/** A wave made of harmonics: `amps[n]` is the strength of harmonic n (amps[0] unused). */
-export function harmonicWave(ctx: BaseAudioContext, key: string, amps: number[], cosine = false): PeriodicWave {
-  let m = waveCache.get(ctx);
-  if (!m) {
-    m = new Map();
-    waveCache.set(ctx, m);
-  }
-  let w = m.get(key);
-  if (!w) {
-    const n = Math.max(2, amps.length);
-    const real = new Float32Array(n);
-    const imag = new Float32Array(n);
-    for (let i = 1; i < amps.length; i++) {
-      if (cosine) real[i] = amps[i] ?? 0;
-      else imag[i] = amps[i] ?? 0;
-    }
-    w = ctx.createPeriodicWave(real, imag);
-    m.set(key, w);
-  }
-  return w;
-}
-
-/** A pulse wave of the given duty cycle (0.5 is a square). */
-export function pulseWave(ctx: BaseAudioContext, duty: number): PeriodicWave {
-  const amps = [0];
-  for (let n = 1; n <= 48; n++) amps.push(((2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty)) / (1 + n * 0.01));
-  return harmonicWave(ctx, `pulse${duty}`, amps, true);
-}
-
-// ---- Plucked strings (Karplus-Strong) ------------------------------------
-
-export interface PluckSpec {
-  /** A name for the cache. */
-  kind: string;
-  /** Seconds to die away (−60 dB) at 110 Hz; higher notes are shorter. */
-  decay: number;
-  /** Loop filter, 0 (bright, rings) to 0.5 (dark, as a nylon string). */
-  damp: number;
-  /** Brightness of the pick or finger, 0–1. */
-  bright: number;
-  /** Where the string is plucked, as a share of its length (0.1 near the bridge). */
-  pick: number;
-  /** Longest buffer in seconds. */
-  max?: number;
-}
-
-const pluckCache = new Map<string, AudioBuffer>();
-const PLUCK_CACHE_SIZE = 240;
-
-/**
- * A plucked string at `pitch`, made once with the Karplus-Strong method (a
- * burst of noise going round a tuned delay line that loses its highs each
- * time) and kept. The delay is tuned to a fraction of a sample with an
- * all-pass filter, so every note is in tune.
- */
-export function pluckBuffer(ctx: BaseAudioContext, spec: PluckSpec, pitch: number): AudioBuffer {
-  const sr = ctx.sampleRate;
-  const p = Math.round(clamp(pitch, 12, 120));
-  const key = `${sr}|${spec.kind}|${p}`;
-  const hit = pluckCache.get(key);
-  if (hit) {
-    // Keep the most used at the back of the queue.
-    pluckCache.delete(key);
-    pluckCache.set(key, hit);
-    return hit;
-  }
-  const f = mtof(p);
-  const t60 = clamp(spec.decay * Math.pow(110 / f, 0.55), 0.12, 8);
-  const seconds = Math.min(t60 * 1.05, spec.max ?? 5);
-  const len = Math.max(64, Math.floor(sr * seconds));
-  const out = new Float32Array(len);
-
-  const s = clamp(spec.damp, 0.02, 0.5);
-  const delay = sr / f - s;
-  let n = Math.floor(delay);
-  let frac = delay - n;
-  if (frac < 0.1) {
-    n -= 1;
-    frac += 1;
-  }
-  n = Math.max(2, n);
-  const c = (1 - frac) / (1 + frac);
-  const g = Math.pow(0.001, 1 / (f * t60));
-
-  // The excitation: noise, softened for a soft pick, with the notch of the pick position.
-  const line = new Float32Array(n);
-  const r = rng(p * 7919 + spec.kind.length * 31);
-  let lp = 0;
-  const k = 0.08 + 0.92 * clamp(spec.bright, 0, 1);
-  for (let i = 0; i < n; i++) {
-    lp += k * (r() * 2 - 1 - lp);
-    line[i] = lp;
-  }
-  const off = Math.max(1, Math.round(clamp(spec.pick, 0, 0.5) * n));
-  const ex = new Float32Array(n);
-  let mean = 0;
-  for (let i = 0; i < n; i++) {
-    ex[i] = (line[i] ?? 0) - (line[(i + off) % n] ?? 0);
-    mean += ex[i] ?? 0;
-  }
-  mean /= n;
-  for (let i = 0; i < n; i++) line[i] = (ex[i] ?? 0) - mean;
-
-  let idx = 0;
-  let prev = 0;
-  let apX = 0;
-  let apY = 0;
-  let peak = 1e-9;
-  for (let i = 0; i < len; i++) {
-    const cur = line[idx] ?? 0;
-    out[i] = cur;
-    const a = Math.abs(cur);
-    if (a > peak) peak = a;
-    const lo = (1 - s) * cur + s * prev;
-    prev = cur;
-    const ap = c * lo + apX - c * apY;
-    apX = lo;
-    apY = ap;
-    line[idx] = ap * g;
-    idx = idx + 1 === n ? 0 : idx + 1;
-  }
-  // Even out the level and fade the last few milliseconds.
-  const scale = 0.9 / peak;
-  const fade = Math.min(len, Math.floor(sr * 0.01));
-  for (let i = 0; i < len; i++) {
-    const tail = len - i <= fade ? (len - i) / fade : 1;
-    out[i] = (out[i] ?? 0) * scale * tail;
-  }
-  const b = ctx.createBuffer(1, len, sr);
-  b.getChannelData(0).set(out);
-  pluckCache.set(key, b);
-  if (pluckCache.size > PLUCK_CACHE_SIZE) {
-    const first = pluckCache.keys().next().value;
-    if (first !== undefined) pluckCache.delete(first);
   }
   return b;
 }
@@ -387,46 +208,13 @@ export class Voice {
     return f;
   }
 
-  osc(type: OscillatorType, freq: number, cents = 0, start = this.t): OscillatorNode {
-    const o = this.ctx.createOscillator();
-    o.type = type;
-    o.frequency.value = freq;
-    if (cents) o.detune.value = cents;
-    o.start(start);
-    return this.source(o);
-  }
-
-  wave(wave: PeriodicWave, freq: number, cents = 0, start = this.t): OscillatorNode {
-    const o = this.ctx.createOscillator();
-    o.setPeriodicWave(wave);
-    o.frequency.value = freq;
-    if (cents) o.detune.value = cents;
-    o.start(start);
-    return this.source(o);
-  }
-
-  /** Looping white noise, starting at a random point. */
-  noise(start = this.t): AudioBufferSourceNode {
-    const s = this.ctx.createBufferSource();
-    s.buffer = noiseBuffer(this.ctx);
-    s.loop = true;
-    s.start(start, (start * 7.919 + this.nodes.length * 0.137) % 1.5);
-    return this.source(s);
-  }
-
-  buffer(buf: AudioBuffer, rate = 1, start = this.t): AudioBufferSourceNode {
+  /** Play `buf` from `offset` seconds into it. */
+  buffer(buf: AudioBuffer, rate = 1, start = this.t, offset = 0): AudioBufferSourceNode {
     const s = this.ctx.createBufferSource();
     s.buffer = buf;
     if (rate !== 1) s.playbackRate.value = rate;
-    s.start(start);
+    s.start(start, offset);
     return this.source(s);
-  }
-
-  shaper(amount: number): WaveShaperNode {
-    const w = this.keep(this.ctx.createWaveShaper());
-    w.curve = driveCurve(amount);
-    w.oversample = '2x';
-    return w;
   }
 
   /** A stereo panner, or null where the context has none. */
@@ -456,27 +244,6 @@ export class Voice {
     this.envs.push(e);
     if (env.s === 0) this.naturalEnd = Math.max(this.naturalEnd ?? 0, e.decayEnd);
     return g;
-  }
-
-  /** An envelope that is not released (filter, pitch, modulation depth): from → peak → sustain. */
-  sweep(param: AudioParam, from: number, peak: number, a: number, d: number, sustain: number, at = this.t) {
-    param.setValueAtTime(from, at);
-    if (from > 0 && peak > 0) param.exponentialRampToValueAtTime(peak, at + Math.max(a, 0.001));
-    else param.linearRampToValueAtTime(peak, at + Math.max(a, 0.001));
-    param.setTargetAtTime(sustain, at + Math.max(a, 0.001), Math.max(d, 0.001) / 3);
-  }
-
-  /** A slow wobble (vibrato, tremolo, filter sweep) added to `targets`, fading in after `delay`. */
-  lfo(rate: number, depth: number, targets: AudioParam[], delay = 0, type: OscillatorType = 'sine'): OscillatorNode {
-    const o = this.osc(type, rate);
-    const g = this.gain(delay > 0 ? 0 : depth);
-    if (delay > 0) {
-      g.gain.setValueAtTime(0, this.t + delay);
-      g.gain.linearRampToValueAtTime(depth, this.t + delay + 0.6);
-    }
-    o.connect(g);
-    for (const p of targets) g.connect(p);
-    return o;
   }
 
   /** The earliest moment a release can start (very short attacks finish first). */

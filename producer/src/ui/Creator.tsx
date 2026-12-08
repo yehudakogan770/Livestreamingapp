@@ -113,7 +113,11 @@ export function Creator() {
             <strong>Style Creator</strong>
             <span>{style.name}</span>
             <span className="kb__titlesec">{SECTION_LABELS[ui.section]}</span>
-            <button className="kb__look" title="The look of this screen" onClick={() => setLook(look === 'instrument' ? 'lumora' : 'instrument')}>
+            <button
+              className="kb__look"
+              title="The look of this screen"
+              onClick={() => setLook(look === 'instrument' ? 'lumora' : 'instrument')}
+            >
               {look === 'instrument' ? 'Keyboard screen' : 'Lumora look'}
             </button>
           </div>
@@ -203,12 +207,15 @@ function StyleButtons({ style }: { style: Style }) {
           <span className="kb__label">{g.label}</span>
           <div className="kb__row">
             {g.ids.map(([id, text]) => (
-              <button key={id} className="kb__btn" data-empty={!has(id)} aria-pressed={ui.section === id} title={SECTION_LABELS[id]} onClick={() => press(id)}>
-                <Lamp
-                  on={(playing && pos.section === id) || (!playing && ui.section === id)}
-                  color={pos.next === id ? 'amber' : 'green'}
-                  blink={pos.next === id}
-                />
+              <button
+                key={id}
+                className="kb__btn"
+                data-empty={!has(id)}
+                aria-pressed={ui.section === id}
+                title={SECTION_LABELS[id]}
+                onClick={() => press(id)}
+              >
+                <Lamp on={(playing && pos.section === id) || (!playing && ui.section === id)} color={pos.next === id ? 'amber' : 'green'} blink={pos.next === id} />
                 {text}
               </button>
             ))}
@@ -242,19 +249,11 @@ function EmptySection({ style, section }: { style: Style; section: SectionId }) 
     <div className="kb__empty">
       <p>{SECTION_LABELS[section]} is empty.</p>
       <div className="kb__line">
-        <button
-          className="btn btn--primary"
-          onClick={() => addSection(section, section.startsWith('fill') || section === 'break' ? 1 : section.startsWith('main') ? 4 : 2)}
-        >
+        <button className="btn btn--primary" onClick={() => addSection(section, section.startsWith('fill') || section === 'break' ? 1 : section.startsWith('main') ? 4 : 2)}>
           Start it empty
         </button>
         {others.length > 0 && (
-          <select
-            className="input"
-            aria-label="Start as a copy of"
-            value=""
-            onChange={(e) => e.target.value && addSection(section, 4, e.target.value as SectionId)}
-          >
+          <select className="input" aria-label="Start as a copy of" value="" onChange={(e) => e.target.value && addSection(section, 4, e.target.value as SectionId)}>
             <option value="">Start as a copy of…</option>
             {others.map((o) => (
               <option key={o} value={o}>
@@ -491,11 +490,7 @@ function Edit({ style }: { style: Style }) {
           </span>
           <input type="range" min={-50} max={50} step={5} value={vel} onChange={(e) => setVel(Number(e.target.value))} />
         </label>
-        <button
-          className="btn"
-          disabled={!notes.length || vel === 0}
-          onClick={() => edit((ns) => changeVelocity(ns, vel), `${track.name}: ${vel > 0 ? 'louder' : 'softer'}`)}
-        >
+        <button className="btn" disabled={!notes.length || vel === 0} onClick={() => edit((ns) => changeVelocity(ns, vel), `${track.name}: ${vel > 0 ? 'louder' : 'softer'}`)}>
           Apply
         </button>
       </fieldset>
@@ -584,11 +579,7 @@ function Groove({ style }: { style: Style }) {
         </label>
       </fieldset>
       <div className="kb__line">
-        <button
-          className="btn btn--primary"
-          disabled={!notes.length}
-          onClick={() => edit((ns) => groove(ns, grid, swing, feel), `${track.name}: groove applied`)}
-        >
+        <button className="btn btn--primary" disabled={!notes.length} onClick={() => edit((ns) => groove(ns, grid, swing, feel), `${track.name}: groove applied`)}>
           Apply to {track.name}
         </button>
         <button className="btn" onClick={all}>

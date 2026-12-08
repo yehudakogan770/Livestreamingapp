@@ -147,6 +147,8 @@ export class FakeBuffer {
 export class FakeBufferSource extends FakeSource {
   buffer: FakeBuffer | null = null;
   loop = false;
+  loopStart = 0;
+  loopEnd = 0;
   offset = 0;
   readonly playbackRate = new FakeParam(this.ctx, 1);
   readonly detune = new FakeParam(this.ctx, 0);
@@ -179,6 +181,17 @@ export class FakeConvolver extends FakeNode {
   set buffer(b: FakeBuffer | null) {
     if (b && b.sampleRate !== this.ctx.sampleRate) throw new Error('NotSupportedError: sample rate');
     this.b = b;
+  }
+}
+
+export class FakeDelay extends FakeNode {
+  readonly delayTime: FakeParam;
+  constructor(
+    ctx: FakeContext,
+    readonly maxDelayTime: number,
+  ) {
+    super(ctx);
+    this.delayTime = new FakeParam(ctx, 0);
   }
 }
 
@@ -223,6 +236,11 @@ export class FakeContext {
   }
   createConvolver() {
     return new FakeConvolver(this);
+  }
+  createDelay(max = 1) {
+    finite(max, 'max delay');
+    if (max <= 0 || max >= 180) throw new Error('NotSupportedError: max delay');
+    return new FakeDelay(this, max);
   }
   createDynamicsCompressor() {
     return new FakeCompressor(this);

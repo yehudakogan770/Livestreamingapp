@@ -130,17 +130,7 @@ export function App() {
       )}
       {style && ui.view !== 'library' && <TopBar />}
       <main className="pr__main">
-        {!style || ui.view === 'library' ? (
-          <Library />
-        ) : ui.view === 'live' ? (
-          <Live />
-        ) : ui.view === 'song' ? (
-          <Song />
-        ) : ui.view === 'keyboard' ? (
-          <Creator />
-        ) : (
-          <Make />
-        )}
+        {!style || ui.view === 'library' ? <Library /> : ui.view === 'live' ? <Live /> : ui.view === 'song' ? <Song /> : ui.view === 'keyboard' ? <Creator /> : <Make />}
       </main>
       {ui.toast && (
         <div className="toast" role="status">
