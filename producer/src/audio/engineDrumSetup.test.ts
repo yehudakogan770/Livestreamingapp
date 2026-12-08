@@ -1,8 +1,9 @@
 // The engine with Drum Setup (audio/drumTone.ts): a drum key's settings reach its hits.
+// Needs the small engine.ts change that calls shapeHit (see the Drum Setup hand-off).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SOUNDS } from './bank';
 import { keyTone } from './drumParams';
-import { createEngine } from './engineDrumCheck.tmp';
+import { createEngine } from './engine';
 import { FakeBiquad, FakeBufferSource, FakeContext, asContext } from './fakeAudio';
 import { fakeSource } from './fakeSamples';
 import { setSampleSource } from './sampler';
