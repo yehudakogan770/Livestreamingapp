@@ -442,7 +442,7 @@
 /* Phones and small windows: a narrower list. */
 .stp[data-compact='true'] .stp__head,
 .stp[data-compact='true'] .stp__row {
-  grid-template-columns: 14px 40px 30px 42px 46px minmax(80px, 1fr) 44px 52px;
+  grid-template-columns: 14px 40px 30px 42px 46px 96px 44px 52px minmax(0, 1fr);
 }
 .stp[data-compact='true'] .stp__fbtn {
   min-width: 56px;
@@ -463,4 +463,15 @@
 }
 .stp[data-touch='true'] .stp__panel {
   width: 320px;
+}
+
+/* A phone on its side: Step edit gets the height (the sections come back with the other tabs). */
+@media (max-height: 520px) and (pointer: coarse) {
+  .make:has(.stp) > .side,
+  .work--compact:has(.stp) .work__sec {
+    display: none;
+  }
+  .make:has(.stp) {
+    grid-template-rows: minmax(0, 1fr);
+  }
 }

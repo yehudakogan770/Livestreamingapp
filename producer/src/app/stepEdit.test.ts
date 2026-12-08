@@ -46,7 +46,7 @@ describe('positions and names', () => {
     expect(formatGate(384)).toBe('0384');
     expect(formatGate(7680)).toBe('7680');
   });
-  it("names notes as Yamaha does (middle C is C3) and reads them back", () => {
+  it('names notes as Yamaha does (middle C is C3) and reads them back', () => {
     expect(yamahaName(60)).toBe('C3');
     expect(yamahaName(61)).toBe('C#3');
     expect(yamahaName(36)).toBe('C1');

@@ -162,9 +162,8 @@ export type LiveChange =
 export const LIVE_PATHS: readonly string[] = ['filter.cutoff', 'filter.res', 'filter.keytrack', 'filter.vel', 'gain', 'lfo.rate'];
 
 /**
- * Change the sounding notes of preset `id` on `ctx` (smoothly, 15 ms). `gain`
- * is the new output gain over the one the notes started with. Returns the
- * number of notes changed.
+ * Change the sounding notes of preset `id` on `ctx` (smoothly, 15 ms): `gain`
+ * is the new output gain (Patch.gain). Returns the number of notes changed.
  */
 export function applyLive(ctx: BaseAudioContext, id: string, change: LiveChange): number {
   const set = liveNotes.get(ctx)?.get(id);
@@ -461,8 +460,8 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
       head = p;
     }
   }
-  // The output level (changed live by the editor).
-  const level = h.gain(1);
+  // The preset's output gain (its level in the bank; changed live by the editor).
+  const level = h.gain(patch.gain);
   head.connect(level);
   level.connect(h.out);
   live.level = level;

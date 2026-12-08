@@ -157,7 +157,14 @@ class Biquad {
   ) {}
   set(freq: number) {
     const nyq = this.sr / 2;
-    const f = Math.min(Math.max(freq, 10), nyq * 0.9999) / nyq;
+    // As Web Audio: a low pass at or over Nyquist passes everything (a high pass blocks everything).
+    if (this.type !== 'bp' && freq >= nyq) {
+      const pass = this.type === 'lp' ? 1 : 0;
+      this.b0 = pass;
+      this.b1 = this.b2 = this.a1 = this.a2 = 0;
+      return;
+    }
+    const f = Math.max(freq, 10) / nyq;
     const w0 = Math.PI * f;
     const cw = Math.cos(w0);
     const sw = Math.sin(w0);
@@ -420,8 +427,8 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
         r = nr;
       }
     }
-    L[i] = l;
-    R[i] = r;
+    L[i] = l * patch.gain;
+    R[i] = r * patch.gain;
   }
   return { left: L, right: R, sampleRate: sr };
 }

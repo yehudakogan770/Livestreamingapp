@@ -458,34 +458,44 @@ function Editor({ style, section, track }: { style: Style; section: SectionId; t
     />
   );
 
+  const keysBtn = (
+    <button
+      className="stp__btn"
+      aria-pressed={showKeys}
+      title="Keys on the screen to step-record with"
+      onClick={() => setOpts((o) => ({ ...o, keys: !showKeys }))}
+    >
+      Keys
+    </button>
+  );
+
   return (
     <div className="stp" data-touch={touch} data-compact={compact} data-rec={rec}>
-      <div className="stp__title">
-        <span className="stp__chip" style={{ background: PART_COLOR[track.part] }} />
-        <span className="stp__name">
-          {compact ? track.name : `Step ${rec ? 'Rec' : 'Edit'} · ${track.name} · ${sectionName(section)}`}
-        </span>
-        <span className="stp__pos" title="Where the next step goes">
-          <span className="stp__label">Step</span>
-          <output>{pos >= end ? 'End' : formatPosition(pos, meter)}</output>
-        </span>
-        <span className="stp__grow" />
-        {compact && (
+      {compact ? (
+        <div className="stp__bar" role="toolbar" aria-label="Step Rec">
+          <span className="stp__chip" style={{ background: PART_COLOR[track.part] }} />
+          <span className="stp__pos" title="Where the next step goes">
+            <output>{pos >= end ? 'End' : formatPosition(pos, meter)}</output>
+          </span>
           <button className="stp__btn stp__recbtn" aria-pressed={rec} onClick={() => setRec(!rec)}>
             <span className="stp__dot" aria-hidden="true" />
             Step Rec
           </button>
-        )}
-        <button
-          className="stp__btn"
-          aria-pressed={showKeys}
-          title="Keys on the screen to step-record with"
-          onClick={() => setOpts((o) => ({ ...o, keys: !showKeys }))}
-        >
-          Keys
-        </button>
-      </div>
-      {compact && recPanel}
+          {recPanel}
+          {keysBtn}
+        </div>
+      ) : (
+        <div className="stp__title">
+          <span className="stp__chip" style={{ background: PART_COLOR[track.part] }} />
+          <span className="stp__name">{`Step ${rec ? 'Rec' : 'Edit'} · ${track.name} · ${sectionName(section)}`}</span>
+          <span className="stp__pos" title="Where the next step goes">
+            <span className="stp__label">Step</span>
+            <output>{pos >= end ? 'End' : formatPosition(pos, meter)}</output>
+          </span>
+          <span className="stp__grow" />
+          {keysBtn}
+        </div>
+      )}
       <div className="stp__main">
         <div className="stp__listwrap">
           <div className="stp__head" role="row">
@@ -708,7 +718,19 @@ function PlayMark({ listRef, list, section }: { listRef: React.RefObject<HTMLDiv
 }
 
 /** ◄ value ►: the previous or next of a short list. */
-function Cycle<T extends string>({ label, items, value, show, onChange }: { label: string; items: readonly T[]; value: T; show: string; onChange: (v: T) => void }) {
+function Cycle<T extends string>({
+  label,
+  items,
+  value,
+  show,
+  onChange,
+}: {
+  label: string;
+  items: readonly T[];
+  value: T;
+  show: string;
+  onChange: (v: T) => void;
+}) {
   const i = Math.max(0, items.indexOf(value));
   return (
     <div className="stp__param">
@@ -771,7 +793,7 @@ function StepPanel({
   );
   if (compact)
     return (
-      <div className="stp__bar" role="toolbar" aria-label="Step Rec">
+      <>
         <select className="stp__sel" aria-label="Step" value={opts.base} onChange={(e) => set({ base: e.target.value as StepLength })}>
           {STEP_LENGTHS.map((s) => (
             <option key={s.id}>{s.id}</option>
@@ -798,7 +820,7 @@ function StepPanel({
           ))}
         </select>
         {actions}
-      </div>
+      </>
     );
   return (
     <div className="stp__panel" aria-label="Step Rec">

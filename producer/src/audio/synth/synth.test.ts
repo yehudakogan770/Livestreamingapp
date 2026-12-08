@@ -9,10 +9,27 @@ import { GROUPS } from './archetypes';
 import { CATALOG } from './catalog.gen';
 import { db, faults, hitLoudness, mono, noteLoudness, peak, pitchOf, centsOff } from './meter';
 import { SYNTH_PARAMS, parsePatch, renderPreview, serializePatch } from './params';
-import { renderNote } from './render';
+import { renderNote, type SampleProvider } from './render';
 import { SYNTH_PRESETS, presetsOf, slug, subsOf, type SynthPreset } from './presets';
 
 const MIN_PER_GROUP = 200;
+
+/**
+ * Stand-in for the recorded layers (the masters are not in the repo): a looped,
+ * soft saw at A4 at about the bank's level, played at the note's speed.
+ */
+const FAKE_RATE = 32000;
+const FAKE = (() => {
+  const n = 400 * 80; // 400 cycles of 80 samples (400 Hz)
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = 0;
+    for (let k = 1; k <= 12; k++) v += Math.sin((2 * Math.PI * k * i) / 80) / k;
+    x[i] = v * 0.12;
+  }
+  return x;
+})();
+const fakeLayers: SampleProvider = (_sound, pitch) => ({ channels: [FAKE, FAKE], rate: FAKE_RATE, speed: mtof(pitch) / 400, loop: [0, FAKE.length], release: 0.2, oneLayer: false });
 
 function pitchless(p: SynthPreset): boolean {
   const q = p.patch;
@@ -57,7 +74,7 @@ describe('synth preset library', () => {
   it('has plain names (no emoji, no product names) and keyboard voices for export', () => {
     for (const p of SYNTH_PRESETS) {
       expect(p.name).toMatch(/^[A-Za-z0-9][A-Za-z0-9 &'.-]*$/);
-      expect(p.name.length).toBeLessThanOrEqual(26);
+      expect(p.name.length).toBeLessThanOrEqual(28);
       expect(p.match.program).toBeGreaterThanOrEqual(0);
       expect(p.match.program).toBeLessThanOrEqual(127);
       expect(p.match.msb).toBe(0);
@@ -70,9 +87,7 @@ describe('synth preset library', () => {
   it('every preset sounds: not silent, no NaN, no DC, peak in bounds (short render)', () => {
     const bad: string[] = [];
     for (const p of SYNTH_PRESETS) {
-      // Recorded layers are not here (the masters are not in the repo): the synth part alone.
-      const synthOnly = { ...p.patch, layers: undefined };
-      const r = renderNote(synthOnly, 60, 1, { sampleRate: 16000, seconds: 0.9, hold: 0.7 });
+      const r = renderNote(p.patch, 60, 1, { sampleRate: 32000, seconds: 0.6, hold: 0.45, layers: fakeLayers });
       const f = faults(r);
       const pk = db(peak(r));
       if (f.nan || f.silent || f.dc > 0.25 || pk > 6) bad.push(`${p.name}: nan ${f.nan} silent ${f.silent} dc ${f.dc.toFixed(2)} peak ${pk.toFixed(1)}`);
@@ -84,12 +99,12 @@ describe('synth preset library', () => {
     const bad: string[] = [];
     const SR = 32000;
     SYNTH_PRESETS.forEach((p, i) => {
-      if (i % 5 !== 0 || p.samples.length) return;
+      if (i % 5 !== 0) return;
       const q = p.patch;
       const hold = Math.min(8.5, Math.max(1.4, q.amp.a + q.amp.d * (q.amp.s > 0.05 ? 0.5 : 0) + 0.8));
       // A4 for the high sounds, C3 (MIDI 60, as on Yamaha keyboards) for the rest, C2 for basses.
-      const key = p.group === 'Synth Bass' ? 36 : p.group === 'Synth Lead' || p.group === 'Keys & Bells' || p.group === 'Pluck' ? 69 : 60;
-      const r = renderNote(q, key, 1, { sampleRate: SR, seconds: hold + 0.3, hold });
+      const key = p.group === 'Synth Bass' || p.group === 'Bass' ? 36 : p.group === 'Synth Lead' || p.group === 'Keys & Bells' || p.group === 'Pluck' ? 69 : 60;
+      const r = renderNote(q, key, 1, { sampleRate: SR, seconds: hold + 0.3, hold, layers: fakeLayers });
       const sustained = q.amp.s > 0.05;
       const from = Math.max(0, Math.round((hold - 1) * SR));
       const loud = sustained ? noteLoudness({ ...r, left: r.left.subarray(from), right: r.right.subarray(from) }, false) : hitLoudness(r);

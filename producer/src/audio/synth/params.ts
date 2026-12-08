@@ -188,7 +188,10 @@ export function parsePatch(input: unknown): Patch {
   };
   if (isObj(o.sub)) p.sub = section(o, 'sub', 'sub', ['wave', 'level', 'octave']) as unknown as Patch['sub'];
   if (isObj(o.noise)) p.noise = section(o, 'noise', 'noise', ['level', 'decay']) as unknown as Patch['noise'];
-  if (isObj(o.pitch)) p.pitch = section(o, 'pitch', 'pitch', ['semis', 'time', 'rise']) as unknown as Patch['pitch'];
+  if (isObj(o.pitch)) {
+    p.pitch = section(o, 'pitch', 'pitch', ['semis', 'time', 'rise']) as unknown as NonNullable<Patch['pitch']>;
+    if (!p.pitch.rise) delete p.pitch.rise;
+  }
   if (Array.isArray(o.chord)) p.chord = o.chord.filter((x): x is number => typeof x === 'number' && Number.isFinite(x)).slice(0, 6).map((x) => Math.max(-24, Math.min(24, Math.round(x))));
   if (Array.isArray(o.layers))
     p.layers = o.layers
