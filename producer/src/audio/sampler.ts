@@ -140,9 +140,9 @@ async function fetchOk(url: string): Promise<Response> {
 
 /**
  * The sound packs: the General MIDI bank, and others made in the same format
- * (the EDM pack, the Pro pack) when they are there. Their sounds are merged into one manifest.
+ * (the EDM pack, the Pro pack, the Variations pack) when they are there. Their sounds are merged into one manifest.
  */
-const PACKS = ['manifest.json', 'edm-manifest.json', 'pro-manifest.json'];
+const PACKS = ['manifest.json', 'edm-manifest.json', 'pro-manifest.json', 'var-manifest.json'];
 
 /** A pack's manifest: from the network when there is one (a newer pack), else the copy kept last time. */
 async function loadPack(base: string, name: string, store: CacheStorage | null): Promise<{ m: Manifest; fresh: boolean } | null> {

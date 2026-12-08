@@ -15,6 +15,8 @@ import { Song } from './Song';
 import { Creator } from './Creator';
 import { TopBar } from './TopBar';
 import { updateInstaller } from '../app/platform';
+// The keyboard display's look for every screen (after every other style sheet).
+import './psr.css';
 
 export function App() {
   const { style, ui } = useApp();

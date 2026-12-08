@@ -342,8 +342,8 @@ jobs:
       - name: Every sound is inside it
         shell: bash
         run: |
-          for m in manifest.json edm-manifest.json pro-manifest.json; do
-            cmp "docs/producer-samples/$m" "dist-producer/producer-samples/$m" || { echo "::error::dist-producer is missing $m"; exit 1; }
+          for m in docs/producer-samples/*manifest.json; do
+            cmp "$m" "dist-producer/producer-samples/$(basename "$m")" || { echo "::error::dist-producer is missing $(basename "$m")"; exit 1; }
           done
           want=$(find docs/producer-samples -type f | wc -l)
           got=$(find dist-producer/producer-samples -type f | wc -l)

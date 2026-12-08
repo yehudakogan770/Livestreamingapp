@@ -10,9 +10,10 @@ export function categoryForProgram(program: number, drums: boolean): PsrCategory
   if (drums) return 'Perc & Drum';
   const p = Math.max(0, Math.min(127, Math.round(program)));
   const family = Math.floor(p / 8);
+  // General MIDI's families of eight.
   switch (family) {
     case 0:
-      return p >= 4 ? 'E.Piano' : 'Piano';
+      return p >= 4 && p !== 6 ? 'E.Piano' : 'Piano';
     case 1:
       return 'Perc & Drum';
     case 2:
@@ -22,19 +23,23 @@ export function categoryForProgram(program: number, drums: boolean): PsrCategory
     case 4:
       return 'Bass';
     case 5:
-      return p >= 52 && p <= 54 ? 'Choir & Pad' : 'Strings';
+      return 'Strings';
     case 6:
-      return p >= 62 ? 'Synth' : 'Brass';
+      return p >= 52 && p <= 54 ? 'Choir & Pad' : 'Strings';
     case 7:
+      return p >= 62 ? 'Synth' : 'Brass';
     case 8:
-      return 'Woodwind';
     case 9:
+      return 'Woodwind';
     case 10:
+      return 'Synth';
     case 11:
-      return family === 9 ? 'Synth' : family === 10 ? 'Choir & Pad' : 'FX';
+      return 'Choir & Pad';
     case 12:
-      return 'World';
+      return 'FX';
     case 13:
+      return 'World';
+    case 14:
       return 'Perc & Drum';
     default:
       return 'FX';

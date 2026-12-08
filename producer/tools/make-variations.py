@@ -27,8 +27,8 @@ How each voice is made
   sound) with a sustained one lets the decaying part fade before the loop, which holds the sustained part.
 - Level: each voice is matched to the source it is named after (its "ref": the same keys and velocities
   through the same meter, as the app hears it: a stereo file by both sides' power, a mono file by its
-  mono sum), zones keeping half of their own balance; peaks at or below -1 dBFS (a look-ahead limiter
-  takes up to 3 dB of a plucked attack). In the app, a voice sits in the same kind (category) as its ref.
+  mono sum), note by note, so a voice keeps its ref's balance across the keys; peaks at or below -1 dBFS (a look-ahead limiter
+  takes up to 3 dB of a plucked attack, 4-5 dB for the rock piano and the kanun). In the app, a voice sits in the same kind (category) as its ref.
 - Drum kits are new combinations of the pieces of the existing kits: their zones point at the existing
   files (nothing is stored twice in the app), each piece keeping its own (already leveled) level.
 
@@ -322,7 +322,7 @@ def every(lo, hi, step):
     return range(lo, hi + 1, step)
 
 
-GRAND_ROOTS = list(every(21, 105, 3)) + [108]
+GRAND_ROOTS = list(every(22, 106, 4))
 PIANO_SECS = 7.0
 
 
@@ -337,21 +337,21 @@ def piano_len(k):
 # -- Pianos
 voice('grand-bright', 'Bright Grand', 'decay', GRAND_ROOTS, (54, 110), PIANO_SECS,
       lambda k, v, s: compress(eq(grand(k, v, piano_len(k)), ('hp', 35), ('low', 180, -2.0), ('peak', 2600, 3.0, 0.8), ('high', 6500, 4.0)),
-                               -22, 2.0, 0.01, 0.2), 's-pro-grand')
+                               -22, 2.0, 0.001, 0.2), 's-pro-grand')
 voice('grand-warm', 'Warm Grand', 'decay', GRAND_ROOTS, (54, 110), PIANO_SECS,
       lambda k, v, s: eq(grand(k, v, piano_len(k)), ('peak', 220, 2.0, 0.8), ('high', 4500, -5.0), ('lp', 9000)), 's-pro-grand')
 voice('grand-rock', 'Rock Piano', 'decay', GRAND_ROOTS, (64, 116), PIANO_SECS,
       lambda k, v, s: compress(eq(decay(grand(k, v, piano_len(k) * 0.8), 9.0), ('hp', 60), ('peak', 120, 2.0), ('peak', 1800, 3.0, 0.7),
-                                  ('high', 5000, 5.0)), -26, 4.0, 0.004, 0.12), 's-pro-grand')
+                                  ('high', 5000, 5.0)), -26, 4.0, 0.0005, 0.12), 's-pro-grand', limit=4.0)
 voice('grand-octave', 'Octave Grand', 'decay', GRAND_ROOTS, (54, 110), PIANO_SECS,
       lambda k, v, s: mix(grand(k, v, piano_len(k)), grand(min(k + 12, 108), v, piano_len(k)) * db(-6)), 's-pro-grand')
 
-LAYER_ROOTS = list(every(24, 96, 4)) + [100, 105]
+LAYER_ROOTS = list(every(24, 99, 5)) + [105]
 
 
 def piano_and(other, gain_db, attack=0.25, other_lo=0, ref='s-pro-grand', piano=grand, piano_db=0.0):
     def make(k, v, s):
-        p = fade_out_from(piano(k, v, s), 2.2, 1.6) * db(piano_db)
+        p = fade_out_from(piano(k, v, s), 1.7, 1.3) * db(piano_db)
         if k < other_lo:
             return p
         o = fade_in(other(k, v, s), attack) * db(gain_db)
@@ -367,20 +367,20 @@ def warm_pad(k, v, s):
     return note('s-edm-warm-pad', k, v, s)
 
 
-voice('grand-strings', 'Grand & Strings', 'sustain', LAYER_ROOTS, (60, 112), 6.2, piano_and(strings, -5, 0.3), 's-pro-grand', loop_at=4.0)
-voice('grand-pad', 'Grand & Pad', 'sustain', LAYER_ROOTS, (60, 112), 6.2, piano_and(warm_pad, -8, 0.4), 's-pro-grand', loop_at=4.0)
-voice('grand-choir', 'Grand & Choir', 'sustain', LAYER_ROOTS, (60, 112), 6.2,
-      piano_and(lambda k, v, s: note('s-choir-aah', k, v, s), -7, 0.35, other_lo=40), 's-pro-grand', loop_at=4.0)
+voice('grand-strings', 'Grand & Strings', 'sustain', LAYER_ROOTS, (60, 112), 5.2, piano_and(strings, -5, 0.3), 's-pro-grand', loop_at=3.0)
+voice('grand-pad', 'Grand & Pad', 'sustain', LAYER_ROOTS, (60, 112), 5.2, piano_and(warm_pad, -8, 0.4), 's-pro-grand', loop_at=3.0)
+voice('grand-choir', 'Grand & Choir', 'sustain', LAYER_ROOTS, (60, 112), 5.2,
+      piano_and(lambda k, v, s: note('s-choir-aah', k, v, s), -7, 0.35, other_lo=40), 's-pro-grand', loop_at=3.0)
 
 
 def tine(k, v, s):
     return note('s-ep-tine', k, v, s)
 
 
-voice('ep-strings', 'EP & Strings', 'sustain', every(28, 100, 4), (60, 112), 6.2,
-      piano_and(strings, -5, 0.3, piano=lambda k, v, s: chorus(tine(k, v, s), 2.0, 0.5, 0.35)), 's-ep-tine', loop_at=4.0)
-voice('ep-pad', 'EP & Pad', 'sustain', every(28, 100, 4), (60, 112), 6.2,
-      piano_and(warm_pad, -8, 0.4, piano=lambda k, v, s: chorus(note('s-ep-fm', k, v, s), 2.0, 0.5, 0.35)), 's-ep-fm', loop_at=4.0)
+voice('ep-strings', 'EP & Strings', 'sustain', every(28, 98, 5), (60, 112), 5.2,
+      piano_and(strings, -5, 0.3, piano=lambda k, v, s: chorus(tine(k, v, s), 2.0, 0.5, 0.35)), 's-ep-tine', loop_at=3.0)
+voice('ep-pad', 'EP & Pad', 'sustain', every(28, 98, 5), (60, 112), 5.2,
+      piano_and(warm_pad, -8, 0.4, piano=lambda k, v, s: chorus(note('s-ep-fm', k, v, s), 2.0, 0.5, 0.35)), 's-ep-fm', loop_at=3.0)
 voice('vibes-ep', 'Vibes & EP', 'decay', every(36, 96, 4), (60, 112), 5.0,
       lambda k, v, s: mix(chorus(tine(k, v, s), 2.0, 0.5, 0.3), note('s-pro-vibraphone', k, v, s) * db(-3)), 's-ep-tine')
 voice('ep-bright', 'Bright Tine EP', 'decay', every(28, 100, 3), (50, 105), 4.5,
@@ -425,8 +425,8 @@ def nylon(k, v, s):
     return note('s-guitar-nylon', k, v, s)
 
 
-voice('nylon-strings', 'Nylon & Strings', 'sustain', every(40, 96, 4), (60, 112), 6.2,
-      piano_and(strings, -7, 0.35, piano=nylon), 's-guitar-nylon', loop_at=4.0)
+voice('nylon-strings', 'Nylon & Strings', 'sustain', every(40, 95, 5), (60, 112), 5.2,
+      piano_and(strings, -7, 0.35, piano=nylon), 's-guitar-nylon', loop_at=3.0)
 voice('guitar-octave', 'Octave Jazz Guitar', 'decay', every(40, 88, 3), (60, 112), 4.0,
       lambda k, v, s: mix(note('s-pro-guitar-archtop', k, v, s), note('s-pro-guitar-archtop', k + 12, v, s, cents=3) * db(-4)), 's-pro-guitar-archtop')
 voice('guitar-chorus', 'Chorus Clean Guitar', 'decay', every(40, 88, 3), (60, 112), 4.0,
@@ -437,7 +437,7 @@ voice('bass-fretless', 'Smooth Fretless', 'decay', every(25, 67, 3), (60, 112), 
       lambda k, v, s: chorus(eq(fade_in(note('s-pro-bass-finger', k, v, s), 0.025), ('peak', 750, 4.0, 1.4), ('high', 3000, -6.0)), 1.5, 0.5, 0.25),
       's-pro-bass-finger')
 voice('bass-punch', 'Punch Finger Bass', 'decay', every(25, 67, 3), (60, 112), 3.0,
-      lambda k, v, s: compress(eq(note('s-pro-bass-finger', k, v, s), ('hp', 30), ('peak', 90, 3.0), ('peak', 2200, 3.0, 1.0)), -24, 4.0, 0.003, 0.1),
+      lambda k, v, s: compress(eq(note('s-pro-bass-finger', k, v, s), ('hp', 30), ('peak', 90, 3.0), ('peak', 2200, 3.0, 1.0)), -24, 4.0, 0.0005, 0.1),
       's-pro-bass-finger')
 voice('bass-upright-finger', 'Upright & Finger Bass', 'decay', every(25, 67, 3), (60, 112), 3.0,
       lambda k, v, s: mix(note('s-pro-bass-upright', k, v, s), note('s-pro-bass-finger', k, v, s) * db(-6)), 's-pro-bass-upright')
@@ -499,9 +499,10 @@ voice('nay', 'Nay Flute', 'sustain', every(55, 91, 3), (100,), 3.4,
 voice('marimba-vibes', 'Marimba & Vibes', 'decay', every(41, 96, 4), (60, 112), 3.0,
       lambda k, v, s: mix(note('s-pro-marimba', k, v, s), note('s-pro-vibraphone', k, v, s) * db(-5)), 's-pro-marimba')
 voice('kanun', 'Kanun', 'decay', every(43, 96, 3), (60, 112), 3.0,
-      lambda k, v, s: decay(eq(mix(note('s-pro-harp', k, v, s), panned(note('s-pro-harp', k, v, s, cents=6), -0.4) * db(-3),
+      lambda k, v, s: decay(compress(eq(mix(note('s-pro-harp', k, v, s), panned(note('s-pro-harp', k, v, s, cents=6), -0.4) * db(-3),
                                    panned(delayed(note('s-pro-harp', k, v, s, cents=-6), 0.006), 0.4) * db(-3)),
-                               ('hp', 120), ('peak', 2800, 4.0, 1.0), ('high', 6000, 3.0)), 4.0), 's-pro-harp')
+                                        ('hp', 120), ('peak', 2800, 4.0, 1.0), ('high', 6000, 3.0)), -24, 3.0, 0.0005, 0.08), 4.0),
+      's-pro-harp', limit=5.0)
 voice('koto-harp', 'Koto & Harp', 'decay', every(43, 96, 4), (100,), 3.0,
       lambda k, v, s: mix(note('s-koto', k, v, s), note('s-pro-harp', k, 100, s) * db(-6)), 's-koto')
 

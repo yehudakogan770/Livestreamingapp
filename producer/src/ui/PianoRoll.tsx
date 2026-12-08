@@ -28,7 +28,7 @@ import { transport } from '../play/transport';
 import { context, isBlack, pitchName, useCanvasSize, useFrames } from './canvas';
 import { DRUM_KEYS, drumName } from './drums';
 import { usePosition } from './TopBar';
-import { usePhone, useTouch } from './layout';
+import { useCompactParts, usePhone, useTouch } from './layout';
 import * as I from './icons';
 import * as E from './editIcons';
 import {
@@ -105,12 +105,14 @@ export function PianoRoll({ track }: { track: Track }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const touch = useTouch();
   const phone = usePhone();
+  // A phone, or any screen held on its side: the lane starts hidden, to leave the notes room.
+  const small = useCompactParts();
   const [rowH, setRowH] = useState(drums ? (touch ? 28 : 20) : touch ? 20 : 12);
   const [lastLen, setLastLen] = useState(drums ? 60 : 240);
   const drag = useRef<Drag | null>(null);
   const [, repaint] = useState(0);
   const [selectMode, setSelectMode] = useState(false);
-  const [velOpen, setVelOpenState] = useState(() => readFlag('producer.velocityLane', !phone));
+  const [velOpen, setVelOpenState] = useState(() => readFlag('producer.velocityLane', !small));
   const setVelOpen = (on: boolean) => {
     setVelOpenState(on);
     writeFlag('producer.velocityLane', on);
@@ -764,10 +766,15 @@ export function PianoRoll({ track }: { track: Track }) {
             {phone ? (
               <>
                 {tool('Paste', <E.Paste />, act.paste, hasClip)}
-                {tool('Select all', <E.SelectAll />, () => {
-                  act.all();
-                  setSelectMode(true);
-                }, notes.length > 0)}
+                {tool(
+                  'Select all',
+                  <E.SelectAll />,
+                  () => {
+                    act.all();
+                    setSelectMode(true);
+                  },
+                  notes.length > 0,
+                )}
               </>
             ) : (
               <>
@@ -794,24 +801,36 @@ export function PianoRoll({ track }: { track: Track }) {
         )}
         {pop === 'more' && (
           <div className="menu rbar__menu" role="menu">
-            <button role="menuitem" disabled={!hasClip} onClick={() => {
+            <button
+              role="menuitem"
+              disabled={!hasClip}
+              onClick={() => {
                 setPop(null);
                 act.paste();
-              }}>
+              }}
+            >
               Paste
             </button>
             {!drums && (
               <>
-                <button role="menuitem" disabled={!count} onClick={() => {
-                setPop(null);
-                act.transpose(12);
-              }}>
+                <button
+                  role="menuitem"
+                  disabled={!count}
+                  onClick={() => {
+                    setPop(null);
+                    act.transpose(12);
+                  }}
+                >
                   Up an octave
                 </button>
-                <button role="menuitem" disabled={!count} onClick={() => {
-                setPop(null);
-                act.transpose(-12);
-              }}>
+                <button
+                  role="menuitem"
+                  disabled={!count}
+                  onClick={() => {
+                    setPop(null);
+                    act.transpose(-12);
+                  }}
+                >
                   Down an octave
                 </button>
               </>
@@ -822,16 +841,22 @@ export function PianoRoll({ track }: { track: Track }) {
             <button role="menuitem" disabled={!count} onClick={() => setPop('humanize')}>
               Humanize…
             </button>
-            <button role="menuitem" onClick={() => {
+            <button
+              role="menuitem"
+              onClick={() => {
                 setPop(null);
                 act.all();
-              }}>
+              }}
+            >
               Select all
             </button>
-            <button role="menuitem" onClick={() => {
+            <button
+              role="menuitem"
+              onClick={() => {
                 setPop(null);
                 setVelOpen(!velOpen);
-              }}>
+              }}
+            >
               {velOpen ? 'Hide velocity' : 'Show velocity'}
             </button>
           </div>
@@ -863,25 +888,35 @@ export function PianoRoll({ track }: { track: Track }) {
         />
       </div>
       {/* Kept in the page when hidden, so its size is known again when shown. */}
-      {
-        <div className="roll__vel" hidden={!velOpen}>
-          <canvas
-            ref={velRef}
-            aria-label="Velocity of each note"
-            onPointerDown={onVelDown}
-            onPointerMove={onVelMove}
-            onPointerUp={onVelUp}
-            onPointerCancel={onVelUp}
-            onContextMenu={(e) => e.preventDefault()}
-          />
-        </div>
-      }
+      <div className="roll__vel" hidden={!velOpen}>
+        <canvas
+          ref={velRef}
+          aria-label="Velocity of each note"
+          onPointerDown={onVelDown}
+          onPointerMove={onVelMove}
+          onPointerUp={onVelUp}
+          onPointerCancel={onVelUp}
+          onContextMenu={(e) => e.preventDefault()}
+        />
+      </div>
     </div>
   );
 }
 
 /** Quantize or humanize the chosen notes: the amounts, then Apply (one undo step each time). */
-function ToolPanel({ kind, grid, count, onApply, onClose }: { kind: 'quantize' | 'humanize'; grid: number; count: number; onApply: () => void; onClose: () => void }) {
+function ToolPanel({
+  kind,
+  grid,
+  count,
+  onApply,
+  onClose,
+}: {
+  kind: 'quantize' | 'humanize';
+  grid: number;
+  count: number;
+  onApply: () => void;
+  onClose: () => void;
+}) {
   const [, redraw] = useState(0);
   const set = (patch: Partial<typeof tools>) => {
     Object.assign(tools, patch);

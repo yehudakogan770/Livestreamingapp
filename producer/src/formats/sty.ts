@@ -52,8 +52,12 @@
 //                 to root, 3 retrigger, 4 retrigger to root, 5 note generator
 //          26     special feature flag (0 = none; when set, extra bytes follow)
 //   Factory styles then add "OTSc" (One Touch Settings) and sometimes "MnTb"
-//   or "MDB" chunks. We write neither; the keyboard falls back to its own
-//   One Touch Settings.
+//   or "MDB" chunks. We write neither: their layout (Yamaha's own panel
+//   parameters for each model, inside MIDI-like tracks) is not published,
+//   and a wrong one could make the keyboard refuse the style. The keyboard
+//   falls back to its own One Touch Settings; Lumora keeps a style's four
+//   OTS (and its Registration Memory) in the style itself (model.ts `live`),
+//   saved with the project and the library.
 //
 // HOW THE APP'S "FOLLOW" BECOMES NTR / NTT
 //

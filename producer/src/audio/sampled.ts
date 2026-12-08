@@ -1,7 +1,8 @@
 // The sounds of the bank: real recorded instruments and drum kits, rendered from
 // the MuseScore General soundfont (MIT license) by producer/tools/make-samples.py,
-// the EDM pack (make-edm.py) and the Pro pack of multi-sampled recordings
-// (make-pro.py, ids "s-pro-…"), into docs/producer-samples (the app's files) and
+// the EDM pack (make-edm.py), the Pro pack of multi-sampled recordings
+// (make-pro.py, ids "s-pro-…") and the Variations pack of layers and variations (make-variations.py,
+// ids "s-var-…"), into docs/producer-samples (the app's files) and
 // producer/tools/out/hq (lossless masters for the keyboard). Each one names the keyboard voice that matches it
 // (General MIDI program; drum kits are bank MSB 127), used when saving a style.
 
@@ -349,6 +350,63 @@ export const SAMPLED: SampledSound[] = [
   s('s-edm-supersaw-pad', 'Supersaw Pad', 'Pad', 90, ['supersaw', 'chords', 'trance', 'edm']),
   s('s-edm-warm-pad', 'EDM Warm Pad', 'Pad', 89, ['warm', 'edm', 'lush']),
   s('s-edm-airy-pad', 'Airy Pad', 'Pad', 94, ['airy', 'breathy', 'ambient', 'edm']),
+
+  // Variations pack (make-variations.py, ids "s-var-…"): arranger-style layers and variations of
+  // the sounds above, each in the kind (and so at the level) of the sound it is leveled against.
+  kit('s-var-kit-pop', 'Pop Kit', 0, ['acoustic', 'pop', 'tight', 'studio']),
+  kit('s-var-kit-ballad', 'Ballad Kit', 0, ['ballad', 'soft', 'brushes', 'side stick']),
+  kit('s-var-kit-latin', 'Latin Kit', 0, ['latin', 'salsa', 'congas', 'timbales', 'bongos']),
+  kit('s-var-kit-party', 'Party Kit', 0, ['party', 'wedding', 'darbuka', 'middle eastern', 'tambourine']),
+  s('s-var-grand-bright', 'Bright Grand', 'Piano', 1, ['piano', 'bright', 'pop', 'grand']),
+  s('s-var-grand-warm', 'Warm Grand', 'Piano', 0, ['piano', 'warm', 'mellow', 'ballad', 'grand']),
+  s('s-var-grand-rock', 'Rock Piano', 'Piano', 1, ['piano', 'rock', 'compressed', 'bright']),
+  s('s-var-grand-octave', 'Octave Grand', 'Piano', 0, ['piano', 'octave', 'salsa', 'montuno']),
+  s('s-var-grand-strings', 'Grand & Strings', 'Piano', 0, ['piano', 'strings', 'layer', 'ballad'], { release: 0.6 }),
+  s('s-var-grand-pad', 'Grand & Pad', 'Piano', 0, ['piano', 'pad', 'layer', 'ballad'], { release: 0.8 }),
+  s('s-var-grand-choir', 'Grand & Choir', 'Piano', 0, ['piano', 'choir', 'layer', 'ballad'], { release: 0.6 }),
+  s('s-var-ep-strings', 'EP & Strings', 'Keys', 4, ['electric piano', 'strings', 'layer', 'ballad'], { release: 0.6 }),
+  s('s-var-ep-pad', 'EP & Pad', 'Keys', 5, ['electric piano', 'pad', 'layer', '80s'], { release: 0.8 }),
+  s('s-var-vibes-ep', 'Vibes & EP', 'Keys', 4, ['electric piano', 'vibraphone', 'layer', 'soul']),
+  s('s-var-ep-bright', 'Bright Tine EP', 'Keys', 4, ['electric piano', 'tine', 'bright', 'pop']),
+  s('s-var-organ-swing', 'Swing Organ Fast', 'Organ', 17, ['organ', 'rotary', 'fast', 'jazz', 'swing']),
+  s('s-var-organ-gospel', 'Gospel Organ Slow', 'Organ', 16, ['organ', 'rotary', 'slow', 'gospel', 'soul']),
+  s('s-var-organ-rock-rotor', 'Rock Organ Rotor', 'Organ', 18, ['organ', 'rotary', 'overdrive', 'rock']),
+  s('s-var-organ-theater', 'Theater Organ', 'Organ', 16, ['organ', 'theater', 'tremulant', 'vibrato']),
+  s('s-var-organ-grand-pipe', 'Grand Pipe Organ', 'Organ', 19, ['organ', 'pipe', 'full', 'majestic'], { release: 0.6 }),
+  s('s-var-musette', 'Musette Accordion', 'Accordion & harmonica', 21, ['accordion', 'musette', 'french', 'waltz']),
+  s('s-var-accordion-master', 'Master Accordion', 'Accordion & harmonica', 21, ['accordion', 'full', 'polka', 'folk']),
+  s('s-var-accordion-tango', 'Tango Bandoneon', 'Accordion & harmonica', 23, ['bandoneon', 'tango', 'octave']),
+  s('s-var-harmonica-accordion', 'Harmonica & Accordion', 'Accordion & harmonica', 22, ['harmonica', 'accordion', 'layer', 'folk']),
+  s('s-var-nylon-strings', 'Nylon & Strings', 'Guitar', 24, ['guitar', 'nylon', 'strings', 'layer', 'ballad'], { release: 0.6 }),
+  s('s-var-guitar-octave', 'Octave Jazz Guitar', 'Guitar', 26, ['guitar', 'octave', 'jazz', 'archtop']),
+  s('s-var-guitar-chorus', 'Chorus Clean Guitar', 'Guitar', 27, ['guitar', 'electric', 'clean', 'chorus']),
+  s('s-var-guitar-12-bright', 'Twelve-String & Steel', 'Guitar', 25, ['guitar', 'twelve-string', 'steel', 'strum']),
+  s('s-var-bass-fretless', 'Smooth Fretless', 'Bass', 35, ['fretless', 'smooth', 'jazz', 'ballad']),
+  s('s-var-bass-punch', 'Punch Finger Bass', 'Bass', 33, ['electric bass', 'finger', 'punchy', 'pop']),
+  s('s-var-bass-upright-finger', 'Upright & Finger Bass', 'Bass', 32, ['upright', 'electric bass', 'layer', 'jazz']),
+  s('s-var-strings-octave', 'Octave Strings', 'Strings', 48, ['strings', 'octave', 'big', 'orchestra']),
+  s('s-var-strings-slow', 'Slow Studio Strings', 'Strings', 49, ['strings', 'slow', 'ballad', 'soft attack']),
+  s('s-var-strings-brass', 'Strings & Brass', 'Strings', 48, ['strings', 'brass', 'layer', 'orchestra']),
+  s('s-var-strings-choir', 'Choir & Strings', 'Strings', 48, ['strings', 'choir', 'layer', 'cinematic']),
+  s('s-var-strings-synth', 'Lush Synth Strings', 'Strings', 50, ['synth strings', 'strings', 'layer', 'disco']),
+  s('s-var-orchestra-tutti', 'Full Orchestra', 'Strings', 48, ['orchestra', 'tutti', 'strings', 'brass', 'horns']),
+  s('s-var-pizz-harp', 'Pizzicato & Harp', 'Strings', 45, ['pizzicato', 'harp', 'layer', 'orchestra']),
+  s('s-var-choir-mixed', 'Mixed Choir', 'Vocal', 52, ['choir', 'aah', 'ooh', 'voices']),
+  s('s-var-choir-pad', 'Choir Pad', 'Vocal', 91, ['choir', 'pad', 'layer', 'ambient']),
+  s('s-var-brass-big', 'Big Brass', 'Brass', 61, ['brass', 'section', 'trombones', 'horns', 'big band']),
+  s('s-var-brass-mellow', 'Mellow Brass', 'Brass', 61, ['brass', 'soft', 'mellow', 'horns']),
+  s('s-var-trumpet-section', 'Trumpet Section', 'Brass', 56, ['trumpet', 'section', 'two trumpets', 'latin']),
+  s('s-var-trumpet-sax', 'Trumpet & Sax', 'Brass', 56, ['trumpet', 'sax', 'layer', 'soul', 'horns']),
+  s('s-var-sax-section', 'Sax Section', 'Woodwind', 65, ['sax', 'section', 'alto', 'tenor', 'big band']),
+  s('s-var-flute-clarinet', 'Flute & Clarinet', 'Woodwind', 73, ['flute', 'clarinet', 'layer', 'woodwinds']),
+  s('s-var-nay', 'Nay Flute', 'World', 77, ['nay', 'ney', 'flute', 'breathy', 'middle eastern'], { level: LEVEL.Woodwind }),
+  s('s-var-kanun', 'Kanun', 'World', 46, ['kanun', 'qanun', 'plucked', 'middle eastern'], { level: LEVEL.Strings }),
+  s('s-var-koto-harp', 'Koto & Harp', 'World', 107, ['koto', 'harp', 'plucked', 'layer']),
+  s('s-var-marimba-vibes', 'Marimba & Vibes', 'Bells', 12, ['marimba', 'vibraphone', 'mallet', 'layer'], { release: 0.3 }),
+  s('s-var-pad-dark', 'Dark Warm Pad', 'Pad', 89, ['pad', 'warm', 'dark', 'soft']),
+  s('s-var-pad-bright', 'Bright Air Pad', 'Pad', 94, ['pad', 'bright', 'airy', 'shimmer']),
+  s('s-var-pad-strings', 'Strings Pad', 'Pad', 89, ['pad', 'strings', 'layer', 'warm']),
+  s('s-var-synth-brass-real', 'Synth & Real Brass', 'Synth brass', 62, ['synth brass', 'brass', 'layer', '80s']),
 ];
 
 /**

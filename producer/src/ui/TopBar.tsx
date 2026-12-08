@@ -208,6 +208,14 @@ function Tempo() {
           }
         }}
       />
+      <span className="arrows bar__steps" role="group" aria-label="Tempo down or up">
+        <button type="button" aria-label="Tempo down" title="Slower (Shift: by 10)" onClick={(e) => set(style.tempo - (e.shiftKey ? 10 : 1))}>
+          <I.ArrowLeft />
+        </button>
+        <button type="button" aria-label="Tempo up" title="Faster (Shift: by 10)" onClick={(e) => set(style.tempo + (e.shiftKey ? 10 : 1))}>
+          <I.ArrowRight />
+        </button>
+      </span>
     </label>
   );
 }

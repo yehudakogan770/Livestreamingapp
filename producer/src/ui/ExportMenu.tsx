@@ -1,10 +1,10 @@
-// "Save as": the style for the keyboard, MIDI, the sound as a WAV file, or a
-// backup copy of the project.
+// "Save as": the style for the keyboard, MIDI, the sound as a WAV file (the
+// mix, or each part on its own in a .zip), or a backup copy of the project.
 
 import { useEffect, useRef, useState } from 'react';
 import { KEYBOARDS } from '../model';
 import { getState, toast } from '../store/state';
-import { download, fileName, renderWav, saveMidi, saveProject, saveSty, sectionsOf } from '../app/files';
+import { download, fileName, renderStems, renderWav, saveMidi, saveProject, saveSty, sectionsOf, stemsFileName } from '../app/files';
 
 export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -57,6 +57,17 @@ export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; on
       >
         Sound file (.wav)
         <span>Every section, each Main twice, in high quality (48 kHz, 24-bit).</span>
+      </button>
+      <button
+        role="menuitem"
+        disabled={empty || busy}
+        onClick={run(async () => {
+          const zip = await renderStems(style, sectionsOf(style), 2);
+          download(zip, stemsFileName(style), 'application/zip');
+        })}
+      >
+        Each part as its own file (.zip)
+        <span>A WAV file for every part, plus the full mix, all lined up to drop into any music app.</span>
       </button>
       <button role="menuitem" disabled={busy} onClick={run(() => saveProject(style))}>
         Backup copy (.lumbeat)

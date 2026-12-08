@@ -19,10 +19,11 @@ import { failedVoices, SoundsMissingError } from '../audio/needed';
 import { sectionName } from '../ui/sectionNames';
 
 /** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
-const lookup = (id: string): SoundMatch | undefined => {
+export const soundMatch = (id: string): SoundMatch | undefined => {
   const kv = parseKeyboardVoice(id);
   return kv ? { program: kv.program, msb: kv.msb, lsb: kv.lsb } : SOUNDS.find((s) => s.id === id)?.match;
 };
+const lookup = soundMatch;
 
 /** The file name for `style` with `ext` (letters, digits, spaces, dashes). */
 export function fileName(style: Style, ext: string): string {

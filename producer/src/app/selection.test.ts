@@ -76,12 +76,20 @@ describe('copy, cut, paste, duplicate', () => {
 
 describe('moving', () => {
   it('moves as a block, kept inside the part and on the keyboard', () => {
-    expect(moveNotes(NOTES, ids('a', 'b'), 120, 2, LEN).slice(0, 2).map((x) => [x.pitch, x.start])).toEqual([
+    expect(
+      moveNotes(NOTES, ids('a', 'b'), 120, 2, LEN)
+        .slice(0, 2)
+        .map((x) => [x.pitch, x.start]),
+    ).toEqual([
       [62, 120],
       [66, 360],
     ]);
     // Can't go before 0: the block stops at the edge, keeping its shape.
-    expect(moveNotes(NOTES, ids('a', 'b'), -500, 0, LEN).slice(0, 2).map((x) => x.start)).toEqual([0, 240]);
+    expect(
+      moveNotes(NOTES, ids('a', 'b'), -500, 0, LEN)
+        .slice(0, 2)
+        .map((x) => x.start),
+    ).toEqual([0, 240]);
     expect(nudgeNotes(NOTES, ids('d'), 1000, LEN).find((x) => x.id === 'd')!.start).toBe(LEN - 1);
   });
 

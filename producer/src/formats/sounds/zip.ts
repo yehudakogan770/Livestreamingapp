@@ -29,16 +29,27 @@ function decodeName(b: Uint8Array, utf8: boolean): string {
 export async function inflateRaw(data: Uint8Array, limit: number): Promise<Uint8Array> {
   const DS = (globalThis as { DecompressionStream?: typeof DecompressionStream }).DecompressionStream;
   if (!DS) throw new SoundFileError('This browser cannot unpack zip files. Unzip the pack first, then choose its folder.');
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DS('deflate-raw'));
-  const reader = stream.getReader();
+  const ds = new DS('deflate-raw');
+  const writer = ds.writable.getWriter();
+  // Not awaited: the reader below drains it (awaiting would stall on a full pipe).
+  writer.write(data as Uint8Array<ArrayBuffer>).catch(() => undefined);
+  writer.close().catch(() => undefined);
+  const reader = ds.readable.getReader();
   const parts: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    let res: ReadableStreamReadResult<Uint8Array>;
+    try {
+      res = await reader.read();
+    } catch {
+      throw new SoundFileError('A file in this zip is damaged.');
+    }
+    const { done, value } = res;
     if (done) break;
     total += value.length;
     if (total > limit) {
       void reader.cancel().catch(() => undefined);
+      void writer.abort().catch(() => undefined);
       throw new SoundFileError('A file in this zip is bigger than it says.');
     }
     parts.push(value);

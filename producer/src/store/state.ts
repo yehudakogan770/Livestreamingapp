@@ -18,8 +18,6 @@ export interface UiState {
   section: SectionId;
   /** The track being edited (piano roll) and recorded. */
   track: string | null;
-  /** The part the right hand plays in Play live (null: Phrase 1, see liveTrackFor). */
-  liveTrack: string | null;
   panel: Panel;
   /** Recording: armed waits for Play; counting in; recording. */
   rec: 'off' | 'armed' | 'counting' | 'on';
@@ -56,7 +54,6 @@ let ui: UiState = {
   view: 'library',
   section: 'mainA',
   track: null,
-  liveTrack: null,
   panel: 'keys',
   rec: 'off',
   overdub: true,
@@ -294,21 +291,6 @@ export function setBars(id: SectionId, bars: number) {
     if (!sec) return s;
     return { ...s, sections: { ...s.sections, [id]: { ...sec, bars } } };
   });
-}
-
-/**
- * The part the right hand plays live: the one chosen there, else Phrase 1 (a
- * melody part, as a keyboard's right-hand voice is), else the first part
- * that is not drums. Never the part chosen in Make, which is often a drum part.
- */
-export function liveTrackFor(s: Pick<Style, 'tracks'>, chosen: string | null): Track | null {
-  return (
-    s.tracks.find((t) => t.id === chosen) ??
-    s.tracks.find((t) => t.part === 'phrase1') ??
-    s.tracks.find((t) => !t.part.startsWith('rhythm')) ??
-    s.tracks[0] ??
-    null
-  );
 }
 
 // ---- Play live's panel ------------------------------------------------------

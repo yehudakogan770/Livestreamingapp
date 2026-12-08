@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Style } from '../model';
 import { PPQ } from '../model';
-import { FakeBuffer, FakeContext } from '../audio/fakeAudio';
+import { FakeBuffer, FakeBufferSource, FakeContext } from '../audio/fakeAudio';
 import { fakeSource } from '../audio/fakeSamples';
 import { setSampleSource } from '../audio/sampler';
 import { NEEDS_INTERNET, SoundsMissingError } from '../audio/needed';
-import { blankStyle, renderJob, renderWav, sectionNotes } from './files';
+import { blankStyle, renderJob, renderPieces, renderStems, renderWav, sectionNotes, stemsFileName, stemsOf } from './files';
+import { crc32 } from './zip';
 
 const BAR = 4 * PPQ;
 
@@ -52,6 +53,15 @@ class FakeOffline extends FakeContext {
     }
     this.currentTime = this.length / this.sampleRate;
     return new FakeBuffer(this.numberOfChannels, this.length, this.sampleRate);
+  }
+}
+
+/** As FakeOffline, but the file has sound once any note was played in it. */
+class FakeLoud extends FakeOffline {
+  override async startRendering() {
+    const buf = await super.startRendering();
+    if (this.created.some((n) => n instanceof FakeBufferSource)) for (let c = 0; c < buf.numberOfChannels; c++) buf.getChannelData(c).fill(0.1);
+    return buf;
   }
 }
 
@@ -158,5 +168,119 @@ describe('making a sound file', () => {
       },
     });
     await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('each part as its own file', () => {
+  function fullStyle(): Style {
+    const s = blankStyle('Parts');
+    const notes: Record<string, { id: string; pitch: number; start: number; length: number; velocity: number }[]> = {};
+    s.tracks.forEach((t, i) => (notes[t.id] = i === 6 ? [] : [{ id: `n${i}`, pitch: 48 + i, start: i * 60, length: 240, velocity: 100 }]));
+    s.sections = { mainA: { bars: 2, notes } };
+    return s;
+  }
+
+  it('lists the parts heard that have notes, in the keyboard order', () => {
+    const s = fullStyle();
+    const { notes } = sectionNotes(s, ['mainA']);
+    const stems = stemsOf(s, notes);
+    // Phrase 1 has no notes: left out.
+    expect(stems.map((x) => x.name)).toEqual(['1 Rhythm 1', '2 Rhythm 2', '3 Bass', '4 Chord 1', '5 Chord 2', '6 Pad', '8 Phrase 2']);
+    for (const st of stems) expect(st.notes.every((n) => n.track === st.track)).toBe(true);
+    // Muted parts are left out, and with one soloed only it (as in the mix).
+    s.tracks[1]!.mute = true;
+    expect(stemsOf(s, notes).map((x) => x.name)).not.toContain('2 Rhythm 2');
+    s.tracks[2]!.solo = true;
+    expect(stemsOf(s, notes).map((x) => x.name)).toEqual(['3 Bass']);
+  });
+
+  it('names a second track on the same part after the track', () => {
+    const s = fullStyle();
+    const bass = s.tracks.find((t) => t.part === 'bass')!;
+    s.tracks.push({ ...bass, id: 'bass2', name: 'Slap/Bass' });
+    s.sections.mainA!.notes.bass2 = [{ id: 'x', pitch: 40, start: 0, length: 100, velocity: 90 }];
+    const names = stemsOf(s, sectionNotes(s, ['mainA']).notes).map((x) => x.name);
+    expect(names.filter((n) => n.startsWith('3 '))).toEqual(['3 Bass', '3 SlapBass']);
+  });
+
+  it('splits a long file into pieces that join exactly, each starting early enough for the notes still heard', () => {
+    const rate = 48000;
+    const frames = rate * 120;
+    const spans = [
+      { at: 1, until: 5 },
+      { at: 30, until: 70 }, // a long held note across the first boundary (40 s)
+      { at: 79, until: 82 }, // over before the second boundary (80 s) minus settling
+      { at: 78.5, until: 81 },
+    ];
+    const pieces = renderPieces(frames, rate, spans, 3);
+    expect(pieces).toHaveLength(3);
+    expect(pieces[0]).toEqual({ from: 0, keep: 0, to: pieces[1]!.keep });
+    expect(pieces[1]!.to).toBe(pieces[2]!.keep);
+    expect(pieces[2]!.to).toBe(frames);
+    for (const p of pieces) {
+      expect(p.keep % 128).toBe(0);
+      expect(p.from % 128).toBe(0);
+      expect(p.from).toBeLessThanOrEqual(p.keep);
+    }
+    // The held note from 30 s still sounds at 40 s: the second piece starts with it.
+    expect(pieces[1]!.from).toBeLessThanOrEqual(30 * rate);
+    // At 80 s the notes from 78.5 s still ring: the third piece starts there; nothing earlier is needed.
+    expect(pieces[2]!.from).toBeLessThanOrEqual(78.5 * rate);
+    expect(pieces[2]!.from).toBeGreaterThan(70 * rate);
+    // One piece asked for, or a very short file: drawn whole.
+    expect(renderPieces(frames, rate, spans, 1)).toEqual([{ from: 0, keep: 0, to: frames }]);
+    expect(renderPieces(500, rate, spans, 4)).toEqual([{ from: 0, keep: 0, to: 500 }]);
+  });
+
+  describe('the .zip', () => {
+    beforeEach(() => {
+      vi.stubGlobal('OfflineAudioContext', FakeOffline);
+    });
+    afterEach(() => {
+      setSampleSource(null);
+      vi.unstubAllGlobals();
+    });
+
+    it('holds the full mix and each part with notes, all the same length', async () => {
+      vi.stubGlobal('OfflineAudioContext', FakeLoud);
+      setSampleSource(fakeSource());
+      const s = fullStyle();
+      const seen: number[] = [];
+      const zip = await renderStems(s, ['mainA'], 1, { onProgress: (p) => p.phase === 'rendering' && seen.push(p.done) });
+      expect(zip.type).toBe('application/zip');
+      const buf = new Uint8Array(await zip.arrayBuffer());
+      const v = new DataView(buf.buffer);
+      const end = buf.length - 22;
+      const count = v.getUint16(end + 10, true);
+      let p = v.getUint32(end + 16, true);
+      const files: { name: string; size: number }[] = [];
+      for (let i = 0; i < count; i++) {
+        const size = v.getUint32(p + 24, true);
+        const len = v.getUint16(p + 28, true);
+        const at = v.getUint32(p + 42, true);
+        const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + len));
+        const data = buf.subarray(at + 30 + v.getUint16(at + 26, true), at + 30 + v.getUint16(at + 26, true) + size);
+        expect(crc32(data)).toBe(v.getUint32(p + 16, true));
+        expect(new TextDecoder().decode(data.subarray(0, 4))).toBe('RIFF');
+        files.push({ name, size });
+        p += 46 + len;
+      }
+      expect(files.map((f) => f.name)).toEqual(['Full mix.wav', '1 Rhythm 1.wav', '2 Rhythm 2.wav', '3 Bass.wav', '4 Chord 1.wav', '5 Chord 2.wav', '6 Pad.wav', '8 Phrase 2.wav']);
+      // Every file the same length, so they line up.
+      expect(new Set(files.map((f) => f.size)).size).toBe(1);
+      expect([...seen].sort((a, b) => a - b)).toEqual(seen);
+      expect(seen.at(-1)).toBe(1);
+      expect(stemsFileName(s)).toBe('Parts (parts).zip');
+      expect(stemsFileName(s, true)).toBe('Parts (song parts).zip');
+      expect(renderJob()).toBeNull();
+    });
+
+    it('leaves out a part that comes out silent', async () => {
+      setSampleSource(fakeSource());
+      const zip = await renderStems(fullStyle(), ['mainA']);
+      // The plain fake draws silence: only the mix is left.
+      const buf = new Uint8Array(await zip.arrayBuffer());
+      expect(new DataView(buf.buffer).getUint16(buf.length - 22 + 10, true)).toBe(1);
+    });
   });
 });

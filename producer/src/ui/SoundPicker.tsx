@@ -160,7 +160,7 @@ function usePageSize(grid: RefObject<HTMLDivElement | null>, on: boolean) {
       const cs = getComputedStyle(el);
       const rowH = parseFloat(cs.getPropertyValue('--row')) || 44;
       const gap = parseFloat(cs.rowGap) || 2;
-      const cols = Math.max(1, Math.floor((el.clientWidth + gap) / (150 + gap)));
+      const cols = Math.max(1, Math.floor((el.clientWidth + gap) / (176 + gap)));
       const rows = Math.max(1, Math.floor((el.clientHeight + gap) / (rowH + gap)));
       setSize((s) => (s.cols === cols && s.rows === rows ? s : { cols, rows }));
     };
@@ -263,7 +263,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
         ref={grid}
         className="voices__grid"
         data-paged={paged || undefined}
-        style={paged ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } : undefined}
+        style={paged ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` } : undefined}
         role="listbox"
         aria-label={words ? 'Voices found' : `${tab} voices`}
       >

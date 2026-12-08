@@ -743,6 +743,7 @@ export class Transport {
 
   /** Each hand voice's mix, kept to set again when the engine starts. */
   private handMixes = new Map<string, TrackMix>();
+  private handMixesOn: SoundEngine | null = null;
 
   /** Set the mix of a hand voice's channel (`channel`: a name no track uses). */
   handMix(channel: string, mix: TrackMix) {
@@ -753,7 +754,11 @@ export class Transport {
   /** Start a note of a hand voice now; stop it with the handle. */
   async handNote(channel: string, voice: string, pitch: number, velocity: number): Promise<NoteHandle> {
     const engine = await this.start();
-    for (const [ch, m] of this.handMixes) engine.mix(ch, m);
+    // The mixes set before the engine was made reach it with the first note.
+    if (this.handMixesOn !== engine) {
+      this.handMixesOn = engine;
+      for (const [ch, m] of this.handMixes) engine.mix(ch, m);
+    }
     const p = Math.max(0, Math.min(127, pitch));
     return engine.noteOn(channel, voice, p, Math.max(1, Math.min(127, velocity)), this.ctx!.currentTime);
   }

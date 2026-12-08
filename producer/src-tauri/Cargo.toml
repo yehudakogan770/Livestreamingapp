@@ -13,7 +13,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# Tauri's defaults without "compression": the built-in sounds are MP3s that
+# don't get smaller, and compressing about 200 MB of them would only add
+# minutes to every build.
+tauri = { version = "2", default-features = false, features = ["wry", "common-controls-v6", "dynamic-acl", "x11", "dbus"] }
 serde.workspace = true
 serde_json.workspace = true
 tauri-plugin-dialog = "2"

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createEngine } from './engine';
@@ -132,6 +132,8 @@ describe.skipIf(!PACKED)('sample pack', () => {
   if (PACKED && existsSync(join(PACK, 'edm-manifest.json'))) m.sounds = [...m.sounds, ...read('edm-manifest.json').sounds];
   // So is the Pro pack of multi-sampled recordings (make-pro.py).
   if (PACKED && existsSync(join(PACK, 'pro-manifest.json'))) m.sounds = [...m.sounds, ...read('pro-manifest.json').sounds];
+  // And the Variations pack of layers and variations of those sounds (make-variations.py).
+  if (PACKED && existsSync(join(PACK, 'var-manifest.json'))) m.sounds = [...m.sounds, ...read('var-manifest.json').sounds];
 
   it('has every sound of the bank, and only those', () => {
     expect(m.format).toBe(1);
@@ -149,6 +151,35 @@ describe.skipIf(!PACKED)('sample pack', () => {
     expect(credits).toContain('Alexander Holm');
     expect(credits).toContain('CC BY 3.0');
     for (const s of m.sounds.filter((x) => x.id.startsWith('s-pro-'))) expect(credits, s.id).toContain(SAMPLED.find((x) => x.id === s.id)!.name);
+  });
+
+  it('ships the credits of the Variations pack, naming every voice and its sources', () => {
+    if (!m.sounds.some((s) => s.id.startsWith('s-var-'))) return;
+    const credits = readFileSync(join(PACK, 'VAR-CREDITS.md'), 'utf8');
+    expect(credits).toContain('Alexander Holm');
+    expect(credits).toContain('CC BY 3.0');
+    expect(credits).toContain('MIT');
+    for (const s of m.sounds.filter((x) => x.id.startsWith('s-var-'))) expect(credits, s.id).toContain(SAMPLED.find((x) => x.id === s.id)!.name);
+  });
+
+  it('keeps the Variations pack small: its MP3 files under 80 MB together, a kit reusing the files of other kits', () => {
+    const vars = m.sounds.filter((x) => x.id.startsWith('s-var-'));
+    if (!vars.length) return;
+    let bytes = 0;
+    for (const s of vars)
+      for (const z of s.zones)
+        for (const l of z.layers) {
+          if (s.kind === 'drums') expect(l.file.startsWith(`${s.id}/`), l.file).toBe(false);
+          else {
+            expect(l.file.startsWith(`${s.id}/`), l.file).toBe(true);
+            bytes += statSync(join(PACK, l.file)).size;
+          }
+        }
+    expect(bytes).toBeLessThan(80e6);
+    // Arranger-style layers and variations: many of them, each in the bank under its own name.
+    expect(vars.length).toBeGreaterThanOrEqual(40);
+    const names = SAMPLED.map((s) => s.name);
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('gives the Pro sounds several velocity layers and keeps every file under 50 MB', () => {

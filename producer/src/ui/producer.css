@@ -4062,3 +4062,95 @@ select.keysize {
 .roll__vel[hidden] {
   display: none;
 }
+
+/* ---- Keyboard over MIDI and voices on my keyboard (MidiOutSettings.tsx, KeyboardVoices.tsx) ---- */
+
+.midiout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.midiout__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.midiout__check input:disabled + span {
+  color: var(--ink-3);
+}
+.midiout__note,
+.kvoices__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.kvoices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(520px, calc(100vw - 32px));
+}
+.kvoices__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.kvoices__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: 'name use remove' 'nums use remove';
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 8px;
+}
+.kvoices__item + .kvoices__item {
+  border-top: 1px solid var(--line);
+}
+.kvoices__item[aria-current='true'] {
+  background: var(--panel-2);
+}
+.kvoices__name {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kvoices__nums {
+  grid-area: nums;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.kvoices__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.kvoices__form .input {
+  width: 100%;
+  min-width: 0;
+}
+.kvoices__wide {
+  grid-column: 1 / -1;
+}
+.kvoices__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .kvoices__form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-height: 520px) {
+  .roll__vel {
+    height: 48px;
+  }
+}

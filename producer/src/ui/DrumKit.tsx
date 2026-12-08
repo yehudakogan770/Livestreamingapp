@@ -79,8 +79,8 @@ const KIT: Piece[] = [
 ];
 
 const HOOP = '#9d9da6';
-const SHELL = '#4a2633';
-const SHELL_DARK = '#351a25';
+const SHELL = '#34373a';
+const SHELL_DARK = '#202224';
 const HEAD = '#e4e1d8';
 const BRONZE = '#b8933f';
 const BRONZE_DARK = '#8d6e2c';

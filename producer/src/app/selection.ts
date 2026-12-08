@@ -42,7 +42,9 @@ export function copyNotes(notes: readonly Note[], ids: ReadonlySet<string>): Cli
   const from = Math.min(...sel.map((n) => n.start));
   const to = Math.max(...sel.map((n) => n.start + n.length));
   return {
-    notes: sel.sort((a, b) => a.start - b.start || a.pitch - b.pitch).map(({ pitch, start, length, velocity }) => ({ pitch, start: start - from, length, velocity })),
+    notes: sel
+      .sort((a, b) => a.start - b.start || a.pitch - b.pitch)
+      .map(({ pitch, start, length, velocity }) => ({ pitch, start: start - from, length, velocity })),
     span: to - from,
   };
 }
