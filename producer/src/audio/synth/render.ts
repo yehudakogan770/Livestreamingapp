@@ -20,6 +20,7 @@ import {
   type Wave,
 } from './patch';
 import { HARMONICS, noiseSamples, series, unisonPhase } from './waves';
+import { DC_CUT, DC_Q, hasFm } from './play';
 
 /** One note of a recorded sound, as the sampler would play it (for the Brass, Strings and Bass layers). */
 export interface SampleNote {
@@ -302,6 +303,11 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
     if (fenvAmt !== 0) fenv = env(0, fenvAmt, fenvAmt * patch.fenv.s, patch.fenv, hold);
     for (const bq of filters) bq.set(cutoff);
   }
+  let dc: Biquad | null = null;
+  if (hasFm(patch)) {
+    dc = new Biquad('hp', DC_Q, sr);
+    dc.set(DC_CUT);
+  }
   const drive = f.drive > 0 ? driveAmount(f) : 0;
   const driveNorm = drive ? Math.tanh(drive) : 1;
   const pre = 0.5 + f.drive;
@@ -375,6 +381,10 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
       }
       l += a;
       r += b;
+    }
+    if (dc) {
+      l = dc.run(0, l);
+      r = dc.run(1, r);
     }
     if (drive) {
       l = Math.tanh(drive * Math.max(-1, Math.min(1, l * pre))) / driveNorm * post;

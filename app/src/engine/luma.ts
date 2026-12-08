@@ -145,6 +145,8 @@ export function warmLuma(): void {
   }
   const idle = (f: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(f, { timeout: 5000 }) : setTimeout(f, 200));
   const next = () => {
+    // The page can be gone by the time a quiet moment comes (tests tear it down).
+    if (typeof window === 'undefined') return;
     const job = jobs.shift();
     if (!job) return;
     job();

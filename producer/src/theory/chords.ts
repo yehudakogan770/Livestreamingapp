@@ -81,7 +81,7 @@ export function pitchName(pitch: number): string {
 
 /**
  * What follows the root in a chord's name, by type: the way chord charts
- * write it (C9, Am9, Cmaj9, G13). The keyboard's own spellings (C7(9),
+ * write it (C9, Am9, Cmaj9, G7(13): a 13th chord without its 9th). The keyboard's own spellings (C7(9),
  * Am7(9), CM7(9)) are read too.
  */
 export const CHORD_SUFFIX: Record<ChordType, string> = {
@@ -109,7 +109,7 @@ export const CHORD_SUFFIX: Record<ChordType, string> = {
   '7b5': '7b5',
   '7(9)': '9',
   '7#11': '7(#11)',
-  '7(13)': '13',
+  '7(13)': '7(13)',
   '7(b9)': '7(b9)',
   '7(b13)': '7(b13)',
   '7(#9)': '7(#9)',

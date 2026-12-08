@@ -5,8 +5,10 @@
 
 import type { Chord, SectionId, SongPart, Style } from '../model';
 import { SECTIONS, barTicks, newId, noteVelocity } from '../model';
-import { HOLD, chordName, mod12, normalizeBar, parseBar } from '../theory/chords';
-import { fitNote, rootInOctave, trackFit } from '../theory/transpose';
+import { chordName, mod12 } from '../theory/chords';
+import { HOLD, normalizeBar, parseBar, sameNotes } from '../theory/chordSpec';
+import { fitExact } from '../theory/follow';
+import { rootInOctave, trackFit } from '../theory/transpose';
 
 /** Most bars one part may play. */
 export const MAX_PART_BARS = 256;
@@ -400,7 +402,7 @@ export function songNotes(style: Style, song: readonly SongPart[] = songOf(style
             const chord = changes[ci]?.chord ?? style.source;
             const changed = segStart > s && !sameChord(chord, firstChord);
             if (changed && rtr === 'stop') break;
-            const fitted = fitNote(n.pitch, style.source, chord, track.follow, fit);
+            const fitted = fitExact(n.pitch, style.source, chord, track.follow, fit);
             const pitch = fitted !== null && changed && rtr === 'retriggerToRoot' ? rootInOctave(fitted, chord) : fitted;
             if (pitch !== null) {
               if (last && last.pitch === pitch && last.start + last.length === segStart) last.length += segEnd - segStart;
@@ -419,5 +421,5 @@ export function songNotes(style: Style, song: readonly SongPart[] = songOf(style
 }
 
 function sameChord(a: Chord, b: Chord): boolean {
-  return a.root === b.root && a.type === b.type && a.bass === b.bass;
+  return sameNotes(a, b);
 }

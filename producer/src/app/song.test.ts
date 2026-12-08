@@ -93,7 +93,7 @@ describe('song layout', () => {
 
   it('carries a chord on until the next one, starting from the source chord', () => {
     const chords = songChords([part('mainA', 3, ['', 'Am', '']), part('fillA', 2, ['bad', 'G7'])], { root: 0, type: 'maj7' });
-    expect(chords).toEqual([
+    expect(chords).toMatchObject([
       { root: 0, type: 'maj7' },
       { root: 9, type: 'min' },
       { root: 9, type: 'min' },
@@ -210,7 +210,8 @@ describe('changing the song', () => {
     const s = setBarChord(song, 3, 'Dm7');
     expect(s[1]!.chords).toEqual(['C', 'Am', 'Dm7', 'G']);
     expect(setBarChord(song, 6, 'F#maj7')[2]!.chords).toEqual(['C', 'F#maj7']);
-    expect(setBarChord(song, 1, 'Amin')[1]!.chords[0]).toBe('Am');
+    expect(setBarChord(song, 1, 'amin')[1]!.chords[0]).toBe('Amin');
+    expect(setBarChord(song, 1, 'G13b9')[1]!.chords[0]).toBe('G13b9');
     expect(setBarChord(song, 1, '')[1]!.chords[0]).toBe('');
     expect(setBarChord(song, 1, 'nonsense')[1]!.chords[0]).toBe('');
     expect(setBarChord(song, 50, 'C')).toEqual(song);
@@ -365,7 +366,7 @@ describe('playing the song', () => {
     run(3.5);
     expect(t.position().section).toBe('mainA');
     expect(t.position().songTick).toBeGreaterThan(BAR);
-    expect(t.chord).toEqual({ root: 9, type: 'min' });
+    expect(t.chord).toMatchObject({ root: 9, type: 'min' });
     run(8);
     expect(t.position().state).toBe('stopped');
     expect(t.position().songTick).toBeUndefined();
@@ -426,12 +427,12 @@ describe('several chords in a bar', () => {
     const { songChordSlots, songChordChanges } = await import('./song');
     const song = [part('mainA', 3, ['F G', '', 'C . . G7'])];
     const slots = songChordSlots(song, { root: 0, type: 'maj7' }, 4);
-    expect(slots[0]).toEqual([
+    expect(slots[0]).toMatchObject([
       { beat: 0, chord: { root: 5, type: 'maj' } },
       { beat: 2, chord: { root: 7, type: 'maj' } },
     ]);
-    expect(slots[1]).toEqual([{ beat: 0, chord: { root: 7, type: 'maj' } }]);
-    expect(slots[2]).toEqual([
+    expect(slots[1]).toMatchObject([{ beat: 0, chord: { root: 7, type: 'maj' } }]);
+    expect(slots[2]).toMatchObject([
       { beat: 0, chord: { root: 0, type: 'maj' } },
       { beat: 3, chord: { root: 7, type: '7' } },
     ]);
@@ -454,14 +455,26 @@ describe('several chords in a bar', () => {
     expect(bass[0]!.pitch % 12).toBe(5);
   });
 
+  it('plays the exact chord written, not only its keyboard type', () => {
+    const s = testStyle();
+    // The pad holds E (the 3rd over CMaj7): over C11 (no 3rd) the 11th, F, takes its place.
+    const pad = songNotes(s, [part('mainA', 2, ['C11', 'C7'])]).filter((n) => n.track === 'p');
+    expect(pad.map((n) => n.pitch % 12)).toEqual([5, 4]);
+  });
+
   it('stores bars with several chords, and keeps reading old one-chord songs', () => {
     let song = [part('mainA', 2, ['C', ''])];
     song = setBarChord(song, 0, 'f  g');
+    expect(song[0]!.chords).toEqual(['F G', '']);
+    song = setBarChord(song, 0, 'F Xyz');
     expect(song[0]!.chords).toEqual(['', '']);
     song = setBarChord(song, 0, 'F G');
     song = setBarChord(song, 1, 'C/E . Dm7 G7');
     expect(song[0]!.chords).toEqual(['F G', 'C/E . Dm7 G7']);
-    expect(repairSong([{ section: 'mainA', bars: 2, chords: ['Am7(9)', 'F G .'] }])![0]!.chords).toEqual(['Am9', 'F G']);
+    expect(repairSong([{ section: 'mainA', bars: 2, chords: ['Am7(9)', 'F G .'] }])![0]!.chords).toEqual(['Am7(9)', 'F G']);
+    // Old songs' chord names read as before, and play their keyboard types.
+    const old = songChords([part('mainA', 4, ['Am7(11)', 'C7(9)', 'Am(9)', 'Cmaj7(#11)'])], { root: 0, type: 'maj7' });
+    expect(old.map((c) => c.type)).toEqual(['min7(11)', '7(9)', 'min(9)', 'maj7#11']);
   });
 
   it('changes one half of a split bar', async () => {

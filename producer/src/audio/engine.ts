@@ -9,6 +9,7 @@
 
 import { FALLBACK_SOUND, SOUNDS, soundDef } from './bank';
 import { EXCLUSIVE } from './drums';
+import { keyboardVoiceInfo } from './keyboardVoice';
 import type { SoundFx } from './sampled';
 import { requestSound, sampleState } from './sampler';
 import type { NoteHandle, SoundEngine, SoundInfo, TrackMix } from './types';
@@ -362,7 +363,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       return SOUNDS;
     },
     sound(id: string): SoundInfo | undefined {
-      return soundById.get(id);
+      // A voice of the keyboard itself (played there over MIDI; here, Lumora's nearest sound).
+      return soundById.get(id) ?? keyboardVoiceInfo(id);
     },
     noteOn(track, sound, pitch, velocity, when) {
       return start(track, sound, pitch, velocity, when);

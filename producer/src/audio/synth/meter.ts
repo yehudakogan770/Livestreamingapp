@@ -86,6 +86,23 @@ export function noteLoudness(r: Rendered, sustained: boolean): number {
   return weightedRms(mono(r, 0, Math.min(r.left.length, Math.round(0.5 * sr))), sr);
 }
 
+/**
+ * How loud a short sound is (plucks, stabs, hits): the loudest 0.3 s, as the
+ * sample tools measure drum hits (a half-second window would count the
+ * silence after a short pluck and turn it up too far).
+ */
+export function hitLoudness(r: Rendered): number {
+  const sr = r.sampleRate;
+  const w = Math.round(0.3 * sr);
+  const m = mono(r);
+  let best = 0;
+  for (let from = 0; from + w <= m.length || from === 0; from += Math.round(0.05 * sr)) {
+    best = Math.max(best, weightedRms(m.subarray(from, Math.min(m.length, from + w)), sr));
+    if (from + w >= m.length) break;
+  }
+  return best;
+}
+
 export function peak(r: Rendered): number {
   let p = 0;
   for (let i = 0; i < r.left.length; i++) p = Math.max(p, Math.abs(r.left[i]!), Math.abs(r.right[i]!));

@@ -120,7 +120,8 @@ export interface MidiOutputLike {
 }
 export interface MidiInputLike {
   readonly name?: string | null;
-  onmidimessage: ((e: { data: Uint8Array | null }) => void) | null;
+  addEventListener?(type: 'midimessage', fn: (e: { data: Uint8Array | null }) => void): void;
+  removeEventListener?(type: 'midimessage', fn: (e: { data: Uint8Array | null }) => void): void;
 }
 export interface MidiAccessLike {
   readonly outputs: { values(): IterableIterator<MidiOutputLike> };
@@ -282,6 +283,11 @@ export class MidiOut {
       }
     })();
     return this.asking;
+  }
+
+  /** The MIDI inputs (for Learn). */
+  inputs(): MidiInputLike[] {
+    return this.access ? [...this.access.inputs.values()] : [];
   }
 
   private outputs(): MidiOutputLike[] {
@@ -553,6 +559,21 @@ export class MidiOut {
   }
 
   /**
+   * One note of `track` to the keyboard (when it plays there: a keyboard
+   * voice, or Play through the keyboard), at audio-clock time `at` for `dur`
+   * seconds. For code that plays notes without the wrapped engine; returns
+   * whether it was sent.
+   */
+  onNote(track: Track, pitch: number, velocity: number, at: number, dur: number): boolean {
+    const r = this.route(track, track.voice);
+    if (!r.voice) return false;
+    const channel = PART_CHANNEL[track.part];
+    this.selectVoice(channel, r.voice, track);
+    this.note(channel, pitch, velocity, this.perfTime(at)).stop(this.perfTime(at + Math.max(0.005, dur)));
+    return true;
+  }
+
+  /**
    * The transport's sound engine with MIDI out added: give the engine and a
    * way to find a track by id (and the tempo, for the clock). Use what this
    * returns in place of the engine.
@@ -622,15 +643,13 @@ export const midiOut = new MidiOut();
  */
 export async function learnVoice(onVoice: (v: LearnedVoice) => void): Promise<(() => void) | null> {
   if (!(await midiOut.connect())) return null;
-  const access = (midiOut as unknown as { access: MidiAccessLike | null }).access;
-  if (!access) return null;
   const learner = new VoiceLearner();
-  const inputs = [...access.inputs.values()];
-  const before = inputs.map((i) => i.onmidimessage);
-  for (const i of inputs)
-    i.onmidimessage = (e) => {
-      const v = e.data ? learner.feed(e.data) : null;
-      if (v) onVoice(v);
-    };
-  return () => inputs.forEach((i, n) => (i.onmidimessage = before[n] ?? null));
+  const inputs = midiOut.inputs();
+  const listen = (e: { data: Uint8Array | null }) => {
+    const v = e.data ? learner.feed(e.data) : null;
+    if (v) onVoice(v);
+  };
+  // Listened to alongside anything else using the input (playing parts from the keyboard).
+  for (const i of inputs) i.addEventListener?.('midimessage', listen);
+  return () => inputs.forEach((i) => i.removeEventListener?.('midimessage', listen));
 }

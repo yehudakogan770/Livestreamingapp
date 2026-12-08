@@ -291,7 +291,6 @@ function ImportPage({ onShowMine }: { onShowMine: () => void }) {
   const folderInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    folderInput.current?.setAttribute('webkitdirectory', '');
     void userSoundSpace().then(setSpace, () => undefined);
   }, []);
 
@@ -348,12 +347,16 @@ function ImportPage({ onShowMine }: { onShowMine: () => void }) {
     }
     if (chosenStyles.length) {
       // The app's own style reader (the same as opening a .sty file).
-      const [{ openFile }, { saveStyle }] = await Promise.all([import('../app/files'), import('../store/library')]);
+      const reader = await Promise.all([import('../app/files'), import('../store/library')]).catch(() => null);
       for (const { style } of chosenStyles) {
         try {
+          if (!reader) throw new Error('The style reader could not be loaded. Reload the page and try again.');
+          const [{ openFile }, { saveStyle }] = reader;
           // .pst/.pcs are the same layout as .sty; a Multi Pad bank opens as a MIDI file (its phrases in Main A).
           const name = style.kind === 'pad' ? `${style.name}.mid` : `${style.name}.sty`;
           const res = await openFile(new File([style.bytes as BlobPart], name));
+          // A style with no name of its own takes its file's name.
+          if (!res.style.name || res.style.name === 'Imported style') res.style.name = style.name;
           await saveStyle(res.style);
           added++;
         } catch (err) {
@@ -417,7 +420,11 @@ function ImportPage({ onShowMine }: { onShowMine: () => void }) {
         }}
       />
       <input
-        ref={folderInput}
+        ref={(el) => {
+          folderInput.current = el;
+          // The folder picker (not in React's attribute list).
+          el?.setAttribute('webkitdirectory', '');
+        }}
         type="file"
         multiple
         hidden

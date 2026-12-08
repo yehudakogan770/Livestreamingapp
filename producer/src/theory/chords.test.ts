@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Chord } from '../model';
 import { CHORD_TYPES } from '../model';
-import { CHORD_INTERVALS, chordName, chordPitchClasses, chordReadings, detectChord, normalizeBar, parseBar, parseChart, parseChord } from './chords';
+import { CHORD_INTERVALS, chordName, chordPitchClasses, chordReadings, detectChord, parseChord } from './chords';
 
 /** Keys for C-rooted `type`, with the pitch classes rotated so the `inv`-th one is lowest, stacked upward from C3. */
 function voicing(pcs: number[], inv: number): number[] {
@@ -211,7 +211,7 @@ describe('chord types for charts', () => {
     expect(chordName({ root: 7, type: '7(9)' })).toBe('G9');
     expect(chordName({ root: 9, type: 'min7(9)' })).toBe('Am9');
     expect(chordName({ root: 0, type: 'maj7(9)' })).toBe('Cmaj9');
-    expect(chordName({ root: 7, type: '7(13)' })).toBe('G13');
+    expect(chordName({ root: 7, type: '7(13)' })).toBe('G7(13)');
     expect(chordName({ root: 9, type: 'min7(11)' })).toBe('Am11');
     expect(parseChord('G7(9)')).toEqual({ root: 7, type: '7(9)' });
     expect(parseChord('Am7(9)')).toEqual({ root: 9, type: 'min7(9)' });
@@ -234,33 +234,6 @@ describe('chord types for charts', () => {
     expect(parseChord('C6/9')).toEqual({ root: 0, type: 'maj6(9)' });
     expect(parseChord('C/C')).toEqual({ root: 0, type: 'maj' });
     expect(parseChord('C/H')).toBeNull();
-  });
-});
-
-describe('bars and chord charts', () => {
-  it('reads the chords of one bar', () => {
-    expect(parseBar('F G')).toEqual([
-      { root: 5, type: 'maj' },
-      { root: 7, type: 'maj' },
-    ]);
-    expect(parseBar('C . . G7')).toEqual([{ root: 0, type: 'maj' }, null, null, { root: 7, type: '7' }]);
-    expect(parseBar('C Xyz')).toBeNull();
-    expect(normalizeBar(' am7   d9 ')).toBe('');
-    expect(normalizeBar(' Am7   D9 ')).toBe('Am7 D9');
-    expect(normalizeBar('C . .')).toBe('C');
-    expect(normalizeBar('. . G')).toBe('. . G');
-    expect(normalizeBar('')).toBe('');
-  });
-
-  it('reads a pasted chart', () => {
-    expect(parseChart('| C | Am | F G | G7 |')).toEqual({ bars: ['C', 'Am', 'F G', 'G7'], unread: [] });
-    expect(parseChart('|: C | % | Dm7 G7 :|\n| C/E | | F | Fm6 ||')).toEqual({
-      bars: ['C', 'C', 'Dm7 G7', 'C/E', '', 'F', 'Fm6'],
-      unread: [],
-    });
-    expect(parseChart('C G Am F')).toEqual({ bars: ['C', 'G', 'Am', 'F'], unread: [] });
-    expect(parseChart('Verse:\n| C | Hmm |')).toEqual({ bars: ['C', ''], unread: ['Verse:', 'Hmm'] });
-    expect(parseChart('  ')).toEqual({ bars: [], unread: [] });
   });
 });
 

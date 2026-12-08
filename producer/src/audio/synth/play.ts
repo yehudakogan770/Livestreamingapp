@@ -311,8 +311,13 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
   }
   if (made === 0) return false;
 
-  // Drive and filter.
+  // Drive and filter. FM at simple ratios puts a partial at 0 Hz (DC): a gentle high pass takes it out.
   let head: AudioNode = sum;
+  if (hasFm(patch)) {
+    const dc = h.filter('highpass', DC_CUT, DC_Q);
+    head.connect(dc);
+    head = dc;
+  }
   const f = patch.filter;
   if (f.drive > 0) {
     const ws = h.node(ctx.createWaveShaper());
@@ -384,6 +389,14 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
   }
   head.connect(h.out);
   return true;
+}
+
+/** Cutoff and Q (dB) of the high pass that keeps DC out of FM voices. */
+export const DC_CUT = 18;
+export const DC_Q = -3;
+
+export function hasFm(p: Patch): boolean {
+  return p.osc.some((o) => !!o.fm && o.fm.index > 0 && o.level > 0);
 }
 
 /** Forget glide and mono state (tests, and a context that is closed). */
