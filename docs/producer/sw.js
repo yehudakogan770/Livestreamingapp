@@ -8,8 +8,8 @@
 // page keeps each one in Cache Storage itself the first time it is used
 // (producer/src/audio/sampler.ts), so none are downloaded with the app.
 
-const VERSION = '2e0a2e74becd';
-const FILES = ["./assets/index-JQoq-WX6.css","./assets/index-pstBiHOJ.js","./assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2","./assets/inter-cyrillic-wght-normal-DqGufNeO.woff2","./assets/inter-greek-ext-wght-normal-DlzME5K_.woff2","./assets/inter-greek-wght-normal-CkhJZR-_.woff2","./assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2","./assets/inter-latin-wght-normal-Dx4kXJAl.woff2","./assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2","./assets/library-DdqM42Vw.js","./assets/react-Dlbx1jMz.js","./assets/TwoStep-BwIpzFOV.js","./index.html","./favicon-32.png","./icon-180.png","./icon-192.png","./icon-512.png","./icon.svg","./manifest.webmanifest"];
+const VERSION = '5406e0ff49c9';
+const FILES = ["./assets/index-C2_rk69X.js","./assets/index-D7MjQ8T2.css","./assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2","./assets/inter-cyrillic-wght-normal-DqGufNeO.woff2","./assets/inter-greek-ext-wght-normal-DlzME5K_.woff2","./assets/inter-greek-wght-normal-CkhJZR-_.woff2","./assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2","./assets/inter-latin-wght-normal-Dx4kXJAl.woff2","./assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2","./assets/library-XDjm2rIC.js","./assets/react-Dlbx1jMz.js","./assets/TwoStep-DhnDmHAn.js","./index.html","./favicon-32.png","./icon-180.png","./icon-192.png","./icon-512.png","./icon.svg","./manifest.webmanifest"];
 const SHELL = `producer-shell-${VERSION}`;
 /** The fonts' other alphabets, kept once first used (their file names never change). */
 const FONTS = 'producer-fonts-1';
