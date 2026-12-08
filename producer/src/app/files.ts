@@ -3,7 +3,7 @@
 // project file (.lumbeat), which keeps everything.
 
 import type { SectionId, SongPart, Style, Track } from '../model';
-import { SECTIONS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
+import { PARTS, SECTIONS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
 import type { SoundEngine } from '../audio/types';
 import { SOUNDS } from '../audio/bank';
 import { createEngine } from '../audio/engine';
@@ -11,6 +11,7 @@ import { styleToSty, readSty } from '../formats/sty';
 import { styleToMidi, importMidi, notesToMidi, type SoundMatch, type TimedNote } from '../formats/midi';
 import { songMarkers, songNotes, songOf, songTicks } from './song';
 import { encodeWav } from '../formats/wav';
+import { zipBlob, zipEntry, type ZipEntry } from './zip';
 import { writeProject, readProject, PROJECT_EXTENSION } from '../formats/project';
 import { defaultTracks } from '../store/state';
 import { failedVoices, SoundsMissingError } from '../audio/needed';
@@ -101,6 +102,66 @@ export async function renderSongWav(style: Style, song: readonly SongPart[] = so
   return renderNotes(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound file');
 }
 
+/**
+ * Each part of `sections` (as renderWav plays them) as its own WAV file, plus
+ * the full mix, in one .zip. Every file has the same length and starts at the
+ * same moment, so they line up when dropped into any music app.
+ */
+export async function renderStems(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
+  const { notes, length } = sectionNotes(style, sections, times);
+  return renderStemsZip(style, notes, length, opts, 'Sound files');
+}
+
+/** Each part of the whole song as its own WAV file, plus the full mix, in one .zip (see renderStems). */
+export async function renderSongStems(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
+  return renderStemsZip(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound files');
+}
+
+/** The file name for the parts' .zip of `style` (song: the whole song's). */
+export function stemsFileName(style: Style, song = false): string {
+  return fileName(style, song ? ' (song parts).zip' : ' (parts).zip');
+}
+
+/** One part's own file: the track and its notes. */
+export interface Stem {
+  track: string;
+  /** The file's name without ".wav": the part's number and name ("3 Bass"). */
+  name: string;
+  notes: TimedNote[];
+}
+
+/**
+ * The parts heard in the mix that have notes, in the keyboard's order (Rhythm
+ * 1 … Phrase 2): muted tracks and, with a track soloed, the others are left
+ * out, as they are from the mix. A second track on the same part gets its own
+ * file, named after the track.
+ */
+export function stemsOf(style: Style, notes: readonly TimedNote[]): Stem[] {
+  const solo = style.tracks.some((t) => t.solo);
+  const byTrack = new Map<string, TimedNote[]>();
+  for (const n of notes) {
+    if (n.velocity <= 0) continue;
+    let list = byTrack.get(n.track);
+    if (!list) byTrack.set(n.track, (list = []));
+    list.push(n);
+  }
+  const heard = style.tracks.filter((t) => !t.mute && !(solo && !t.solo) && byTrack.get(t.id)?.length);
+  heard.sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
+  const taken = new Set<string>();
+  return heard.map((t) => {
+    const number = PARTS.indexOf(t.part) + 1;
+    let name = `${number} ${PART_NAMES[t.part]}`;
+    if (taken.has(name)) {
+      const own = t.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || PART_NAMES[t.part];
+      let i = 2;
+      name = `${number} ${own}`;
+      while (taken.has(name)) name = `${number} ${own} ${i++}`;
+    }
+    taken.add(name);
+    return { track: t.id, name, notes: byTrack.get(t.id)! };
+  });
+}
+
 // ---- The sound file being made (shown with its progress and Cancel, RenderProgress.tsx) ----
 
 export interface RenderJob {
@@ -140,78 +201,240 @@ export function saveSongMidi(style: Style, song: readonly SongPart[] = songOf(st
 }
 
 /**
- * Notes laid out in time, drawn offline with the style's mix (muted and
- * unsoloed tracks left out), plus a short tail for the reverb, as a WAV file
- * (48 kHz, 24-bit). `length` is in ticks.
+ * Run `work` as the sound file being made: shown with its progress and
+ * Cancel (RenderProgress.tsx), canceled by either Cancel or `opts.signal`.
  */
-async function renderNotes(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string): Promise<Blob> {
+async function asJob<T>(label: string, opts: RenderOptions, work: (report: (p: RenderProgress) => void, signal: AbortSignal) => Promise<T>): Promise<T> {
   const ctl = new AbortController();
   const outer = opts.signal;
   const onOuter = () => ctl.abort();
   if (outer?.aborted) ctl.abort();
   outer?.addEventListener('abort', onOuter);
+  const cancel = () => ctl.abort();
   const report = (p: RenderProgress) => {
     opts.onProgress?.(p);
     if (job?.cancel === cancel) setJob({ ...job, progress: p });
   };
-  const cancel = () => ctl.abort();
   setJob({ label, progress: { phase: 'loading', done: 0 }, cancel });
-  let buf: AudioBuffer;
   try {
-    buf = await renderBuffer(style, notes, length, { onProgress: report, signal: ctl.signal });
+    return await work(report, ctl.signal);
   } finally {
     outer?.removeEventListener('abort', onOuter);
     if (job?.cancel === cancel) setJob(null);
   }
-  const chans = [buf.getChannelData(0), buf.getChannelData(1)];
-  return new Blob([encodeWav(chans, RENDER_RATE, 24) as BlobPart], { type: 'audio/wav' });
+}
+
+function wavOf(buf: AudioBuffer): Uint8Array {
+  return encodeWav([buf.getChannelData(0), buf.getChannelData(1)], RENDER_RATE, 24);
+}
+
+/**
+ * Notes laid out in time, drawn offline with the style's mix (muted and
+ * unsoloed tracks left out), plus a short tail for the reverb, as a WAV file
+ * (48 kHz, 24-bit). `length` is in ticks.
+ */
+async function renderNotes(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string): Promise<Blob> {
+  const buf = await asJob(label, opts, (onProgress, signal) => renderBuffer(style, notes, length, { onProgress, signal }));
+  return new Blob([wavOf(buf) as BlobPart], { type: 'audio/wav' });
+}
+
+/** Below this peak a part's file counts as silent and is left out (about −100 dBFS). */
+const SILENT_PEAK = 1e-5;
+
+function peakOf(buf: AudioBuffer): number {
+  let peak = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i++) {
+      const v = Math.abs(d[i]!);
+      if (v > peak) peak = v;
+    }
+  }
+  return peak;
+}
+
+/**
+ * The full mix and each part (stemsOf) as WAV files in a .zip. Each part is
+ * drawn on its own through the same mix (its volume, pan, effects and its
+ * share of the reverb, then the master chain), over the same length.
+ */
+async function renderStemsZip(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string): Promise<Blob> {
+  const stems = stemsOf(style, notes);
+  return asJob(label, opts, async (report, signal) => {
+    const runs: { name: string; notes: readonly TimedNote[] }[] = [{ name: 'Full mix', notes }, ...stems];
+    const entries: ZipEntry[] = [];
+    for (let i = 0; i < runs.length; i++) {
+      const run = runs[i]!;
+      const buf = await renderBuffer(style, run.notes, length, {
+        signal,
+        // Loading (only the first time: the sounds are in after that), then the share of each file.
+        onProgress: (p) => report(p.phase === 'loading' && i === 0 ? p : { phase: 'rendering', done: (i + (p.phase === 'loading' ? 0 : p.done)) / runs.length }),
+      });
+      if (i > 0 && peakOf(buf) < SILENT_PEAK) continue;
+      entries.push(zipEntry(`${run.name}.wav`, wavOf(buf)));
+    }
+    if (signal.aborted) throw abortError();
+    report({ phase: 'rendering', done: 1 });
+    return zipBlob(entries);
+  });
 }
 
 const RENDER_RATE = 48000;
+/** Seconds of silence before the first note, and of reverb after the last bar. */
+const LEAD = 0.05;
+const TAIL = 2.5;
+/** The browser draws sound in blocks of this many frames. */
+const QUANTUM = 128;
+
+/** A stretch of the file drawn on its own: frames [from, to) drawn, [keep, to) kept (the rest lets the sound settle). */
+export interface RenderPiece {
+  from: number;
+  keep: number;
+  to: number;
+}
+
+/** When a note can still be heard, at the latest: the sound's own tail, then the reverb's. */
+export interface NoteSpan {
+  /** Seconds into the file the note starts. */
+  at: number;
+  /** Seconds into the file after which it (and its reverb) is surely silent. */
+  until: number;
+}
+
+/** Seconds drawn before a piece's first kept frame at least, for the master limiter to settle. */
+const SETTLE = 2;
+/** Longest a drum hit rings (the longest drum sample is about 9.2 s), and a note after its key is let go. */
+const DRUM_RING = 10;
+const RELEASE_RING = 2;
+/** Longest reverb tail (the shared reverb is 2.5 s, a kit's room under 1 s). */
+const REVERB_RING = 3;
+
+/**
+ * How a file of `frames` frames is split into `count` pieces drawn at once
+ * (each in its own context, on its own thread): each kept stretch starts on a
+ * block boundary, and each piece starts early enough to include every note
+ * that can still be heard (or still rings in the reverb) where its kept
+ * stretch begins, so the pieces join with no seam.
+ */
+export function renderPieces(frames: number, rate: number, spans: readonly NoteSpan[], count: number): RenderPiece[] {
+  const n = Math.max(1, Math.min(Math.floor(count), Math.floor(frames / (QUANTUM * 8)) || 1));
+  if (n <= 1) return [{ from: 0, keep: 0, to: frames }];
+  const sorted = [...spans].sort((a, b) => a.at - b.at);
+  const bounds: number[] = [0];
+  for (let i = 1; i < n; i++) bounds.push(Math.round((i * frames) / n / QUANTUM) * QUANTUM);
+  bounds.push(frames);
+  const pieces: RenderPiece[] = [];
+  for (let i = 0; i < n; i++) {
+    const keep = bounds[i]!;
+    const to = bounds[i + 1]!;
+    let from = keep / rate - SETTLE;
+    // Going back from the boundary: a note still heard after `from` moves `from` back to its start.
+    for (let j = sorted.length - 1; j >= 0; j--) {
+      const s = sorted[j]!;
+      if (s.at * rate >= keep || s.at >= from) continue;
+      if (s.until > from) from = s.at;
+    }
+    const start = Math.max(0, Math.floor((from * rate) / QUANTUM) * QUANTUM);
+    pieces.push({ from: Math.min(start, keep), keep, to });
+  }
+  return pieces;
+}
+
+/** How many pieces to draw at once: one per spare processor core (up to 6), each at least 20 s long. */
+function pieceCount(seconds: number): number {
+  const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 2;
+  const spare = Math.max(1, Math.min(6, cores - 1));
+  return Math.max(1, Math.min(spare, Math.floor(seconds / 20)));
+}
 
 /**
  * The rendered sound itself (exported for checks of the sound in a browser).
  * Every sound must load first: with one missing (no internet, never kept on
  * this device) it throws SoundsMissingError instead of drawing silence.
+ *
+ * A long piece is drawn as several pieces at once, each on its own audio
+ * thread (renderPieces), and joined: the same sound, several times faster.
  */
 export async function renderBuffer(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions = {}): Promise<AudioBuffer> {
   const { onProgress, signal } = opts;
   const rate = RENDER_RATE;
   const tickSec = tickSeconds(style.tempo);
-  const lead = 0.05;
-  const tail = 2.5;
   // Every sound (the drum keys' own sounds too) is loaded first: a sound not in yet plays nothing.
   onProgress?.({ phase: 'loading', done: 0 });
-  const seconds = lead + length * tickSec + tail;
-  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
-  const engine = createEngine(ctx);
+  const seconds = LEAD + length * tickSec + TAIL;
+  const frames = Math.ceil(seconds * rate);
   const used = new Set(notes.map((n) => n.track));
   const voices = trackVoices(style.tracks.filter((t) => used.has(t.id) && !t.mute));
-  await engine.ready(voices);
+  await createEngine(new OfflineAudioContext(2, QUANTUM, rate)).ready(voices);
   if (signal?.aborted) throw abortError();
   // Never a silent (or partly silent) file: say what is needed instead.
   const missing = failedVoices(voices);
   if (missing.length) throw new SoundsMissingError(missing);
   onProgress?.({ phase: 'rendering', done: 0 });
+
+  const sorted = [...notes].sort((a, b) => a.start - b.start);
+  const tracks = new Map(style.tracks.map((t) => [t.id, t]));
+  const spans: NoteSpan[] = sorted.map((n) => {
+    const at = LEAD + n.start * tickSec;
+    const t = tracks.get(n.track);
+    const drums = !!t && !!SOUNDS.find((s) => s.id === soundAt(t, n.pitch).voice)?.drums;
+    return { at, until: (drums ? at + DRUM_RING : at + n.length * tickSec + RELEASE_RING) + REVERB_RING };
+  });
+  const pieces = typeof OfflineAudioContext.prototype.suspend === 'function' ? renderPieces(frames, rate, spans, pieceCount(seconds)) : [{ from: 0, keep: 0, to: frames }];
+  const done = pieces.map(() => 0);
+  const report = () => onProgress?.({ phase: 'rendering', done: done.reduce((s, d, i) => s + d * (pieces[i]!.to - pieces[i]!.keep), 0) / frames });
+  const bufs = await Promise.all(
+    pieces.map((p, i) => {
+      const first = sorted.findIndex((n) => LEAD + n.start * tickSec >= p.from / rate);
+      const last = sorted.findIndex((n) => LEAD + n.start * tickSec >= p.to / rate);
+      const mine = first < 0 ? [] : sorted.slice(first, last < 0 ? sorted.length : last);
+      return renderPiece(style, mine, p, signal, (d) => {
+        done[i] = d;
+        report();
+      });
+    }),
+  );
+  if (signal?.aborted) throw abortError();
+  onProgress?.({ phase: 'rendering', done: 1 });
+  if (bufs.length === 1) return bufs[0]!;
+  const out = new AudioBuffer({ numberOfChannels: 2, length: frames, sampleRate: rate });
+  pieces.forEach((p, i) => {
+    for (let c = 0; c < 2; c++) out.copyToChannel(bufs[i]!.getChannelData(c).subarray(p.keep - p.from, p.to - p.from), c, p.keep);
+  });
+  return out;
+}
+
+/**
+ * Draw one piece of the file: frames [from, to) of it, with `notes` (sorted,
+ * those starting in it) in place. `onDone` is told how far it is (0–1).
+ */
+async function renderPiece(style: Style, notes: readonly TimedNote[], piece: RenderPiece, signal: AbortSignal | undefined, onDone: (d: number) => void): Promise<AudioBuffer> {
+  const rate = RENDER_RATE;
+  const tickSec = tickSeconds(style.tempo);
+  const offset = piece.from / rate;
+  const lead = LEAD - offset;
+  const seconds = (piece.to - piece.from) / rate;
+  const ctx = new OfflineAudioContext(2, piece.to - piece.from, rate);
+  const engine = createEngine(ctx, undefined, { origin: offset });
   if (typeof ctx.suspend !== 'function') {
     playNotes(engine, style, notes, lead);
     return ctx.startRendering();
   }
-  // Drawn a piece at a time: the browser stops (suspend) at the end of each
-  // piece, which tells how far it is, lets Cancel stop it there, and is when
-  // the next piece's notes are put in. Only the notes about to sound are in
-  // the audio graph at once, which keeps drawing fast however long the song.
-  const sorted = [...notes].sort((a, b) => a.start - b.start);
+  // Drawn a step at a time: the browser stops (suspend) at the end of each
+  // step, which tells how far it is, lets Cancel stop it there, and is when
+  // the next step's notes are put in. Only the notes about to sound are in
+  // the audio graph at once (a scheduled note costs time on every block
+  // even before it starts), which keeps drawing fast however long the song.
   let next = 0;
   let mixed = false;
   const schedule = (until: number) => {
     const from = next;
-    while (next < sorted.length && lead + sorted[next]!.start * tickSec < until) next++;
-    playNotes(engine, style, sorted.slice(from, next), lead, !mixed);
+    while (next < notes.length && lead + notes[next]!.start * tickSec < until) next++;
+    playNotes(engine, style, notes.slice(from, next), lead, !mixed);
     mixed = true;
   };
-  // Pieces of about a 200th of the whole (a quarter second at least), on the browser's 128-frame blocks.
-  const quantum = 128 / rate;
+  // Steps of about a 200th of the piece (a quarter second at least), on the browser's 128-frame blocks.
+  const quantum = QUANTUM / rate;
   const step = Math.max(1, Math.round(Math.max(0.25, seconds / 200) / quantum)) * quantum;
   let rejectCancel: (e: Error) => void = () => undefined;
   const canceled = new Promise<never>((_, reject) => (rejectCancel = reject));
@@ -226,19 +449,19 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
           rejectCancel(abortError());
           return;
         }
-        onProgress?.({ phase: 'rendering', done: at / seconds });
+        onDone(at / seconds);
         schedule(at + 2 * step);
         pause(at + step);
         return ctx.resume();
       })
       .catch(() => undefined);
   };
+  if (signal?.aborted) throw abortError();
   schedule(2 * step);
   pause(step);
-  const done = await Promise.race([ctx.startRendering(), canceled]);
-  if (signal?.aborted) throw abortError();
-  onProgress?.({ phase: 'rendering', done: 1 });
-  return done;
+  const buf = await Promise.race([ctx.startRendering(), canceled]);
+  onDone(1);
+  return buf;
 }
 
 /**

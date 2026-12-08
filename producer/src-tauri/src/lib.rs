@@ -12,7 +12,9 @@ use tauri::{Emitter, Manager, Url};
 
 /// Files Lumora Producer opens when double-clicked or dropped on its icon:
 /// its projects, Yamaha styles and MIDI files.
-const OPENS: &[&str] = &["lumbeat", "sty", "prs", "bcs", "sst", "fps", "mid", "midi", "kar"];
+const OPENS: &[&str] = &[
+    "lumbeat", "sty", "prs", "bcs", "sst", "fps", "mid", "midi", "kar",
+];
 /// The largest file read (a style or MIDI file is far smaller).
 const MAX_READ: u64 = 256 * 1024 * 1024;
 
@@ -180,10 +182,7 @@ mod tests {
             file_in(args(&["--flag", "C:\\a\\Pop.STY"])),
             Some("C:\\a\\Pop.STY".to_owned())
         );
-        assert_eq!(
-            file_in(args(&["x.lumbeat"])),
-            Some("x.lumbeat".to_owned())
-        );
+        assert_eq!(file_in(args(&["x.lumbeat"])), Some("x.lumbeat".to_owned()));
         assert_eq!(file_in(args(&["song.mid"])), Some("song.mid".to_owned()));
         assert_eq!(file_in(args(&["notes.txt", "picture.png"])), None);
     }
@@ -191,20 +190,32 @@ mod tests {
     #[test]
     fn midi_is_allowed_only_for_its_own_page() {
         let own = Url::parse("http://tauri.localhost/index.html").unwrap();
-        assert_eq!(answer(Some(&own), PermissionKind::Midi), PermissionResponse::Allow);
+        assert_eq!(
+            answer(Some(&own), PermissionKind::Midi),
+            PermissionResponse::Allow
+        );
         assert_eq!(
             answer(Some(&own), PermissionKind::Autoplay),
             PermissionResponse::Allow
         );
         // Nothing else is given away.
-        assert_eq!(answer(Some(&own), PermissionKind::Camera), PermissionResponse::Default);
+        assert_eq!(
+            answer(Some(&own), PermissionKind::Camera),
+            PermissionResponse::Default
+        );
         assert_eq!(
             answer(Some(&own), PermissionKind::Geolocation),
             PermissionResponse::Default
         );
         // Another site (never loaded, but if it were) is asked as usual.
         let other = Url::parse("https://example.com/").unwrap();
-        assert_eq!(answer(Some(&other), PermissionKind::Midi), PermissionResponse::Default);
-        assert_eq!(answer(None, PermissionKind::Midi), PermissionResponse::Default);
+        assert_eq!(
+            answer(Some(&other), PermissionKind::Midi),
+            PermissionResponse::Default
+        );
+        assert_eq!(
+            answer(None, PermissionKind::Midi),
+            PermissionResponse::Default
+        );
     }
 }

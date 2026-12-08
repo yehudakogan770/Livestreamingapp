@@ -91,8 +91,19 @@ function faderGain(v: number): number {
   return x * x;
 }
 
-export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): LumoraEngine {
+export interface EngineOptions {
+  /**
+   * Where this context's time 0 falls in the piece being played (seconds).
+   * A long song is drawn as several pieces at once (app/files.ts), each in its
+   * own context: with this, a moving effect (the chorus) is at the same point
+   * of its cycle in every piece as in one long drawing.
+   */
+  origin?: number;
+}
+
+export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opts: EngineOptions = {}): LumoraEngine {
   const dest = destination ?? ctx.destination;
+  const origin = opts.origin ?? 0;
 
   // Master bus: gain → soft-knee limiter → trim → output (live and every export).
   const masterGain = ctx.createGain();
@@ -167,6 +178,26 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): Lu
   }
 
   /**
+   * A slow sine for a moving effect, started now, at the point of its cycle
+   * it would be at had it started at time 0 of the piece (the same in every
+   * piece a song is drawn in, however the drawing is split up).
+   */
+  function lfo(freq: number): OscillatorNode {
+    const osc = ctx.createOscillator();
+    osc.frequency.value = freq;
+    const at = ctx.currentTime;
+    const phase = (2 * Math.PI * freq * (origin + at)) % (2 * Math.PI);
+    if (phase !== 0 && typeof ctx.createPeriodicWave === 'function') {
+      // sin(ωt + φ) = sin φ · cos ωt + cos φ · sin ωt.
+      const real = new Float32Array([0, Math.sin(phase)]);
+      const imag = new Float32Array([0, Math.cos(phase)]);
+      osc.setPeriodicWave(ctx.createPeriodicWave(real, imag, { disableNormalization: true }));
+    }
+    osc.start(at);
+    return osc;
+  }
+
+  /**
    * A built-in effect in front of a track's channel: a stereo chorus (electric
    * pianos) or a short room (drum kits), mixed with the dry sound.
    */
@@ -180,13 +211,10 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): Lu
       [-1, 1].forEach((side, i) => {
         const delay = ctx.createDelay(0.05);
         delay.delayTime.value = 0.011 + i * 0.004;
-        const lfo = ctx.createOscillator();
-        lfo.frequency.value = 0.6 + i * 0.17;
         const depth = ctx.createGain();
         depth.gain.value = 0.0022;
-        lfo.connect(depth);
+        lfo(0.6 + i * 0.17).connect(depth);
         depth.connect(delay.delayTime);
-        lfo.start(0);
         const wet = ctx.createGain();
         wet.gain.value = 0.4;
         const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
@@ -228,6 +256,15 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): Lu
     l.voice.stopAt(t);
   }
 
+  /**
+   * Forget notes that have ended. A note is normally dropped when its sound
+   * ends (onDone); this also drops notes whose stop time is behind the
+   * clock, so the list stays short while a long song is scheduled ahead
+   * (rendering a file, where the clock moves on in pieces). Nothing can be
+   * started before the clock, so a note that ended before it can never be
+   * stolen or choked again, and the voice limit counts only notes sounding.
+   * (A second of them is kept, for voiceCount() just behind the clock.)
+   */
   function prune(now: number) {
     if (live.length < 64) return;
     live = live.filter((l) => l.end > now - 1);

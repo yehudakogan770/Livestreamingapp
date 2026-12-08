@@ -68,11 +68,11 @@ function useMemory(): boolean {
   );
 }
 
-function MemoryButton() {
+function MemoryButton({ wide = false }: { wide?: boolean }) {
   const armed = useMemory();
   return (
     <button
-      className="btn lc__btn lc__memory"
+      className={wide ? 'btn lc__btn lc__memory lc__w6' : 'btn lc__btn lc__memory'}
       aria-pressed={armed}
       title="Memory: then press a One Touch Setting or Registration button to store the panel in it"
       onClick={() => setMemory(!armed)}
@@ -123,9 +123,9 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
   };
   return (
     <div className="lc__play">
-      <div className="lc__row lc__row--5">
+      <div className="lc__row lc__grid">
         <button
-          className="btn lc__btn"
+          className="btn lc__btn lc__w4"
           aria-pressed={waiting}
           title="Sync Start: the style starts with your first left-hand chord"
           onClick={() => {
@@ -139,7 +139,7 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           Sync Start
         </button>
         <button
-          className="btn lc__btn"
+          className="btn lc__btn lc__w4"
           aria-pressed={h.syncStop}
           disabled={!canSyncStop(setup.panel)}
           title={canSyncStop(setup.panel) ? 'Sync Stop: the style plays while your left hand holds a chord' : 'Sync Stop needs a split keyboard (not AI Full Keyboard)'}
@@ -148,18 +148,18 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           Sync Stop
         </button>
         <button
-          className="btn lc__btn"
+          className="btn lc__btn lc__w6"
           aria-pressed={pos.fade !== null}
           title={playing ? 'Fade out over five seconds, then stop' : 'Fade in: the next start fades in over five seconds'}
           onClick={() => transport.fadeButton()}
         >
           {pos.fade === 'out' ? 'Fading out' : pos.fade === 'in' ? 'Fading in' : playing ? 'Fade Out' : 'Fade In'}
         </button>
-        <button className="btn lc__btn" onClick={onTap} title="Tap Tempo: tap the beat. While stopped, a bar of taps starts the style.">
+        <button className="btn lc__btn lc__w6" onClick={onTap} title="Tap Tempo: tap the beat. While stopped, a bar of taps starts the style.">
           Tap <span className="lc__num">{style.tempo}</span>
         </button>
         <button
-          className="btn lc__btn"
+          className="btn lc__btn lc__w4"
           aria-pressed={h.sustaining()}
           title="Sustain for the right hand (a sustain pedal plugged in works too)"
           onClick={() => h.setSustainButton(!h.sustainButton)}
@@ -167,13 +167,13 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           Sustain
         </button>
       </div>
-      <div className="lc__row lc__row--6" role="group" aria-label="One Touch Setting">
+      <div className="lc__row lc__grid" role="group" aria-label="One Touch Setting">
         {Array.from({ length: OTS_COUNT }, (_, n) => {
           const o = setup.ots[n];
           return (
             <button
               key={n}
-              className="btn lc__btn lc__ots"
+              className="btn lc__btn lc__ots lc__w3"
               data-empty={!o}
               disabled={!o && !armed}
               title={o ? `One Touch Setting ${n + 1}: ${voicesLabel(o, soundName)}` : `One Touch Setting ${n + 1}: empty (Memory, then ${n + 1}, stores the voices)`}
@@ -184,14 +184,14 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           );
         })}
         <button
-          className="btn lc__btn"
+          className="btn lc__btn lc__w6"
           aria-pressed={setup.panel.otsLink}
           title="OTS Link: Main A–D call up One Touch Setting 1–4"
           onClick={() => setLivePanel({ otsLink: !setup.panel.otsLink })}
         >
-          Link
+          OTS Link
         </button>
-        <MemoryButton />
+        <MemoryButton wide />
       </div>
     </div>
   );

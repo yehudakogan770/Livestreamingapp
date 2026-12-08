@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SOUNDS } from './bank';
 import { DRUM_NOTE_NAMES } from './drums';
 import { MASTER_LIMITER, MASTER_TRIM, MAX_VOICES, createEngine, migrateVoice } from './engine';
-import { FakeBufferSource, FakeCompressor, FakeContext, FakeDelay, FakeGain, FakeNode, FakeParam, FakeSource, asContext } from './fakeAudio';
+import { FakeBufferSource, FakeCompressor, FakeContext, FakeDelay, FakeGain, FakeNode, FakeOscillator, FakeParam, FakeSource, asContext } from './fakeAudio';
 import { fakeSource } from './fakeSamples';
 import { setSampleSource } from './sampler';
 
@@ -280,5 +280,70 @@ describe('engine', () => {
     expect(() => e.noteOn('t', 's-pad-warm', Number.NaN, 100, Number.NaN).stop(Number.NaN)).not.toThrow();
     expect(() => e.play('t', 's-pad-warm', 200, 300, -1, -1)).not.toThrow();
     expect(() => e.noteOn('t', 's-kit-standard', 10, 100, 0).stop(1)).not.toThrow();
+  });
+
+  it('forgets finished notes while a long song is scheduled in pieces (rendering a file)', () => {
+    const ctx = new FakeContext();
+    const e = engineOn(ctx);
+    // Ten minutes of eighth notes, scheduled a second ahead of the clock; the
+    // clock moves on but no note's end is reported (as between suspends).
+    let most = 0;
+    for (let i = 0; i < 4800; i++) {
+      const at = i * 0.125;
+      ctx.currentTime = Math.max(0, at - 1);
+      e.play('t', 's-grand', 48 + (i % 24), 100, at, 0.1);
+      e.play('d', 's-kit-standard', 36, 100, at, 0.1);
+      most = Math.max(most, e.heldCount());
+    }
+    // Only the notes still sounding or just behind the clock are held: never thousands.
+    expect(most).toBeLessThan(160);
+    expect(e.voiceCount(ctx.currentTime + 0.95)).toBeGreaterThan(0);
+  });
+
+  it('still caps the voices after pruning, fading the oldest', () => {
+    const ctx = new FakeContext();
+    const e = engineOn(ctx);
+    for (let i = 0; i < 400; i++) e.play('t', 's-grand', 60, 100, i * 0.01, 0.005);
+    ctx.currentTime = 10;
+    const from = ctx.created.length;
+    for (let i = 0; i < 150; i++) e.noteOn('t', 's-organ-drawbar', 30 + (i % 60), 100, 10 + i * 0.001);
+    expect(e.voiceCount(10.5)).toBeLessThanOrEqual(MAX_VOICES);
+    expect(e.voiceCount(10.5)).toBeGreaterThan(MAX_VOICES - 5);
+    // The first ones made room (faded out right after the later notes came in).
+    const first = notes(ctx, from)[0]!;
+    expect(first.stopTime!).toBeLessThan(10.2);
+  });
+
+  it('starts the chorus at the point of its cycle the piece is at (a song drawn in pieces)', () => {
+    const waves = (origin: number, at: number) => {
+      const ctx = new FakeContext();
+      const made: number[][] = [];
+      const make = ctx.createPeriodicWave.bind(ctx);
+      ctx.createPeriodicWave = (real: Float32Array, imag: Float32Array) => {
+        made.push([real[1]!, imag[1]!]);
+        return make(real, imag);
+      };
+      const e = createEngine(asContext(ctx), undefined, { origin });
+      ctx.currentTime = at;
+      const from = ctx.created.length;
+      e.play('ep', 's-ep-tine', 60, 100, at + 0.1, 0.5);
+      const oscs = ctx.created.slice(from).filter((n): n is FakeOscillator => n instanceof FakeOscillator);
+      return { types: oscs.map((o) => o.type), starts: oscs.map((o) => o.startTime), made };
+    };
+    // At the very start: plain sines.
+    expect(waves(0, 0).types).toEqual(['sine', 'sine']);
+    // Later on: a sine moved on to the point of its cycle, the same whether the context began at 0 or later.
+    const a = waves(0, 12.5);
+    const b = waves(10, 2.5);
+    expect(a.types).toEqual(['custom', 'custom']);
+    expect(a.starts).toEqual([12.5, 12.5]);
+    expect(b.starts).toEqual([2.5, 2.5]);
+    expect(b.made.length).toBe(2);
+    b.made.forEach(([re, im], i) => {
+      expect(re).toBeCloseTo(a.made[i]![0]!, 4);
+      expect(im).toBeCloseTo(a.made[i]![1]!, 4);
+      // Still a unit sine (sin² + cos² = 1).
+      expect(re! * re! + im! * im!).toBeCloseTo(1, 5);
+    });
   });
 });
