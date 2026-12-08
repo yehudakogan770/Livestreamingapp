@@ -1,0 +1,47 @@
+/* The voice display's filter row (VoiceFilters.tsx): plain chips, as the voice buttons. */
+.vfilter {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px 0;
+}
+.vfilter__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.vfilter__chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vfilter__chip:hover:not([aria-pressed='true']) {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.vfilter__chip[aria-pressed='true'] {
+  border-color: var(--psr-tab);
+  background: var(--psr-tab);
+  color: #fff;
+}
+.vfilter__row--subs .vfilter__chip {
+  height: 24px;
+  font-size: 11px;
+}
+.vfilter__featured {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}

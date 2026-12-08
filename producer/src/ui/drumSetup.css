@@ -3,7 +3,10 @@
 .sc__drum.ds {
   gap: 10px;
   padding: 0 14px 10px;
-  overflow: hidden;
+  overflow-y: auto;
+}
+.sc__drum.ds > * {
+  flex: none;
 }
 .ds .sc__drumtop {
   gap: 12px;
@@ -103,7 +106,7 @@
   place-items: center;
   width: 100%;
   min-width: 0;
-  height: 44px;
+  height: 50px;
   padding: 0 4px;
   border: 1px solid #55595c;
   border-radius: 4px;
@@ -128,7 +131,7 @@
 }
 .ds__steps {
   display: flex;
-  height: 40px;
+  height: 44px;
   overflow: hidden;
   border: 1px solid var(--sc-edge);
   border-radius: 4px;
@@ -151,6 +154,27 @@
 }
 .ds__steps button:disabled {
   color: #55585a;
+}
+
+/* Pitch/Filter/EG: a heading over each pair */
+.ds__groups {
+  display: grid;
+  grid-template-columns: repeat(var(--ds-cols, 3), minmax(0, 1fr));
+  gap: 10px;
+}
+.ds__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ds__ghead {
+  margin: 0;
+  padding: 0 0 3px 2px;
+  border-bottom: 1px solid var(--sc-line);
+  color: var(--sc-ink);
+  font-size: 16px;
+  font-weight: 400;
 }
 
 /* Instrument page: Kit / Category / Instrument above, the group and note-off beside the channel kit */
@@ -207,11 +231,11 @@
 .kb[data-phone='true'] .kb__screen .ds__dials {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.kb[data-phone='true'] .kb__screen .ds__inst {
+.kb[data-phone='true'] .kb__screen .ds__groups {
   grid-template-columns: minmax(0, 1fr);
 }
-.kb[data-phone='true'] .kb__screen .sc__drum.ds {
-  overflow-y: auto;
+.kb[data-phone='true'] .kb__screen .ds__inst {
+  grid-template-columns: minmax(0, 1fr);
 }
 .kb[data-phone='true'] .kb__screen .ds__keys .sc__chips {
   max-height: none;

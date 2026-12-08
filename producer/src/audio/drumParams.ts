@@ -28,6 +28,8 @@ export interface DrumParam {
   nrpn?: number;
   /** True when the NRPN value is −64 … +63 around 64 (written as value + 64). */
   relative?: boolean;
+  /** The heading it sits under on its page (Pitch, Filter, EG), shown with the short name. */
+  group?: string;
 }
 
 export const DRUM_PARAMS: readonly DrumParam[] = [
@@ -36,12 +38,12 @@ export const DRUM_PARAMS: readonly DrumParam[] = [
   { id: 'reverb', name: 'Reverb Depth', short: 'Reverb', min: 0, max: 127, def: 127, page: 'mix', nrpn: 0x1d },
   { id: 'chorus', name: 'Chorus Depth', short: 'Chorus', min: 0, max: 127, def: 0, page: 'mix', nrpn: 0x1e },
   { id: 'variation', name: 'DSP Depth', short: 'DSP', min: 0, max: 127, def: 0, page: 'mix', nrpn: 0x1f },
-  { id: 'coarse', name: 'Pitch Coarse', short: 'Coarse', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x18, relative: true },
-  { id: 'fine', name: 'Pitch Fine', short: 'Fine', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x19, relative: true },
-  { id: 'cutoff', name: 'Filter Cutoff', short: 'Cutoff', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x14, relative: true },
-  { id: 'resonance', name: 'Filter Resonance', short: 'Resonance', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x15, relative: true },
-  { id: 'attack', name: 'EG Attack', short: 'Attack', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x16, relative: true },
-  { id: 'decay', name: 'EG Decay', short: 'Decay', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x17, relative: true },
+  { id: 'coarse', name: 'Pitch Coarse', short: 'Coarse', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x18, relative: true, group: 'Pitch' },
+  { id: 'fine', name: 'Pitch Fine', short: 'Fine', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x19, relative: true, group: 'Pitch' },
+  { id: 'cutoff', name: 'Filter Cutoff', short: 'Cutoff', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x14, relative: true, group: 'Filter' },
+  { id: 'resonance', name: 'Filter Resonance', short: 'Resonance', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x15, relative: true, group: 'Filter' },
+  { id: 'attack', name: 'EG Attack', short: 'Attack', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x16, relative: true, group: 'EG' },
+  { id: 'decay', name: 'EG Decay', short: 'Decay', min: -64, max: 63, def: 0, page: 'tone', nrpn: 0x17, relative: true, group: 'EG' },
   { id: 'group', name: 'Alternate Group', short: 'Alt Group', min: 0, max: 127, def: 0, page: 'instrument' },
   { id: 'keyOff', name: 'Rcv Note Off', short: 'Note Off', min: 0, max: 1, def: 0, page: 'instrument' },
 ];
@@ -57,12 +59,16 @@ export function showDrumValue(id: DrumParamId, v: number): string {
   if (id === 'group') return v <= 0 ? 'Kit' : String(v);
   if (id === 'keyOff') return v ? 'On' : 'Off';
   if (DRUM_PARAM[id].relative && v > 0) return `+${v}`;
-  return String(v);
+  // A true minus sign (the hyphen sits low and narrow next to the digits).
+  return v < 0 ? `\u2212${-v}` : String(v);
 }
 
 /** A typed value ("L20", "r5", "C", "rnd", "+12", "on") in the parameter's numbers; null when it can't be read. */
 export function parseDrumValue(id: DrumParamId, text: string): number | null {
-  const t = text.trim().toLowerCase();
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/\u2212/g, '-');
   if (!t) return null;
   if (id === 'pan') {
     if (t === 'c' || t === 'center') return 64;

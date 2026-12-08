@@ -64,7 +64,8 @@ describe('Drum Setup parameters', () => {
     expect(showDrumValue('pan', 127)).toBe('R63');
     expect(showDrumValue('pan', 0)).toBe('Rnd');
     expect(showDrumValue('coarse', 12)).toBe('+12');
-    expect(showDrumValue('coarse', -5)).toBe('-5');
+    expect(showDrumValue('coarse', -5)).toBe('\u22125');
+    expect(parseDrumValue('coarse', '\u22125')).toBe(-5);
     expect(showDrumValue('group', 0)).toBe('Kit');
     expect(showDrumValue('keyOff', 1)).toBe('On');
     expect(parseDrumValue('pan', 'L20')).toBe(44);
@@ -133,7 +134,9 @@ describe('what the values do to the sound', () => {
     const tone = keyTone(
       drums({
         drumLevel: { 38: 127 },
-        drumSetup: { 38: { pan: 1, reverb: 64, chorus: 127, variation: 32, coarse: -12, fine: 10, cutoff: -16, resonance: 16, attack: 14, decay: -8, group: 2, keyOff: 1 } },
+        drumSetup: {
+          38: { pan: 1, reverb: 64, chorus: 127, variation: 32, coarse: -12, fine: 10, cutoff: -16, resonance: 16, attack: 14, decay: -8, group: 2, keyOff: 1 },
+        },
       }),
       38,
     )!;

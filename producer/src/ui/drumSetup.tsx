@@ -7,7 +7,18 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Track } from '../model';
 import { noteVelocity, soundAt } from '../model';
-import { DRUM_PARAM, DRUM_PARAMS, clampParam, drumValue, editedKeys, keyTone, parseDrumValue, showDrumValue, type DrumPage, type DrumParamId } from '../audio/drumParams';
+import {
+  DRUM_PARAM,
+  DRUM_PARAMS,
+  clampParam,
+  drumValue,
+  editedKeys,
+  keyTone,
+  parseDrumValue,
+  showDrumValue,
+  type DrumPage,
+  type DrumParamId,
+} from '../audio/drumParams';
 import { transport } from '../play/transport';
 import { copyKey, hasCopiedKey, pasteKey, resetAllKeys, resetKey, setDrumValue } from '../app/drumSetup';
 import './drumSetup.css';
@@ -85,11 +96,11 @@ export function DataDial({
     let acc = 0;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      acc += e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
-      // A mouse wheel's notch (about 100 px) is one step; a touchpad adds up.
-      const n = Math.trunc(acc / 80);
+      acc += e.deltaMode === 1 ? e.deltaY * 34 : e.deltaY;
+      // A mouse wheel's notch (100 px) is one step; a touchpad adds up.
+      const n = Math.trunc(acc / 100);
       if (!n) return;
-      acc -= n * 80;
+      acc -= n * 100;
       const v = live.current.value - n * (e.shiftKey ? 10 : 1);
       const c = clampParam(id, v);
       if (c !== live.current.value) live.current.onChange(c);
@@ -222,25 +233,37 @@ export function DataDial({
 }
 
 /** The values of one page for key `note` of `track`. */
-export function DrumDials({
-  track,
-  note,
-  page,
-  onDone,
-  narrow,
-}: {
-  track: Track;
-  note: number;
-  page: DrumPage;
-  onDone?: () => void;
-  narrow?: boolean;
-}) {
+export function DrumDials({ track, note, page, onDone, narrow }: { track: Track; note: number; page: DrumPage; onDone?: () => void; narrow?: boolean }) {
   const params = DRUM_PARAMS.filter((p) => p.page === page);
+  const dial = (id: DrumParamId, short?: boolean) => (
+    <DataDial
+      key={id}
+      id={id}
+      value={drumValue(track, note, id)}
+      onChange={(v) => setDrumValue(track.id, note, id, v)}
+      onDone={onDone}
+      narrow={narrow || short}
+    />
+  );
+  const groups = [...new Set(params.map((p) => p.group).filter((g): g is string => !!g))];
+  if (groups.length) {
+    // Pitch, Filter and EG, each a heading over its two values (as on the keyboard).
+    return (
+      <div className="ds__groups" style={{ ['--ds-cols' as string]: groups.length }}>
+        {groups.map((g) => (
+          <section key={g} className="ds__group" aria-label={g}>
+            <h3 className="ds__ghead">{g}</h3>
+            <div className="ds__dials" style={{ ['--ds-cols' as string]: 2 }}>
+              {params.filter((p) => p.group === g).map((p) => dial(p.id, true))}
+            </div>
+          </section>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="ds__dials" data-page={page} style={{ ['--ds-cols' as string]: params.length }}>
-      {params.map((p) => (
-        <DataDial key={p.id} id={p.id} value={drumValue(track, note, p.id)} onChange={(v) => setDrumValue(track.id, note, p.id, v)} onDone={onDone} narrow={narrow} />
-      ))}
+      {params.map((p) => dial(p.id))}
     </div>
   );
 }

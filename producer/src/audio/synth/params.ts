@@ -100,7 +100,7 @@ export const SYNTH_PARAMS: readonly ParamSpec[] = [
   n('glide', 'Glide', 0, 2, 0, 's'),
   { path: 'mono', type: 'bool', default: false, unit: '', label: 'Mono' },
   e('fx', 'Effect', ['', ...SYNTH_FX], ''),
-  n('gain', 'Output gain', 0, 8, 1, 'x', { live: true }),
+  n('gain', 'Output gain', 0, 64, 1, 'x', { live: true }),
 ];
 
 const SPEC = new Map(SYNTH_PARAMS.map((p) => [p.path, p]));

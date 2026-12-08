@@ -111,12 +111,13 @@ describe('synth preset library', () => {
       const from = Math.max(0, Math.round((hold - 1) * SR));
       const loud = sustained ? noteLoudness({ ...r0, left: r0.left.subarray(from), right: r0.right.subarray(from) }, false) : hitLoudness(r0);
       const l = db(loud);
-      // The recorded layers are stand-ins here: their presets only need to be in the neighborhood.
-      const [lo, hi] = p.samples.length ? [-30, -8] : [-23, -18.5];
+      // Spiky sounds are turned down to keep their peaks under -1 dBFS (up to 8 dB). The recorded layers
+      // are stand-ins here: their presets only need to be in the neighborhood.
+      const [lo, hi] = p.samples.length ? [-30, -8] : [-29, -18.5];
       if (l > hi || l < lo) bad.push(`${p.name}: level ${l.toFixed(1)} dB`);
       if (db(peak(r0)) > (p.samples.length ? 6 : 0)) bad.push(`${p.name}: peak ${db(peak(r0)).toFixed(1)} dB`);
-      // Pitch: at A4 (high sounds), C3 (MIDI 60, as on Yamaha keyboards) or C2 (basses), inside the preset's range.
-      const want = p.group === 'Synth Bass' || p.group === 'Bass' ? 36 : p.group === 'Synth Lead' || p.group === 'Keys & Bells' || p.group === 'Pluck' ? 69 : 60;
+      // Pitch: at A4 (high sounds), C3 (MIDI 60, as on Yamaha keyboards) or C2 (MIDI 48, basses), inside the preset's range.
+      const want = p.group === 'Synth Bass' || p.group === 'Bass' ? 48 : p.group === 'Synth Lead' || p.group === 'Keys & Bells' || p.group === 'Pluck' ? 69 : 60;
       const key = Math.max(range[0], Math.min(range[1], want));
       const r = key === mid ? r0 : renderNote(q, key, 1, { sampleRate: SR, seconds: hold + 0.3, hold, layers: fakeLayers });
       if (!pitchless(p)) {
@@ -162,7 +163,7 @@ describe('synth parameters', () => {
   });
 
   it('renders a preview without an AudioContext', () => {
-    const p = presetsOf('Synth Lead')[0];
+    const p = presetsOf('Synth Lead')[0]!;
     const r = renderPreview(p.patch, 69, 300);
     expect(r.left.length).toBeGreaterThan(0.3 * 44100);
     expect(faults(r).silent).toBe(false);
