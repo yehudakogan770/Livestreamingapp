@@ -1,0 +1,93 @@
+name: Database updates
+
+# Applies new supabase/update-N-*.sql files to the Supabase database, so the
+# owner no longer pastes them into the SQL Editor by hand. Runs when an update
+# file changes on the release branch, and whenever started by hand from the
+# Actions tab.
+#
+# Each update runs once, in number order, in its own transaction (a failure
+# rolls that update back and stops the run). Applied updates are recorded in
+# lumora_admin.applied_updates, a schema the apps and the public API can't see.
+# On the very first run, updates 1-9 are recorded as already applied (they
+# were run by hand long ago); 10 and up are applied, since every update file is
+# written to be safe to re-run.
+#
+# Secret (repo Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL   the Supabase "Session pooler" connection string (port 5432)
+
+on:
+  push:
+    branches: [claude/festive-curie-637ic2]
+    paths: ['supabase/update-*.sql', '.github/workflows/db-updates.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-updates
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    name: Apply database updates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Only true/false reaches this step, never the secret itself.
+      - name: Check the secret is set
+        id: secrets
+        env:
+          HAS_URL: ${{ secrets.SUPABASE_DB_URL != '' }}
+        run: |
+          if [ "$HAS_URL" != "true" ]; then
+            echo "::notice title=Database updates skipped::Add the SUPABASE_DB_URL secret to apply database updates automatically."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - name: Apply new updates
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGCONNECT_TIMEOUT: '20'
+        run: |
+          set -euo pipefail
+          db() { psql "$SUPABASE_DB_URL" -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+          db <<'SQL'
+          create schema if not exists lumora_admin;
+          revoke all on schema lumora_admin from public;
+          do $$ begin
+            if exists (select from pg_roles where rolname = 'anon') then
+              revoke all on schema lumora_admin from anon, authenticated;
+            end if;
+          end $$;
+          create table if not exists lumora_admin.applied_updates (
+            name text primary key,
+            applied_at timestamptz not null default now()
+          );
+          -- First run only: updates 1-9 were run by hand long ago.
+          insert into lumora_admin.applied_updates (name)
+          select 'update-' || n
+          from generate_series(1, 9) n
+          where not exists (select from lumora_admin.applied_updates)
+          on conflict do nothing;
+          SQL
+
+          applied=$(db -tA -c "select name from lumora_admin.applied_updates")
+          count=0
+          for f in $(ls supabase/update-*.sql | sort -t- -k2,2n); do
+            n=$(basename "$f" | cut -d- -f2)
+            key="update-$n"
+            if grep -qx "$key" <<< "$applied"; then continue; fi
+            echo "Applying $f"
+            db --single-transaction -f "$f" \
+              -c "insert into lumora_admin.applied_updates (name) values ('$key') on conflict do nothing"
+            count=$((count + 1))
+          done
+          echo "::notice title=Database updates::Applied $count update(s)."

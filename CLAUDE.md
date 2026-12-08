@@ -86,8 +86,11 @@ Lumora is a free family of production apps, all in this one repo
   by case (guarded by `app/src/fileNames.test.ts`).
 - Database changes: a new numbered `supabase/update-N-*.sql` that is safe to
   re-run, also appended to `supabase/setup.sql`, with a test in
-  `supabase/test/` (runs on plain PostgreSQL with `mock-auth.sql`). The owner
-  runs update files by hand in the Supabase SQL Editor.
+  `supabase/test/` (runs on plain PostgreSQL with `mock-auth.sql`).
+  `.github/workflows/db-updates.yml` applies new update files automatically
+  when they reach the release branch (owner approved, 2026-12-08); each runs
+  once, recorded in `lumora_admin.applied_updates`. The SQL Editor is only
+  the fallback.
 
 ## Commands
 
