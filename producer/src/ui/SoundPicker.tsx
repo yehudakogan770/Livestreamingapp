@@ -160,7 +160,8 @@ function usePageSize(grid: RefObject<HTMLDivElement | null>, on: boolean) {
       const cs = getComputedStyle(el);
       const rowH = parseFloat(cs.getPropertyValue('--row')) || 44;
       const gap = parseFloat(cs.rowGap) || 2;
-      const cols = Math.max(1, Math.floor((el.clientWidth + gap) / (176 + gap)));
+      // Two columns on a phone held upright, more as the width allows (a long name needs about 176 px).
+      const cols = Math.max(Math.min(2, Math.floor(el.clientWidth / 150)), Math.floor((el.clientWidth + gap) / (176 + gap)), 1);
       const rows = Math.max(1, Math.floor((el.clientHeight + gap) / (rowH + gap)));
       setSize((s) => (s.cols === cols && s.rows === rows ? s : { cols, rows }));
     };

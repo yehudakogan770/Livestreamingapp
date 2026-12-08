@@ -400,17 +400,15 @@ input[type='range'] {
 .lib h1 {
   font-weight: 500;
 }
-.lib h2,
-.lib__head h2 {
-  font-weight: 600;
-}
-.lib h2 {
+.lib > h2,
+.lib__head > h2 {
   padding: 7px 10px;
   border-radius: var(--radius);
   background: var(--panel-2);
   font-size: 14px;
+  font-weight: 600;
 }
-.lib__head h2 {
+.lib__head > h2 {
   flex: 1 1 auto;
   margin: 0;
 }
@@ -463,6 +461,7 @@ input[type='range'] {
 }
 /* A window's heading is its title bar: a green line under it. */
 .dialog > h2:first-child,
+.dialog > :first-child > h2:first-child,
 .sheet__head {
   margin: -18px -18px 0;
   padding: 12px 18px 10px;
@@ -560,6 +559,12 @@ input[type='range'] {
   padding-left: 14px;
   border-bottom: 2px solid var(--psr-tab);
   background: #0e0f0e;
+}
+.dialog.voices .voices__head > h2:first-child {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 .voices__head h2 {
   flex: none;
@@ -674,6 +679,20 @@ input[type='range'] {
   grid-auto-rows: 0;
   align-content: stretch;
   overflow: hidden;
+}
+/* Pages of voices: the Studio mark under the name, so the name keeps the width. */
+.voices__grid[data-paged] .voice__pick {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+}
+.voices__grid[data-paged] .voice__name {
+  max-width: 100%;
+}
+.voices__grid[data-paged] .voice__studio {
+  padding: 0 4px;
+  font-size: 9px;
 }
 .voice {
   display: flex;
