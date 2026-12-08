@@ -53,7 +53,7 @@ export const SYNTH_PARAMS: readonly ParamSpec[] = [
   n('osc[].cents', 'Fine', -100, 100, 0, 'cents'),
   n('osc[].level', 'Level', 0, 1, 1),
   n('osc[].unison', 'Unison', 1, 7, 1, '', { type: 'int' }),
-  n('osc[].detune', 'Detune', 0, 100, 0, 'cents'),
+  n('osc[].detune', 'Detune', 0, 200, 0, 'cents'),
   n('osc[].spread', 'Stereo spread', 0, 1, 0),
   n('osc[].drift', 'Analog drift', 0, 12, 0, 'cents'),
   n('osc[].fm.ratio', 'FM ratio', 0.25, 16, 1, 'x'),

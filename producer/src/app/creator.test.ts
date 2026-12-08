@@ -246,10 +246,10 @@ describe('SFF settings in playback and files', () => {
     expect(fitNote(48, undefined, { root: 0, type: 'maj' }, 'chord', opts)).toBe(60);
   });
 
-  it('the Drum Setup level scales a key, 0 silences it', () => {
+  it('the Drum Setup level 0 silences a key (other levels are a volume, see audio/drumParams)', () => {
     expect(noteVelocity({}, 36, 100)).toBe(100);
     expect(noteVelocity({ drumLevel: { 36: 127 } }, 36, 100)).toBe(100);
-    expect(noteVelocity({ drumLevel: { 36: 64 } }, 36, 100)).toBe(50);
+    expect(noteVelocity({ drumLevel: { 36: 64 } }, 36, 100)).toBe(100);
     expect(noteVelocity({ drumLevel: { 36: 0 } }, 36, 100)).toBe(0);
     expect(noteVelocity({ drumLevel: { 36: 0 } }, 38, 100)).toBe(100);
   });

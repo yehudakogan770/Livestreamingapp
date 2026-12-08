@@ -8,6 +8,7 @@ import { soundAt, trackVoices } from '../model';
 import { readProject, repairStyle, writeProject } from '../formats/project';
 import { Transport } from '../play/transport';
 import type { SoundEngine } from '../audio/types';
+import type { KeyTone } from '../audio/drumParams';
 import { playNotes } from './files';
 import { copyChannel, initializeStyle } from './creator';
 
@@ -138,15 +139,15 @@ describe('playing key sounds', () => {
   function rig(style: Style) {
     vi.useFakeTimers();
     const t = new Transport();
-    const played: { track: string; voice: string; pitch: number; velocity: number }[] = [];
+    const played: { track: string; voice: string; pitch: number; velocity: number; gain?: number }[] = [];
     const loaded: string[][] = [];
     const engine = {
       noteOn: (track: string, voice: string, pitch: number, velocity: number) => {
         played.push({ track, voice, pitch, velocity });
         return { stop() {} };
       },
-      play: (track: string, voice: string, pitch: number, velocity: number) => {
-        played.push({ track, voice, pitch, velocity });
+      play: (track: string, voice: string, pitch: number, velocity: number, _when: number, _len: number, tone?: KeyTone) => {
+        played.push({ track, voice, pitch, velocity, ...(tone ? { gain: tone.gain } : {}) });
       },
       mix() {},
       silence() {},
@@ -209,11 +210,13 @@ describe('playing key sounds', () => {
     await t.keyDown(track, 36, 100);
     t.keyUp(track, 36);
     await t.hit(track, 42, 100);
+    // The level is a volume (the Drum Setup's gain), as on the keyboard: the velocity stays.
     expect(played.map((p) => [p.voice, p.pitch, p.velocity])).toEqual([
-      ['s-kit-edm', 100, 64],
+      ['s-kit-edm', 100, 127],
       ['s-kit-808', 36, 100],
       ['s-kit-standard', 42, 100],
     ]);
+    expect(played[0]!.gain).toBeCloseTo((64 / 127) ** 2);
   });
 });
 
