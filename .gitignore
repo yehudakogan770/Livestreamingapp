@@ -22,3 +22,7 @@ dist-photo/
 photo/src-tauri/gen/
 photo/src-tauri/binaries/
 .claude/worktrees/
+
+# Python caches from the Producer sound tools
+__pycache__/
+producer/tools/out/
