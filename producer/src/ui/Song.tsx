@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChordType, SectionId, SongPart, Style } from '../model';
-import { SECTIONS, SECTION_LABELS } from '../model';
+import { PART_COLOR, SECTIONS, SECTION_LABELS, barTicks } from '../model';
 import { change, toast, useApp } from '../store/state';
 import { transport } from '../play/transport';
 import {
@@ -21,12 +21,14 @@ import {
   setPartSection,
   songBars,
   songChords,
+  songNotes,
   songOf,
 } from '../app/song';
 import { download, fileName, renderSongWav, saveSongMidi } from '../app/files';
 import { NOTE_NAMES, chordName } from '../theory/chords';
 import { usePosition, stopAll } from './TopBar';
 import * as I from './icons';
+import { usePhone } from './layout';
 
 /** Width of one bar on the timeline (a finger's width, at least). */
 const BAR_W = 52;
@@ -186,6 +188,7 @@ function SongView({ style }: { style: Style }) {
                 );
               })}
             </div>
+            <Arrangement style={style} song={song} bars={total} />
             {headX !== null && <div className="song__head" style={{ transform: `translateX(${headX}px)` }} aria-hidden="true" />}
           </div>
         )}
@@ -407,4 +410,62 @@ function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; 
 function formatTime(seconds: number): string {
   const s = Math.round(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Every part across the whole song, one lane each in its color, under the chords. */
+function Arrangement({ style, song, bars }: { style: Style; song: SongPart[]; bars: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const LANE = usePhone() ? 24 : 40;
+  const w = bars * BAR_W;
+  const h = style.tracks.length * LANE;
+  const notes = useMemo(() => songNotes(style, song), [style, song]);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    // Very long songs are drawn at screen resolution 1 to stay within canvas limits.
+    const dpr = w * h > 4_000_000 ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const tpb = barTicks(style);
+    const px = BAR_W / tpb;
+    style.tracks.forEach((t, i) => {
+      const y0 = i * LANE;
+      g.fillStyle = i % 2 ? '#1f1f23' : '#222226';
+      g.fillRect(0, y0, w, LANE);
+      const own = notes.filter((n) => n.track === t.id);
+      if (!own.length) return;
+      let lo = 127;
+      let hi = 0;
+      for (const n of own) {
+        lo = Math.min(lo, n.pitch);
+        hi = Math.max(hi, n.pitch);
+      }
+      const span = Math.max(12, hi - lo + 1);
+      g.fillStyle = PART_COLOR[t.part];
+      g.globalAlpha = t.mute ? 0.3 : 0.9;
+      for (const n of own) {
+        const y = y0 + LANE - 4 - ((n.pitch - lo) / span) * (LANE - 8);
+        g.fillRect(n.start * px, y - 1, Math.max(1.5, n.length * px), 2);
+      }
+      g.globalAlpha = 1;
+    });
+    g.fillStyle = '#34343a';
+    for (let b = 0; b <= bars; b++) g.fillRect(b * BAR_W, 0, 1, h);
+  }, [notes, style, w, h, bars]);
+  return (
+    <div className="song__arr" style={{ width: w }}>
+      <canvas ref={ref} style={{ width: w, height: h }} aria-label="Every part across the song" />
+      <div className="song__arrnames" aria-hidden="true">
+        {style.tracks.map((t) => (
+          <span key={t.id} style={{ height: LANE, color: PART_COLOR[t.part] }}>
+            {t.name}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
 }

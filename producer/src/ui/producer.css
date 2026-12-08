@@ -1928,3 +1928,30 @@ select.input {
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+.song__arr {
+  position: relative;
+  margin-top: 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.song__arr canvas {
+  display: block;
+}
+.song__arrnames {
+  left: 0;
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+.song__arrnames span {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgb(25 25 28 / 0.7);
+}
