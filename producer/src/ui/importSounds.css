@@ -553,6 +553,13 @@
   font-size: 12px;
 }
 
+.isd__turn {
+  display: none;
+  margin: 0;
+  color: var(--isd-ink-2);
+  font-size: 14px;
+}
+
 /* Phones */
 @media (max-width: 640px) {
   .isd {
@@ -599,5 +606,14 @@
   }
   .isd__drop {
     padding: 14px 12px;
+  }
+}
+/* A phone held upright: no tiny keys (the Play button still plays the sound). */
+@media (max-width: 640px) and (orientation: portrait) {
+  .isd__keys {
+    display: none;
+  }
+  .isd__turn {
+    display: block;
   }
 }

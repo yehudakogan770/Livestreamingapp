@@ -195,6 +195,8 @@ function KeyStrip({ lo, hi, drums, kitKeys, naming, onKey }: { lo: number; hi: n
   const whites = keys.filter((k) => !BLACK.includes(k % 12));
   const w = 100 / whites.length;
   return (
+    <>
+      <p className="isd__turn">Turn your phone sideways to play the keys.</p>
     <div className="isd__keys" role="group" aria-label="Try the sound">
       {whites.map((k, i) => (
         <button key={k} className="isd__white" style={{ left: `${i * w}%`, width: `${w}%` }} aria-label={noteName(k, naming)} onPointerDown={(e) => (e.preventDefault(), onKey(k))} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onKey(k)}>
@@ -208,6 +210,7 @@ function KeyStrip({ lo, hi, drums, kitKeys, naming, onKey }: { lo: number; hi: n
           return <button key={k} className="isd__black" style={{ left: `${left}%`, width: `${w * 0.6}%` }} aria-label={noteName(k, naming)} onPointerDown={(e) => (e.preventDefault(), onKey(k))} />;
         })}
     </div>
+    </>
   );
 }
 
