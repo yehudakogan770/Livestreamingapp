@@ -23,6 +23,7 @@ import {
 } from '../model';
 import { repairSong } from '../app/song';
 import { migrateVoice, soundDef } from '../audio/bank';
+import { repairDrumSetup } from '../audio/drumParams';
 import type {
   Chord,
   ChordType,
@@ -197,6 +198,8 @@ function repairSff(x: Record<string, unknown>): Partial<Track> {
     }
     if (Object.keys(levels).length) out.drumLevel = levels;
   }
+  const setup = repairDrumSetup(x.drumSetup);
+  if (setup) out.drumSetup = setup;
   return out;
 }
 

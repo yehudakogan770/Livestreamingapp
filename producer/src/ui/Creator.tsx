@@ -59,6 +59,7 @@ import { SoundPicker, soundName, useSoundName } from './SoundPicker';
 import { startRecording, stopAll, usePosition } from './TopBar';
 import { usePhoneUpright, useTouch } from './layout';
 import { useDialog } from './Dialog';
+import { openStepEdit } from './StepEdit';
 import { Keyboard as KeysIcon } from './icons';
 import { KeyBed, KeySizeChoice, OctaveShift, TurnSideways, keysFrom, shiftWhites, useKeyWidth, whitesThatFit, type KeySize } from './Keyboard';
 

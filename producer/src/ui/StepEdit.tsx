@@ -172,8 +172,9 @@ function Editor({ style, section, track }: { style: Style; section: SectionId; t
     if (j < list.length) setPos(list[j]!.start);
   };
 
-  const nudge = (delta: number) => {
+  const nudge = (delta: number, f: Field = field) => {
     if (!cur) return;
+    const field = f;
     const ids = chosen;
     apply((ns) => editNotes(ns, ids, (n) => nudgeField(n, field, delta, b)), `stp-${field}-${cur.id}-${ids.size}`);
     const moved = nudgeField(cur, field, delta, b);
@@ -363,7 +364,7 @@ function Editor({ style, section, track }: { style: Style; section: SectionId; t
   const listRef = useRef<HTMLDivElement>(null);
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
   const wheelAcc = useRef(0);
-  const dial = (e: WheelEvent) => {
+  const dial = (e: WheelEvent, f: Field = field) => {
     e.preventDefault();
     const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
     if (Math.abs(d) >= 50) wheelAcc.current = 0;
@@ -372,15 +373,14 @@ function Editor({ style, section, track }: { style: Style; section: SectionId; t
       if (Math.abs(wheelAcc.current) < 50) return;
       wheelAcc.current = 0;
     }
-    nudge((d < 0 ? 1 : -1) * (e.shiftKey ? 10 : 1));
+    nudge((d < 0 ? 1 : -1) * (e.shiftKey ? 10 : 1), f);
   };
   wheelRef.current = (e: WheelEvent) => {
     const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-field]');
     if (!cell || cell.closest('[data-cur="true"]') === null || !cur) return;
     const f = cell.dataset.field as Field;
     if (f !== field) setFieldCol(f);
-    if (f === field) dial(e);
-    else e.preventDefault();
+    dial(e, f);
   };
   useEffect(() => {
     const el = listRef.current;
@@ -419,7 +419,7 @@ function Editor({ style, section, track }: { style: Style; section: SectionId; t
     const steps = Math.trunc((d.y - e.clientY) / 8);
     if (steps !== d.done) {
       d.moved = true;
-      nudge(steps - d.done);
+      nudge(steps - d.done, d.field);
       d.done = steps;
     }
   };

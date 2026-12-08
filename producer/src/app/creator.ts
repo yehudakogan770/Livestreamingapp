@@ -331,7 +331,7 @@ export function initializeStyle(style: Style): Style {
     sections[id] = { bars: sec.bars, notes: Object.fromEntries(style.tracks.map((t) => [t.id, [] as Note[]])) };
   }
   const tracks = style.tracks.map((t) => {
-    const { highKey: _h, noteLow: _l, noteHigh: _n, rtr: _r, drumLevel: _d, ...rest } = t;
+    const { highKey: _h, noteLow: _l, noteHigh: _n, rtr: _r, drumLevel: _d, drumSetup: _s, ...rest } = t;
     return { ...rest, follow: defaultFollowOf(t.part) };
   });
   return { ...style, sections, tracks, source: { root: 0, type: 'maj7' } };
@@ -358,7 +358,7 @@ export function copyChannel(style: Style, section: SectionId, trackId: string, s
   const notes = assemble(from.notes[srcTrackId] ?? [], sectionTicks(src, from), sectionTicks(style, sec));
   const tracks = style.tracks.map((t) => {
     if (t.id !== trackId) return t;
-    const { highKey: _h, noteLow: _l, noteHigh: _n, rtr: _r, drumLevel: _d, keySounds: _k, ...rest } = t;
+    const { highKey: _h, noteLow: _l, noteHigh: _n, rtr: _r, drumLevel: _d, drumSetup: _s, keySounds: _k, ...rest } = t;
     const sff: Partial<Track> = {};
     if (srcTrack.highKey !== undefined) sff.highKey = srcTrack.highKey;
     if (srcTrack.noteLow !== undefined) sff.noteLow = srcTrack.noteLow;
@@ -366,6 +366,7 @@ export function copyChannel(style: Style, section: SectionId, trackId: string, s
     if (srcTrack.rtr !== undefined) sff.rtr = srcTrack.rtr;
     if (srcTrack.drumLevel !== undefined) sff.drumLevel = { ...srcTrack.drumLevel };
     if (srcTrack.keySounds !== undefined) sff.keySounds = { ...srcTrack.keySounds };
+    if (srcTrack.drumSetup !== undefined) sff.drumSetup = structuredClone(srcTrack.drumSetup);
     return { ...rest, voice: srcTrack.voice, follow: srcTrack.follow, ...sff };
   });
   return { ...style, tracks, sections: { ...style.sections, [section]: { ...sec, notes: { ...sec.notes, [trackId]: notes } } } };

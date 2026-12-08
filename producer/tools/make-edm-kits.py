@@ -213,11 +213,10 @@ def kick(v, rng, **kw):
     # Sub: the sine, clean, with the long decay.
     # The sub's tail: long for an 808, tight for the four-on-the-floor kicks (so the bass line has room:
     # about 350-450 ms to -20 dB).
-    sub = sine * env_hold(t, p['body_hold'] + 0.02, p['sub'] * (1.0 if style == '808' else 0.62))
-    sub = lp(sub, 140)
+    sub = sine * env_hold(t, p['body_hold'] + 0.02, p['sub'] * (1.0 if style == '808' else 0.5))
     # Punch: the sweep driven into saturation, focused on 100-120 Hz.
     drive = p['drive'] * (0.7 + 0.5 * v)
-    body = sine * env_hold(t, p['body_hold'], p['body'])
+    body = sine * env_hold(t, p['body_hold'], p['body'] * (1.0 if style == '808' else 0.8))
     punch = np.tanh(drive * body) / np.tanh(drive)
     punch = peq(punch, 110, p['punch'], 1.0)
     punch = lp(punch, p['tone'] * (0.6 + 0.4 * v))
@@ -225,13 +224,13 @@ def kick(v, rng, **kw):
     cf = p['click_f']
     tick = np.sin(2 * np.pi * cf * t) * np.exp(-t / 0.0012)
     burst = bp(noise(n, rng), cf * 0.5, min(cf * 3, 16000)) * np.exp(-t / 0.0022)
-    click = (0.45 * tick + 0.55 * norm(burst)) * p['click'] * (0.35 + 0.65 * v)
+    click = (0.7 * tick + 0.9 * norm(burst)) * p['click'] * (0.35 + 0.65 * v)
     if style == '909':
         # The 909's noisy attack: a band of noise over the first few milliseconds.
         click += 0.5 * norm(bp(noise(n, rng), 2000, 9000)) * np.exp(-t / 0.006) * (0.4 + 0.6 * v)
     x = 0.75 * sub + 0.7 * punch + click
     # Transient shaping: lift the first few milliseconds.
-    x *= 1 + 0.5 * np.exp(-t / 0.004)
+    x *= 1 + 1.0 * np.exp(-t / 0.006)
     if style == 'distorted':
         # Hardstyle: a hard-clipped, pitched tail ("the kick is the lead").
         tail = np.sin(ph) * env_hold(t, 0.12, 0.18)
@@ -241,7 +240,8 @@ def kick(v, rng, **kw):
         x = np.tanh(1.8 * x) / np.tanh(1.8)
     elif style == 'lofi':
         x = lp(x, 2600)
-    x = sat(x * 1.4, 1.0) / 1.4
+    # Soft clip for weight (mild: a hot clip would hold the tail up and make the kick boom).
+    x = sat(norm(x) * 1.3, 1.0)
     x = hp(x, 24)
     x = peq(x, 300, -3.0, 1.2)
     x = peq(x, max(p['end'], 45), 1.5, 1.0)
@@ -297,10 +297,11 @@ def snare(v, rng, **kw):
         if p['tight'] < 1:
             r = r * np.exp(-np.arange(len(r)) / SR / (0.25 * p['tight']))[:, None]
         x = mix(norm(x), r * p['real_mix'])
-    x = sat(x * p['drive'], 1.0) / p['drive']
+    x = sat(norm(x) * p['drive'], 1.0) / np.tanh(p['drive'])
     x = peq(x, 1500, 1.5, 0.9, fs=SR)
     x = shelf(x, 6000, 1.5, fs=SR)
-    x = compress(x, -14, 4, 0.002, 0.07, fs=SR)
+    # Snap: a fast compressor that lets the first 3 ms through and holds the ring about 4-6 dB down.
+    x = compress(norm(x), -9, 3, 0.003, 0.06, fs=SR)
     if p['room']:
         x = x + p['room'] * (reverb(x, ir(p['space']), 1.0, SR)[: len(x)] - x)
     return trim_tail(fit(x, int(max(p['length'], 0.4) * SR * 1.6)), -60, fade=0.05)

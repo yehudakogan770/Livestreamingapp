@@ -26,7 +26,7 @@ import {
   songNotes,
   songOf,
 } from '../app/song';
-import { download, fileName, renderSongWav, saveSongMidi } from '../app/files';
+import { download, fileName, renderSongStems, renderSongWav, saveSongMidi, stemsFileName } from '../app/files';
 import { exactName, parseChart } from '../theory/chordSpec';
 import { ChordPicker, ownChord } from './ChordPicker';
 import { usePosition, stopAll } from './TopBar';
@@ -407,6 +407,16 @@ function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; 
       >
         Sound file (.wav)
         <span>The whole song with every chord, in high quality (48 kHz, 24-bit).</span>
+      </button>
+      <button
+        role="menuitem"
+        disabled={busy}
+        onClick={run(async () => {
+          download(await renderSongStems(style, song), stemsFileName(style, true), 'application/zip');
+        })}
+      >
+        Each part as its own file (.zip)
+        <span>The full mix plus one sound file a part, lined up, for mixing in other music apps.</span>
       </button>
       <button role="menuitem" disabled={busy} onClick={run(() => saveSongMidi(style, song))}>
         MIDI file (.mid)

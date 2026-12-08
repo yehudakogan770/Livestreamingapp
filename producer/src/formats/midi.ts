@@ -12,8 +12,9 @@
 // Files that count time in SMPTE frames are refused with a clear message.
 
 import { PART_CHANNEL, PPQ, SECTIONS, SECTION_NAMES, newId, noteVelocity, barTicks, sectionTicks } from '../model';
-import type { Note, SectionId, Style, Track } from '../model';
+import type { DrumKeySetup, Note, SectionId, Style, Track } from '../model';
 import type { SoundInfo } from '../audio/types';
+import { drumSetupEvents, readDrumSetup } from './drumNrpn';
 
 /** A sound's best keyboard match: General MIDI program 0–127 and bank MSB/LSB. */
 export type SoundMatch = SoundInfo['match'];
@@ -548,7 +549,7 @@ export function fallbackMatch(track: Track): SoundMatch {
   return track.follow === 'fixed' ? { program: 0, msb: 127, lsb: 0 } : { program: 0, msb: 0, lsb: 0 };
 }
 
-/** Bank select, program, volume, pan and reverb send for a track. */
+/** Bank select, program, volume, pan and reverb send for a track, then a drum part's Drum Setup (XG NRPNs). */
 export function trackSetupEvents(track: Track, channel: number, lookup: SoundLookup, tick = 0): MidiEvent[] {
   const m = lookup(track.voice) ?? fallbackMatch(track);
   return [
@@ -558,6 +559,7 @@ export function trackSetupEvents(track: Track, channel: number, lookup: SoundLoo
     controllerEvent(tick, channel, CC.volume, levelToCc(track.volume)),
     controllerEvent(tick, channel, CC.pan, panToCc(track.pan)),
     controllerEvent(tick, channel, CC.reverb, levelToCc(track.reverb)),
+    ...drumSetupEvents(track, channel, tick),
   ];
 }
 
@@ -572,7 +574,7 @@ export function trackNoteEvents(style: Style, track: Track, spans: SectionSpan[]
     const notes = style.sections[span.id]?.notes[track.id] ?? [];
     for (const n of notes) {
       if (!(n.start >= 0) || n.start >= span.length) continue;
-      // The Drum Setup level of the key is written into the velocity (0: the key is left out).
+      // A key whose Drum Setup level is 0 is left out (other levels are written in the setup).
       const velocity = noteVelocity(track, n.pitch, n.velocity);
       if (velocity === 0) continue;
       const end = Math.min(n.start + Math.max(1, n.length), span.length);
@@ -766,6 +768,9 @@ export interface ImportedTrack {
   drums: boolean;
   /** Notes in model ticks (PPQ 480) from the start of the file, sorted by start. */
   notes: Note[];
+  /** The channel's XG Drum Setup (NRPNs), when it has one. */
+  drumLevel?: Record<string, number>;
+  drumSetup?: Record<string, DrumKeySetup>;
 }
 
 export interface ImportedMidi {
@@ -820,6 +825,7 @@ export function importMidi(bytes: Uint8Array): ImportedMidi {
   }
 
   file.tracks.forEach((events) => {
+    const drumSetups = readDrumSetup(events);
     let trackName = '';
     let instrumentName = '';
     const perChannel = new Map<
@@ -900,7 +906,7 @@ export function importMidi(bytes: Uint8Array): ImportedMidi {
       const base = trackName || instrumentName;
       const name = base ? (used.length > 1 ? `${base} (channel ${channel + 1})` : base) : `Channel ${channel + 1}`;
       const prog = c.program ?? filePrograms.get(channel) ?? { program: 0, msb: 0, lsb: 0 };
-      tracks.push({ name, channel, program: prog.program, msb: prog.msb, lsb: prog.lsb, drums: channel === 9, notes: c.notes });
+      tracks.push({ name, channel, program: prog.program, msb: prog.msb, lsb: prog.lsb, drums: channel === 9, notes: c.notes, ...drumSetups.get(channel) });
     }
   });
 

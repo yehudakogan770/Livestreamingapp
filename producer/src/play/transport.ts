@@ -14,6 +14,7 @@ import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
 import { PPQ, barTicks, newId, noteVelocity, sectionTicks, soundAt, tickSeconds, trackVoices } from '../model';
 import type { NoteHandle, SoundEngine, TrackMix } from '../audio/types';
 import { createEngine } from '../audio/engine';
+import { midiOut } from './midiOut';
 import { keyTone } from '../audio/drumParams';
 import { failedVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
 import { rootInOctave, trackFit } from '../theory/transpose';
@@ -166,7 +167,11 @@ export class Transport {
   async start(): Promise<SoundEngine> {
     if (!this.ctx) {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
-      this.engine = createEngine(this.ctx);
+      this.engine = midiOut.wrapEngine(
+        createEngine(this.ctx),
+        (id) => this.style?.tracks.find((t) => t.id === id),
+        () => this.style?.tempo ?? 120,
+      );
       if (this.style) preloadVoices(trackVoices(this.style.tracks));
     }
     if (this.ctx.state !== 'running') await this.ctx.resume();
@@ -325,6 +330,7 @@ export class Transport {
     const from = Math.max(0, Math.min(total - 1, Math.floor(Number.isFinite(fromBar) ? fromBar : 0)));
     this.songTo = from * bar;
     this.songStart = this.ctx!.currentTime + 0.06 - this.songTo * tickSec;
+    midiOut.started(this.ctx!.currentTime + 0.06);
     this.songCursor = this.firstNoteFrom(this.songTo);
     this.songShownBar = -1;
     this.next = null;
@@ -419,6 +425,7 @@ export class Transport {
     const t0 = this.ctx!.currentTime + 0.06;
     this.countBars = countIn;
     this.passStart = t0 + countIn * barTicks(this.style) * tickSeconds(this.style.tempo);
+    midiOut.started(this.passStart);
     this.scheduledTo = 0;
     this.clickedTo = countIn > 0 ? -countIn * this.beatsPerBar() - 1 : -1;
     this.state = countIn > 0 ? 'counting' : 'playing';
@@ -430,6 +437,7 @@ export class Transport {
   }
 
   stop() {
+    midiOut.stopped();
     this.startToken++;
     this.endFade();
     this.loadingSounds = false;

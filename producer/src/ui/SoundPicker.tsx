@@ -10,6 +10,7 @@ import type { SoundCategory, SoundInfo } from '../audio/types';
 import { transport } from '../play/transport';
 import { isMissingUserSound } from '../audio/userBank';
 import { Dialog } from './Dialog';
+import { KeyboardVoicesDialog } from './KeyboardVoices';
 import * as I from './icons';
 import { useCompactParts } from './layout';
 
@@ -204,6 +205,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   const [favorites, setFavorites] = useState<string[]>(loadFavorites);
   const [tab, setTab] = useState<VoiceTab>(current ? voiceTab(current) : drums ? 'Perc & Drum' : 'Piano');
   const [q, setQ] = useState('');
+  const [onKeyboard, setOnKeyboard] = useState(false);
   // A phone, or any screen held on its side: pages of voices, turned with ◄ ►.
   const paged = useCompactParts();
   const grid = useRef<HTMLDivElement>(null);
@@ -244,10 +246,21 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
 
   return (
     <Dialog label="Voice selection" onClose={onClose} className="dialog voices">
+      {onKeyboard && (
+        <KeyboardVoicesDialog
+          current={value}
+          onClose={() => setOnKeyboard(false)}
+          onPick={(id) => {
+            onPick(id);
+            setOnKeyboard(false);
+            onClose();
+          }}
+        />
+      )}
       <div className="voices__head">
         <h2>Voice Selection</h2>
         <span className="voices__now" title="The part's voice">
-          {current?.name ?? 'None'}
+          {current?.name ?? (value ? soundName(value) : 'None')}
         </span>
         <button className="voices__close" aria-label="Close" title="Close" onClick={onClose}>
           <I.Close />
@@ -272,6 +285,9 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
         ))}
       </div>
       <div className="voices__tools">
+        <button className="btn voices__kbd" title="Voices you bought for your keyboard, played through it over MIDI" onClick={() => setOnKeyboard(true)}>
+          On my keyboard
+        </button>
         <input className="input voices__search" type="search" placeholder="Search voices" aria-label="Search voices" value={q} onChange={(e) => setQ(e.target.value)} />
         {paged && (
           <div className="voices__pager arrows" role="group" aria-label="Page">

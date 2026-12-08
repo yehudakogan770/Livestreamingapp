@@ -4,6 +4,8 @@
 
 import { OfflineSoundsDialog } from './OfflineSounds';
 import { ImportSounds } from './ImportSounds';
+import { MidiOutSettings } from './MidiOutSettings';
+import { KeyboardVoicesDialog } from './KeyboardVoices';
 import { isDesktop } from '../app/platform';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
@@ -359,6 +361,7 @@ export function TopBar() {
   const [more, setMore] = useState(false);
   const [offline, setOffline] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [voices, setVoices] = useState(false);
   const exportBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const width = useWidth(bar);
@@ -464,6 +467,16 @@ export function TopBar() {
       >
         Import purchased sounds and styles
       </button>
+      <MidiOutSettings />
+      <button
+        className="btn"
+        onClick={() => {
+          setMore(false);
+          setVoices(true);
+        }}
+      >
+        Voices on my keyboard
+      </button>
       <button className="btn btn--ghost" onClick={() => setMore(false)}>
         Done
       </button>
@@ -473,6 +486,7 @@ export function TopBar() {
     <>
       {offline && <OfflineSoundsDialog onClose={() => setOffline(false)} />}
       {importing && <ImportSounds onClose={() => setImporting(false)} />}
+      {voices && <KeyboardVoicesDialog onClose={() => setVoices(false)} />}
     </>
   );
 

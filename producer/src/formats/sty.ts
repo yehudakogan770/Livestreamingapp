@@ -16,7 +16,8 @@
 //     tick 0   marker "SInt" (start of the setup section)
 //     tick 0   tempo, time signature
 //     tick 0   per part channel 9–16: bank select MSB (CC0) and LSB (CC32),
-//              program change, volume (CC7), pan (CC10), reverb send (CC91)
+//              program change, volume (CC7), pan (CC10), reverb send (CC91),
+//              then a drum part's Drum Setup as XG NRPNs (formats/drumNrpn.ts)
 //     bar 2    marker with the first section's name, then its notes
 //     …        a marker at the start of every further section, then its notes
 //     end      end-of-track at the end of the last section
@@ -113,6 +114,7 @@ import {
   writeMidi,
 } from './midi';
 import type { MidiEvent, SoundLookup, SoundMatch } from './midi';
+import { readDrumSetup } from './drumNrpn';
 import { BASS_HIGH, BASS_LOW, DEFAULT_HIGH_KEY } from '../theory/transpose';
 
 /** Ticks a quarter note in Yamaha style files. */
@@ -512,6 +514,9 @@ export function readSty(bytes: Uint8Array, options: ReadStyOptions = {}): StyImp
     setup.set(e.channel, s);
   }
 
+  // Drum Setup (XG NRPNs) in the setup, per channel.
+  const drumSetups = readDrumSetup(events, firstSection);
+
   // Notes per section, per part.
   const sectionNotes = new Map<SectionId, { bars: number; notes: Map<PartId, Note[]> }>();
   const partsUsed = new Set<PartId>();
@@ -602,13 +607,15 @@ export function readSty(bytes: Uint8Array, options: ReadStyOptions = {}): StyImp
     const match: SoundMatch = { program: s?.program ?? 0, msb: s?.msb ?? 0, lsb: s?.lsb ?? 0 };
     voices[part] = match;
     const rules = firstRules.get(part);
+    const follow = rules && !rules.sff2 ? rulesToFollow(rules.ntr, rules.ntt) : defaultFollow(part);
     tracks.push({
       id: newId('t'),
       part,
       name: PART_NAMES[part],
       voice: options.voiceFor?.(match, part) ?? '',
-      follow: rules && !rules.sff2 ? rulesToFollow(rules.ntr, rules.ntt) : defaultFollow(part),
+      follow,
       ...(rules && !rules.sff2 ? sffOf(rules) : {}),
+      ...(follow === 'fixed' ? drumSetups.get(PART_CHANNEL[part]) : undefined),
       volume: s?.volume !== undefined ? Math.round((s.volume / 127) * 100) / 100 : 0.8,
       pan: s?.pan !== undefined ? ccToPan(s.pan) : 0,
       reverb: s?.reverb !== undefined ? Math.round((s.reverb / 127) * 100) / 100 : 0.2,
