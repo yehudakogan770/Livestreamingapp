@@ -446,10 +446,17 @@ Work branch `claude/lumora-live-updates`, shipped by pushing HEAD to
   not on a computer"; "it has to work on phones, tablets and computers";
   "make it look like the Style Creator on the PSR-SX720"): phone/tablet
   layout, Drum kit, Mix, Song mode, Keyboard screen (Style Creator), sign-in
-  and sync (owner must run `supabase/update-13-producer.sql`). A one-click/tap
+  and sync (database update 13). A one-click/tap
   drum-removal fix shipped first on its own. In progress: recorded sounds
   (MuseScore General soundfont, MIT) replacing every synthesized sound, and an
   EDM pack; lossless masters kept for a later "export to the keyboard".
+- Database updates are now automatic (owner: "Yes, make it automatic"):
+  `.github/workflows/db-updates.yml` runs on the release branch when an
+  `supabase/update-*.sql` changes (or by hand from the Actions tab), applies
+  each new update once in its own transaction, and records it in
+  `lumora_admin.applied_updates`. First run marks 1–9 as done and applies
+  10–13 (checked locally: re-running 10–13 keeps all data and every
+  `supabase/test` passes). Needs the `SUPABASE_DB_URL` secret.
 
 ---
 
