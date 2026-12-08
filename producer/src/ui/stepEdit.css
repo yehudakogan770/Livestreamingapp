@@ -132,7 +132,7 @@
 .stp__head,
 .stp__row {
   display: grid;
-  grid-template-columns: 18px 46px 40px 46px 64px minmax(92px, 1.6fr) 52px 60px minmax(0, 1fr);
+  grid-template-columns: 18px 46px 40px 46px 64px 132px 52px 60px minmax(0, 1fr);
   align-items: center;
 }
 .stp__head {
@@ -308,8 +308,22 @@
 }
 .stp__lens {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 4px;
+}
+.stp__lens > .stp__btn:nth-child(7),
+.stp__lens > .stp__btn:nth-child(8),
+.stp__steplen {
+  grid-column: span 2;
+}
+.stp__steplen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--psr-green);
+  font-weight: 600;
 }
 .stp__lens .stp__btn {
   padding: 0 4px;
@@ -438,4 +452,15 @@
 }
 .stp[data-compact='true'] .stp__keys {
   height: 84px;
+}
+
+/* Step edit wants rows: the parts above give it room (they scroll). */
+.work:not(.work--compact):has(.stp) {
+  grid-template-rows: auto minmax(88px, 24%) minmax(0, 1fr);
+}
+.stp[data-touch='true'] .stp__hint {
+  display: none;
+}
+.stp[data-touch='true'] .stp__panel {
+  width: 320px;
 }

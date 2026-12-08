@@ -6,7 +6,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Track } from '../model';
-import { DRUM_PARAM, DRUM_PARAMS, clampParam, drumValue, editedKeys, parseDrumValue, showDrumValue, type DrumPage, type DrumParamId } from '../audio/drumParams';
+import { noteVelocity, soundAt } from '../model';
+import { DRUM_PARAM, DRUM_PARAMS, clampParam, drumValue, editedKeys, keyTone, parseDrumValue, showDrumValue, type DrumPage, type DrumParamId } from '../audio/drumParams';
+import { transport } from '../play/transport';
 import { copyKey, hasCopiedKey, pasteKey, resetAllKeys, resetKey, setDrumValue } from '../app/drumSetup';
 import './drumSetup.css';
 
@@ -19,6 +21,20 @@ export const DRUM_PAGES: readonly [DrumPage, string][] = [
 /** What the window says about the values the keyboard doesn't get. */
 export const DRUM_FINE_PRINT =
   'Saved styles carry these settings to the keyboard as XG Drum Setup, except Alternate Group and Rcv Note Off, which Lumora plays. Chorus and DSP Depth reach the keyboard’s effects when the part’s Chorus and DSP are on.';
+
+/**
+ * Hear key `key` of `track` as it is set up (its sound and Drum Setup), on
+ * the track's channel. Never recorded, even while recording.
+ */
+export async function auditionDrum(track: Track, key: number) {
+  const engine = await transport.start();
+  const sound = soundAt(track, key);
+  const velocity = noteVelocity(track, key, 100);
+  if (!velocity) return;
+  // The kit's samples load on first use (from the device after that): wait for them, a little.
+  await Promise.race([engine.ready([sound.voice]), new Promise((r) => setTimeout(r, 4000))]);
+  engine.play(track.id, sound.voice, sound.pitch, velocity, engine.ctx.currentTime + 0.01, 0.6, keyTone(track, key));
+}
 
 /** Pixels of drag for one step. */
 const DRAG_STEP = 5;

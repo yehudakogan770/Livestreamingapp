@@ -809,10 +809,6 @@ function StepPanel({
         </button>
         <output className="stp__ppos">{atEnd ? 'End' : pos}</output>
       </div>
-      <div className="stp__param stp__param--steps">
-        <span className="stp__plabel">Step</span>
-        <output className="stp__pval">{formatGate(stepLen)}</output>
-      </div>
       <div className="stp__lens" role="radiogroup" aria-label="Step length">
         {STEP_LENGTHS.map((s) => (
           <button key={s.id} className="stp__btn" role="radio" aria-checked={opts.base === s.id} onClick={() => set({ base: s.id })}>
@@ -825,6 +821,9 @@ function StepPanel({
         <button className="stp__btn" aria-pressed={opts.triplet} onClick={() => set({ triplet: !opts.triplet })}>
           Triplet
         </button>
+        <output className="stp__steplen" title="The step, in clocks">
+          {formatGate(stepLen)}
+        </output>
       </div>
       <Cycle
         label="Velocity"
@@ -837,8 +836,8 @@ function StepPanel({
       <div className="stp__acts">{actions}</div>
       <p className="stp__hint">
         {rec
-          ? 'Play a note or a chord: computer keys A–K (Z / X octave), the keys on the screen, or a keyboard plugged in.'
-          : 'Turn on Step Rec, then play notes to enter them one step at a time.'}
+          ? 'Play a note or chord: keys A–K (Z / X: octave), the keys below or a USB keyboard.'
+          : 'Turn on Step Rec, then play notes to enter them step by step.'}
       </p>
     </div>
   );

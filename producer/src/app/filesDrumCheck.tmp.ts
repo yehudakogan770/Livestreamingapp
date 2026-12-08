@@ -1,0 +1,605 @@
+// Saving out and opening files: the style for a Yamaha keyboard (.sty), a
+// MIDI file for other apps, the sound itself (.wav), and Lumora Producer's own
+// project file (.lumbeat), which keeps everything.
+
+import type { SectionId, SongPart, Style, Track } from '../model';
+import { PARTS, SECTIONS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
+import type { SoundEngine } from '../audio/types';
+import { isUserSoundId } from '../audio/userBank';
+import { SOUNDS, soundDef } from '../audio/bank';
+import { createEngine, noteRing } from '../audio/engine';
+import { keyTone, toneRing } from '../audio/drumParams';
+import { parseKeyboardVoice } from '../audio/keyboardVoice';
+import { styleToSty, readSty } from '../formats/sty';
+import { styleToMidi, importMidi, notesToMidi, type SoundMatch, type TimedNote } from '../formats/midi';
+import { songMarkers, songNotes, songOf, songTicks } from './song';
+import { encodeWav } from '../formats/wav';
+import { zipBlob, zipEntry, type ZipEntry } from './zip';
+import { writeProject, readProject, PROJECT_EXTENSION } from '../formats/project';
+import { defaultTracks } from '../store/state';
+import { failedVoices, SoundsMissingError } from '../audio/needed';
+import { sectionName } from '../ui/sectionNames';
+
+/** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
+export const soundMatch = (id: string): SoundMatch | undefined => {
+  const kv = parseKeyboardVoice(id);
+  return kv ? { program: kv.program, msb: kv.msb, lsb: kv.lsb } : soundDef(id)?.match;
+};
+const lookup = soundMatch;
+
+/** The file name for `style` with `ext` (letters, digits, spaces, dashes). */
+export function fileName(style: Style, ext: string): string {
+  const base = style.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'Lumora style';
+  return `${base}${ext}`;
+}
+
+export function download(bytes: Uint8Array | Blob, name: string, type = 'application/octet-stream') {
+  const blob = bytes instanceof Blob ? bytes : new Blob([bytes as BlobPart], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export function saveSty(style: Style) {
+  download(styleToSty(style, lookup), fileName(style, '.sty'), 'audio/midi');
+}
+
+export function saveMidi(style: Style, sections: readonly SectionId[] | 'all') {
+  download(styleToMidi(style, sections, lookup, { channels: 'gm' }), fileName(style, '.mid'), 'audio/midi');
+}
+
+export function saveProject(style: Style) {
+  download(writeProject(style), fileName(style, PROJECT_EXTENSION), 'application/json');
+}
+
+/**
+ * `sections` one after another (each Main `times` times) as notes laid out in
+ * time, as written over the source chord. A note is cut at its section's end
+ * and one starting after it is left out (left over after Bars was lowered or
+ * the time signature changed), as the .sty and MIDI files do.
+ */
+export function sectionNotes(style: Style, sections: readonly SectionId[], times = 1): { notes: TimedNote[]; length: number } {
+  const order: SectionId[] = [];
+  for (const s of sections) for (let i = 0; i < (s.startsWith('main') ? times : 1); i++) order.push(s);
+  const notes: TimedNote[] = [];
+  let at = 0;
+  for (const id of order) {
+    const sec = style.sections[id];
+    if (!sec) continue;
+    const len = sectionTicks(style, sec);
+    for (const t of style.tracks)
+      for (const n of sec.notes[t.id] ?? []) {
+        if (!(n.start >= 0) || n.start >= len) continue;
+        const velocity = noteVelocity(t, n.pitch, n.velocity);
+        const length = Math.min(Math.max(1, n.length), len - n.start);
+        if (velocity > 0) notes.push({ track: t.id, pitch: n.pitch, velocity, start: at + n.start, length });
+      }
+    at += len;
+  }
+  return { notes, length: at };
+}
+
+/** Where making a sound file stands: loading the sounds, then drawing it (`done` 0–1). */
+export interface RenderProgress {
+  phase: 'loading' | 'rendering';
+  done: number;
+}
+
+export interface RenderOptions {
+  onProgress?: (p: RenderProgress) => void;
+  /** Cancel: the promise rejects with an AbortError and nothing is saved. */
+  signal?: AbortSignal;
+}
+
+/**
+ * The sound of `sections` one after another (as written, over the source
+ * chord), drawn without playing it (faster than real time), as a WAV file.
+ */
+export async function renderWav(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
+  const { notes, length } = sectionNotes(style, sections, times);
+  return renderNotes(style, notes, length, opts, 'Sound file');
+}
+
+/** The whole song (Song mode), every bar in its chord, as a WAV file (48 kHz, 24-bit). */
+export async function renderSongWav(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
+  return renderNotes(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound file');
+}
+
+/**
+ * Each part of `sections` (as renderWav plays them) as its own WAV file, plus
+ * the full mix, in one .zip. Every file has the same length and starts at the
+ * same moment, so they line up when dropped into any music app.
+ */
+export async function renderStems(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
+  const { notes, length } = sectionNotes(style, sections, times);
+  return renderStemsZip(style, notes, length, opts, 'Sound files');
+}
+
+/** Each part of the whole song as its own WAV file, plus the full mix, in one .zip (see renderStems). */
+export async function renderSongStems(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
+  return renderStemsZip(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound files');
+}
+
+/** The file name for the parts' .zip of `style` (song: the whole song's). */
+export function stemsFileName(style: Style, song = false): string {
+  return fileName(style, song ? ' (song parts).zip' : ' (parts).zip');
+}
+
+/** One part's own file: the track and its notes. */
+export interface Stem {
+  track: string;
+  /** The file's name without ".wav": the part's number and name ("3 Bass"). */
+  name: string;
+  notes: TimedNote[];
+}
+
+/**
+ * The parts heard in the mix that have notes, in the keyboard's order (Rhythm
+ * 1 … Phrase 2): muted tracks and, with a track soloed, the others are left
+ * out, as they are from the mix. A second track on the same part gets its own
+ * file, named after the track.
+ */
+export function stemsOf(style: Style, notes: readonly TimedNote[]): Stem[] {
+  const solo = style.tracks.some((t) => t.solo);
+  const byTrack = new Map<string, TimedNote[]>();
+  for (const n of notes) {
+    if (n.velocity <= 0) continue;
+    let list = byTrack.get(n.track);
+    if (!list) byTrack.set(n.track, (list = []));
+    list.push(n);
+  }
+  const heard = style.tracks.filter((t) => !t.mute && !(solo && !t.solo) && byTrack.get(t.id)?.length);
+  heard.sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
+  const taken = new Set<string>();
+  return heard.map((t) => {
+    const number = PARTS.indexOf(t.part) + 1;
+    let name = `${number} ${PART_NAMES[t.part]}`;
+    if (taken.has(name)) {
+      const own = t.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || PART_NAMES[t.part];
+      let i = 2;
+      name = `${number} ${own}`;
+      while (taken.has(name)) name = `${number} ${own} ${i++}`;
+    }
+    taken.add(name);
+    return { track: t.id, name, notes: byTrack.get(t.id)! };
+  });
+}
+
+// ---- The sound file being made (shown with its progress and Cancel, RenderProgress.tsx) ----
+
+export interface RenderJob {
+  label: string;
+  progress: RenderProgress;
+  cancel: () => void;
+}
+let job: RenderJob | null = null;
+const jobListeners = new Set<() => void>();
+function setJob(j: RenderJob | null) {
+  job = j;
+  for (const l of jobListeners) l();
+}
+/** The sound file being made now (null: none). */
+export function renderJob(): RenderJob | null {
+  return job;
+}
+export function onRenderJob(l: () => void): () => void {
+  jobListeners.add(l);
+  return () => jobListeners.delete(l);
+}
+
+function abortError(): Error {
+  const e = new Error('Making the sound file was canceled.');
+  e.name = 'AbortError';
+  return e;
+}
+
+/** The whole song as one MIDI file (General MIDI channels, chords applied, a marker at each part). */
+export function songMidi(style: Style, song: readonly SongPart[] = songOf(style)): Uint8Array {
+  const markers = songMarkers(style, song).map((m) => ({ tick: m.tick, text: sectionName(m.section) }));
+  return notesToMidi(style, songNotes(style, song), markers, songTicks(style, song), lookup, { channels: 'gm' });
+}
+
+export function saveSongMidi(style: Style, song: readonly SongPart[] = songOf(style)) {
+  download(songMidi(style, song), fileName(style, ' (song).mid'), 'audio/midi');
+}
+
+/**
+ * Run `work` as the sound file being made: shown with its progress and
+ * Cancel (RenderProgress.tsx), canceled by either Cancel or `opts.signal`.
+ */
+async function asJob<T>(label: string, opts: RenderOptions, work: (report: (p: RenderProgress) => void, signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ctl = new AbortController();
+  const outer = opts.signal;
+  const onOuter = () => ctl.abort();
+  if (outer?.aborted) ctl.abort();
+  outer?.addEventListener('abort', onOuter);
+  const cancel = () => ctl.abort();
+  const report = (p: RenderProgress) => {
+    opts.onProgress?.(p);
+    if (job?.cancel === cancel) setJob({ ...job, progress: p });
+  };
+  setJob({ label, progress: { phase: 'loading', done: 0 }, cancel });
+  try {
+    return await work(report, ctl.signal);
+  } finally {
+    outer?.removeEventListener('abort', onOuter);
+    if (job?.cancel === cancel) setJob(null);
+  }
+}
+
+function wavOf(buf: AudioBuffer): Uint8Array {
+  return encodeWav([buf.getChannelData(0), buf.getChannelData(1)], RENDER_RATE, 24);
+}
+
+/**
+ * Notes laid out in time, drawn offline with the style's mix (muted and
+ * unsoloed tracks left out), plus a short tail for the reverb, as a WAV file
+ * (48 kHz, 24-bit). `length` is in ticks.
+ */
+async function renderNotes(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string): Promise<Blob> {
+  const buf = await asJob(label, opts, (onProgress, signal) => renderBuffer(style, notes, length, { onProgress, signal }));
+  return new Blob([wavOf(buf) as BlobPart], { type: 'audio/wav' });
+}
+
+/** Below this peak a part's file counts as silent and is left out (about −100 dBFS). */
+const SILENT_PEAK = 1e-5;
+
+function peakOf(buf: AudioBuffer): number {
+  let peak = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i++) {
+      const v = Math.abs(d[i]!);
+      if (v > peak) peak = v;
+    }
+  }
+  return peak;
+}
+
+/**
+ * The full mix and each part (stemsOf) as WAV files in a .zip. Each part is
+ * drawn on its own through the same mix (its volume, pan, effects and its
+ * share of the reverb, then the master chain), over the same length.
+ */
+async function renderStemsZip(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string): Promise<Blob> {
+  const stems = stemsOf(style, notes);
+  return asJob(label, opts, async (report, signal) => {
+    const runs: { name: string; notes: readonly TimedNote[] }[] = [{ name: 'Full mix', notes }, ...stems];
+    const entries: ZipEntry[] = [];
+    for (let i = 0; i < runs.length; i++) {
+      const run = runs[i]!;
+      const buf = await renderBuffer(style, run.notes, length, {
+        signal,
+        // Loading (only the first time: the sounds are in after that), then the share of each file.
+        onProgress: (p) => report(p.phase === 'loading' && i === 0 ? p : { phase: 'rendering', done: (i + (p.phase === 'loading' ? 0 : p.done)) / runs.length }),
+      });
+      if (i > 0 && peakOf(buf) < SILENT_PEAK) continue;
+      entries.push(zipEntry(`${run.name}.wav`, wavOf(buf)));
+    }
+    if (signal.aborted) throw abortError();
+    report({ phase: 'rendering', done: 1 });
+    return zipBlob(entries);
+  });
+}
+
+const RENDER_RATE = 48000;
+/** Seconds of silence before the first note, and of reverb after the last bar. */
+const LEAD = 0.05;
+const TAIL = 2.5;
+/** The browser draws sound in blocks of this many frames. */
+const QUANTUM = 128;
+
+/** A stretch of the file drawn on its own: frames [from, to) drawn, [keep, to) kept (the rest lets the sound settle). */
+export interface RenderPiece {
+  from: number;
+  keep: number;
+  to: number;
+}
+
+/** When a note can still be heard, at the latest: the sound's own tail, then the reverb's. */
+export interface NoteSpan {
+  /** Seconds into the file the note starts. */
+  at: number;
+  /** Seconds into the file after which it (and its reverb) is surely silent. */
+  until: number;
+}
+
+/** Seconds drawn before a piece's first kept frame at least, for the master limiter to settle. */
+const SETTLE = 2;
+/** Longest a drum hit rings (the longest drum sample is about 9.2 s; most are under a second), and a note after its key is let go. */
+const DRUM_RING = 10;
+const RELEASE_RING = 2;
+/** Longest reverb tail (the shared reverb is 2.5 s, a kit's room under 1 s). */
+const REVERB_RING = 3;
+
+/**
+ * How a file of `frames` frames is split into `count` pieces drawn at once
+ * (each in its own context, on its own thread): each kept stretch starts on a
+ * block boundary, and each piece starts early enough to include every note
+ * that can still be heard (or still rings in the reverb) where its kept
+ * stretch begins, so the pieces join with no seam.
+ */
+export function renderPieces(frames: number, rate: number, spans: readonly NoteSpan[], count: number): RenderPiece[] {
+  const n = Math.max(1, Math.min(Math.floor(count), Math.floor(frames / (QUANTUM * 8)) || 1));
+  if (n <= 1) return [{ from: 0, keep: 0, to: frames }];
+  // Sorted by start: the first note found still heard at a boundary is the earliest.
+  const sorted = [...spans].sort((a, b) => a.at - b.at);
+  const bounds: number[] = [0];
+  for (let i = 1; i < n; i++) bounds.push(Math.round((i * frames) / n / QUANTUM) * QUANTUM);
+  bounds.push(frames);
+  const pieces: RenderPiece[] = [];
+  for (let i = 0; i < n; i++) {
+    const keep = bounds[i]!;
+    const to = bounds[i + 1]!;
+    // Back far enough for the limiter to settle, and to the start of every note still heard at the boundary.
+    const edge = keep / rate;
+    let from = edge - SETTLE;
+    for (const s of sorted) {
+      if (s.at >= from) break;
+      if (s.until > edge) from = s.at;
+    }
+    const start = Math.max(0, Math.floor((from * rate) / QUANTUM) * QUANTUM);
+    pieces.push({ from: Math.min(start, keep), keep, to });
+  }
+  return pieces;
+}
+
+/** How many pieces to draw at once: one per spare processor core (up to 6), each at least 20 s long. */
+function pieceCount(seconds: number): number {
+  const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 2;
+  const spare = Math.max(1, Math.min(6, cores - 1));
+  return Math.max(1, Math.min(spare, Math.floor(seconds / 20)));
+}
+
+/**
+ * The rendered sound itself (exported for checks of the sound in a browser).
+ * Every sound must load first: with one missing (no internet, never kept on
+ * this device) it throws SoundsMissingError instead of drawing silence.
+ *
+ * A long piece is drawn as several pieces at once, each on its own audio
+ * thread (renderPieces), and joined: the same sound, several times faster.
+ */
+export async function renderBuffer(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions = {}): Promise<AudioBuffer> {
+  const { onProgress, signal } = opts;
+  const rate = RENDER_RATE;
+  const tickSec = tickSeconds(style.tempo);
+  // Every sound (the drum keys' own sounds too) is loaded first: a sound not in yet plays nothing.
+  onProgress?.({ phase: 'loading', done: 0 });
+  const seconds = LEAD + length * tickSec + TAIL;
+  const frames = Math.ceil(seconds * rate);
+  const used = new Set(notes.map((n) => n.track));
+  const voices = trackVoices(style.tracks.filter((t) => used.has(t.id) && !t.mute));
+  await createEngine(new OfflineAudioContext(2, QUANTUM, rate)).ready(voices);
+  if (signal?.aborted) throw abortError();
+  // Never a silent (or partly silent) file: say what is needed instead.
+  const missing = failedVoices(voices);
+  if (missing.length) throw new SoundsMissingError(missing);
+  onProgress?.({ phase: 'rendering', done: 0 });
+
+  const sorted = [...notes].sort((a, b) => a.start - b.start);
+  const tracks = new Map(style.tracks.map((t) => [t.id, t]));
+  // How long each drum hit rings (its sample's length), worked out once per key and strength.
+  const rings = new Map<string, number>();
+  const probe = new OfflineAudioContext(1, QUANTUM, rate);
+  const spans: NoteSpan[] = sorted.map((n) => {
+    const at = LEAD + n.start * tickSec;
+    const t = tracks.get(n.track);
+    const sound = t ? soundAt(t, n.pitch) : null;
+    if (!sound || !soundDef(sound.voice)?.drums) return { at, until: at + n.length * tickSec + RELEASE_RING + REVERB_RING };
+    const key = `${sound.voice} ${sound.pitch} ${n.velocity}`;
+    let ring = rings.get(key);
+    if (ring === undefined) rings.set(key, (ring = Math.min(DRUM_RING, (noteRing(probe, sound.voice, sound.pitch, n.velocity) ?? DRUM_RING) + 0.05)));
+    // Drum Setup: a key pitched down rings longer (its echo, the DSP, rings on too: counted with the reverb's tail).
+    const tone = t ? keyTone(t, n.pitch) : undefined;
+    return { at, until: at + toneRing(tone, ring) + REVERB_RING + (tone?.variation ? 2 : 0) };
+  });
+  const pieces = typeof OfflineAudioContext.prototype.suspend === 'function' ? renderPieces(frames, rate, spans, pieceCount(seconds)) : [{ from: 0, keep: 0, to: frames }];
+  const done = pieces.map(() => 0);
+  const report = () => onProgress?.({ phase: 'rendering', done: done.reduce((s, d, i) => s + d * (pieces[i]!.to - pieces[i]!.keep), 0) / frames });
+  const bufs = await Promise.all(
+    pieces.map((p, i) => {
+      const first = sorted.findIndex((n) => LEAD + n.start * tickSec >= p.from / rate);
+      const last = sorted.findIndex((n) => LEAD + n.start * tickSec >= p.to / rate);
+      const mine = first < 0 ? [] : sorted.slice(first, last < 0 ? sorted.length : last);
+      return renderPiece(style, mine, p, signal, (d) => {
+        done[i] = d;
+        report();
+      });
+    }),
+  );
+  if (signal?.aborted) throw abortError();
+  onProgress?.({ phase: 'rendering', done: 1 });
+  if (bufs.length === 1) return bufs[0]!;
+  const out = new AudioBuffer({ numberOfChannels: 2, length: frames, sampleRate: rate });
+  pieces.forEach((p, i) => {
+    for (let c = 0; c < 2; c++) out.copyToChannel(bufs[i]!.getChannelData(c).subarray(p.keep - p.from, p.to - p.from), c, p.keep);
+  });
+  return out;
+}
+
+/**
+ * Draw one piece of the file: frames [from, to) of it, with `notes` (sorted,
+ * those starting in it) in place. `onDone` is told how far it is (0–1).
+ */
+async function renderPiece(style: Style, notes: readonly TimedNote[], piece: RenderPiece, signal: AbortSignal | undefined, onDone: (d: number) => void): Promise<AudioBuffer> {
+  const rate = RENDER_RATE;
+  const tickSec = tickSeconds(style.tempo);
+  const offset = piece.from / rate;
+  const lead = LEAD - offset;
+  const seconds = (piece.to - piece.from) / rate;
+  const ctx = new OfflineAudioContext(2, piece.to - piece.from, rate);
+  const engine = createEngine(ctx, undefined, { origin: offset });
+  if (typeof ctx.suspend !== 'function') {
+    playNotes(engine, style, notes, lead);
+    return ctx.startRendering();
+  }
+  // Drawn a step at a time: the browser stops (suspend) at the end of each
+  // step, which tells how far it is, lets Cancel stop it there, and is when
+  // the next step's notes are put in. Only the notes about to sound are in
+  // the audio graph at once (a scheduled note costs time on every block
+  // even before it starts), which keeps drawing fast however long the song.
+  let next = 0;
+  let mixed = false;
+  const schedule = (until: number) => {
+    const from = next;
+    while (next < notes.length && lead + notes[next]!.start * tickSec < until) next++;
+    playNotes(engine, style, notes.slice(from, next), lead, !mixed);
+    mixed = true;
+  };
+  // Steps of about a 200th of the piece (a quarter second at least), on the browser's 128-frame blocks.
+  const quantum = QUANTUM / rate;
+  const step = Math.max(1, Math.round(Math.max(0.25, seconds / 200) / quantum)) * quantum;
+  let rejectCancel: (e: Error) => void = () => undefined;
+  const canceled = new Promise<never>((_, reject) => (rejectCancel = reject));
+  canceled.catch(() => undefined);
+  const pause = (at: number) => {
+    if (at >= seconds - quantum) return;
+    ctx
+      .suspend(at)
+      .then(() => {
+        if (signal?.aborted) {
+          // Left suspended: it stops drawing and is let go.
+          rejectCancel(abortError());
+          return;
+        }
+        onDone(at / seconds);
+        schedule(at + 2 * step);
+        pause(at + step);
+        return ctx.resume();
+      })
+      .catch(() => undefined);
+  };
+  if (signal?.aborted) throw abortError();
+  schedule(2 * step);
+  pause(step);
+  const buf = await Promise.race([ctx.startRendering(), canceled]);
+  onDone(1);
+  return buf;
+}
+
+/**
+ * Schedule `notes` on `engine` with the style's mix (muted and unsoloed tracks
+ * left out, each drum key with its own sound), `lead` seconds in.
+ */
+export function playNotes(engine: SoundEngine, style: Style, notes: readonly TimedNote[], lead: number, mix = true) {
+  const tickSec = tickSeconds(style.tempo);
+  const solo = style.tracks.some((t) => t.solo);
+  const tracks = new Map(style.tracks.map((t) => [t.id, t]));
+  if (mix) for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo) });
+  for (const n of notes) {
+    const t = tracks.get(n.track);
+    if (!t || t.mute || (solo && !t.solo)) continue;
+    const sound = soundAt(t, n.pitch);
+    engine.play(t.id, sound.voice, sound.pitch, n.velocity, lead + n.start * tickSec, Math.max(0.02, n.length * tickSec), keyTone(t, n.pitch));
+  }
+}
+
+/** The sound of the bank closest to a keyboard voice (General MIDI program), for files from elsewhere. */
+export function soundFor(match: SoundMatch, drums: boolean): string {
+  // Built-in sounds only: a file from elsewhere opens the same on every device.
+  const same = SOUNDS.filter((s) => s.drums === drums && !isUserSoundId(s.id));
+  const exact = same.find((s) => s.match.program === match.program && s.match.msb === match.msb);
+  if (exact) return exact.id;
+  // Nearest program in the same family of eight (General MIDI groups instruments by eights).
+  const family = same.filter((s) => Math.floor(s.match.program / 8) === Math.floor(match.program / 8));
+  return (family[0] ?? same[0] ?? SOUNDS[0])!.id;
+}
+
+export interface Opened {
+  style: Style;
+  /** Things worth knowing about how it was read. */
+  notes: string[];
+}
+
+/** Open a file from elsewhere: a .lumbeat project, a Yamaha style or a MIDI file. */
+export async function openFile(file: File): Promise<Opened> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const lower = file.name.toLowerCase();
+  const name = file.name.replace(/\.[^.]+$/, '');
+  if (lower.endsWith(PROJECT_EXTENSION) || lower.endsWith('.json')) {
+    const style = readProject(bytes);
+    if (!style) throw new Error('This file is not a Lumora Producer project, or it is damaged.');
+    // A copy: opening the same file twice never overwrites the first.
+    return { style: { ...style, id: newId('s'), updated: Date.now() }, notes: [] };
+  }
+  if (/\.(sty|prs|bcs|sst|fps|pst|pcs)$/.test(lower)) {
+    const res = readSty(bytes, { voiceFor: (m, part) => soundFor(m, part.startsWith('rhythm')) });
+    const style = { ...res.style, id: newId('s'), name: res.style.name || name, created: Date.now(), updated: Date.now() };
+    for (const t of style.tracks) if (!t.voice) t.voice = soundFor({ program: 0, msb: 0, lsb: 0 }, t.part.startsWith('rhythm'));
+    return { style, notes: res.warnings };
+  }
+  if (/\.(mid|midi|kar)$/.test(lower)) return { style: midiToStyle(importMidi(bytes), name), notes: [] };
+  throw new Error('Lumora Producer opens its own projects (.lumbeat), Yamaha styles (.sty) and MIDI files (.mid).');
+}
+
+/**
+ * A MIDI file from another app as a style: its tracks go to the eight parts
+ * (drums to the rhythm parts, the lowest line to the bass, the rest in order),
+ * the whole file in Main A, played as written.
+ */
+function midiToStyle(m: ReturnType<typeof importMidi>, name: string): Style {
+  const style = blankStyle(name);
+  style.tempo = Math.round(m.tempo);
+  style.beatsPerBar = m.beatsPerBar;
+  style.beatUnit = m.beatUnit;
+  const barT = (m.beatsPerBar * PPQ * 4) / m.beatUnit;
+  let end = 0;
+  for (const t of m.tracks) for (const n of t.notes) end = Math.max(end, n.start + n.length);
+  const bars = Math.max(1, Math.min(255, Math.ceil(end / barT)));
+  const notes: Record<string, (typeof m.tracks)[number]['notes']> = {};
+  const free = [...style.tracks];
+  const take = (pred: (t: Track) => boolean) => {
+    const i = free.findIndex(pred);
+    return i < 0 ? null : free.splice(i, 1)[0]!;
+  };
+  const melodic = m.tracks.filter((t) => !t.drums && t.notes.length);
+  const avg = (t: (typeof melodic)[number]) => t.notes.reduce((s, n) => s + n.pitch, 0) / t.notes.length;
+  const bassLine = [...melodic].sort((a, b) => avg(a) - avg(b))[0];
+  for (const t of m.tracks.filter((x) => x.notes.length)) {
+    const slot = t.drums
+      ? take((x) => x.part.startsWith('rhythm'))
+      : t === bassLine && avg(t) < 52
+        ? take((x) => x.part === 'bass')
+        : take((x) => !x.part.startsWith('rhythm') && x.part !== 'bass');
+    if (!slot) continue;
+    slot.name = t.name || PART_NAMES[slot.part];
+    slot.voice = soundFor({ program: t.program, msb: t.msb, lsb: t.lsb }, t.drums);
+    // Played as written: a song from another app is not over a source chord.
+    slot.follow = 'fixed';
+    notes[slot.id] = t.notes.map((n) => ({ ...n, id: newId('n') }));
+    // The drum channel's XG Drum Setup (NRPNs), when the file has one.
+    if (t.drums && t.drumLevel) slot.drumLevel = t.drumLevel;
+    if (t.drums && t.drumSetup) slot.drumSetup = t.drumSetup;
+  }
+  style.sections = { mainA: { bars, notes } };
+  return style;
+}
+
+export function blankStyle(name = 'New style'): Style {
+  const now = Date.now();
+  return {
+    v: 1,
+    id: newId('s'),
+    name,
+    tempo: 120,
+    beatsPerBar: 4,
+    beatUnit: 4,
+    source: { root: 0, type: 'maj7' },
+    tracks: defaultTracks(),
+    sections: {},
+    keyboard: 'psr-sx720',
+    notes: '',
+    created: now,
+    updated: now,
+  };
+}
+
+/** Every section the style has, in the keyboard's order. */
+export function sectionsOf(style: Style): SectionId[] {
+  return SECTIONS.filter((s) => style.sections[s]);
+}

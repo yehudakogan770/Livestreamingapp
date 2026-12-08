@@ -54,6 +54,8 @@ import type { SoundCategory } from '../audio/types';
 import { NOTE_NAMES, isBlack, useCanvasSize } from './canvas';
 import { DRUM_KEYS, drumName } from './drums';
 import { KITS, auditionKey, kitGroups, useKitKeys } from './KeySoundPicker';
+import { DRUM_FINE_PRINT, DRUM_PAGES, DrumDials, DrumKeyTools, auditionDrum } from './drumSetup';
+import { editedKeys, type DrumPage } from '../audio/drumParams';
 import { drumCategory, drumKeyName } from '../audio/drums';
 import { SoundPicker, soundName, useSoundName } from './SoundPicker';
 import { startRecording, stopAll, usePosition } from './TopBar';
@@ -1860,25 +1862,17 @@ function useKeyPressed(on: boolean, f: (p: number) => void) {
 function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onClose: () => void }) {
   const { ui } = useApp();
   const screen = useScreen();
+  const narrow = useSmall();
   const kit = useSoundName(track.voice);
   const notes = style.sections[ui.section]?.notes[track.id] ?? [];
   const used = keysUsed(notes);
   const [note, setNote] = useState(used[0] ?? 36);
+  const [page, setPage] = useState<DrumPage>('instrument');
   useKeyPressed(true, setNote);
-  const level = track.drumLevel?.[note] ?? 127;
-  const setLevel = (v: number) => {
-    const levels = { ...(track.drumLevel ?? {}) };
-    if (v >= 127) delete levels[note];
-    else levels[note] = Math.max(0, Math.round(v));
-    const { drumLevel: _d, ...rest } = track;
-    change(
-      (s) => ({ ...s, tracks: s.tracks.map((t) => (t.id === track.id ? (Object.keys(levels).length ? { ...rest, drumLevel: levels } : rest) : t)) }),
-      `drumlevel-${note}`,
-    );
-  };
+  const hear = (p = note) => void auditionDrum(getState().style?.tracks.find((t) => t.id === track.id) ?? track, p);
   const audition = (p: number) => {
     setNote(p);
-    void transport.hit(track, p, 100);
+    hear(p);
   };
   // The key's sound: a key of any kit (Kit, Category and Instrument, as on the keyboard).
   const sound = soundAt(track, note);
@@ -1890,9 +1884,13 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
     setKeySound(track.id, note, { voice, pitch });
     void auditionKey(track, voice, pitch);
   };
+  const edited = editedKeys(track);
+  const chips = [...new Set([...used, ...edited])].sort((a, b) => a - b);
+  // Heard after a value is changed by hand (the track as it is now, with the change).
+  const done = () => setTimeout(() => hear(), 0);
   return (
     <WinFrame title={`Drum Setup - ${CH_NAME(track)}`} onClose={onClose} wide>
-      <div className="sc__drum">
+      <div className="sc__drum ds">
         <div className="sc__drumtop">
           <button
             className="sc__field sc__field--note"
@@ -1901,7 +1899,7 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
                 title: 'Note',
                 options: DRUM_KEYS.slice()
                   .sort((a, b) => a.pitch - b.pitch)
-                  .map((k) => ({ value: k.pitch, label: `${yNote(k.pitch)} ${k.name}`, dim: !used.includes(k.pitch) })),
+                  .map((k) => ({ value: k.pitch, label: `${yNote(k.pitch)} ${k.name}${edited.includes(k.pitch) ? ' *' : ''}`, dim: !used.includes(k.pitch) })),
                 value: note,
                 cols: 3,
                 onPick: audition,
@@ -1911,92 +1909,119 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
             <span>Note</span>
             <b>{yNote(note)}</b>
           </button>
+          <button className="sc__btn ds__audition" onClick={() => hear()}>
+            Audition
+          </button>
           <MiniKeys note={note} used={used} onPick={audition} />
         </div>
-        <div className="sc__drumfields">
-          <label>
-            <span>Kit</span>
-            <button
-              className="sc__field"
-              onClick={() =>
-                screen.list({
-                  title: 'Kit',
-                  options: KITS.map((k) => ({ value: k.id, label: k.name })),
-                  value: keyKit,
-                  cols: 2,
-                  onPick: (v) => setSound(v, sound.pitch),
-                })
-              }
-            >
-              {soundName(keyKit)}
-            </button>
-          </label>
-          <label>
-            <span>Category</span>
-            <button
-              className="sc__field"
-              onClick={() =>
-                screen.list({
-                  title: 'Category',
-                  options: groups.map(([c]) => ({ value: c, label: c })),
-                  value: category,
-                  cols: 2,
-                  onPick: (c) => {
-                    const first = groups.find(([g]) => g === c)?.[1][0];
-                    if (first !== undefined) setSound(keyKit, first);
-                  },
-                })
-              }
-            >
-              {category}
-            </button>
-          </label>
-          <label>
-            <span>Instrument</span>
-            <button
-              className="sc__field"
-              onClick={() =>
-                screen.list({
-                  title: `Instrument - ${category}`,
-                  options: (groups.find(([g]) => g === category)?.[1] ?? []).map((p) => ({ value: p, label: drumKeyName(p) })),
-                  value: sound.pitch,
-                  cols: 2,
-                  onPick: (p) => setSound(keyKit, p),
-                })
-              }
-            >
-              {drumKeyName(sound.pitch)}
-            </button>
-          </label>
-        </div>
-        <div className="sc__drumkit">
-          <span className="sc__sub">
-            Channel kit: {kit}
-            {own ? ". On the keyboard this key plays the kit's own sound." : ''}
-          </span>
-          {own && (
-            <button className="sc__btn" onClick={() => setKeySound(track.id, note, null)}>
-              Kit Sound
-            </button>
-          )}
-          <button className="sc__btn" onClick={() => screen.pickSound(track)}>
-            Channel Kit
-          </button>
-        </div>
-        <div className="sc__drumbottom">
-          <Fader value={level} onChange={setLevel} label="Level" />
-          <div className="sc__drumkeys">
-            <span className="sc__sub">Instruments in {sectionName(ui.section)}</span>
-            <div className="sc__chips">
-              {used.map((p) => (
-                <button key={p} className="sc__chip" aria-pressed={p === note} onClick={() => audition(p)}>
-                  {drumName(p)}
-                  {track.drumLevel?.[p] !== undefined && <em>{track.drumLevel[p]}</em>}
-                </button>
-              ))}
-              {!used.length && <span className="sc__sub">No notes recorded yet.</span>}
-            </div>
+        <div className="ds__bar">
+          <div className="ds__tabs" role="tablist" aria-label="Drum Setup pages">
+            {DRUM_PAGES.map(([id, label]) => (
+              <button key={id} className="ds__tab" role="tab" aria-selected={page === id} onClick={() => setPage(id)}>
+                {label}
+              </button>
+            ))}
           </div>
+          <DrumKeyTools
+            track={track}
+            note={note}
+            noteName={`${yNote(note)} ${drumName(note)}`}
+            confirm={(text, yes, onYes) => screen.ask({ text, yes, no: 'Cancel', onYes })}
+            toast={toast}
+          />
+        </div>
+        <div className="ds__page" role="tabpanel" aria-label={DRUM_PAGES.find(([id]) => id === page)?.[1]}>
+          {page === 'instrument' ? (
+            <div className="ds__inst">
+              <div>
+                <div className="sc__drumfields">
+                  <label>
+                    <span>Kit</span>
+                    <button
+                      className="sc__field"
+                      onClick={() =>
+                        screen.list({
+                          title: 'Kit',
+                          options: KITS.map((k) => ({ value: k.id, label: k.name })),
+                          value: keyKit,
+                          cols: 2,
+                          onPick: (v) => setSound(v, sound.pitch),
+                        })
+                      }
+                    >
+                      {soundName(keyKit)}
+                    </button>
+                  </label>
+                  <label>
+                    <span>Category</span>
+                    <button
+                      className="sc__field"
+                      onClick={() =>
+                        screen.list({
+                          title: 'Category',
+                          options: groups.map(([c]) => ({ value: c, label: c })),
+                          value: category,
+                          cols: 2,
+                          onPick: (c) => {
+                            const first = groups.find(([g]) => g === c)?.[1][0];
+                            if (first !== undefined) setSound(keyKit, first);
+                          },
+                        })
+                      }
+                    >
+                      {category}
+                    </button>
+                  </label>
+                  <label>
+                    <span>Instrument</span>
+                    <button
+                      className="sc__field"
+                      onClick={() =>
+                        screen.list({
+                          title: `Instrument - ${category}`,
+                          options: (groups.find(([g]) => g === category)?.[1] ?? []).map((p) => ({ value: p, label: drumKeyName(p) })),
+                          value: sound.pitch,
+                          cols: 2,
+                          onPick: (p) => setSound(keyKit, p),
+                        })
+                      }
+                    >
+                      {drumKeyName(sound.pitch)}
+                    </button>
+                  </label>
+                </div>
+                <div className="sc__drumkit">
+                  <span className="sc__sub">
+                    Channel kit: {kit}
+                    {own ? ". On the keyboard this key plays the kit's own sound." : ''}
+                  </span>
+                  {own && (
+                    <button className="sc__btn" onClick={() => setKeySound(track.id, note, null)}>
+                      Kit Sound
+                    </button>
+                  )}
+                  <button className="sc__btn" onClick={() => screen.pickSound(track)}>
+                    Channel Kit
+                  </button>
+                </div>
+              </div>
+              <DrumDials track={track} note={note} page="instrument" onDone={done} narrow={narrow} />
+            </div>
+          ) : (
+            <DrumDials track={track} note={note} page={page} onDone={done} narrow={narrow} />
+          )}
+        </div>
+        <div className="ds__keys">
+          <span className="sc__sub">Instruments in {sectionName(ui.section)} (* edited)</span>
+          <div className="sc__chips">
+            {chips.map((p) => (
+              <button key={p} className="sc__chip" aria-pressed={p === note} data-edited={edited.includes(p) || undefined} onClick={() => audition(p)}>
+                {drumName(p)}
+              </button>
+            ))}
+            {!chips.length && <span className="sc__sub">No notes recorded yet.</span>}
+          </div>
+          <p className="ds__fine">{DRUM_FINE_PRINT}</p>
         </div>
       </div>
     </WinFrame>

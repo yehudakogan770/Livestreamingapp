@@ -15,6 +15,7 @@ import {
   lfoRate,
   unisonLevel,
   unisonVoice,
+  type Filter,
   type Lfo,
   type Patch,
   type Wave,
@@ -126,12 +127,83 @@ const lastNote = new WeakMap<BaseAudioContext, Map<string, Held>>();
 const OSC_TYPE: Record<string, OscillatorType> = { sine: 'sine' };
 
 /** An LFO source (a plain oscillator; starts at the note so every note moves the same way). */
-function lfoSource(h: SynthHost, l: Lfo): OscillatorNode {
+function lfoSource(h: SynthHost, l: Lfo, live?: LiveNote): OscillatorNode {
   const o = h.ctx.createOscillator();
   o.type = l.shape === 'saw' ? 'sawtooth' : l.shape;
   o.frequency.value = lfoRate(l);
   o.start(h.t);
+  live?.lfos.push({ lfo: l, osc: o });
   return h.track(o);
+}
+
+// ---- Live changes on sounding notes (for the editor) ----------------------------------------------
+// The cheap ones are made on notes that are already sounding: the filter's cutoff and resonance, the
+// preset's output level and the LFO rates. Everything else applies from the next note.
+
+interface LiveNote {
+  host: SynthHost;
+  pitch: number;
+  vel: number;
+  filter: Filter;
+  filters: { node: BiquadFilterNode; stages: number }[];
+  lfos: { lfo: Lfo; osc: OscillatorNode }[];
+  level?: GainNode;
+}
+
+const liveNotes = new WeakMap<BaseAudioContext, Map<string, Set<LiveNote>>>();
+
+/** A change to a sounding note: a parameter path of SYNTH_PARAMS (params.ts) and its new value. */
+export type LiveChange =
+  | { path: 'filter.cutoff' | 'filter.res' | 'filter.keytrack' | 'filter.vel'; value: number }
+  | { path: 'gain'; value: number }
+  | { path: 'lfo.rate'; index: number; value: number };
+
+/** The paths applyLive changes on sounding notes (the rest apply from the next note). */
+export const LIVE_PATHS: readonly string[] = ['filter.cutoff', 'filter.res', 'filter.keytrack', 'filter.vel', 'gain', 'lfo.rate'];
+
+/**
+ * Change the sounding notes of preset `id` on `ctx` (smoothly, 15 ms). `gain`
+ * is the new output gain over the one the notes started with. Returns the
+ * number of notes changed.
+ */
+export function applyLive(ctx: BaseAudioContext, id: string, change: LiveChange): number {
+  const set = liveNotes.get(ctx)?.get(id);
+  if (!set) return 0;
+  const now = ctx.currentTime;
+  let n = 0;
+  for (const note of [...set]) {
+    if (note.host.stopTime + 0.05 < now) {
+      set.delete(note);
+      continue;
+    }
+    n++;
+    if (change.path === 'gain') note.level?.gain.setTargetAtTime(change.value, now, 0.015);
+    else if (change.path === 'lfo.rate') {
+      const l = note.lfos[change.index];
+      if (l) l.osc.frequency.setTargetAtTime(lfoRate({ ...l.lfo, rate: change.value, beats: undefined }), now, 0.015);
+    } else {
+      const key = change.path.slice('filter.'.length) as 'cutoff' | 'res' | 'keytrack' | 'vel';
+      note.filter = { ...note.filter, [key]: change.value };
+      const cutoff = baseCutoff(note.filter, note.pitch, note.vel);
+      const q = filterQ(note.filter);
+      for (const { node, stages } of note.filters) {
+        node.frequency.setTargetAtTime(cutoff, now, 0.015);
+        node.Q.setTargetAtTime(note.filter.type === 'bp' ? q : stages === 2 ? q / 2 : q, now, 0.015);
+      }
+    }
+  }
+  return n;
+}
+
+function registerLive(ctx: BaseAudioContext, id: string, note: LiveNote) {
+  let byId = liveNotes.get(ctx);
+  if (!byId) liveNotes.set(ctx, (byId = new Map()));
+  let set = byId.get(id);
+  if (!set) byId.set(id, (set = new Set()));
+  // Forget notes that have ended (kept small without timers).
+  const now = ctx.currentTime;
+  for (const old of set) if (old.host.stopTime + 0.05 < now) set.delete(old);
+  set.add(note);
 }
 
 /** The LFO's depth through a gain, faded in after its delay. */
@@ -154,6 +226,7 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
   const ctx = h.ctx;
   const t = h.t;
   let made = 0;
+  const live: LiveNote = { host: h, pitch, vel, filter: patch.filter, filters: [], lfos: [] };
 
   // Glide from the note before, and cut it when the preset plays one note at a time.
   let from: number | undefined;
@@ -189,7 +262,7 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
   for (const l of patch.lfo) {
     if (l.target !== 'pitch' || l.depth === 0) continue;
     const g = lfoDepth(h, l, l.depth);
-    lfoSource(h, l).connect(g);
+    lfoSource(h, l, live).connect(g);
     detuneInputs.push(g);
   }
 
@@ -342,6 +415,7 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
       head.connect(bq);
       head = bq;
       filters.push(bq);
+      live.filters.push({ node: bq, stages });
     }
     const amount = envAmount(f, vel) * 1200;
     if (amount !== 0) {
@@ -354,7 +428,7 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
     for (const l of patch.lfo) {
       if (l.target !== 'filter' || l.depth === 0) continue;
       const g = lfoDepth(h, l, l.depth * 1200);
-      lfoSource(h, l).connect(g);
+      lfoSource(h, l, live).connect(g);
       for (const bq of filters) g.connect(bq.detune);
     }
   }
@@ -373,7 +447,7 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
       const d = Math.min(1, l.depth);
       const g = h.gain(1 - d / 2);
       const dep = lfoDepth(h, l, d / 2);
-      lfoSource(h, l).connect(dep);
+      lfoSource(h, l, live).connect(dep);
       dep.connect(g.gain);
       head.connect(g);
       head = g;
@@ -381,13 +455,18 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
       const p = h.panner(0);
       if (!p) continue;
       const dep = lfoDepth(h, l, Math.min(1, l.depth));
-      lfoSource(h, l).connect(dep);
+      lfoSource(h, l, live).connect(dep);
       dep.connect(p.pan);
       head.connect(p);
       head = p;
     }
   }
-  head.connect(h.out);
+  // The output level (changed live by the editor).
+  const level = h.gain(1);
+  head.connect(level);
+  level.connect(h.out);
+  live.level = level;
+  registerLive(ctx, id, live);
   return true;
 }
 
