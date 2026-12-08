@@ -79,23 +79,27 @@ export function pitchName(pitch: number): string {
   return `${noteName(pitch)}${Math.floor(pitch / 12) - 1}`;
 }
 
-/** What follows the root in a chord's name, by type. */
+/**
+ * What follows the root in a chord's name, by type: the way chord charts
+ * write it (C9, Am9, Cmaj9, G13). The keyboard's own spellings (C7(9),
+ * Am7(9), CM7(9)) are read too.
+ */
 export const CHORD_SUFFIX: Record<ChordType, string> = {
   maj: '',
   maj6: '6',
   maj7: 'maj7',
   'maj7#11': 'maj7(#11)',
   add9: 'add9',
-  'maj7(9)': 'maj7(9)',
+  'maj7(9)': 'maj9',
   'maj6(9)': '6(9)',
   aug: 'aug',
   min: 'm',
   min6: 'm6',
   min7: 'm7',
   min7b5: 'm7b5',
-  'min(9)': 'm(9)',
-  'min7(9)': 'm7(9)',
-  'min7(11)': 'm7(11)',
+  'min(9)': 'madd9',
+  'min7(9)': 'm9',
+  'min7(11)': 'm11',
   minMaj7: 'mMaj7',
   'minMaj7(9)': 'mMaj7(9)',
   dim: 'dim',
@@ -103,9 +107,9 @@ export const CHORD_SUFFIX: Record<ChordType, string> = {
   '7': '7',
   '7sus4': '7sus4',
   '7b5': '7b5',
-  '7(9)': '7(9)',
+  '7(9)': '9',
   '7#11': '7(#11)',
-  '7(13)': '7(13)',
+  '7(13)': '13',
   '7(b9)': '7(b9)',
   '7(b13)': '7(b13)',
   '7(#9)': '7(#9)',
@@ -143,7 +147,11 @@ const SUFFIX_ALIASES: Record<string, ChordType> = {
   '2': 'add9',
   maj9: 'maj7(9)',
   M9: 'maj7(9)',
+  Maj9: 'maj7(9)',
+  ma9: 'maj7(9)',
   'M7(9)': 'maj7(9)',
+  'maj7(9)': 'maj7(9)',
+  'Δ9': 'maj7(9)',
   '6/9': 'maj6(9)',
   '69': 'maj6(9)',
   '+': 'aug',
@@ -160,25 +168,53 @@ const SUFFIX_ALIASES: Record<string, ChordType> = {
   ø: 'min7b5',
   ø7: 'min7b5',
   madd9: 'min(9)',
+  'm(9)': 'min(9)',
+  'm(add9)': 'min(9)',
+  madd2: 'min(9)',
   m9: 'min7(9)',
+  'm7(9)': 'min7(9)',
+  min9: 'min7(9)',
+  '-9': 'min7(9)',
   m11: 'min7(11)',
+  'm7(11)': 'min7(11)',
+  min11: 'min7(11)',
+  '-11': 'min7(11)',
   mM7: 'minMaj7',
   'm(maj7)': 'minMaj7',
   mmaj7: 'minMaj7',
+  'mMaj7': 'minMaj7',
+  'm(M7)': 'minMaj7',
+  mMaj9: 'minMaj7(9)',
   mM9: 'minMaj7(9)',
   'mM7(9)': 'minMaj7(9)',
   '°': 'dim',
   o: 'dim',
   '°7': 'dim7',
+  dim7: 'dim7',
+  'm7-5': 'min7b5',
   o7: 'dim7',
   '7sus': '7sus4',
   '7(b5)': '7b5',
   '9': '7(9)',
+  '7(9)': '7(9)',
+  dom9: '7(9)',
+  // An 11th chord: the arranger has no such type (its 34 types are fixed by
+  // the style file format), and plays it as 7sus4, the 3rd giving way to the
+  // 11th as players voice it (C11 = Bb/C).
+  '11': '7sus4',
+  '9sus4': '7sus4',
+  '9sus': '7sus4',
+  '7sus2': '7sus4',
   '7(#11)': '7#11',
   '13': '7(13)',
+  '7(13)': '7(13)',
+  '9(13)': '7(13)',
+  '7(9,13)': '7(13)',
   '7b9': '7(b9)',
+  '7-9': '7(b9)',
   '7b13': '7(b13)',
   '7#9': '7(#9)',
+  '7+9': '7(#9)',
   M7aug: 'maj7aug',
   'maj7#5': 'maj7aug',
   'maj7(#5)': 'maj7aug',
@@ -242,6 +278,103 @@ export function parseChord(text: string): Chord | null {
   const chord: Chord = { root: root.pc, type };
   if (bass !== undefined && bass !== root.pc) chord.bass = bass;
   return chord;
+}
+
+// ---------------------------------------------------------------- bars and charts
+
+/** What holds the chord before for a beat in a bar ("C . . G": C for three beats, G on the fourth). */
+export const HOLD = '.';
+
+/**
+ * Reads the chords of one bar as written: names separated by spaces ("F G"),
+ * with "." or "/" holding the chord before for that slot. Each slot is one of
+ * the bar's chords; the song spreads them evenly over its beats. Returns the
+ * slots (a Chord, or null for a hold) or null when a name can't be read.
+ */
+export function parseBar(text: string): (Chord | null)[] | null {
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  const out: (Chord | null)[] = [];
+  for (const t of tokens) {
+    if (t === '.' || t === '/' || t === '-') {
+      out.push(null);
+      continue;
+    }
+    const c = parseChord(t);
+    if (!c) return null;
+    out.push(c);
+  }
+  return out;
+}
+
+/**
+ * A bar's chords written the standard way ("F G", "C . . G7", "C/E"), or ""
+ * for a bar that only holds the chord before (or can't be read). Holds at the
+ * end are dropped, so "C ." is just "C"; at most `maxSlots` slots are kept.
+ */
+export function normalizeBar(text: string, maxSlots = 8): string {
+  const slots = parseBar(text);
+  if (!slots) return '';
+  const kept = slots.slice(0, Math.max(1, maxSlots));
+  while (kept.length && kept[kept.length - 1] === null) kept.pop();
+  if (!kept.length) return '';
+  return kept.map((c) => (c ? chordName(c) : HOLD)).join(' ');
+}
+
+export interface ChartReading {
+  /** One entry a bar, written as normalizeBar writes it ("" keeps the chord before). */
+  bars: string[];
+  /** Words that are not chords (left out). */
+  unread: string[];
+}
+
+/**
+ * Reads a chord chart pasted as text. Bars are separated by "|" ("| C | Am |
+ * F G | G7 |"), chords in a bar by spaces; an empty bar keeps the chord
+ * before and "%" repeats the bar before. Repeat signs ("|:", ":|", "||") are
+ * read as bar lines. A line with no bar lines at all ("C G Am F") is one bar
+ * a chord. Lines can be joined or separate; anything that isn't a chord is
+ * listed in `unread` and skipped.
+ */
+export function parseChart(text: string): ChartReading {
+  const bars: string[] = [];
+  const unread: string[] = [];
+  const readBar = (raw: string) => {
+    const words: string[] = [];
+    for (const w of raw.trim().split(/\s+/).filter(Boolean)) {
+      if (w === '%') {
+        words.length = 0;
+        words.push(bars[bars.length - 1] ?? '');
+        continue;
+      }
+      if (w === '.' || w === '/' || w === '-') {
+        words.push(HOLD);
+        continue;
+      }
+      const c = parseChord(w.replace(/^[([]+|[)\],;]+$/g, '') || w);
+      if (c) words.push(chordName(c));
+      else unread.push(w);
+    }
+    return normalizeBar(words.join(' '));
+  };
+  for (const line of text.replace(/\r/g, '').split('\n')) {
+    const clean = line.replace(/:?\|\|?:?/g, '|').trim();
+    if (!clean) continue;
+    if (!clean.includes('|')) {
+      for (const w of clean.split(/\s+/)) {
+        const before = unread.length;
+        const bar = readBar(w);
+        if (unread.length === before) bars.push(bar);
+      }
+      continue;
+    }
+    const parts = clean.split('|');
+    // The text before the first bar line and after the last is not a bar unless it has chords.
+    parts.forEach((p, i) => {
+      if ((i === 0 || i === parts.length - 1) && !p.trim()) return;
+      bars.push(readBar(p));
+    });
+  }
+  return { bars, unread };
 }
 
 // ---------------------------------------------------------------- detection

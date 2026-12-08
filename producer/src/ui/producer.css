@@ -2906,6 +2906,10 @@ select.keysize {
 .live__offline {
   align-self: flex-start;
 }
+/* The desktop app has every sound inside it (main.tsx marks the page). */
+:root[data-desktop] .live__offline {
+  display: none;
+}
 .keys__hint {
   padding-left: 10px;
   border-left: 1px solid var(--line-2);

@@ -49,6 +49,8 @@ const DEFAULT_MIX: TrackMix = { volume: 0.8, pan: 0, reverb: 0.15, mute: false }
 export interface LumoraEngine extends SoundEngine {
   /** Notes sounding (or scheduled) at time `at` (default: now). */
   voiceCount(at?: number): number;
+  /** Notes the engine still keeps track of (sounding, scheduled, or not yet cleaned up). */
+  heldCount(): number;
 }
 
 interface Strip {
@@ -359,6 +361,9 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): Lu
     voiceCount(at?: number) {
       const t = at ?? ctx.currentTime;
       return live.filter((l) => l.start <= t && l.end > t && l.fadedAt > t).length;
+    },
+    heldCount() {
+      return live.length;
     },
   };
 }

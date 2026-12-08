@@ -4,11 +4,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { keepAllSounds, offlineFiles, type OfflineFiles } from '../audio/sampler';
 import { Dialog } from './Dialog';
+import { isDesktop } from '../app/platform';
 
 const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 
-/** The status of the sounds on this device and the control to keep them all (for a sheet or a settings page). */
+/**
+ * The status of the sounds on this device and the control to keep them all
+ * (for a sheet or a settings page). Nothing in the desktop app: every sound
+ * is inside it already.
+ */
 export function OfflineSounds() {
+  return isDesktop ? null : <KeepSounds />;
+}
+
+function KeepSounds() {
   const [files, setFiles] = useState<OfflineFiles | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,8 +99,9 @@ export function OfflineSounds() {
   );
 }
 
-/** OfflineSounds in a dialog. */
+/** OfflineSounds in a dialog (none in the desktop app, which has every sound inside it). */
 export function OfflineSoundsDialog({ onClose }: { onClose: () => void }) {
+  if (isDesktop) return null;
   return (
     <Dialog label="Sounds for offline" onClose={onClose}>
       <div className="sheet__head offline__head">

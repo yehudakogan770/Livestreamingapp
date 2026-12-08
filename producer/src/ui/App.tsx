@@ -14,10 +14,13 @@ import { Live } from './Live';
 import { Song } from './Song';
 import { Creator } from './Creator';
 import { TopBar } from './TopBar';
+import { updateInstaller } from '../app/platform';
 
 export function App() {
   const { style, ui } = useApp();
   const [update, setUpdate] = useState(document.documentElement.dataset.update === '1');
+  /** Installing the desktop app's update: the percent done (-1 while not known), or it failed. */
+  const [updating, setUpdating] = useState<number | 'failed' | null>(null);
 
   // The transport always plays the style as it is now.
   useEffect(() => {
@@ -112,21 +115,36 @@ export function App() {
     <div className="pr">
       {update && (
         <div className="update" role="status">
-          A new version of Lumora Producer is ready.
-          <button
-            className="btn btn--small btn--primary"
-            onClick={() => {
-              void navigator.serviceWorker?.getRegistration().then((r) => {
-                r?.waiting?.postMessage({ type: 'skip-waiting' });
-                setTimeout(() => location.reload(), 300);
-              });
-            }}
-          >
-            Update now
-          </button>
-          <button className="btn btn--small btn--ghost" onClick={() => setUpdate(false)}>
-            Later
-          </button>
+          {updating === null
+            ? 'A new version of Lumora Producer is ready.'
+            : updating === 'failed'
+              ? "Couldn't update. Check the internet connection and try again."
+              : `Updating Lumora Producer…${updating >= 0 ? ` ${updating}%` : ''} It opens again by itself.`}
+          {(updating === null || updating === 'failed') && (
+            <>
+              <button
+                className="btn btn--small btn--primary"
+                onClick={() => {
+                  // The desktop app: download, install and open again.
+                  const install = updateInstaller();
+                  if (install) {
+                    setUpdating(-1);
+                    install((pct) => setUpdating(pct ?? -1)).catch(() => setUpdating('failed'));
+                    return;
+                  }
+                  void navigator.serviceWorker?.getRegistration().then((r) => {
+                    r?.waiting?.postMessage({ type: 'skip-waiting' });
+                    setTimeout(() => location.reload(), 300);
+                  });
+                }}
+              >
+                {updating === 'failed' ? 'Try again' : 'Update now'}
+              </button>
+              <button className="btn btn--small btn--ghost" onClick={() => setUpdate(false)}>
+                Later
+              </button>
+            </>
+          )}
         </div>
       )}
       {style && ui.view !== 'library' && <TopBar />}

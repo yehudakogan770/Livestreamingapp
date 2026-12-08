@@ -21,6 +21,9 @@ titler/src-tauri/binaries/
 dist-photo/
 photo/src-tauri/gen/
 photo/src-tauri/binaries/
+dist-producer/
+producer/src-tauri/gen/
+producer/src-tauri/binaries/
 .claude/worktrees/
 
 # Python caches from the Producer sound tools

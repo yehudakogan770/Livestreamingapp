@@ -3,8 +3,8 @@
 // style to the library a moment later.
 
 import { useSyncExternalStore } from 'react';
-import type { KeySound, Note, PartId, SectionId, Style, Track } from '../model';
-import { PARTS, PART_NAMES, newId } from '../model';
+import type { KeySound, LivePanel, LiveSetup, Note, PartId, SectionId, Style, Track } from '../model';
+import { PARTS, PART_NAMES, liveSetupOf, newId } from '../model';
 import { saveStyle } from './library';
 import { migrateVoice } from '../audio/bank';
 import { NEEDS_INTERNET } from '../audio/needed';
@@ -309,6 +309,22 @@ export function liveTrackFor(s: Pick<Style, 'tracks'>, chosen: string | null): T
     s.tracks[0] ??
     null
   );
+}
+
+// ---- Play live's panel ------------------------------------------------------
+
+/** Change the open style's Play live setup (made from the defaults the first time). */
+export function setLive(fn: (l: LiveSetup) => LiveSetup, merge?: string) {
+  change((s) => {
+    const before = liveSetupOf(s);
+    const after = fn(before);
+    return after === before && s.live ? s : { ...s, live: after };
+  }, merge);
+}
+
+/** Change Play live's panel (a voice, the split, the fingering…). */
+export function setLivePanel(patch: Partial<LivePanel>, merge?: string) {
+  setLive((l) => ({ ...l, panel: { ...l.panel, ...patch } }), merge);
 }
 
 /** The tracks a new style starts with: one for each of the eight parts. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Chord } from '../model';
 import { CHORD_TYPES } from '../model';
-import { CHORD_INTERVALS, chordName, chordPitchClasses, chordReadings, detectChord, parseChord } from './chords';
+import { CHORD_INTERVALS, chordName, chordPitchClasses, chordReadings, detectChord, normalizeBar, parseBar, parseChart, parseChord } from './chords';
 
 /** Keys for C-rooted `type`, with the pitch classes rotated so the `inv`-th one is lowest, stacked upward from C3. */
 function voicing(pcs: number[], inv: number): number[] {
@@ -25,7 +25,7 @@ const AMBIGUOUS: Record<string, string> = {
   'maj6 inv1': 'Am7', // E G A C: no reading on E, m7 is more common than 6
   'maj6 inv2': 'Am7', // G A C E
   'maj6 inv3': 'Am7', // A C E G: Am7 in root position
-  'maj6(9) inv3': 'Am7(11)', // A D C E G
+  'maj6(9) inv3': 'Am11', // A D C E G
   'aug inv1': 'Eaug', // aug is symmetric: the bass names it
   'aug inv2': 'Abaug',
   'min6 inv3': 'Am7b5', // A C Eb G
@@ -176,5 +176,109 @@ describe('chord names', () => {
   it('lists pitch classes root first', () => {
     expect(chordPitchClasses({ root: 7, type: '7' })).toEqual([7, 11, 2, 5]);
     expect(chordPitchClasses({ root: 0, type: '1+8' })).toEqual([0]);
+  });
+});
+
+describe('chord types for charts', () => {
+  const pcs = (name: string) => {
+    const c = parseChord(name);
+    return c ? chordPitchClasses(c) : null;
+  };
+  it('reads every common chart chord with the right notes', () => {
+    expect(pcs('C6')).toEqual([0, 4, 7, 9]);
+    expect(pcs('Cm6')).toEqual([0, 3, 7, 9]);
+    expect(pcs('C9')).toEqual([0, 4, 7, 10, 2]);
+    expect(pcs('Cm9')).toEqual([0, 3, 7, 10, 2]);
+    expect(pcs('Cmaj9')).toEqual([0, 4, 7, 11, 2]);
+    expect(pcs('Cadd9')).toEqual([0, 4, 7, 2]);
+    expect(pcs('C7sus4')).toEqual([0, 5, 7, 10]);
+    expect(pcs('Csus2')).toEqual([0, 2, 7]);
+    expect(pcs('Caug')).toEqual([0, 4, 8]);
+    expect(pcs('C+')).toEqual([0, 4, 8]);
+    expect(pcs('Cdim7')).toEqual([0, 3, 6, 9]);
+    expect(pcs('Cm7b5')).toEqual([0, 3, 6, 10]);
+    expect(pcs('Cø')).toEqual([0, 3, 6, 10]);
+    expect(pcs('C7b9')).toEqual([0, 4, 7, 10, 1]);
+    expect(pcs('C7#9')).toEqual([0, 4, 7, 10, 3]);
+    expect(pcs('C11')).toEqual([0, 5, 7, 10]);
+    expect(pcs('C13')).toEqual([0, 4, 7, 10, 9]);
+    expect(pcs('CmMaj7')).toEqual([0, 3, 7, 11]);
+    expect(pcs('Cm(maj7)')).toEqual([0, 3, 7, 11]);
+    expect(pcs('Cm11')).toEqual([0, 3, 7, 10, 2, 5]);
+  });
+
+  it('names chords the way charts write them, and reads the keyboard spellings back', () => {
+    expect(chordName({ root: 7, type: '7(9)' })).toBe('G9');
+    expect(chordName({ root: 9, type: 'min7(9)' })).toBe('Am9');
+    expect(chordName({ root: 0, type: 'maj7(9)' })).toBe('Cmaj9');
+    expect(chordName({ root: 7, type: '7(13)' })).toBe('G13');
+    expect(chordName({ root: 9, type: 'min7(11)' })).toBe('Am11');
+    expect(parseChord('G7(9)')).toEqual({ root: 7, type: '7(9)' });
+    expect(parseChord('Am7(9)')).toEqual({ root: 9, type: 'min7(9)' });
+    expect(parseChord('Am7(11)')).toEqual({ root: 9, type: 'min7(11)' });
+    expect(parseChord('Am(9)')).toEqual({ root: 9, type: 'min(9)' });
+    // Every type's name reads back as itself, on every root, with and without a bass note.
+    for (const type of CHORD_TYPES) {
+      for (let root = 0; root < 12; root++) {
+        expect(parseChord(chordName({ root, type }))).toEqual({ root, type });
+        const bass = (root + 4) % 12;
+        expect(parseChord(chordName({ root, type, bass }))).toEqual({ root, type, bass });
+      }
+    }
+  });
+
+  it('reads slash chords', () => {
+    expect(parseChord('C/E')).toEqual({ root: 0, type: 'maj', bass: 4 });
+    expect(parseChord('Am7/G')).toEqual({ root: 9, type: 'min7', bass: 7 });
+    expect(parseChord('F/C')).toEqual({ root: 5, type: 'maj', bass: 0 });
+    expect(parseChord('C6/9')).toEqual({ root: 0, type: 'maj6(9)' });
+    expect(parseChord('C/C')).toEqual({ root: 0, type: 'maj' });
+    expect(parseChord('C/H')).toBeNull();
+  });
+});
+
+describe('bars and chord charts', () => {
+  it('reads the chords of one bar', () => {
+    expect(parseBar('F G')).toEqual([
+      { root: 5, type: 'maj' },
+      { root: 7, type: 'maj' },
+    ]);
+    expect(parseBar('C . . G7')).toEqual([{ root: 0, type: 'maj' }, null, null, { root: 7, type: '7' }]);
+    expect(parseBar('C Xyz')).toBeNull();
+    expect(normalizeBar(' am7   d9 ')).toBe('');
+    expect(normalizeBar(' Am7   D9 ')).toBe('Am7 D9');
+    expect(normalizeBar('C . .')).toBe('C');
+    expect(normalizeBar('. . G')).toBe('. . G');
+    expect(normalizeBar('')).toBe('');
+  });
+
+  it('reads a pasted chart', () => {
+    expect(parseChart('| C | Am | F G | G7 |')).toEqual({ bars: ['C', 'Am', 'F G', 'G7'], unread: [] });
+    expect(parseChart('|: C | % | Dm7 G7 :|\n| C/E | | F | Fm6 ||')).toEqual({
+      bars: ['C', 'C', 'Dm7 G7', 'C/E', '', 'F', 'Fm6'],
+      unread: [],
+    });
+    expect(parseChart('C G Am F')).toEqual({ bars: ['C', 'G', 'Am', 'F'], unread: [] });
+    expect(parseChart('Verse:\n| C | Hmm |')).toEqual({ bars: ['C', ''], unread: ['Verse:', 'Hmm'] });
+    expect(parseChart('  ')).toEqual({ bars: [], unread: [] });
+  });
+});
+
+describe('following new chords', () => {
+  it('moves a part written over CMaj7 onto chord tones of every type, on every root, slash chords included', async () => {
+    const { fitNote } = await import('./transpose');
+    const voicing = [48, 52, 55, 59, 60, 64]; // C E G B C E
+    for (const type of CHORD_TYPES) {
+      for (let root = 0; root < 12; root++) {
+        const target = { root, type, bass: (root + 7) % 12 };
+        const tones = new Set(chordPitchClasses(target));
+        for (const p of voicing) {
+          const got = fitNote(p, { root: 0, type: 'maj7' }, target, 'chord');
+          if (got !== null) expect(tones.has(got % 12)).toBe(true);
+        }
+        // The bass line's root goes to the slash bass.
+        expect((fitNote(36, { root: 0, type: 'maj7' }, target, 'bass') as number) % 12).toBe((root + 7) % 12);
+      }
+    }
   });
 });

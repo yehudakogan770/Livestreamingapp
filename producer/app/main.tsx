@@ -1,4 +1,5 @@
-// Lumora Producer on the web (docs/producer, works offline once opened).
+// Lumora Producer as an app of its own: the web version (docs/producer, works
+// offline once opened) and the desktop app (producer/src-tauri) share this.
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -24,7 +25,16 @@ function registerServiceWorker() {
   });
 }
 
-if (import.meta.env.PROD) registerServiceWorker();
+const desktop = import.meta.env.VITE_PRODUCER_DESKTOP === '1';
+
+if (import.meta.env.PROD && !desktop) registerServiceWorker();
+
+if (desktop) {
+  // Marks the page for the styles (nothing about keeping sounds: they are all inside the app).
+  document.documentElement.dataset.desktop = '1';
+  // The Save dialog, the file it was opened with, and updates (loaded only there).
+  void import('../src/desktop/desktop').then((m) => m.startDesktop());
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

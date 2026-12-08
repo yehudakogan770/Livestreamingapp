@@ -7,10 +7,42 @@
 // are dropped, so a damaged, hand-edited or older file never crashes the app.
 // The app's storage uses `repairStyle` on everything it loads, too.
 
-import { CHORD_TYPES, KEYBOARDS, PARTS, PART_NAMES, RETRIGGERS, SECTIONS, newId, sectionTicks } from '../model';
+import {
+  CHORD_TYPES,
+  FINGERINGS,
+  KEYBOARDS,
+  OTS_COUNT,
+  PARTS,
+  PART_NAMES,
+  REGISTRATION_COUNT,
+  RETRIGGERS,
+  SECTIONS,
+  defaultLivePanel,
+  newId,
+  sectionTicks,
+} from '../model';
 import { repairSong } from '../app/song';
 import { migrateVoice, soundDef } from '../audio/bank';
-import type { Chord, ChordType, Follow, KeySound, KeyboardId, Note, PartId, Retrigger, Section, SectionId, Style, Track } from '../model';
+import type {
+  Chord,
+  ChordType,
+  Fingering,
+  Follow,
+  KeySound,
+  KeyboardId,
+  LivePanel,
+  LiveSetup,
+  LiveVoice,
+  Note,
+  OneTouch,
+  PartId,
+  Registration,
+  Retrigger,
+  Section,
+  SectionId,
+  Style,
+  Track,
+} from '../model';
 
 export const PROJECT_APP = 'lumora-producer';
 export const PROJECT_VERSION = 1;
@@ -238,6 +270,8 @@ export function repairStyle(x: unknown): Style | null {
   const created = num(x.created, now, 0, 8.64e15, true);
   // The song (Song mode) is optional: styles from before it have none.
   const song = repairSong(x.song);
+  // Play live's panel is optional too.
+  const live = repairLive(x.live);
   return {
     v: 1,
     id: safeId(x.id, new Set(), 's'),
@@ -253,5 +287,63 @@ export function repairStyle(x: unknown): Style | null {
     created,
     updated: num(x.updated, created, 0, 8.64e15, true),
     ...(song ? { song } : {}),
+    ...(live ? { live } : {}),
+  };
+}
+
+// ---- Play live -------------------------------------------------------------
+
+/** A hand voice: `fallback`'s values for whatever is missing or out of range. */
+function repairLiveVoice(x: unknown, fallback: LiveVoice): LiveVoice {
+  if (!isObject(x)) return { ...fallback };
+  const voice = typeof x.voice === 'string' && x.voice.trim() ? migrateVoice(x.voice.trim().slice(0, 100)) : fallback.voice;
+  return {
+    on: typeof x.on === 'boolean' ? x.on : fallback.on,
+    voice: soundDef(voice) ? voice : fallback.voice,
+    volume: num(x.volume, fallback.volume, 0, 1),
+    octave: num(x.octave, 0, -2, 2, true),
+  };
+}
+
+function repairPanel(x: unknown): LivePanel {
+  const d = defaultLivePanel();
+  if (!isObject(x)) return d;
+  return {
+    right1: repairLiveVoice(x.right1, d.right1),
+    right2: repairLiveVoice(x.right2, d.right2),
+    left: repairLiveVoice(x.left, d.left),
+    // The split stays where a left hand can play: C0 … C6 (Yamaha's names: C−1 … C5).
+    split: num(x.split, d.split, 12, 84, true),
+    fullKeyboard: bool(x.fullKeyboard),
+    fingering: typeof x.fingering === 'string' && (FINGERINGS as readonly string[]).includes(x.fingering) ? (x.fingering as Fingering) : d.fingering,
+    otsLink: bool(x.otsLink),
+  };
+}
+
+function repairOts(x: unknown): OneTouch | null {
+  if (!isObject(x)) return null;
+  const d = defaultLivePanel();
+  return { right1: repairLiveVoice(x.right1, d.right1), right2: repairLiveVoice(x.right2, d.right2), left: repairLiveVoice(x.left, d.left) };
+}
+
+function repairRegistration(x: unknown): Registration | null {
+  if (!isObject(x)) return null;
+  const section = typeof x.section === 'string' && (SECTIONS as readonly string[]).includes(x.section) ? (x.section as SectionId) : 'mainA';
+  return { panel: repairPanel(x.panel), tempo: num(x.tempo, 120, 20, 400), section };
+}
+
+/** A fixed-length list: `n` slots, each repaired (null where empty or broken). */
+function slots<T>(x: unknown, n: number, repair: (v: unknown) => T | null): (T | null)[] {
+  const list = Array.isArray(x) ? x : [];
+  return Array.from({ length: n }, (_, i) => repair(list[i]));
+}
+
+/** Play live's setup of a style, or undefined when it has none (styles made before it). */
+export function repairLive(x: unknown): LiveSetup | undefined {
+  if (!isObject(x)) return undefined;
+  return {
+    panel: repairPanel(x.panel),
+    ots: slots(x.ots, OTS_COUNT, repairOts),
+    registrations: slots(x.registrations, REGISTRATION_COUNT, repairRegistration),
   };
 }

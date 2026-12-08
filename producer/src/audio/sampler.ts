@@ -9,6 +9,7 @@
 // ones serve playing live and rendering a WAV (OfflineAudioContext).
 
 import { clamp, type Voice } from './voice';
+import { isDesktop, pageAddress, samplesFolder } from '../app/platform';
 
 // ---- The manifest (format 1, see producer/tools/make-samples.py) --------------
 
@@ -115,15 +116,15 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
  * so the samples are not a second time inside the app's build), inside the desktop app.
  */
 function samplesBase(): string {
-  const desktop = !!import.meta.env?.VITE_PRODUCER_DESKTOP;
-  const here = typeof document !== 'undefined' ? document.baseURI : typeof location !== 'undefined' ? location.href : 'http://localhost/';
-  return new URL(desktop ? './producer-samples/' : '../producer-samples/', here).href;
+  return samplesFolder(isDesktop, pageAddress());
 }
 
 const CACHE_PREFIX = 'producer-samples-';
 const MANIFEST_CACHE = 'producer-samples-manifest';
 
 function cacheStorage(): CacheStorage | null {
+  // The desktop app has every file inside it: no second copy in the WebView's storage.
+  if (isDesktop) return null;
   try {
     return typeof caches !== 'undefined' ? caches : null;
   } catch {

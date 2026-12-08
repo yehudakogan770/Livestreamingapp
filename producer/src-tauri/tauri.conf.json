@@ -1,0 +1,72 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Lumora Producer",
+  "mainBinaryName": "Lumora Producer",
+  "version": "0.1.0",
+  "identifier": "app.lumora.producer",
+  "build": {
+    "beforeDevCommand": "npm --prefix .. run producer:ui:dev",
+    "devUrl": "http://localhost:1437",
+    "beforeBuildCommand": "npm --prefix .. run producer:ui:build",
+    "frontendDist": "../../dist-producer"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Lumora Producer",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600,
+        "backgroundColor": "#19191c",
+        "center": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https:; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; worker-src 'self' blob:; script-src 'self' blob: 'wasm-unsafe-eval'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Lumora",
+    "category": "Music",
+    "shortDescription": "Beats and keyboard styles",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "fileAssociations": [
+      {
+        "ext": ["lumbeat"],
+        "name": "Lumora Producer project",
+        "description": "Lumora Producer project",
+        "role": "Editor"
+      },
+      {
+        "ext": ["sty"],
+        "name": "Yamaha style",
+        "description": "Yamaha style",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/nsis-header.bmp",
+        "sidebarImage": "icons/nsis-sidebar.bmp"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI1OThFREY0OEQxQ0ZCM0MKUldROCt4eU45TzJZSlNnMGxnZGF6MnEvV1ZhNXhOTFU1SXBIaE1pWlRRYmhXYTVBQkpOQkxBMEUK",
+      "endpoints": ["https://github.com/yehudakogan770/Livestreamingapp/releases/latest/download/latest-producer.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

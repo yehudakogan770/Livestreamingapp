@@ -12,11 +12,12 @@
 
 import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
 import { PPQ, barTicks, newId, noteVelocity, sectionTicks, soundAt, tickSeconds, trackVoices } from '../model';
-import type { NoteHandle, SoundEngine } from '../audio/types';
+import type { NoteHandle, SoundEngine, TrackMix } from '../audio/types';
 import { createEngine } from '../audio/engine';
 import { failedVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
 import { fitNote, rootInOctave, trackFit } from '../theory/transpose';
 import { partAt, songBars, songOf, songChords, songNotes, type SongNote } from '../app/song';
+import { FADE_SECONDS, fadeLevel, type FadeState } from './fade';
 
 /** How far ahead notes are scheduled (seconds) and how often (ms). */
 const AHEAD = 0.12;
@@ -39,6 +40,8 @@ export interface Position {
   songBar?: number;
   /** Play was pressed and the style's sounds are still loading (they load on first use). */
   loading: boolean;
+  /** Fade In waiting for Start ('armed'), fading in or out, or none. */
+  fade: FadeState;
 }
 
 /** A recorded note, given to the app when its key is let go. */
@@ -186,6 +189,18 @@ export class Transport {
     if (this.engine) this.engine.preload(trackVoices(style.tracks));
     else preloadVoices(trackVoices(style.tracks));
     if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
+    const old = this.sectionTickSec;
+    this.sectionTickSec = tickSeconds(style.tempo);
+    if (this.mode === 'section' && this.state !== 'stopped' && this.ctx && old && old !== this.sectionTickSec) {
+      // A new tempo while sections play (Tap Tempo, the tempo box): keep the
+      // place being heard now and go on from there at the new tempo.
+      const now = this.ctx.currentTime;
+      const heard = (now - this.passStart) / old;
+      const scheduledAt = this.passStart + this.scheduledTo * old;
+      this.passStart = now - heard * this.sectionTickSec;
+      // What is already scheduled (a few hundredths of a second) plays as it is; the rest follows the new tempo.
+      this.scheduledTo = Math.max(0, (scheduledAt - this.passStart) / this.sectionTickSec);
+    }
     if (this.mode === 'song' && this.state !== 'stopped' && this.ctx) {
       // An edit while the song plays: what is not yet scheduled follows it at once.
       const oldTickSec = this.songTickSec;
@@ -202,6 +217,8 @@ export class Transport {
     }
   }
   private songTickSec = 0;
+  /** Seconds a tick lasts at the style's tempo as last seen (to follow a tempo change while playing). */
+  private sectionTickSec = 0;
 
   /** Load the style's song into song mode's lists. */
   private loadSong(style: Style) {
@@ -241,11 +258,19 @@ export class Transport {
       this.state === 'counting' && this.style
         ? Math.min(this.countBars, Math.floor(this.countBars + (now - this.passStart) / (tickSeconds(this.style.tempo) * barTicks(this.style))) + 1)
         : 0;
-    return { state: this.state, section: this.section, tick, next: this.next, countBar, loading: this.loadingSounds };
+    return { state: this.state, section: this.section, tick, next: this.next, countBar, loading: this.loadingSounds, fade: this.fadeState() };
   }
 
   private songPosition(now: number, style: Style): Position {
-    const base: Position = { state: this.state, section: this.section, tick: 0, next: null, countBar: 0, loading: this.loadingSounds };
+    const base: Position = {
+      state: this.state,
+      section: this.section,
+      tick: 0,
+      next: null,
+      countBar: 0,
+      loading: this.loadingSounds,
+      fade: this.fadeState(),
+    };
     if (this.state === 'stopped' || this.songLen <= 0) return base;
     const tickSec = tickSeconds(style.tempo);
     let songTick = (now - this.songStart) / tickSec;
@@ -384,9 +409,11 @@ export class Transport {
     if (!this.style?.sections[section]) return;
     for (const t of this.style.tracks) engine.mix(t.id, this.mixOf(t, this.style));
     this.stopSounding(this.ctx!.currentTime);
+    this.sectionTickSec = tickSeconds(this.style.tempo);
     this.section = section;
     this.next = null;
     if (isMain(section)) this.main = section;
+    if (this.fadeArmed) this.startFade('in');
     const t0 = this.ctx!.currentTime + 0.06;
     this.countBars = countIn;
     this.passStart = t0 + countIn * barTicks(this.style) * tickSeconds(this.style.tempo);
@@ -402,6 +429,7 @@ export class Transport {
 
   stop() {
     this.startToken++;
+    this.endFade();
     this.loadingSounds = false;
     clearInterval(this.timer);
     this.timer = undefined;
@@ -641,6 +669,98 @@ export class Transport {
   private stopSounding(at: number) {
     for (const s of this.sounding) if (s.end > at) s.handle.stop(at);
     this.sounding = [];
+  }
+
+  // ---- Fade In / Fade Out (the master volume) --------------------------------
+
+  private fadeArmed = false;
+  private fading: { dir: 'in' | 'out'; at: number; from: number; timer: ReturnType<typeof setInterval> } | null = null;
+  /** The master volume now (0–1), while fading. */
+  private masterLevel = 1;
+
+  fadeState(): FadeState {
+    if (this.fading) return this.fading.dir;
+    return this.fadeArmed ? 'armed' : null;
+  }
+
+  /**
+   * The Fade In/Out button, as on the keyboard: while stopped it arms Fade
+   * In (the next start fades in over five seconds; again to disarm); while
+   * playing it fades out over five seconds and stops.
+   */
+  fadeButton() {
+    if (this.state === 'stopped') {
+      this.fadeArmed = !this.fadeArmed;
+      this.emit();
+      return;
+    }
+    if (this.fading?.dir === 'out') return;
+    this.startFade('out');
+    this.emit();
+  }
+
+  private setMaster(level: number) {
+    this.masterLevel = Math.max(0, Math.min(1, level));
+    this.engine?.master(this.masterLevel);
+  }
+
+  private startFade(dir: 'in' | 'out') {
+    if (this.fading) clearInterval(this.fading.timer);
+    this.fadeArmed = false;
+    const clock = () => (this.ctx ? this.ctx.currentTime : performance.now() / 1000);
+    const from = dir === 'in' ? 0 : this.masterLevel;
+    if (dir === 'in') this.setMaster(0);
+    const at = clock();
+    const timer = setInterval(() => {
+      if (!this.fading) return;
+      const level = fadeLevel(dir, from, clock() - at, FADE_SECONDS);
+      this.setMaster(level);
+      if (dir === 'in' && level >= 1) {
+        clearInterval(timer);
+        this.fading = null;
+        this.emit();
+      } else if (dir === 'out' && level <= 0) {
+        // Faded out: stop, and bring the volume back for the next start.
+        this.stop();
+      }
+    }, 50);
+    this.fading = { dir, at, from, timer };
+  }
+
+  /** Stop any fade (and arming), back to full volume. */
+  private endFade() {
+    if (this.fading) clearInterval(this.fading.timer);
+    const was = this.fading;
+    this.fading = null;
+    if (was || this.masterLevel !== 1) {
+      // After a fade out, the last notes' tails stay silent, then the volume comes back.
+      if (was?.dir === 'out') setTimeout(() => !this.fading && this.setMaster(1), 400);
+      else this.setMaster(1);
+    }
+  }
+
+  // ---- The hand voices of Play live (Right 1, Right 2, Left) ----------------
+
+  /** Each hand voice's mix, kept to set again when the engine starts. */
+  private handMixes = new Map<string, TrackMix>();
+
+  /** Set the mix of a hand voice's channel (`channel`: a name no track uses). */
+  handMix(channel: string, mix: TrackMix) {
+    this.handMixes.set(channel, mix);
+    this.engine?.mix(channel, mix);
+  }
+
+  /** Start a note of a hand voice now; stop it with the handle. */
+  async handNote(channel: string, voice: string, pitch: number, velocity: number): Promise<NoteHandle> {
+    const engine = await this.start();
+    for (const [ch, m] of this.handMixes) engine.mix(ch, m);
+    const p = Math.max(0, Math.min(127, pitch));
+    return engine.noteOn(channel, voice, p, Math.max(1, Math.min(127, velocity)), this.ctx!.currentTime);
+  }
+
+  /** The Main that comes after an intro or a fill (a Main chosen while stopped, a registration). */
+  setMain(section: SectionId) {
+    if (isMain(section)) this.main = section;
   }
 
   // ---- Playing live (pads, keys, a MIDI keyboard) --------------------------

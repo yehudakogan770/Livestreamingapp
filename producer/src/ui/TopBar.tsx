@@ -3,6 +3,7 @@
 // is two rows, with tempo, beat and the keyboard under "More".
 
 import { OfflineSoundsDialog } from './OfflineSounds';
+import { isDesktop } from '../app/platform';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
 import { change, closeStyle, redo, setUi, undo, useApp, getState, type View } from '../store/state';
@@ -432,15 +433,18 @@ export function TopBar() {
         <I.Panic />
         Stop every sound
       </button>
-      <button
-        className="btn"
-        onClick={() => {
-          setMore(false);
-          setOffline(true);
-        }}
-      >
-        Keep all sounds for offline
-      </button>
+      {/* The desktop app has every sound inside it. */}
+      {!isDesktop && (
+        <button
+          className="btn"
+          onClick={() => {
+            setMore(false);
+            setOffline(true);
+          }}
+        >
+          Keep all sounds for offline
+        </button>
+      )}
       <button className="btn btn--ghost" onClick={() => setMore(false)}>
         Done
       </button>

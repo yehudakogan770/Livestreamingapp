@@ -276,6 +276,110 @@ export interface Style {
    * Song mode have none, and the Song view starts one from the sections.
    */
   song?: SongPart[];
+  /**
+   * Play live's panel for this style: its own right-hand and left-hand
+   * voices, split, fingering, One Touch Settings and Registration Memory.
+   * Optional: styles made before it have none, and Live starts from
+   * defaultLivePanel().
+   */
+  live?: LiveSetup;
+}
+
+// ---- Play live: the keyboard's own voices and memories ---------------------------
+
+/** The keyboard parts played by hand, as on the PSR-SX720 (Right 3 is left out). */
+export const LIVE_PARTS = ['right1', 'right2', 'left'] as const;
+export type LivePart = (typeof LIVE_PARTS)[number];
+
+export const LIVE_PART_NAMES: Record<LivePart, string> = {
+  right1: 'Right 1',
+  right2: 'Right 2',
+  left: 'Left',
+};
+
+/** One hand part: on or off, its sound, volume (0–1) and octave (−2 … +2). */
+export interface LiveVoice {
+  on: boolean;
+  voice: string;
+  volume: number;
+  octave: number;
+}
+
+/**
+ * How the keyboard reads chords (Yamaha's Chord Fingering types). Full
+ * Keyboard (no split) is the panel's `fullKeyboard` switch, not a type.
+ */
+export const FINGERINGS = ['single-finger', 'multi-finger', 'fingered', 'fingered-on-bass', 'ai-fingered', 'ai-full-keyboard'] as const;
+export type Fingering = (typeof FINGERINGS)[number];
+
+export const FINGERING_NAMES: Record<Fingering, string> = {
+  'single-finger': 'Single Finger',
+  'multi-finger': 'Multi Finger',
+  fingered: 'Fingered',
+  'fingered-on-bass': 'Fingered On Bass',
+  'ai-fingered': 'AI Fingered',
+  'ai-full-keyboard': 'AI Full Keyboard',
+};
+
+/** Everything on Play live's panel that a Registration Memory keeps. */
+export interface LivePanel {
+  right1: LiveVoice;
+  right2: LiveVoice;
+  left: LiveVoice;
+  /** The highest key of the left hand (MIDI; 54 is F#2 in Yamaha's names, the keyboard's default). */
+  split: number;
+  /** No split: the right-hand voices play every key and the left hand makes no chords. */
+  fullKeyboard: boolean;
+  fingering: Fingering;
+  /** Choosing Main A–D recalls One Touch Setting 1–4. */
+  otsLink: boolean;
+}
+
+/** A One Touch Setting: the three hand voices. */
+export type OneTouch = Pick<LivePanel, LivePart>;
+
+/** A Registration Memory: the whole panel, the tempo and the Main section. */
+export interface Registration {
+  panel: LivePanel;
+  tempo: number;
+  section: SectionId;
+}
+
+export interface LiveSetup {
+  panel: LivePanel;
+  /** One Touch Settings 1–4 (null: not stored). */
+  ots: (OneTouch | null)[];
+  /** Registration Memory 1–8 (null: not stored). */
+  registrations: (Registration | null)[];
+}
+
+export const OTS_COUNT = 4;
+export const REGISTRATION_COUNT = 8;
+/** Yamaha's default split point: F#2 (MIDI 54), the highest key of the left hand. */
+export const DEFAULT_SPLIT = 54;
+
+/** The panel a style starts with: piano on Right 1, strings ready on Right 2 and Left. */
+export function defaultLivePanel(): LivePanel {
+  return {
+    right1: { on: true, voice: 's-pro-grand', volume: 0.8, octave: 0 },
+    right2: { on: false, voice: 's-pro-strings', volume: 0.6, octave: 0 },
+    left: { on: false, voice: 's-pro-strings', volume: 0.6, octave: 0 },
+    split: DEFAULT_SPLIT,
+    fullKeyboard: false,
+    fingering: 'fingered',
+    otsLink: false,
+  };
+}
+
+/** `style`'s Play live setup (the defaults for a style that has none). */
+export function liveSetupOf(style: Pick<Style, 'live'>): LiveSetup {
+  return (
+    style.live ?? {
+      panel: defaultLivePanel(),
+      ots: Array.from({ length: OTS_COUNT }, () => null),
+      registrations: Array.from({ length: REGISTRATION_COUNT }, () => null),
+    }
+  );
 }
 
 /** One block of the song: a section played for a number of bars, with a chord for each bar. */

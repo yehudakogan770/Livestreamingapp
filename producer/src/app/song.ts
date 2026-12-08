@@ -5,7 +5,7 @@
 
 import type { Chord, SectionId, SongPart, Style } from '../model';
 import { SECTIONS, barTicks, newId, noteVelocity } from '../model';
-import { chordName, parseChord, mod12 } from '../theory/chords';
+import { HOLD, chordName, mod12, normalizeBar, parseBar } from '../theory/chords';
 import { fitNote, rootInOctave, trackFit } from '../theory/transpose';
 
 /** Most bars one part may play. */
@@ -52,19 +52,83 @@ export function partAt(song: readonly SongPart[], bar: number): { index: number;
   return null;
 }
 
-/** The chord of every bar of the song: a bar with no chord (or one that can't be read) keeps the one before; the first falls back to `start`. */
-export function songChords(song: readonly SongPart[], start: Chord): Chord[] {
-  const out: Chord[] = [];
+/**
+ * Where each chord of a bar written with several ("F G", "C . . G7") starts,
+ * in beats from the bar's start: the slots share the bar evenly (two chords
+ * in 4/4 change on beat 3), never more slots than beats.
+ */
+export function slotBeats(slots: number, beatsPerBar: number): number[] {
+  const bpb = Math.max(1, Math.round(beatsPerBar));
+  const n = Math.max(1, Math.min(bpb, slots));
+  return Array.from({ length: n }, (_, i) => Math.floor((i * bpb) / n));
+}
+
+/** A chord and the beat of its bar it starts on. */
+export interface ChordSlot {
+  beat: number;
+  chord: Chord;
+}
+
+/**
+ * The chords of every bar of the song, with the beat each starts on. A bar
+ * with no chord (or one that can't be read) keeps the one before; the first
+ * falls back to `start`. Every bar starts with the chord sounding on its
+ * first beat (beat 0), then lists each change inside it.
+ */
+export function songChordSlots(song: readonly SongPart[], start: Chord, beatsPerBar = 4): ChordSlot[][] {
+  const out: ChordSlot[][] = [];
   let cur = start;
   for (const p of song) {
     for (let b = 0; b < p.bars; b++) {
       const name = p.chords[b];
-      const c = name ? parseChord(name) : null;
-      if (c) cur = c;
-      out.push(cur);
+      const slots = name ? parseBar(name) : null;
+      const bar: ChordSlot[] = [{ beat: 0, chord: cur }];
+      if (slots && slots.length) {
+        slotBeats(slots.length, beatsPerBar).forEach((beat, i) => {
+          const c = slots[i];
+          if (!c) return;
+          cur = c;
+          const last = bar[bar.length - 1]!;
+          if (last.beat === beat) last.chord = c;
+          else if (!sameChord(last.chord, c)) bar.push({ beat, chord: c });
+        });
+      }
+      out.push(bar);
     }
   }
   return out;
+}
+
+/** The chord on the first beat of every bar of the song (see songChordSlots for the changes inside bars). */
+export function songChords(song: readonly SongPart[], start: Chord): Chord[] {
+  return songChordSlots(song, start).map((bar) => bar[0]!.chord);
+}
+
+/**
+ * Every chord change of the song in ticks from its start, in time order,
+ * beginning at tick 0: what the player and the exports follow.
+ */
+export function songChordChanges(style: Pick<Style, 'beatsPerBar' | 'beatUnit' | 'source'>, song: readonly SongPart[]): { tick: number; chord: Chord }[] {
+  const bar = barTicks(style);
+  const beat = bar / Math.max(1, style.beatsPerBar);
+  const out: { tick: number; chord: Chord }[] = [];
+  songChordSlots(song, style.source, style.beatsPerBar).forEach((slots, b) => {
+    for (const s of slots) out.push({ tick: b * bar + s.beat * beat, chord: s.chord });
+  });
+  return out;
+}
+
+/** The index in `changes` (sorted by tick) of the chord sounding at `tick`. */
+export function changeAt(changes: readonly { tick: number }[], tick: number): number {
+  let lo = 0;
+  let hi = changes.length - 1;
+  if (hi < 0) return -1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (changes[mid]!.tick <= tick) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
 }
 
 /** The chord names of a progression, by scale step above `root`: I–vi–IV–V (C–Am–F–G in C). */
@@ -184,18 +248,54 @@ export function setPartSection(song: readonly SongPart[], index: number, section
   return song.map((p, i) => (i === index ? { ...p, section } : p));
 }
 
-/** Set the chord of song bar `bar` ("" keeps the one before). Names that can't be read are stored as "". */
+/**
+ * Set the chords of song bar `bar`: one name ("Am"), several to change inside
+ * the bar ("F G", "C . . G7"), or "" to keep the one before. Names that can't
+ * be read are stored as "".
+ */
 export function setBarChord(song: readonly SongPart[], bar: number, name: string): SongPart[] {
   const at = partAt(song, bar);
   if (!at) return [...song];
-  const c = name.trim() ? parseChord(name) : null;
-  const value = c ? chordName(c) : '';
+  const value = name.trim() ? normalizeBar(name) : '';
   return song.map((p, i) => {
     if (i !== at.index) return p;
     const chords = fitChords(p.chords, p.bars);
     chords[at.offset] = value;
     return { ...p, chords };
   });
+}
+
+/** The slots of a stored bar ("F G" → ["F", "G"], "C . G" → ["C", ".", "G"], "" → [""]). */
+export function barSlots(text: string): string[] {
+  const t = normalizeBar(text);
+  return t ? t.split(' ') : [''];
+}
+
+/**
+ * A bar's text with slot `slot` of `count` set to `name` ("" or "." holds the
+ * chord before). Used to change one half of a split bar: setSlot("F G", 1, 2,
+ * "G7") → "F G7".
+ */
+export function setSlot(text: string, slot: number, count: number, name: string): string {
+  const slots = barSlots(text);
+  const n = Math.max(1, count);
+  const out = Array.from({ length: n }, (_, i) => (i < slots.length ? slots[i]! : HOLD) || HOLD);
+  out[Math.max(0, Math.min(n - 1, slot))] = name.trim() || HOLD;
+  return normalizeBar(out.join(' '));
+}
+
+/**
+ * Fill part `index` with the bars of a chord chart (see parseChart): the
+ * chart starts on the part's first bar; a part longer than the chart repeats
+ * it (a four-bar loop over an eight-bar Main), and a chart longer than the
+ * part makes the part longer.
+ */
+export function setPartChords(song: readonly SongPart[], index: number, bars: readonly string[]): SongPart[] {
+  const p = song[index];
+  if (!p || !bars.length) return [...song];
+  const n = clampBars(Math.max(p.bars, bars.length));
+  const chords = Array.from({ length: n }, (_, b) => normalizeBar(bars[b % bars.length] ?? ''));
+  return song.map((q, i) => (i === index ? { ...q, bars: n, chords } : q));
 }
 
 // ---- Reading a stored song --------------------------------------------------
@@ -215,8 +315,7 @@ export function repairSong(x: unknown): SongPart[] | undefined {
     const chords = fitChords(
       chordsIn.map((c) => {
         if (typeof c !== 'string' || !c.trim()) return '';
-        const parsed = parseChord(c.slice(0, 40));
-        return parsed ? chordName(parsed) : '';
+        return normalizeBar(c.slice(0, 120));
       }),
       bars,
     );
@@ -267,7 +366,8 @@ export function songMarkers(style: Pick<Style, 'beatsPerBar' | 'beatUnit'>, song
  */
 export function songNotes(style: Style, song: readonly SongPart[] = songOf(style)): SongNote[] {
   const bar = barTicks(style);
-  const chords = songChords(song, style.source);
+  const changes = songChordChanges(style, song);
+  const chordAt = (tick: number) => changes[changeAt(changes, tick)]?.chord ?? style.source;
   const starts = partStarts(song);
   const out: SongNote[] = [];
   song.forEach((part, pi) => {
@@ -289,15 +389,15 @@ export function songNotes(style: Style, song: readonly SongPart[] = songOf(style
             out.push({ track: track.id, pitch: n.pitch, velocity, start: s, length: e - s });
             continue;
           }
-          // Split at each bar line the note crosses, refitting to that bar's chord (RTR: or stopping, or going to the root).
+          // Split at each chord change the note crosses, refitting to the new chord (RTR: or stopping, or going to the root).
           const fit = trackFit(track);
           const rtr = track.rtr ?? 'retrigger';
-          const firstChord = chords[Math.floor(s / bar)] ?? style.source;
+          const firstChord = chordAt(s);
           let last: SongNote | null = null;
           for (let segStart = s; segStart < e; ) {
-            const b = Math.floor(segStart / bar);
-            const segEnd = Math.min(e, (b + 1) * bar);
-            const chord = chords[b] ?? style.source;
+            const ci = changeAt(changes, segStart);
+            const segEnd = Math.min(e, changes[ci + 1]?.tick ?? Infinity);
+            const chord = changes[ci]?.chord ?? style.source;
             const changed = segStart > s && !sameChord(chord, firstChord);
             if (changed && rtr === 'stop') break;
             const fitted = fitNote(n.pitch, style.source, chord, track.follow, fit);

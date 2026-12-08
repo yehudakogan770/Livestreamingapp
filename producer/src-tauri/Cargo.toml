@@ -1,0 +1,29 @@
+[package]
+name = "lumora-producer"
+description = "Lumora Producer: beats and keyboard styles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "lumora_producer"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
+lumora-crash = { path = "../../crates/crash" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

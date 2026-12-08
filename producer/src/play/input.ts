@@ -1,11 +1,40 @@
 // Where played notes come from (a keyboard plugged in by USB through Web
 // MIDI, the computer's keys, the keys and pads on the screen) and where they
 // go: below the split point (with the arranger on) they make the chord, above
-// it they play the chosen part, which records them while recording.
+// it they play the chosen part, which records them while recording. On Play
+// live the keys go to the keyboard's own hands instead (play/live.ts): the
+// Left voice and the chord below the split, Right 1 and 2 above it, held by
+// the sustain pedal.
 
 import type { Chord, Track } from '../model';
 import { detectChord } from '../theory/chords';
 import { transport } from './transport';
+import { Hands } from './live';
+
+/** Play live's hands, playing through the transport. */
+export const hands = new Hands({
+  note: (channel, voice, pitch, velocity) => transport.handNote(channel, voice, pitch, velocity),
+  now: () => transport.ctx?.currentTime ?? 0,
+  mix: (channel, m) => transport.handMix(channel, m),
+  chord: () => transport.chord,
+  setChord: (c) => transport.setChord(c),
+  playing: () => transport.isPlaying(),
+  start: () => syncStarter?.(),
+  stop: () => transport.stop(),
+});
+let syncStarter: (() => void) | null = null;
+/** What Sync Start starts (Play live sets it: the style from its Main). */
+export function onSyncStart(f: (() => void) | null) {
+  syncStarter = f;
+}
+
+/** Keys go to Play live's hands (while Play live is shown and nothing records). */
+let handsOn = false;
+export function setHandsOn(on: boolean) {
+  if (!on && handsOn) hands.allOff();
+  handsOn = on;
+}
+const toHands = () => handsOn && transport.recTrack === null;
 
 export interface Routing {
   /** The part being played and recorded. */
@@ -43,6 +72,11 @@ export function noteDown(pitch: number, velocity: number) {
   const r = routing;
   if (!r) return;
   down.add(pitch);
+  if (toHands()) {
+    hands.down(pitch, velocity);
+    emit();
+    return;
+  }
   if (r.arranger() && pitch < r.split() && transport.recTrack === null) {
     chordKeys.add(pitch);
     const c = detectChord([...chordKeys], 'fingered') ?? (chordKeys.size === 1 ? { root: pitch % 12, type: 'maj' as const } : null);
@@ -58,6 +92,11 @@ export function noteDown(pitch: number, velocity: number) {
 export function noteUp(pitch: number) {
   const r = routing;
   down.delete(pitch);
+  if (toHands() || (handsOn && hands.keys().includes(pitch))) {
+    hands.up(pitch);
+    emit();
+    return;
+  }
   if (chordKeys.delete(pitch)) {
     emit();
     return;
@@ -91,7 +130,15 @@ function onMessage(e: MIDIMessageEvent) {
   const vel = d[2] ?? 0;
   if (kind === 0x90 && vel > 0) noteDown(pitch, vel);
   else if (kind === 0x80 || (kind === 0x90 && vel === 0)) noteUp(pitch);
-  // Sustain pedal and the rest: not used yet.
+  else if (kind === 0xb0) controlChange(pitch, vel);
+  // Pitch bend and the rest: not used yet.
+}
+
+/** A controller moved: the sustain pedal (CC 64; down from 64) holds Play live's right hand. */
+export function controlChange(cc: number, value: number) {
+  if (cc !== 64) return;
+  hands.setPedal(value >= 64);
+  emit();
 }
 
 /** Connect every keyboard plugged in now or later. */
