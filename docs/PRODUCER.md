@@ -14,7 +14,7 @@ lumoraproduction.com/producer). `npm run producer:dev`, `npm run producer:build`
 | Folder                  | What                                                                                                                                             |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `producer/src/model.ts` | The style: sections × 8 parts, notes in ticks (PPQ 480), source chord CMaj7                                                                      |
-| `producer/src/audio/`   | Sound engine (Web Audio, synthesized sound bank)                                                                                                 |
+| `producer/src/audio/`   | Sound engine (Web Audio, recorded sound packs)                                                                                                   |
 | `producer/src/theory/`  | Chord detection, the arranger's chord following (NTR/NTT), quantize, strums, guitar voicings, snare build-ups, starter beats                     |
 | `producer/src/formats/` | MIDI read/write, Yamaha style file (.sty, SFF1 + CASM) read/write, WAV, `.lumbeat` projects (with repair)                                        |
 | `producer/src/play/`    | Transport (look-ahead scheduling on the audio clock, keyboard-like section changes, loop recording) and input (Web MIDI keyboard, computer keys) |
@@ -54,6 +54,15 @@ of the library through the Lumora account (`store/cloud.ts`, `store/sync.ts`,
 synced across devices. Still to do: owner/admin view of
 everything made (the notes ask that sounds people make go to the admin
 library — needs a privacy notice), public library, comments, chats.
+
+**Stage 2b (Dec 8) — recorded sounds and full styles.** Every sound is a
+recording: 188 General MIDI sounds and kits (MuseScore General, MIT), a
+15-sound EDM pack and 31 studio sounds (Salamander Grand, VSCO 2 CE,
+Karoryfer, VCSL); lossless packs for Yamaha Expansion Manager. 30 complete
+starter styles (Intro 1–3, Main A–D, Fill A–D, Break, Ending 1–3, all 8
+parts, balanced loudness, master limiter). The Keyboard view is the
+PSR-SX720 Style Creator. Thumb-sized keys and pads on phones, a chosen sound
+for each drum key, offline sound download, export progress.
 
 **Stage 3 — real sounds.** Sampled instruments (multi-velocity) instead of only
 synthesis; the sound maker (sampling a recording, slicing, layering,
