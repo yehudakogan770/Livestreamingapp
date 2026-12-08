@@ -4,7 +4,8 @@ renderer of the keyboard export and of the checks (make-recipe-kits.py).
 
 A recipe makes one key's sound at a velocity (0-1) and a round robin from up to three sources of the pool:
 
-    hs  [Hz, dB per unit of velocity]: a high shelf, brighter on hard hits (around velocity 0.6)
+    hs  [Hz, dB per unit of velocity]: a high shelf, brighter on hard hits (around velocity 0.6); hc: the key's own
+        shelf curve, dB added at velocities 0.1, 0.2 ... 1 (straight lines between), where its recordings need it
     vc  dB added per unit of velocity below 1 (set by the leveler: the engine scales the level by velocity,
         the recipe only the sound)
     l   layers: [source index, gain dB, semitones, delay ms, velocity sensitivity] (gain x v^sens)
@@ -14,7 +15,8 @@ A recipe makes one key's sound at a velocity (0-1) and a round robin from up to 
     dr  drive (tanh), dv: more drive per unit of velocity
     tr  transient shaping (+ sharper attack, - softer), tv: more per unit of velocity (around 0.5)
     at  attack edge: the band over 2 kHz of the first milliseconds x (1 + at (v - 0.5)): a hard hit's
-        stick edge, a soft hit's rounder start
+        stick edge, a soft hit's rounder start; ae: the key's own edge curve, added at velocities 0.1, 0.2 ... 1
+        (straight lines between), where its recordings need it
     a   attack ms (fade in), h: hold s, d: decay s (time constant; 0 = none), dk: decay change per
         unit of velocity (around 0.5), n: length s (cut with a fade)
     cp  compression amount (0-1)
@@ -56,6 +58,18 @@ def trim_start(x):
     if len(hit) == 0:
         return x
     return x[max(0, int(hit[0]) - round(SR * 0.001)):]
+
+
+def curve(c, v):
+    """Value of a curve given at velocities 0.1, 0.2 ... 1 at velocity v (straight lines between, flat outside)."""
+    x = v * 10 - 1
+    if x <= 0:
+        return c[0]
+    if x >= len(c) - 1:
+        return c[-1]
+    i = int(math.floor(x))
+    f = x - i
+    return c[i] * (1 - f) + c[i + 1] * f
 
 
 def db(g):
@@ -152,7 +166,7 @@ def render(r, v, rr, sources, load):
         y = signal.lfilter(*biquad('lp', fc, 0.7071), y)
     if r.get('hs'):
         f, k = r['hs']
-        y = signal.lfilter(*biquad('hs', f, 0.7071, k * (v - 0.6) + RR_TILT[rr % 3]), y)
+        y = signal.lfilter(*biquad('hs', f, 0.7071, k * (v - 0.6) + RR_TILT[rr % 3] + (curve(r['hc'], v) if r.get('hc') else 0.0)), y)
     if r.get('eq'):
         f, g, q = r['eq']
         y = signal.lfilter(*biquad('peak', f, q, g), y)
@@ -165,11 +179,15 @@ def render(r, v, rr, sources, load):
         fast = one_pole(held, 0.0005)
         slow = one_pole(held, 0.015)
         y = y * np.clip((fast + 1e-5) / (slow + 1e-5), 0.25, 4.0) ** a
-    if r.get('at', 0):
-        ka = max(-0.9, r['at'] * (v - 0.5))
+    if r.get('at', 0) or r.get('ae'):
+        ka = max(-0.9, r.get('at', 0) * (v - 0.5) + (curve(r['ae'], v) if r.get('ae') else 0.0))
         c = 1 - math.exp(-2 * math.pi * EDGE_HZ / SR)
         lp = signal.lfilter([c], [1, -(1 - c)], y)
-        y = y + ka * (y - lp) * np.exp(-np.arange(n) / (EDGE_S * SR))
+        # From the hit's onset (its first sample at a tenth of the peak of its first 200 ms)
+        head = np.abs(y[: round(0.2 * SR)])
+        on = int(np.argmax(head >= 0.1 * float(head.max())))
+        w = np.exp(-np.maximum(np.arange(n) - on, 0) / (EDGE_S * SR))
+        y = y + ka * (y - lp) * w
     t = np.arange(n) / SR
     env = np.ones(n)
     if r.get('a', 0) > 0:

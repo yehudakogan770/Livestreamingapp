@@ -45,3 +45,14 @@
   font-size: 12px;
   cursor: pointer;
 }
+
+/* Voice Selection's Sound Designer buttons (New sound, Edit this sound). */
+.voices__design {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .voices__tools {
+    flex-wrap: wrap;
+  }
+}

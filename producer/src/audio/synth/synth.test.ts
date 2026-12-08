@@ -156,7 +156,7 @@ describe('synth parameters', () => {
 
   it('clamps and fills a damaged preset, refuses a newer one', () => {
     const p = parsePatch({ osc: [{ wave: 'nope', level: 9, unison: 40 }], filter: { cutoff: -5 }, gain: NaN });
-    expect(p.osc[0]).toMatchObject({ wave: 'saw', level: 1, unison: 7 });
+    expect(p.osc[0]).toMatchObject({ wave: 'saw', level: 1, unison: 16 });
     expect(p.filter.cutoff).toBe(20);
     expect(p.gain).toBe(1);
     expect(() => parsePatch({ format: 'lumora-synth', version: 99, patch: {} })).toThrow();

@@ -5,12 +5,13 @@
 // short until more is asked for.
 
 import { isSynthId, synthPreset, type Group } from '../audio/synth/presets';
+import { isUserPatchId } from '../audio/synth/userPatches';
 import type { SoundInfo } from '../audio/types';
 import './voiceFilters.css';
 
 export interface VoiceFilter {
-  /** 'all', 'recorded' or a preset group. */
-  group: 'all' | 'recorded' | Group;
+  /** 'all', 'recorded', 'mine' (sounds made in the Sound Designer) or a preset group. */
+  group: 'all' | 'recorded' | 'mine' | Group;
   /** Subcategory of the group ('' for all of it). */
   sub: string;
   /** Only the featured presets (recorded voices are always listed). */
@@ -38,10 +39,12 @@ function subsIn(list: readonly SoundInfo[], group: Group): string[] {
   return out;
 }
 
-/** `list` filtered: recorded voices first, then the presets, featured ones first. */
+/** `list` filtered: recorded voices first, then My sounds, then the presets, featured ones first. */
 export function filterVoices(list: readonly SoundInfo[], f: VoiceFilter): SoundInfo[] {
-  const recorded = list.filter((s) => !isSynthId(s.id));
+  const recorded = list.filter((s) => !isSynthId(s.id) && !isUserPatchId(s.id));
+  const mine = list.filter((s) => isUserPatchId(s.id));
   if (f.group === 'recorded') return recorded;
+  if (f.group === 'mine') return mine;
   const presets = list.filter((s) => {
     if (!isSynthId(s.id)) return false;
     const p = synthPreset(s.id);
@@ -51,14 +54,15 @@ export function filterVoices(list: readonly SoundInfo[], f: VoiceFilter): SoundI
     return !f.featured || p.featured;
   });
   const sorted = [...presets.filter((s) => synthPreset(s.id)?.featured), ...presets.filter((s) => !synthPreset(s.id)?.featured)];
-  return f.group === 'all' ? [...recorded, ...sorted] : sorted;
+  return f.group === 'all' ? [...recorded, ...mine, ...sorted] : sorted;
 }
 
 export function VoiceFilters({ list, value, onChange }: { list: readonly SoundInfo[]; value: VoiceFilter; onChange: (f: VoiceFilter) => void }) {
   const groups = groupsIn(list);
-  if (groups.length === 0) return null;
-  const hasRecorded = list.some((s) => !isSynthId(s.id));
-  const subs = value.group !== 'all' && value.group !== 'recorded' ? subsIn(list, value.group) : [];
+  const hasMine = list.some((s) => isUserPatchId(s.id));
+  if (groups.length === 0 && !hasMine) return null;
+  const hasRecorded = list.some((s) => !isSynthId(s.id) && !isUserPatchId(s.id));
+  const subs = value.group !== 'all' && value.group !== 'recorded' && value.group !== 'mine' ? subsIn(list, value.group) : [];
   const chip = (label: string, on: boolean, pick: () => void) => (
     <button key={label} className="vfilter__chip" aria-pressed={on} onClick={pick}>
       {label}
@@ -69,8 +73,9 @@ export function VoiceFilters({ list, value, onChange }: { list: readonly SoundIn
       <div className="vfilter__row">
         {chip('All', value.group === 'all', () => onChange({ ...value, group: 'all', sub: '' }))}
         {hasRecorded && chip('Recorded', value.group === 'recorded', () => onChange({ ...value, group: 'recorded', sub: '' }))}
+        {hasMine && chip('My sounds', value.group === 'mine', () => onChange({ ...value, group: 'mine', sub: '' }))}
         {groups.map((g) => chip(g, value.group === g, () => onChange({ ...value, group: g, sub: '' })))}
-        {value.group !== 'recorded' && (
+        {value.group !== 'recorded' && value.group !== 'mine' && groups.length > 0 && (
           <label className="vfilter__featured" title="Only the picks of each group">
             <input type="checkbox" checked={value.featured} onChange={(e) => onChange({ ...value, featured: e.target.checked })} />
             Featured

@@ -1,10 +1,11 @@
 // Lumora's recipe drum kits: 200 kits in the Yamaha format (yamahaMap.ts), each a recipe per key over a
 // compact pool of one-shots (docs/producer-samples/kit-pool, recipes in recipe-kits.json; made by
-// producer/tools/make-recipe-kits.py). A kit is rendered the first time it is used (recipeDsp.ts, a few
-// hundred milliseconds) into five velocity zones with two round robins on the kick, snare, clap and
-// hi-hat keys and three zones elsewhere; a note crossfades the two zones around its velocity, so a soft
-// hit is a different sound from a hard one with no step between them. The last few kits used stay in
-// memory; the pool's files stay on the device (Cache Storage) like the other samples.
+// producer/tools/make-recipe-kits.py). A kit is rendered the first time it is used (recipeDsp.ts) into five
+// velocity zones with two round robins on the kick, snare, clap and hi-hat keys and three zones elsewhere:
+// the keys a groove needs first, then the others in the background (a key played before its turn renders at
+// once). A note crossfades the two zones around its velocity, so a soft hit is a different sound from a hard
+// one with no step between them. The last few kits used stay in memory; the pool's files stay on the device
+// (Cache Storage) like the other samples.
 
 import { isDesktop, pageAddress, samplesFolder } from '../../app/platform';
 import type { SampledSound } from '../sampled';
@@ -131,12 +132,16 @@ const webSource: RecipeKitSource = {
 let source: RecipeKitSource | null = null;
 let filePromise: Promise<RecipeKitFile> | null = null;
 const samples = new Map<string, Promise<Float32Array>>();
+/** The files already in (to render a key at once when it is played before its turn). */
+const got = new Map<string, Float32Array>();
 
 /** Use another source (tests); null for the app's own. Forgets every kit rendered. */
 export function setRecipeKitSource(s: RecipeKitSource | null) {
   source = s;
   filePromise = null;
+  fileNow = null;
   samples.clear();
+  got.clear();
   rendered.clear();
   kits.clear();
 }
@@ -145,9 +150,12 @@ function src(): RecipeKitSource {
   return source ?? webSource;
 }
 
+/** The kit file once it is read. */
+let fileNow: RecipeKitFile | null = null;
+
 function kitFile(): Promise<RecipeKitFile> {
   if (!filePromise) {
-    filePromise = src().kits();
+    filePromise = src().kits().then((f) => (fileNow = f));
     filePromise.catch(() => {
       filePromise = null;
     });
@@ -173,7 +181,11 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
 function sample(path: string, version: string): Promise<Float32Array> {
   let p = samples.get(path);
   if (!p) {
-    p = slot(() => src().file(path, version)).then(trimStart);
+    p = slot(() => src().file(path, version)).then((x) => {
+      const t = trimStart(x);
+      got.set(path, t);
+      return t;
+    });
     samples.set(path, p);
     p.catch(() => samples.delete(path));
   }
@@ -212,6 +224,9 @@ interface Kit {
   keys: Map<number, Key>;
   used: number;
   recipes: Set<number>;
+  /** Resolves when every key is rendered. */
+  complete: Promise<void>;
+  dropped: boolean;
 }
 
 /** Rendered recipes (shared by kits that use the same recipe on a key). */
@@ -241,29 +256,58 @@ function toBuffer(x: Float32Array, ctx?: BaseAudioContext): AudioBuffer {
 
 const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
 
-async function renderKey(f: RecipeKitFile, index: number, key: number, ctx?: BaseAudioContext): Promise<Zone[]> {
+/** The zones of a key, with up to `rrs` round robins (the others can follow, moreRoundRobins). */
+function renderNow(f: RecipeKitFile, index: number, key: number, loaded: (p: string) => Float32Array | undefined, ctx?: BaseAudioContext, rrs = 2): Zone[] {
   const r = f.recipes[index];
   if (!r) throw new Error(`no recipe ${index}`);
   const { vs, rr } = zonesFor(key);
-  const need = new Set<string>();
-  for (const v of vs) for (let i = 0; i < rr; i++) for (const p of recipeFiles(r, f.sources, v, i)) need.add(p);
-  const loaded = new Map<string, Float32Array>();
-  await Promise.all([...need].map(async (p) => loaded.set(p, await sample(p, f.version))));
   const zones: Zone[] = [];
   for (const v of vs) {
     const bufs: AudioBuffer[] = [];
-    for (let i = 0; i < rr; i++) bufs.push(toBuffer(renderRecipe(r, v, i, f.sources, (p) => loaded.get(p)), ctx));
+    for (let i = 0; i < Math.min(rr, rrs); i++) bufs.push(toBuffer(renderRecipe(r, v, i, f.sources, loaded), ctx));
     zones.push({ v, rr: bufs });
   }
   return zones;
 }
 
-/** The order keys are rendered in: the ones a groove needs first. */
-const FIRST = [36, 38, 42, 46, 39, 44, 35, 40, 37, 49, 51, 41, 43, 45, 47, 48, 50];
+function filesOf(f: RecipeKitFile, index: number, key: number): string[] {
+  const r = f.recipes[index];
+  if (!r) return [];
+  const { vs, rr } = zonesFor(key);
+  const need = new Set<string>();
+  for (const v of vs) for (let i = 0; i < rr; i++) for (const p of recipeFiles(r, f.sources, v, i)) need.add(p);
+  return [...need];
+}
+
+async function renderKey(f: RecipeKitFile, index: number, key: number, ctx?: BaseAudioContext, rrs = 2): Promise<Zone[]> {
+  const loaded = new Map<string, Float32Array>();
+  await Promise.all(filesOf(f, index, key).map(async (p) => loaded.set(p, await sample(p, f.version))));
+  return renderNow(f, index, key, (p) => loaded.get(p), ctx, rrs);
+}
+
+/** The round robins keys `keys` of kit `kit` were rendered without (their files are in). */
+async function moreRoundRobins(f: RecipeKitFile, map: Record<string, number>, kit: Kit, keys: number[], ctx?: BaseAudioContext) {
+  for (const key of keys) {
+    if (kit.dropped) return;
+    const index = map[String(key)];
+    const r = index === undefined ? undefined : f.recipes[index];
+    const zones = kit.keys.get(key)?.zones;
+    if (!r || !zones) continue;
+    const want = zonesFor(key).rr;
+    if (zones.every((z) => z.rr.length >= want)) continue;
+    for (const z of zones)
+      for (let i = z.rr.length; i < want; i++) z.rr.push(toBuffer(renderRecipe(r, z.v, i, f.sources, (p) => got.get(p)), ctx));
+    await yieldNow();
+  }
+}
+
+/** The keys rendered before a kit plays (a groove's kick, snares, hi-hats, clap, crash); the others follow. */
+const FIRST = [36, 38, 42, 46, 39, 44, 49, 35, 40, 37];
 
 function forget(id: string) {
   const k = kits.get(id);
   if (!k) return;
+  k.dropped = true;
   kits.delete(id);
   const still = new Set<number>();
   for (const o of kits.values()) for (const r of o.recipes) still.add(r);
@@ -271,41 +315,85 @@ function forget(id: string) {
   for (const fn of dropped) fn(id);
 }
 
-/** Render recipe kit `id` (every key); resolves when it can be played, rejects when its files can't be read. */
-export async function loadRecipeKit(id: string, ctx?: BaseAudioContext): Promise<void> {
-  const f = await kitFile();
-  const map = f.kits[id];
-  if (!map) throw new Error(`no recipe kit ${id}`);
-  const keys = new Map<number, Key>();
-  const recipes = new Set<number>();
-  const order = [...FIRST, ...YAMAHA_KEYS.filter((k) => !FIRST.includes(k))];
-  // Fetch every file of the kit at once (in parallel), then render key by key, letting the page breathe between keys.
+/** True for a context that renders a file (it needs every key before it starts). */
+function offline(ctx?: BaseAudioContext): boolean {
+  const Offline = (globalThis as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext;
+  return !!ctx && !!Offline && ctx instanceof Offline;
+}
+
+/** Render keys `keys` of kit `kit` (their files fetched in parallel first). */
+async function renderKeys(f: RecipeKitFile, map: Record<string, number>, kit: Kit, keys: number[], ctx?: BaseAudioContext, rrs = 2) {
   const files = new Set<string>();
-  for (const key of order) {
-    const r = f.recipes[map[String(key)] ?? -1];
-    if (!r || rendered.has(map[String(key)]!)) continue;
-    const { vs, rr } = zonesFor(key);
-    for (const v of vs) for (let i = 0; i < rr; i++) for (const p of recipeFiles(r, f.sources, v, i)) files.add(p);
+  for (const key of keys) {
+    const index = map[String(key)];
+    if (index !== undefined && !rendered.has(index)) for (const p of filesOf(f, index, key)) files.add(p);
   }
   await Promise.all([...files].map((p) => sample(p, f.version)));
-  for (const key of order) {
+  for (const key of keys) {
+    if (kit.dropped) return;
     const index = map[String(key)];
-    if (index === undefined) continue;
-    recipes.add(index);
+    if (index === undefined || kit.keys.has(key)) continue;
+    kit.recipes.add(index);
     let p = rendered.get(index);
     if (!p) {
-      p = renderKey(f, index, key, ctx);
+      p = renderKey(f, index, key, ctx, rrs);
       rendered.set(index, p);
       p.catch(() => rendered.delete(index));
       await yieldNow();
     }
-    keys.set(key, { zones: await p, next: 0 });
+    kit.keys.set(key, { zones: await p, next: 0 });
   }
-  kits.set(id, { keys, used: Date.now(), recipes });
+}
+
+/**
+ * Render recipe kit `id`: resolves when the keys a groove needs first (kick, snare, hi-hats, clap...) can be
+ * played, and the other keys follow in the background (all of them first when `ctx` renders a file); rejects
+ * when its files can't be read.
+ */
+export async function loadRecipeKit(id: string, ctx?: BaseAudioContext): Promise<void> {
+  const f = await kitFile();
+  const map = f.kits[id];
+  if (!map) throw new Error(`no recipe kit ${id}`);
+  const old = kits.get(id);
+  if (old && !old.dropped) return;
+  let done!: () => void;
+  const kit: Kit = { keys: new Map(), used: Date.now(), recipes: new Set(), complete: new Promise<void>((r) => (done = r)), dropped: false };
+  const rest = YAMAHA_KEYS.filter((k) => !FIRST.includes(k));
+  if (offline(ctx)) {
+    await renderKeys(f, map, kit, [...FIRST, ...rest], ctx);
+    done();
+  } else {
+    // The main keys with one round robin each, then their second ones, then the other keys
+    await renderKeys(f, map, kit, FIRST, ctx, 1);
+    void moreRoundRobins(f, map, kit, FIRST, ctx)
+      .then(() => renderKeys(f, map, kit, rest, ctx))
+      .then(done, done);
+  }
+  kits.set(id, kit);
   if (kits.size > KEEP) {
     const oldest = [...kits.entries()].filter(([k]) => k !== id).sort((a, b) => a[1].used - b[1].used)[0];
     if (oldest) forget(oldest[0]);
   }
+}
+
+/** Resolves when every key of recipe kit `id` is rendered (at once when it isn't loading). */
+export function recipeKitComplete(id: string): Promise<void> {
+  return kits.get(id)?.complete ?? Promise.resolve();
+}
+
+/** A key played before its turn: rendered at once when its files are in. */
+function keyNow(id: string, kit: Kit, pitch: number): Key | undefined {
+  const f = fileNow;
+  const index = f?.kits[id]?.[String(pitch)];
+  if (!f || index === undefined) return undefined;
+  const files = filesOf(f, index, pitch);
+  if (!files.every((p) => got.has(p))) return undefined;
+  const zones = renderNow(f, index, pitch, (p) => got.get(p));
+  const key = { zones, next: 0 };
+  rendered.set(index, Promise.resolve(zones));
+  kit.recipes.add(index);
+  kit.keys.set(pitch, key);
+  return key;
 }
 
 /** The rendered zones of a key of a loaded kit (tests, checks). */
@@ -319,7 +407,7 @@ export function recipeKitZones(id: string, key: number): { v: number; rr: AudioB
  */
 export function playRecipeKit(v: Voice, id: string, pitch: number, vel: number): boolean {
   const kit = kits.get(id);
-  const key = kit?.keys.get(pitch);
+  const key = kit ? (kit.keys.get(pitch) ?? keyNow(id, kit, pitch)) : undefined;
   if (!kit || !key || key.zones.length === 0) return false;
   kit.used = Date.now();
   const x = clamp(vel, 0, 1);

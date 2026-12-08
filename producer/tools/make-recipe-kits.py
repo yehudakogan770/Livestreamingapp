@@ -160,7 +160,7 @@ def load(f):
 
 # Category: (EDM?, keyboard program (0-based; MSB 127 LSB 0), number of kits)
 CATEGORIES = {
-    'Standard': (False, 0, 8), 'Room': (False, 8, 6), 'Rock': (False, 16, 6), 'Pop': (False, 1, 5), 'Funk': (False, 1, 4),
+    'Standard': (False, 0, 8), 'Room': (False, 8, 6), 'Rock': (False, 16, 6), 'Pop': (False, 0, 5), 'Funk': (False, 0, 4),
     'Jazz': (False, 32, 5), 'Brush': (False, 40, 4), 'Vintage': (False, 8, 4), 'Studio': (False, 0, 5), 'Live': (False, 8, 4),
     'R&B': (False, 25, 4), 'Hip-Hop': (False, 25, 6), 'Lo-fi': (False, 25, 4), 'Latin': (False, 0, 5), 'Afro': (False, 0, 3),
     'World & Arabic': (False, 0, 4), 'Orchestral': (False, 48, 2), 'Cinematic': (False, 48, 4),
@@ -195,7 +195,7 @@ EXISTING = [
     ('s-var-kit-latin', 'Latin Kit', 'Latin', 'var'), ('s-var-kit-party', 'Party Kit', 'World & Arabic', 'var'),
     ('s-kit-orchestra', 'Orchestra Kit', 'Orchestral', 'new'),
     ('s-kit-electronic', 'Electronic Kit', 'Electronic', 'new'),
-    ('s-kit-808', 'Classic 808 Kit', 'Analog 808', 'new'),
+    ('s-kit-808', 'TR-808 Kit', 'Analog 808', 'new'),
     ('s-kit-analog-808', 'Analog 808 Kit', 'Analog 808', 'edm'), ('s-kit-analog-909', 'Analog 909 Kit', 'Analog 909', 'edm'),
     ('s-kit-edm', 'EDM Kit', 'Dance', 'edm'), ('s-kit-trap', 'Trap Kit', 'Trap', 'edm'), ('s-kit-trap-modern', 'Modern Trap Kit', 'Trap', 'edm'),
     ('s-kit-bigroom', 'Big Room Kit', 'Big Room', 'edm'), ('s-kit-prog-house', 'Progressive House Kit', 'House', 'edm'),
@@ -828,7 +828,52 @@ def job_voice(item):
             ch['at'] = round(min(4.0, ch.get('at', r.get('at', 0)) + 0.6), 2)
             if ch.get('dv', r.get('dv', 0)) > 0.2:
                 ch['dv'] = round(ch.get('dv', r.get('dv', 0)) * 0.6, 2)
+    if (ch.get('hs') or r.get('hs')) and not rising(vel_curves(dict(r, **ch))[0], 1.005):
+        ch['hc'] = shelf_curve(dict(r, **ch))
+    if attack and not rising(vel_curves(dict(r, **ch))[1], 1.005):
+        ch['ae'] = attack_curve(dict(r, **ch))
     return h, ch
+
+
+# Velocities a key's own curves are checked at: the curve's points and the test velocities (20/50/80/110/127)
+CURVE_V = sorted({i / 10 for i in range(1, 11)} | {v / 127 for v in VEL_TEST})
+
+
+def raise_curve(c, v, step, cap):
+    """Raise curve c (points at velocities 0.1 ... 1) around velocity v by `step` (shared by its two points)."""
+    x = min(max(v * 10 - 1, 0.0), 9.0)
+    i = min(int(math.floor(x)), 8)
+    f = x - i
+    c[i] = round(min(cap, c[i] + step * (1 - f)), 3)
+    c[i + 1] = round(min(cap, c[i + 1] + step * f), 3)
+
+
+def own_curve(r, field, measure, step, cap):
+    """A key's own velocity curve (field 'hc': shelf dB, 'ae': attack edge) where its recordings need it: raised
+    where the measure (brightness or attack) falls between two velocities, until it rises all the way."""
+    c = list(r.get(field) or [0.0] * 10)
+    short = dict(r, n=min(r['n'], 0.4))
+    for _ in range(24):
+        m = [sum(measure(render(dict(short, **{field: c}), v, rr)) for rr in (0, 1)) / 2 for v in CURVE_V]
+        changed = False
+        best = m[0]
+        for v, x in zip(CURVE_V[1:], m[1:]):
+            if x < best * 1.01:
+                before = list(c)
+                raise_curve(c, v, step, cap)
+                changed = changed or c != before
+            best = max(best, x)
+        if not changed:
+            break
+    return c
+
+
+def shelf_curve(r):
+    return own_curve(r, 'hc', centroid, 1.0, 12.0)
+
+
+def attack_curve(r):
+    return own_curve(r, 'ae', sharpness, 0.3, 5.0)
 
 
 def job_velocity(item):

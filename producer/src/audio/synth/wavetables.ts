@@ -180,7 +180,7 @@ function build(): Wavetable[] {
       frames: frames(8, (x) => mix(vowel(65, VOWELS.o!, 0.4), vowel(65, VOWELS.a!, 0.4), x)).map((s, i) => normalize(mix(s, fromFn((k) => [0, k % 2 ? 1 / k : 0]), 0.15 + i * 0.03))),
     },
     { id: 'bits', name: 'Bit Steps', kind: 'Digital', frames: frames(8, (_x, i) => fromCycle((p) => { const q = 2 ** (8 - i); return Math.round((p < 0.5 ? 2 * p : 2 * p - 2) * q) / q; })) },
-    { id: 'steps', name: 'Stepped Sine', kind: 'Digital', frames: frames(8, (_x, i) => fromCycle((p) => { const s = 64 / 2 ** i; return Math.sin(2 * Math.PI * (Math.floor(p * s) / s)); })) },
+    { id: 'steps', name: 'Stepped Sine', kind: 'Digital', frames: frames(8, (_x, i) => fromCycle((p) => { const s = 2 ** (8 - i); return Math.sin(2 * Math.PI * ((Math.floor(p * s) + 0.5) / s)); })) },
     { id: 'digital', name: 'Digital Gaps', kind: 'Digital', frames: frames(8, (_x, i) => fromFn((k) => [0, k % (i + 2) === 0 ? 0 : saw(k) * (k % 2 ? 1 : 0.6)])) },
     { id: 'fm1', name: 'FM 1:1', kind: 'FM', frames: frames(8, (x) => fromCycle((p) => Math.sin(2 * Math.PI * p + x * 6 * Math.sin(2 * Math.PI * p)))) },
     { id: 'fm2', name: 'FM 2:1', kind: 'FM', frames: frames(8, (x) => fromCycle((p) => Math.sin(2 * Math.PI * p + x * 5 * Math.sin(4 * Math.PI * p)))) },

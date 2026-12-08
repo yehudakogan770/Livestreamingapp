@@ -13,6 +13,9 @@ import { Dialog } from './Dialog';
 import { KeyboardVoicesDialog } from './KeyboardVoices';
 import * as I from './icons';
 import { useCompactParts } from './layout';
+import { isSynthId } from '../audio/synth/presets';
+import { isUserPatchId } from '../audio/synth/userPatches';
+import { OpenSoundDesigner } from './SoundDesignerLazy';
 import { DEFAULT_FILTER, VoiceFilters, filterVoices, type VoiceFilter } from './VoiceFilters';
 
 // Kept in step with SOUNDS, which grows and shrinks as sounds are imported.
@@ -208,6 +211,9 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<VoiceFilter>(DEFAULT_FILTER);
   const [onKeyboard, setOnKeyboard] = useState(false);
+  // The Sound Designer: '' for a new sound, else the sound it starts from.
+  const [designing, setDesigning] = useState<string | null>(null);
+  const editable = !!current && (isSynthId(current.id) || isUserPatchId(current.id));
   // A phone, or any screen held on its side: pages of voices, turned with ◄ ►.
   const paged = useCompactParts();
   const grid = useRef<HTMLDivElement>(null);
@@ -264,6 +270,18 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
           }}
         />
       )}
+      {designing !== null && (
+        <OpenSoundDesigner
+          start={designing || undefined}
+          onClose={() => setDesigning(null)}
+          onSaved={(id) => {
+            onPick(id);
+            setTab(voiceTab(BY_ID.get(id) ?? current!));
+            setFilter({ ...DEFAULT_FILTER, group: 'mine' });
+            setQ('');
+          }}
+        />
+      )}
       <div className="voices__head">
         <h2>Voice Selection</h2>
         <span className="voices__now" title="The part's voice">
@@ -297,6 +315,22 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
         <button className="btn voices__kbd" title="Voices you bought for your keyboard, played through it over MIDI" onClick={() => setOnKeyboard(true)}>
           On my keyboard
         </button>
+        {!drums && (
+          <>
+            <button className="btn voices__design" title="Make a new sound in the Sound Designer" onClick={() => setDesigning('')}>
+              New sound
+            </button>
+            {editable && (
+              <button
+                className="btn voices__design"
+                title={isUserPatchId(current.id) ? 'Change this sound in the Sound Designer' : 'Start a new sound from this one in the Sound Designer'}
+                onClick={() => setDesigning(current.id)}
+              >
+                Edit this sound
+              </button>
+            )}
+          </>
+        )}
         <input className="input voices__search" type="search" placeholder="Search voices" aria-label="Search voices" value={q} onChange={(e) => setQ(e.target.value)} />
         {paged && (
           <div className="voices__pager arrows" role="group" aria-label="Page">

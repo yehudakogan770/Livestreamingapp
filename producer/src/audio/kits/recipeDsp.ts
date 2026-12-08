@@ -7,6 +7,16 @@ export const SR = 44100;
 const RR_SEMIS = [0, 0.12, -0.1];
 const RR_DB = [0, -0.3, 0.2];
 const RR_TILT = [0, -1.5, 1.2];
+/** Value of a curve given at velocities 0.1, 0.2 ... 1 at velocity v (straight lines between, flat outside). */
+function curve(c: number[], v: number): number {
+  const x = v * 10 - 1;
+  if (x <= 0) return c[0] ?? 0;
+  if (x >= c.length - 1) return c[c.length - 1] ?? 0;
+  const i = Math.floor(x);
+  const f = x - i;
+  return c[i]! * (1 - f) + c[i + 1]! * f;
+}
+
 /** The attack edge: the band over EDGE_HZ, in the first few milliseconds (time constant EDGE_S). */
 const EDGE_HZ = 2000;
 const EDGE_S = 0.005;
@@ -31,6 +41,10 @@ export interface Recipe {
   tv?: number;
   /** Attack edge: the high band (over 2 kHz) of the first milliseconds, more on hard hits (+ at·(v−0.5), at least −0.9). */
   at?: number;
+  /** The velocity shelf's own curve: dB added at velocities 0.1, 0.2 ... 1 (straight lines between). */
+  hc?: number[];
+  /** The attack edge's own velocity curve: edge added at velocities 0.1, 0.2 ... 1 (straight lines between). */
+  ae?: number[];
   a?: number;
   h?: number;
   d?: number;
@@ -218,7 +232,7 @@ export function renderRecipe(r: Recipe, v: number, rr: number, sources: PoolSour
   }
   if ((r.hp ?? 0) > 0) filter(y, biquad('hp', r.hp!, Math.SQRT1_2));
   if ((r.lp ?? 0) > 0) filter(y, biquad('lp', Math.min(r.lp! * Math.pow(2, -(r.lv ?? 0) * (1 - v)), SR * 0.45), Math.SQRT1_2));
-  if (r.hs) filter(y, biquad('hs', r.hs[0], Math.SQRT1_2, r.hs[1] * (v - 0.6) + RR_TILT[rr % 3]!));
+  if (r.hs) filter(y, biquad('hs', r.hs[0], Math.SQRT1_2, r.hs[1] * (v - 0.6) + RR_TILT[rr % 3]! + (r.hc ? curve(r.hc, v) : 0)));
   if (r.eq) filter(y, biquad('peak', r.eq[0], r.eq[2], r.eq[1]));
   const k = (r.dr ?? 0) + (r.dv ?? 0) * v;
   if (k > 0.001) for (let i = 0; i < n; i++) y[i] = Math.tanh(k * y[i]!) / k;
@@ -229,24 +243,44 @@ export function renderRecipe(r: Recipe, v: number, rr: number, sources: PoolSour
     const slow = follow(held, 0.015);
     for (let i = 0; i < n; i++) y[i]! *= Math.pow(Math.min(4, Math.max(0.25, (fast[i]! + 1e-5) / (slow[i]! + 1e-5))), a);
   }
-  if ((r.at ?? 0) !== 0) {
-    // The stick's edge: a hard hit has more of the high band in its first milliseconds, a soft one less.
-    const ka = Math.max(-0.9, r.at! * (v - 0.5));
+  if ((r.at ?? 0) !== 0 || r.ae) {
+    // The stick's edge: a hard hit has more of the high band in its first milliseconds, a soft one less
+    // (plus the key's own velocity curve, ae, where its recordings need it).
+    const ka = Math.max(-0.9, (r.at ?? 0) * (v - 0.5) + (r.ae ? curve(r.ae, v) : 0));
     const c = 1 - Math.exp((-2 * Math.PI * EDGE_HZ) / SR);
+    // From the hit's onset (its first sample at a tenth of the peak of its first 200 ms)
+    const head = Math.min(n, Math.round(0.2 * SR));
+    let mx = 0;
+    for (let i = 0; i < head; i++) mx = Math.max(mx, Math.abs(y[i]!));
+    let on = 0;
+    while (on < head && Math.abs(y[on]!) < 0.1 * mx) on++;
+    if (on >= head) on = 0;
     let lp = 0;
+    const k = Math.exp(-1 / (EDGE_S * SR));
+    let w = 1;
     for (let i = 0; i < n; i++) {
       lp += c * (y[i]! - lp);
-      y[i]! += ka * (y[i]! - lp) * Math.exp(-i / (EDGE_S * SR));
+      if (w < 1e-12) continue;
+      y[i]! += ka * (y[i]! - lp) * w;
+      if (i >= on) w *= k;
     }
   }
   const att = (r.a ?? 0) / 1000;
   const d = (r.d ?? 0) * (1 + (r.dk ?? 0) * (v - 0.5));
   const h = r.h ?? 0;
   if (att > 0 || d > 0) {
+    // The decay by a factor per sample once the hold is over (the same curve as exp(-(t - h) / d))
+    const k = d > 0 ? Math.exp(-1 / (d * SR)) : 1;
+    let fall = 1;
+    let falling = false;
     for (let i = 0; i < n; i++) {
       const t = i / SR;
       let e = att > 0 ? Math.min(1, t / att) : 1;
-      if (d > 0) e *= Math.exp(-Math.max(t - h, 0) / d);
+      if (d > 0 && t > h) {
+        fall = falling ? fall * k : Math.exp(-(t - h) / d);
+        falling = true;
+        e *= fall;
+      }
       y[i]! *= e;
     }
   }

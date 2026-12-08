@@ -88,6 +88,9 @@ const trim = (x: number, digits: number) => Number(x.toFixed(digits)).toString()
 /** A value as the knob shows it, in its unit (1.2 kHz, 35 ms, +7 st, 45%). */
 export function formatValue(unit: string, v: number, path = ''): string {
   if (!Number.isFinite(v)) return '-';
+  // Counts: voices (0: as many as needed), unison voices, phaser stages.
+  if (path === 'voices') return v === 0 ? 'Any' : `${Math.round(v)}`;
+  if (/(unison|stages)$/.test(path)) return `${Math.round(v)}`;
   if (path.endsWith('pan') || path === 'pan') {
     if (Math.abs(v) < 0.005) return 'C';
     return `${Math.round(Math.abs(v) * 100)}${v < 0 ? 'L' : 'R'}`;
@@ -223,6 +226,7 @@ function randomPaths(p: Patch): string[] {
 export function randomize(p: Patch, amount: number, random: () => number = Math.random): Patch {
   let q = clonePatch(p);
   const a = Math.max(0, Math.min(1, amount));
+  if (a === 0) return q;
   for (const path of randomPaths(p)) {
     const s = specOf(path);
     if (!s || s.type !== 'number') continue;

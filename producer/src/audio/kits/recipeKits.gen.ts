@@ -3,7 +3,7 @@
 
 import type { RecipeKitInfo } from './recipeKits';
 
-export const RECIPE_KITS_VERSION = '702e450ac128';
+export const RECIPE_KITS_VERSION = '22756858aea2';
 
 /** [id, name, category, keyboard program (bank MSB 127, LSB 0), tags]. */
 export const RECIPE_KIT_LIST: RecipeKitInfo[] = [
@@ -27,15 +27,15 @@ export const RECIPE_KIT_LIST: RecipeKitInfo[] = [
   ["s-kit-power3", "Power Kit 4", "Rock", 16, ["rock", "big", "power"]],
   ["s-rk-arena-rock", "Arena Rock Kit", "Rock", 16, ["rock", "big", "power"]],
   ["s-rk-hard-rock", "Hard Rock Kit", "Rock", 16, ["rock", "big", "power"]],
-  ["s-var-kit-pop", "Pop Kit", "Pop", 1, ["pop", "acoustic"]],
-  ["s-var-kit-ballad", "Ballad Kit", "Pop", 1, ["pop", "acoustic"]],
-  ["s-rk-modern-pop", "Modern Pop Kit", "Pop", 1, ["pop", "acoustic"]],
-  ["s-rk-bright-pop", "Bright Pop Kit", "Pop", 1, ["pop", "acoustic"]],
-  ["s-rk-ballad-pop", "Ballad Pop Kit", "Pop", 1, ["pop", "acoustic"]],
-  ["s-rk-funk", "Funk Kit", "Funk", 1, ["funk", "tight", "soul"]],
-  ["s-rk-tight-funk", "Tight Funk Kit", "Funk", 1, ["funk", "tight", "soul"]],
-  ["s-rk-soul-funk", "Soul Funk Kit", "Funk", 1, ["funk", "tight", "soul"]],
-  ["s-rk-fusion", "Fusion Kit", "Funk", 1, ["funk", "tight", "soul"]],
+  ["s-var-kit-pop", "Pop Kit", "Pop", 0, ["pop", "acoustic"]],
+  ["s-var-kit-ballad", "Ballad Kit", "Pop", 0, ["pop", "acoustic"]],
+  ["s-rk-modern-pop", "Modern Pop Kit", "Pop", 0, ["pop", "acoustic"]],
+  ["s-rk-bright-pop", "Bright Pop Kit", "Pop", 0, ["pop", "acoustic"]],
+  ["s-rk-ballad-pop", "Ballad Pop Kit", "Pop", 0, ["pop", "acoustic"]],
+  ["s-rk-funk", "Funk Kit", "Funk", 0, ["funk", "tight", "soul"]],
+  ["s-rk-tight-funk", "Tight Funk Kit", "Funk", 0, ["funk", "tight", "soul"]],
+  ["s-rk-soul-funk", "Soul Funk Kit", "Funk", 0, ["funk", "tight", "soul"]],
+  ["s-rk-fusion", "Fusion Kit", "Funk", 0, ["funk", "tight", "soul"]],
   ["s-kit-jazz", "Jazz Kit", "Jazz", 32, ["jazz", "swing"]],
   ["s-kit-jazz1", "Jazz Kit 2", "Jazz", 32, ["jazz", "swing"]],
   ["s-kit-jazz2", "Jazz Kit 3", "Jazz", 32, ["jazz", "swing"]],
@@ -90,7 +90,7 @@ export const RECIPE_KIT_LIST: RecipeKitInfo[] = [
   ["s-rk-epic", "Epic Kit", "Cinematic", 48, ["cinematic", "epic", "trailer"]],
   ["s-rk-trailer", "Trailer Kit", "Cinematic", 48, ["cinematic", "epic", "trailer"]],
   ["s-rk-cinematic-2", "Cinematic Kit 2", "Cinematic", 48, ["cinematic", "epic", "trailer"]],
-  ["s-kit-808", "Classic 808 Kit", "Analog 808", 25, ["808", "analog", "drum machine", "edm"]],
+  ["s-kit-808", "TR-808 Kit", "Analog 808", 25, ["808", "analog", "drum machine", "edm"]],
   ["s-kit-analog-808", "Analog 808 Kit", "Analog 808", 25, ["808", "analog", "drum machine", "edm"]],
   ["s-rk-808-boom", "808 Boom Kit", "Analog 808", 25, ["808", "analog", "drum machine", "edm"]],
   ["s-rk-808-deep", "808 Deep Kit", "Analog 808", 25, ["808", "analog", "drum machine", "edm"]],
