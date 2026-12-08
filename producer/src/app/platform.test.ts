@@ -7,7 +7,13 @@ const MANIFEST = {
   format: 1,
   version: 'test-1',
   sampleRate: 44100,
-  sounds: [{ id: 's-test', kind: 'decay', zones: [{ root: 60, lo: 0, hi: 127, layers: [{ vel: 100, vlo: 0, vhi: 127, file: 's-test/60.mp3', frames: 1000, ch: 1 }] }] }],
+  sounds: [
+    {
+      id: 's-test',
+      kind: 'decay',
+      zones: [{ root: 60, lo: 0, hi: 127, layers: [{ vel: 100, vlo: 0, vhi: 127, file: 's-test/60.mp3', frames: 1000, ch: 1 }] }],
+    },
+  ],
 };
 
 /** The sampler as the desktop app or the website loads it, at `page`: the addresses it asks for, and whether it used Cache Storage. */

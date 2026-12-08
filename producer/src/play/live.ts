@@ -191,6 +191,13 @@ export class Hands {
     this.emit();
   }
 
+  /** A chord from the chord buttons: as a chord played, it starts a style waiting for Sync Start. */
+  chordButton(c: Chord) {
+    this.out.setChord(c);
+    this.syncStartNow();
+    this.emit();
+  }
+
   private syncStartNow() {
     const waiting = this.syncStart || this.syncStop;
     if (!waiting || this.out.playing()) return;

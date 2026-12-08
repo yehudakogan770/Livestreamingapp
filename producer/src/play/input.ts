@@ -36,6 +36,16 @@ export function setHandsOn(on: boolean) {
 }
 const toHands = () => handsOn && transport.recTrack === null;
 
+/** The next key pressed goes to `f` instead of playing (choosing the split point from the keys); null to stop waiting. */
+let catcher: ((pitch: number) => void) | null = null;
+export function catchNextKey(f: ((pitch: number) => void) | null) {
+  catcher = f;
+  emit();
+}
+export function catchingKey(): boolean {
+  return catcher !== null;
+}
+
 export interface Routing {
   /** The part being played and recorded. */
   track(): Track | null;
@@ -69,6 +79,13 @@ export function currentChord(): Chord {
 }
 
 export function noteDown(pitch: number, velocity: number) {
+  if (catcher) {
+    const f = catcher;
+    catcher = null;
+    f(pitch);
+    emit();
+    return;
+  }
   const r = routing;
   if (!r) return;
   down.add(pitch);
@@ -108,7 +125,8 @@ export function noteUp(pitch: number) {
 
 /** Set a chord directly (the chord buttons). */
 export function playChord(c: Chord) {
-  transport.setChord(c);
+  if (handsOn) hands.chordButton(c);
+  else transport.setChord(c);
   emit();
 }
 

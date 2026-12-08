@@ -124,3 +124,14 @@ describe('timing and velocity', () => {
     expect(scaleVelocities(accents, accents, ids('a', 'b'), 2).map((x) => x.velocity)).toEqual([127, 100]);
   });
 });
+
+describe('quantize to the keyboard sizes', () => {
+  it('snaps chosen notes to triplets and swing', async () => {
+    const { quantizeChosenTo } = await import('./selection');
+    const loose = [n('a', 60, 170), n('b', 62, 300), n('c', 64, 1910)];
+    expect(quantizeChosenTo(loose, ids('a', 'b'), '8t', 100, LEN).map((x) => x.start)).toEqual([160, 320, 1910]);
+    expect(quantizeChosenTo(loose, ids('b'), '8sw', 100, LEN).map((x) => x.start)).toEqual([170, 320, 1910]);
+    // Snapped onto the end of the part: to its start.
+    expect(quantizeChosenTo(loose, ids('c'), '4', 100, LEN)[2]!.start).toBe(0);
+  });
+});

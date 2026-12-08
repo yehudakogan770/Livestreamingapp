@@ -1959,6 +1959,9 @@ section {
 .btn--producer:hover {
   background: #d4579c;
 }
+.producer .studio__cta .fine a {
+  color: #fff;
+}
 .dl__more {
   max-width: 1140px;
 }

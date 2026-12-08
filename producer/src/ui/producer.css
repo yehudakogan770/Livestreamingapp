@@ -3471,3 +3471,122 @@ select.keysize {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* ---- Note editor tools and velocity lane (PianoRoll.tsx) ------------------------------ */
+
+.rbar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.rbar__btn {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+}
+.rbar__btn.btn:not([aria-pressed='true']) {
+  border-color: transparent;
+  background: transparent;
+}
+.rbar__btn.btn:not([aria-pressed='true']):hover:not(:disabled) {
+  background: var(--panel-2);
+}
+.rbar__btn:disabled {
+  opacity: 0.3;
+}
+.rbar__sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line-2);
+}
+.rbar__pages {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+}
+.rbar__pages > span {
+  min-width: 84px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rbar__count {
+  padding: 0 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rbar__menu {
+  top: calc(100% + 2px);
+  right: 6px;
+  min-width: 180px;
+}
+.rbar__panel {
+  top: calc(100% + 2px);
+  right: 6px;
+  width: min(330px, calc(100% - 12px));
+  min-width: 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rbar__row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.rbar__row select.input {
+  grid-column: 2 / 4;
+  min-width: 0;
+}
+.rbar__row output {
+  color: var(--ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rbar__actions .hint {
+  margin-right: auto;
+}
+.roll__vel {
+  position: relative;
+  flex: none;
+  height: 76px;
+  border-top: 1px solid var(--line-2);
+}
+@media (pointer: coarse) {
+  .rbar__btn {
+    width: 32px;
+    height: 34px;
+  }
+  .rbar__panel .btn {
+    height: 36px;
+  }
+}
+@media (max-width: 700px) {
+  .rbar {
+    padding: 2px 4px;
+  }
+  .rbar__pages > span {
+    min-width: 64px;
+  }
+  .roll__vel {
+    height: 60px;
+  }
+}

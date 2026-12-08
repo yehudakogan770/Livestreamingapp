@@ -1,0 +1,84 @@
+// Line icons for editing notes (16 × 16, currentColor), drawn like icons.tsx.
+
+const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
+export const Select = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M3 2.5v9l2.6-2.4 1.8 4.1 1.7-.8-1.8-4H11z" />
+  </svg>
+);
+export const Copy = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <rect {...p} x="5.5" y="5.5" width="8" height="8" rx="1.2" />
+    <path {...p} d="M10.5 3.2V3a1 1 0 0 0-1-1H3.5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.3" />
+  </svg>
+);
+export const Cut = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <circle {...p} cx="4.5" cy="11.5" r="2" />
+    <circle {...p} cx="11.5" cy="11.5" r="2" />
+    <path {...p} d="M6 10 12 2.5M10 10 4 2.5" />
+  </svg>
+);
+export const Paste = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M10.5 3H12a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h1.5" />
+    <rect {...p} x="5.5" y="1.8" width="5" height="2.6" rx="0.8" />
+  </svg>
+);
+export const Duplicate = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <rect {...p} x="2" y="4.5" width="5.5" height="7" rx="1" />
+    <rect {...p} x="8.5" y="4.5" width="5.5" height="7" rx="1" />
+  </svg>
+);
+export const Up = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M4 10l4-4 4 4" />
+  </svg>
+);
+export const Down = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M4 6l4 4 4-4" />
+  </svg>
+);
+export const Left = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M10 4 6 8l4 4" />
+  </svg>
+);
+export const Right = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M6 4l4 4-4 4" />
+  </svg>
+);
+export const Quantize = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M2.5 2.5v11M8 2.5v11M13.5 2.5v11" strokeWidth={1} />
+    <rect x="2.5" y="5" width="3.5" height="2.4" rx="0.5" fill="currentColor" />
+    <rect x="8" y="9" width="3.5" height="2.4" rx="0.5" fill="currentColor" />
+  </svg>
+);
+export const Humanize = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M1.5 9.5c1.5 0 1.8-4 3.3-4s1.7 6 3.2 6 1.8-4.5 3.3-4.5 1.6 2.5 3.2 2.5" />
+  </svg>
+);
+export const SelectAll = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <rect {...p} x="2" y="2.5" width="12" height="11" rx="1" strokeDasharray="2 1.6" />
+    <rect x="5" y="6" width="3" height="1.8" rx="0.4" fill="currentColor" />
+    <rect x="8.5" y="8.5" width="3" height="1.8" rx="0.4" fill="currentColor" />
+  </svg>
+);
+export const Velocity = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M3 13.5V8M6.3 13.5V4M9.7 13.5V9.5M13 13.5V6" />
+    <path {...p} d="M1.5 13.5h13" strokeWidth={1} />
+  </svg>
+);
+export const Close = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M4 4l8 8M12 4l-8 8" />
+  </svg>
+);

@@ -6,16 +6,24 @@
 // Start, Stop and the chord are always on the screen: on a phone (or any
 // short screen) they sit in a strip along the top, the section buttons
 // scroll under it and the keys can be put away behind "Keys".
+//
+// The keys play the keyboard's own hands (play/live.ts): Right 1 and 2 above
+// the split, the Left voice and the chord up to it, with the panel
+// (LiveConsole.tsx) for the voices, One Touch Settings, Registration Memory,
+// Sync Start / Stop, Fade, Tap Tempo, the split and the fingering.
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { SectionId, Style } from '../model';
-import { SECTIONS, trackVoices } from '../model';
-import { getState, liveTrackFor, setUi, useApp } from '../store/state';
+import { LIVE_PARTS, SECTIONS, liveSetupOf, trackVoices } from '../model';
+import { getState, setLive, setUi, useApp } from '../store/state';
 import { transport, type Position } from '../play/transport';
-import { connectMidi, midi } from '../play/input';
+import { connectMidi, hands, midi, onSyncStart, setHandsOn } from '../play/input';
+import { otsForSection, recallOts } from '../play/panel';
 import { preloadVoices } from '../audio/needed';
 import { usePosition, useChordName } from './TopBar';
-import { ChordsPanel, KeysPanel } from './PlayPanels';
+import { ChordsPanel } from './PlayPanels';
+import { LiveKeys } from './LiveKeys';
+import { LiveConsole } from './LiveConsole';
 import { SECTION_GROUPS, sectionName, sectionShort } from './sectionNames';
 import { OfflineSoundsDialog } from './OfflineSounds';
 import { Keyboard as KeysIcon, Stop as StopIcon } from './icons';
@@ -45,6 +53,12 @@ function keysShown(): boolean {
   }
 }
 
+/**
+ * The section Sync Start starts with: an Intro or Main chosen while the
+ * style waits for it, else the Main chosen last.
+ */
+let waitingWith: SectionId | null = null;
+
 /** What the section buttons and Start do, for the style as it is. */
 function liveActions(style: Style, pos: Position) {
   const has = (id: SectionId) => !!style.sections[id];
@@ -52,14 +66,37 @@ function liveActions(style: Style, pos: Position) {
   const intro = SECTIONS.find((s) => s.startsWith('intro') && has(s)) ?? null;
   const ending = SECTIONS.find((s) => s.startsWith('ending') && has(s)) ?? null;
   const playing = pos.state !== 'stopped';
+  const waiting = !playing && (hands.syncStart || hands.syncStop);
   const choose = (id: SectionId) => {
     if (!has(id)) return;
+    const main = id.startsWith('main');
     if (!id.startsWith('fill') && id !== 'break') setUi({ section: id });
+    // OTS Link: Main A–D call up One Touch Setting 1–4 (when stored).
+    const ots = otsForSection(id);
+    const setup = liveSetupOf(style);
+    if (main && setup.panel.otsLink && ots !== null && setup.ots[ots]) setLive((l) => recallOts(l, ots), 'ots');
     transport.loopOne = false;
     if (playing) transport.queue(id);
-    else void transport.play(id);
+    else if (waiting && (main || id.startsWith('intro'))) {
+      // Waiting for Sync Start: the section is chosen, the first chord starts it.
+      waitingWith = id;
+      if (main) transport.setMain(id);
+      hands.setSyncStart(hands.syncStart);
+    } else void transport.play(id);
   };
-  return { has, firstMain, intro, ending, playing, choose };
+  /** Start the way Sync Start does: the section chosen while waiting, else the Main chosen last. */
+  const startMain = () => {
+    const s = getState();
+    const chosen = waitingWith && has(waitingWith) ? waitingWith : null;
+    const lastMain = s.ui.section.startsWith('main') && has(s.ui.section) ? s.ui.section : firstMain;
+    waitingWith = null;
+    const id = chosen ?? lastMain;
+    if (!id) return;
+    if (lastMain) transport.setMain(lastMain);
+    transport.loopOne = false;
+    void transport.play(id);
+  };
+  return { has, firstMain, intro, ending, playing, waiting, choose, startMain };
 }
 
 export function Live() {
@@ -73,24 +110,44 @@ export function Live() {
 
   useEffect(() => {
     transport.loopOne = false;
-    const s = getState();
-    const before = s.ui.track;
-    // The right hand plays a melody part (Phrase 1), not the part chosen in Make.
-    const right = s.style ? liveTrackFor(s.style, s.ui.liveTrack) : null;
-    setUi({ arranger: true, track: right?.id ?? before });
-    // The sounds load now, so Start plays at once.
-    if (s.style) preloadVoices(trackVoices(s.style.tracks));
+    // The keys play the keyboard's hands while Live is shown.
+    setHandsOn(true);
     if (midi().status === 'off') void connectMidi();
     return () => {
       transport.loopOne = true;
-      const now = getState();
-      if (before && now.style?.tracks.some((t) => t.id === before)) setUi({ track: before });
+      setHandsOn(false);
+      onSyncStart(null);
+      waitingWith = null;
     };
   }, []);
 
-  if (!style) return null;
-  const act = liveActions(style, pos);
-  const track = liveTrackFor(style, ui.liveTrack);
+  // The style's sounds and the hand voices load now, so Start and the keys play at once.
+  const live = style?.live;
+  const hasStyle = !!style;
+  // The same panel object until the style's Live setup changes.
+  const panel = useMemo(() => (hasStyle ? liveSetupOf({ live }).panel : null), [live, hasStyle, style?.id]);
+  const voiceKey = panel ? LIVE_PARTS.map((p) => panel[p].voice).join(' ') : '';
+  useEffect(() => {
+    const s = getState().style;
+    if (s) preloadVoices(trackVoices(s.tracks));
+  }, [style?.id]);
+  useEffect(() => {
+    if (panel) preloadVoices(LIVE_PARTS.filter((p) => panel[p].on).map((p) => panel[p].voice));
+  }, [voiceKey]);
+  useEffect(() => {
+    if (panel) hands.setPanel(panel);
+  }, [panel]);
+
+  // Re-render when Sync Start / Stop change (the section buttons show what waits).
+  const [, force] = useState(0);
+  useEffect(() => hands.subscribe(() => force((n) => n + 1)), []);
+
+  const act = style ? liveActions(style, pos) : null;
+  useEffect(() => {
+    onSyncStart(act ? act.startMain : null);
+  });
+
+  if (!style || !act) return null;
   const showKeys = !short || keys;
   const toggleKeys = () => {
     setKeys(!keys);
@@ -140,7 +197,7 @@ export function Live() {
                 data-empty={!act.has(id)}
                 disabled={!act.has(id)}
                 data-playing={act.playing && pos.section === id}
-                data-next={pos.next === id}
+                data-next={pos.next === id || (act.waiting && waitingWith === id)}
                 aria-current={act.playing && pos.section === id}
                 onClick={() => act.choose(id)}
               >
@@ -156,36 +213,15 @@ export function Live() {
   const status = (
     <div className="live__status" aria-live="polite">
       <span className="live__k">Now</span>
-      <span className="live__v">{act.playing && pos.section ? sectionName(pos.section) : pos.loading ? 'Loading sounds…' : 'Stopped'}</span>
+      <span className="live__v">
+        {act.playing && pos.section ? sectionName(pos.section) : pos.loading ? 'Loading sounds…' : act.waiting ? 'Waiting for a chord' : 'Stopped'}
+      </span>
       <span className="live__k">Next</span>
       <span className="live__v">{pos.next ? sectionName(pos.next) : '—'}</span>
     </div>
   );
 
-  const more = (
-    <div className="live__more">
-      <label className="field">
-        <span>Right hand plays</span>
-        <select
-          className="input"
-          value={track?.id ?? ''}
-          onChange={(e) => setUi({ liveTrack: e.target.value, track: e.target.value })}
-        >
-          {style.tracks.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="hint">
-        Keys left of the split (F#3 and below) make the chord. A Main chosen while playing starts at the next bar, after its fill.
-      </p>
-      <button className="btn live__offline" onClick={() => setOffline(true)}>
-        Sounds for offline
-      </button>
-    </div>
-  );
+  const more = <LiveConsole style={style} pos={pos} startMain={act.startMain} onOffline={() => setOffline(true)} />;
 
   const lower = showKeys && (
     <div className="lower live__lower">
@@ -197,7 +233,7 @@ export function Live() {
           Chord buttons
         </button>
       </div>
-      <div className="lower__body">{ui.panel === 'chords' ? <ChordsPanel /> : track ? <KeysPanel track={track} live /> : null}</div>
+      <div className="lower__body">{ui.panel === 'chords' ? <ChordsPanel /> : panel ? <LiveKeys panel={panel} /> : null}</div>
     </div>
   );
 

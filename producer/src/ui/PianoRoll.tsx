@@ -1,38 +1,100 @@
 // The note editor: a piano roll for instruments, a grid of named rows for
-// drums. Click an empty spot to add a note (drag to make it longer), drag a
-// note to move it, drag its right edge to change its length, double-click or
-// right-click it to remove it (a drum hit: click it once), Delete removes the chosen notes. The mouse
-// wheel scrolls up and down; Ctrl + wheel zooms. With fingers: tap to add,
-// tap a note to remove it, drag a note to move it, drag the names or keys on
-// the left to scroll. On a narrow screen it shows a bar or two at a time.
+// drums, with a velocity lane under it and a bar of editing tools over it.
+//
+// Mouse: click an empty spot to add a note (drag to make it longer), drag a
+// note to move it (the chosen notes move together, on the grid), drag its
+// right edge to change its length, double-click or right-click it to remove
+// it (a drum hit: click it once). Shift-click adds a note to the chosen ones;
+// Shift- or Ctrl-drag on an empty spot draws a box to choose notes (in Select
+// mode a plain drag does). With notes chosen, a click on an empty spot only
+// lets them go. Keys: Ctrl/Cmd + C, X, V, D, A; Delete; arrows up and down
+// transpose (Shift: an octave), left and right nudge; Q quantizes; Esc lets go.
+//
+// Fingers: tap to add, tap a note to remove it, drag a note to move it, drag
+// the names or keys on the left to scroll. Press and hold a note (or turn on
+// Select) to choose notes: then taps choose, a drag on an empty spot draws a
+// box, and the tools act on the chosen notes. On a narrow screen it shows a
+// bar or two at a time.
+//
+// The velocity lane: a bar for each note; drag to set how hard it plays.
+// Sweep across to draw over several; with notes chosen, only they change,
+// and dragging one of several scales them all (their accents stay).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Note, Track } from '../model';
-import { PART_COLOR, newId, sectionTicks, barTicks } from '../model';
+import { PART_COLOR, PPQ, newId, sectionTicks, barTicks } from '../model';
 import { getState, setNotes, useApp } from '../store/state';
 import { transport } from '../play/transport';
 import { context, isBlack, pitchName, useCanvasSize, useFrames } from './canvas';
 import { DRUM_KEYS, drumName } from './drums';
 import { usePosition } from './TopBar';
-import { useTouch } from './layout';
+import { usePhone, useTouch } from './layout';
 import * as I from './icons';
+import * as E from './editIcons';
+import {
+  type Clip,
+  copyNotes,
+  deleteNotes,
+  duplicateNotes,
+  humanizeChosen,
+  moveNotes,
+  moveRows,
+  notesInBox,
+  pasteNotes,
+  quantizeChosenTo,
+  scaleVelocities,
+  setVelocity,
+  transposeNotes,
+} from '../app/selection';
+import { QUANTIZE_SIZES } from '../app/creator';
 
 const KEYS_W = 64;
 
 /** The undo key of a note's drawing and sizing (one undo step together). */
 export const noteMerge = (id: string) => `edit-${id}`;
 const EDGE = 6;
+/** How long a finger holds a note before it is chosen (ms). */
+const HOLD_MS = 450;
 
 type Drag =
-  | { kind: 'move'; ids: Set<string>; fromTick: number; fromRow: number; orig: Note[] }
+  | { kind: 'move'; ids: Set<string>; fromTick: number; fromRow: number; orig: Note[]; key: string }
   | { kind: 'size'; id: string; orig: Note }
   | { kind: 'new'; id: string; start: number }
-  | { kind: 'box'; x0: number; y0: number; x1: number; y1: number };
+  | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; base: Set<string> };
+
+/** Copied notes, shared by every part and section (paste a bass line into another section). */
+let clipboard: Clip | null = null;
+
+/** The quantize and humanize settings last used (kept while the page is open). */
+const tools = { size: '', strength: 100, timingMs: 12, velocity: 12 };
+
+function readFlag(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+function writeFlag(key: string, on: boolean) {
+  try {
+    localStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    // Not kept (private window): it still works for this visit.
+  }
+}
+
+/** The keyboard quantize size nearest the editor's grid. */
+function sizeForGrid(grid: number): string {
+  return ({ 480: '4', 240: '8', 160: '8t', 120: '16', 80: '16t', 60: '32' } as Record<number, string>)[grid] ?? '16';
+}
 
 export function PianoRoll({ track }: { track: Track }) {
   const { style, ui } = useApp();
   const ref = useRef<HTMLCanvasElement>(null);
+  const velRef = useRef<HTMLCanvasElement>(null);
   const { w, h } = useCanvasSize(ref);
+  const vel = useCanvasSize(velRef);
   const pos = usePosition();
   const drums = track.part.startsWith('rhythm');
   const sec = style!.sections[ui.section]!;
@@ -42,10 +104,22 @@ export function PianoRoll({ track }: { track: Track }) {
   const beat = bar / style!.beatsPerBar;
   const [sel, setSel] = useState<Set<string>>(new Set());
   const touch = useTouch();
+  const phone = usePhone();
   const [rowH, setRowH] = useState(drums ? (touch ? 28 : 20) : touch ? 20 : 12);
   const [lastLen, setLastLen] = useState(drums ? 60 : 240);
   const drag = useRef<Drag | null>(null);
   const [, repaint] = useState(0);
+  const [selectMode, setSelectMode] = useState(false);
+  const [velOpen, setVelOpenState] = useState(() => readFlag('producer.velocityLane', !phone));
+  const setVelOpen = (on: boolean) => {
+    setVelOpenState(on);
+    writeFlag('producer.velocityLane', on);
+  };
+  const [hasClip, setHasClip] = useState(!!clipboard);
+  const [pop, setPop] = useState<'quantize' | 'humanize' | 'more' | null>(null);
+  // The chosen notes that still exist (an undo can take some away).
+  const chosen = useMemo(() => new Set(notes.filter((n) => sel.has(n.id)).map((n) => n.id)), [notes, sel]);
+  const count = chosen.size;
 
   // Rows: drums by name (the kit's keys plus any used), instruments by pitch (high at the top).
   const rows = useMemo(() => {
@@ -78,27 +152,116 @@ export function PianoRoll({ track }: { track: Track }) {
   const rowAt = (py: number) => Math.floor((py + scroll) / rowH);
   const snap = (t: number) => (ui.grid > 0 ? Math.round(t / ui.grid) * ui.grid : Math.round(t));
   const snapDown = (t: number) => (ui.grid > 0 ? Math.floor(t / ui.grid) * ui.grid : Math.round(t));
+  const step = ui.grid > 0 ? ui.grid : PPQ / 4;
 
   const write = (fn: (ns: Note[]) => Note[], merge?: string) => setNotes(getState().ui.section, track.id, fn, merge);
+
+  // ---- The tools (each one change, one undo step) ----------------------------
+
+  const act = {
+    copy() {
+      const c = copyNotes(notes, chosen);
+      if (!c) return;
+      clipboard = c;
+      setHasClip(true);
+    },
+    cut() {
+      act.copy();
+      if (!count) return;
+      write((ns) => deleteNotes(ns, chosen));
+      setSel(new Set());
+    },
+    paste() {
+      if (!clipboard) return;
+      const p = transport.position();
+      // At the playhead while this section plays, else at the start of the bars shown.
+      const at = p.state === 'playing' && p.section === ui.section ? snapDown(p.tick) : from;
+      const clip = clipboard;
+      let ids = new Set<string>();
+      write((ns) => {
+        const r = pasteNotes(ns, clip, at, len);
+        ids = r.ids;
+        return r.notes;
+      });
+      setSel(ids);
+    },
+    duplicate() {
+      if (!count) return;
+      let ids = new Set<string>();
+      write((ns) => {
+        const r = duplicateNotes(ns, chosen, len, beat);
+        ids = r.ids;
+        return r.notes;
+      });
+      setSel(ids);
+    },
+    remove() {
+      if (!count) return;
+      write((ns) => deleteNotes(ns, chosen));
+      setSel(new Set());
+    },
+    transpose(by: number) {
+      if (!count) return;
+      if (drums) write((ns) => moveRows(ns, chosen, -Math.sign(by), rows));
+      else write((ns) => transposeNotes(ns, chosen, by));
+    },
+    nudge(by: number) {
+      if (count) write((ns) => moveNotes(ns, chosen, by, 0, len));
+    },
+    quantize() {
+      if (!tools.size) tools.size = sizeForGrid(ui.grid);
+      if (count) write((ns) => quantizeChosenTo(ns, chosen, tools.size, tools.strength, len));
+    },
+    humanize() {
+      if (!count) return;
+      const ticks = Math.round((tools.timingMs * style!.tempo * PPQ) / 60000);
+      write((ns) => humanizeChosen(ns, chosen, ticks, tools.velocity, len, Date.now() % 100000));
+    },
+    all() {
+      setSel(new Set(notes.map((n) => n.id)));
+    },
+    none() {
+      setSel(new Set());
+      setSelectMode(false);
+    },
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && sel.size) {
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (document.querySelector('.scrim')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      const run = (fn: () => void) => {
         e.preventDefault();
-        write((ns) => ns.filter((n) => !sel.has(n.id)));
-        setSel(new Set());
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
-        e.preventDefault();
-        setSel(new Set(notes.map((n) => n.id)));
+        fn();
+      };
+      if (mod && !e.altKey) {
+        if (k === 'a') run(act.all);
+        else if (k === 'c' && count) run(act.copy);
+        else if (k === 'x' && count) run(act.cut);
+        else if (k === 'v' && clipboard) run(act.paste);
+        else if (k === 'd' && count) run(act.duplicate);
+        return;
       }
+      if (e.altKey) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && count) run(act.remove);
+      else if (e.key === 'Escape' && (count || selectMode)) run(act.none);
+      else if (e.key === 'ArrowUp' && count) run(() => act.transpose(e.shiftKey ? 12 : 1));
+      else if (e.key === 'ArrowDown' && count) run(() => act.transpose(e.shiftKey ? -12 : -1));
+      else if (e.key === 'ArrowLeft' && count) run(() => act.nudge(-(e.shiftKey ? beat : step)));
+      else if (e.key === 'ArrowRight' && count) run(() => act.nudge(e.shiftKey ? beat : step));
+      else if (k === 'q' && count && !e.shiftKey) run(act.quantize);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // ---- Drawing --------------------------------------------------------------
+
   useFrames(pos.state !== 'stopped' || drag.current !== null, () => {
+    drawVelocity();
     const g = context(ref.current, w, h);
     if (!g) return;
     g.fillStyle = '#1d1d21';
@@ -123,12 +286,7 @@ export function PianoRoll({ track }: { track: Track }) {
         g.fillText(drums ? drumName(p) : pitchName(p), 6, ry + rowH / 2, KEYS_W - 10);
       }
     }
-    // Beats and bars.
-    const step = ui.grid > 0 && (ui.grid / span) * gridW > 6 ? ui.grid : beat;
-    for (let t = from; t <= from + span + 1; t += step) {
-      g.fillStyle = t % bar === 0 ? '#4a4a52' : t % beat === 0 ? '#34343b' : '#2a2a30';
-      g.fillRect(Math.round(x(t)), 0, 1, h);
-    }
+    gridLines(g, h);
     // Notes.
     const color = PART_COLOR[track.part];
     for (const n of notes) {
@@ -141,7 +299,7 @@ export function PianoRoll({ track }: { track: Track }) {
       g.fillStyle = color;
       g.fillRect(nx, ny, nw - 1, rowH - 3);
       g.globalAlpha = 1;
-      if (sel.has(n.id)) {
+      if (chosen.has(n.id)) {
         g.strokeStyle = '#ffffff';
         g.lineWidth = 1.5;
         g.strokeRect(nx + 0.75, ny + 0.75, nw - 2.5, rowH - 4.5);
@@ -149,6 +307,8 @@ export function PianoRoll({ track }: { track: Track }) {
     }
     const d = drag.current;
     if (d?.kind === 'box') {
+      g.fillStyle = 'rgba(222, 106, 168, 0.08)';
+      g.fillRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
       g.strokeStyle = '#de6aa8';
       g.lineWidth = 1;
       g.strokeRect(Math.min(d.x0, d.x1) + 0.5, Math.min(d.y0, d.y1) + 0.5, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
@@ -176,6 +336,62 @@ export function PianoRoll({ track }: { track: Track }) {
     }
   });
 
+  function gridLines(g: CanvasRenderingContext2D, height: number) {
+    const stepT = ui.grid > 0 && (ui.grid / span) * gridW > 6 ? ui.grid : beat;
+    for (let t = from; t <= from + span + 1; t += stepT) {
+      g.fillStyle = t % bar === 0 ? '#4a4a52' : t % beat === 0 ? '#34343b' : '#2a2a30';
+      g.fillRect(Math.round(x(t)), 0, 1, height);
+    }
+  }
+
+  /** Room for the velocity bars: the lane's height less a little padding. */
+  const velTop = 6;
+  const velRange = Math.max(1, vel.h - velTop - 4);
+  const velY = (v: number) => vel.h - 4 - (v / 127) * velRange;
+  const velAt = (py: number) => Math.max(1, Math.min(127, Math.round(((vel.h - 4 - py) / velRange) * 127)));
+  const velShown = useRef<number | null>(null);
+
+  function drawVelocity() {
+    const g = context(velRef.current, vel.w, vel.h);
+    if (!g) return;
+    g.fillStyle = '#1d1d21';
+    g.fillRect(0, 0, vel.w, vel.h);
+    g.fillStyle = '#26262b';
+    g.fillRect(0, 0, KEYS_W - 1, vel.h);
+    g.fillStyle = '#c9c9cf';
+    g.font = '11px "Inter Variable", system-ui';
+    g.textBaseline = 'middle';
+    g.fillText('Velocity', 6, 12, KEYS_W - 10);
+    if (velShown.current !== null) {
+      g.font = '600 13px "Inter Variable", system-ui';
+      g.fillStyle = '#ececef';
+      g.fillText(String(velShown.current), 6, 30, KEYS_W - 10);
+    }
+    gridLines(g, vel.h);
+    // Half and full: faint guides.
+    g.fillStyle = '#2b2b31';
+    g.fillRect(KEYS_W, Math.round(velY(64)), vel.w - KEYS_W, 1);
+    g.fillRect(KEYS_W, Math.round(velY(127)), vel.w - KEYS_W, 1);
+    const color = PART_COLOR[track.part];
+    const barW = touch ? 6 : 4;
+    // Chosen notes last, so they show over the others on the same tick.
+    const order = [...notes].sort((a, b) => Number(chosen.has(a.id)) - Number(chosen.has(b.id)));
+    for (const n of order) {
+      if (n.start < from || n.start > from + span) continue;
+      const nx = Math.round(x(n.start));
+      const top = velY(n.velocity);
+      const on = chosen.has(n.id);
+      g.globalAlpha = count && !on ? 0.4 : 1;
+      g.fillStyle = color;
+      g.fillRect(nx, top, barW, vel.h - 4 - top);
+      g.fillStyle = on ? '#ffffff' : color;
+      g.fillRect(nx - 1, top - 1, barW + 2, 3);
+    }
+    g.globalAlpha = 1;
+  }
+
+  // ---- The editor's pointer -------------------------------------------------
+
   const hitNote = (px: number, py: number): { note: Note; edge: boolean } | null => {
     const r = rowAt(py);
     for (let i = notes.length - 1; i >= 0; i--) {
@@ -189,8 +405,8 @@ export function PianoRoll({ track }: { track: Track }) {
     return null;
   };
 
-  const local = (e: React.PointerEvent | React.MouseEvent) => {
-    const r = ref.current!.getBoundingClientRect();
+  const local = (e: React.PointerEvent | React.MouseEvent, el: HTMLElement | null = ref.current) => {
+    const r = el!.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top] as const;
   };
 
@@ -203,15 +419,23 @@ export function PianoRoll({ track }: { track: Track }) {
 
   // A finger on the names or keys: scroll when it moves, play the row when it taps.
   const scrolling = useRef<{ y: number; from: number; moved: boolean } | null>(null);
-  // A finger on a note: a tap (no move) removes it.
-  const tapped = useRef<{ id: string; x: number; y: number } | null>(null);
+  // A tap on a note: removes it (or, choosing notes, chooses it or lets it go).
+  const tapped = useRef<{ id: string; x: number; y: number; toggle: boolean } | null>(null);
+  // A tap on an empty spot while choosing notes: lets them go.
+  const tappedEmpty = useRef<{ x: number; y: number } | null>(null);
+  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const maxScroll = Math.max(0, rows.length * rowH - h + 4);
+
+  const startBox = (px: number, py: number, base: Set<string>) => {
+    drag.current = { kind: 'box', x0: px, y0: py, x1: px, y1: py, base };
+  };
 
   const onDown = (e: React.PointerEvent) => {
     if (e.button === 2) return;
     const [px, py] = local(e);
     ref.current!.setPointerCapture(e.pointerId);
     const finger = e.pointerType !== 'mouse';
+    setPop(null);
     if (px < KEYS_W) {
       if (finger) {
         scrolling.current = { y: py, from: scroll, moved: false };
@@ -222,24 +446,59 @@ export function PianoRoll({ track }: { track: Track }) {
       return;
     }
     tapped.current = null;
+    tappedEmpty.current = null;
+    clearTimeout(hold.current);
+    const choosing = selectMode;
     const hit = hitNote(px, py);
-    // A tap (or, for drums, a click) on a note that does not move removes it.
-    if (hit && !hit.edge && (finger || drums) && !e.shiftKey) tapped.current = { id: hit.note.id, x: px, y: py };
     if (hit) {
+      if (choosing && !hit.edge) {
+        // Choosing: a tap chooses the note or lets it go; a drag moves the chosen notes (this one too).
+        tapped.current = { id: hit.note.id, x: px, y: py, toggle: true };
+        const ids = new Set(chosen);
+        ids.add(hit.note.id);
+        drag.current = { kind: 'move', ids, fromTick: tAt(px), fromRow: rowAt(py), orig: notes.filter((n) => ids.has(n.id)), key: `move-${newId()}` };
+        repaint((n) => n + 1);
+        return;
+      }
+      // A tap (or, for drums, a click) on a note that does not move removes it.
+      if (!hit.edge && (finger || drums) && !e.shiftKey) tapped.current = { id: hit.note.id, x: px, y: py, toggle: false };
       if (hit.edge) {
         drag.current = { kind: 'size', id: hit.note.id, orig: hit.note };
         setSel(new Set([hit.note.id]));
       } else {
-        const ids = sel.has(hit.note.id) ? new Set(sel) : e.shiftKey ? new Set([...sel, hit.note.id]) : new Set([hit.note.id]);
+        let ids: Set<string>;
+        if (e.shiftKey) {
+          ids = new Set(chosen);
+          if (ids.has(hit.note.id)) ids.delete(hit.note.id);
+          else ids.add(hit.note.id);
+        } else ids = chosen.has(hit.note.id) ? new Set(chosen) : new Set([hit.note.id]);
         setSel(ids);
-        drag.current = { kind: 'move', ids, fromTick: tAt(px), fromRow: rowAt(py), orig: notes.filter((n) => ids.has(n.id)) };
+        drag.current = { kind: 'move', ids, fromTick: tAt(px), fromRow: rowAt(py), orig: notes.filter((n) => ids.has(n.id)), key: `move-${newId()}` };
         preview(hit.note.pitch, hit.note.velocity);
+        if (finger) {
+          // Press and hold: choose this note and start choosing.
+          const id = hit.note.id;
+          hold.current = setTimeout(() => {
+            if (tapped.current?.id !== id) return;
+            tapped.current = null;
+            drag.current = null;
+            setSelectMode(true);
+            setSel(new Set([...(count > 1 ? chosen : []), id]));
+            navigator.vibrate?.(15);
+          }, HOLD_MS);
+        }
       }
       repaint((n) => n + 1);
       return;
     }
-    if (e.shiftKey) {
-      drag.current = { kind: 'box', x0: px, y0: py, x1: px, y1: py };
+    if (choosing || e.shiftKey || e.ctrlKey || e.metaKey) {
+      if (choosing && !e.shiftKey) tappedEmpty.current = { x: px, y: py };
+      startBox(px, py, e.shiftKey ? new Set(chosen) : new Set());
+      return;
+    }
+    // Several notes chosen: a click on an empty spot only lets them go.
+    if (count > 1) {
+      setSel(new Set());
       return;
     }
     const pitch = rows[rowAt(py)];
@@ -264,22 +523,31 @@ export function PianoRoll({ track }: { track: Track }) {
       if (sc.moved) setScroll(Math.max(0, Math.min(maxScroll, sc.from - (py - sc.y))));
       return;
     }
-    const tp = tapped.current;
+    const tp = tapped.current ?? tappedEmpty.current;
     if (tp && Math.hypot(px - tp.x, py - tp.y) < 8) return;
     tapped.current = null;
+    tappedEmpty.current = null;
+    clearTimeout(hold.current);
     if (!d) {
       const hit = px > KEYS_W ? hitNote(px, py) : null;
-      ref.current!.style.cursor = hit?.edge ? 'ew-resize' : hit ? 'grab' : 'default';
+      ref.current!.style.cursor = hit?.edge ? 'ew-resize' : hit ? 'grab' : selectMode ? 'crosshair' : 'default';
       return;
     }
     if (d.kind === 'box') {
       d.x1 = px;
       d.y1 = py;
-      const t0 = tAt(Math.min(d.x0, d.x1));
-      const t1 = tAt(Math.max(d.x0, d.x1));
-      const r0 = rowAt(Math.min(d.y0, d.y1));
-      const r1 = rowAt(Math.max(d.y0, d.y1));
-      setSel(new Set(notes.filter((n) => n.start + n.length > t0 && n.start < t1 && rowOf(n.pitch) >= r0 && rowOf(n.pitch) <= r1).map((n) => n.id)));
+      // Rows run high to low: the box's top row is its highest pitch (drums: by row).
+      const r0 = Math.max(0, rowAt(Math.min(d.y0, d.y1)));
+      const r1 = Math.min(rows.length - 1, rowAt(Math.max(d.y0, d.y1)));
+      const inRows = new Set(rows.slice(r0, r1 + 1));
+      const boxed = notesInBox(
+        notes.filter((n) => inRows.has(n.pitch)),
+        tAt(d.x0),
+        tAt(d.x1),
+        0,
+        127,
+      );
+      setSel(new Set([...d.base, ...boxed]));
       return;
     }
     if (d.kind === 'new' || d.kind === 'size') {
@@ -291,21 +559,20 @@ export function PianoRoll({ track }: { track: Track }) {
       write((ns) => ns.map((n) => (n.id === id ? { ...n, length } : n)), noteMerge(id));
       return;
     }
+    // Move the chosen notes as a block, on the grid, from where they were when the drag began.
+    if (!sel.size || [...d.ids].some((id) => !sel.has(id))) setSel(new Set(d.ids));
     const dt = snap(tAt(px) - d.fromTick);
     const dr = rowAt(py) - d.fromRow;
-    write(
-      (ns) =>
-        ns.map((n) => {
-          const o = d.orig.find((m) => m.id === n.id);
-          if (!o) return n;
-          const r = Math.max(0, Math.min(rows.length - 1, rowOf(o.pitch) + dr));
-          return { ...n, start: Math.max(0, Math.min(len - 1, o.start + dt)), pitch: rows[r] ?? o.pitch };
-        }),
-      'move',
-    );
+    const orig = new Map(d.orig.map((n) => [n.id, n]));
+    write((ns) => {
+      const base = ns.map((n) => orig.get(n.id) ?? n);
+      const moved = moveNotes(base, d.ids, dt, drums ? 0 : -dr, len);
+      return drums ? moveRows(moved, d.ids, dr, rows) : moved;
+    }, d.key);
   };
 
   const onUp = (e: React.PointerEvent) => {
+    clearTimeout(hold.current);
     const sc = scrolling.current;
     scrolling.current = null;
     if (sc && !sc.moved && e.type === 'pointerup') {
@@ -315,9 +582,19 @@ export function PianoRoll({ track }: { track: Track }) {
     const tp = tapped.current;
     tapped.current = null;
     if (tp && e.type === 'pointerup') {
-      write((ns) => ns.filter((n) => n.id !== tp.id));
-      setSel(new Set());
+      if (tp.toggle) {
+        const ids = new Set(chosen);
+        if (ids.has(tp.id)) ids.delete(tp.id);
+        else ids.add(tp.id);
+        setSel(ids);
+      } else {
+        write((ns) => ns.filter((n) => n.id !== tp.id));
+        setSel(new Set());
+      }
     }
+    const te = tappedEmpty.current;
+    tappedEmpty.current = null;
+    if (te && e.type === 'pointerup') setSel(new Set());
     drag.current = null;
     repaint((n) => n + 1);
   };
@@ -328,6 +605,122 @@ export function PianoRoll({ track }: { track: Track }) {
     const hit = hitNote(px, py);
     if (hit) write((ns) => ns.filter((n) => n.id !== hit.note.id));
   };
+
+  // ---- The velocity lane's pointer ----------------------------------------------
+
+  const velDrag = useRef<{ key: string; lastX: number; scale?: { orig: Note[]; v0: number } } | null>(null);
+
+  /** The notes whose bars are under ticks `t0`–`t1` (or, when none, the nearest within a finger's reach). */
+  const velTargets = (px0: number, px1: number): Note[] => {
+    const lo = Math.min(px0, px1);
+    const hi = Math.max(px0, px1);
+    const reach = touch ? 10 : 5;
+    const pool = notes.filter((n) => (count ? chosen.has(n.id) : true) && n.start >= from && n.start <= from + span);
+    const under = pool.filter((n) => {
+      const nx = x(n.start);
+      return nx >= lo - reach && nx <= hi + reach;
+    });
+    if (under.length || lo !== hi) return under;
+    let best: Note | null = null;
+    let bestD = touch ? 24 : 14;
+    for (const n of pool) {
+      const dist = Math.abs(x(n.start) - lo);
+      if (dist < bestD) {
+        best = n;
+        bestD = dist;
+      }
+    }
+    return best ? pool.filter((n) => n.start === best!.start) : [];
+  };
+
+  const onVelDown = (e: React.PointerEvent) => {
+    if (e.button === 2) return;
+    const [px, py] = local(e, velRef.current);
+    if (px < KEYS_W) return;
+    velRef.current!.setPointerCapture(e.pointerId);
+    setPop(null);
+    const v = velAt(py);
+    const targets = velTargets(px, px);
+    const key = `vel-${newId()}`;
+    const grabbed = targets.find((n) => chosen.has(n.id));
+    if (grabbed && count > 1) {
+      // One of several chosen notes: scale them all from where they were.
+      velDrag.current = { key, lastX: px, scale: { orig: notes.filter((n) => chosen.has(n.id)), v0: grabbed.velocity } };
+      write((ns) => scaleVelocities(ns, velDrag.current!.scale!.orig, chosen, v / grabbed.velocity), key);
+    } else {
+      velDrag.current = { key, lastX: px };
+      if (targets.length) write((ns) => setVelocity(ns, new Set(targets.map((n) => n.id)), v), key);
+    }
+    velShown.current = v;
+    repaint((n) => n + 1);
+  };
+
+  const onVelMove = (e: React.PointerEvent) => {
+    const d = velDrag.current;
+    if (!d) return;
+    const [px, py] = local(e, velRef.current);
+    const v = velAt(py);
+    velShown.current = v;
+    if (d.scale) {
+      const { orig, v0 } = d.scale;
+      write((ns) => scaleVelocities(ns, orig, chosen, v / v0), d.key);
+    } else {
+      // Sweeping across: every bar passed takes the velocity under the pointer.
+      const targets = velTargets(d.lastX, px);
+      if (targets.length) write((ns) => setVelocity(ns, new Set(targets.map((n) => n.id)), v), d.key);
+    }
+    d.lastX = px;
+    repaint((n) => n + 1);
+  };
+
+  const onVelUp = () => {
+    velDrag.current = null;
+    velShown.current = null;
+    repaint((n) => n + 1);
+  };
+
+  // ---- The tool bar ---------------------------------------------------------------
+
+  const tool = (label: string, icon: React.ReactNode, onClick: () => void, enabled = true, keys?: string) => (
+    <button className="btn rbar__btn" aria-label={label} title={keys ? `${label} (${keys})` : label} disabled={!enabled} onClick={onClick}>
+      {icon}
+    </button>
+  );
+  const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
+  const editTools = (
+    <>
+      {tool('Copy', <E.Copy />, act.copy, count > 0, `${mod}+C`)}
+      {tool('Cut', <E.Cut />, act.cut, count > 0, `${mod}+X`)}
+      {!phone && tool('Paste', <E.Paste />, act.paste, hasClip, `${mod}+V`)}
+      {tool('Duplicate', <E.Duplicate />, act.duplicate, count > 0, `${mod}+D`)}
+      {tool('Delete', <I.Trash />, act.remove, count > 0, 'Delete')}
+      <span className="rbar__sep" />
+      {tool(drums ? 'Move up a row' : 'Up a semitone', <E.Up />, () => act.transpose(1), count > 0, drums ? 'Up' : 'Up; Shift+Up: an octave')}
+      {tool(drums ? 'Move down a row' : 'Down a semitone', <E.Down />, () => act.transpose(-1), count > 0, drums ? 'Down' : 'Down; Shift+Down: an octave')}
+      {tool('Earlier', <E.Left />, () => act.nudge(-step), count > 0, 'Left')}
+      {tool('Later', <E.Right />, () => act.nudge(step), count > 0, 'Right')}
+    </>
+  );
+
+  const pages =
+    shown < sec.bars ? (
+      <span className="rbar__pages">
+        <button className="btn rbar__btn" aria-label="Earlier bars" disabled={first === 0} onClick={() => setPage(Math.max(0, first - shown))}>
+          <I.ChevronLeft />
+        </button>
+        <span>{shown === 1 ? `Bar ${first + 1}/${sec.bars}` : `Bars ${first + 1}–${first + shown}/${sec.bars}`}</span>
+        <button
+          className="btn rbar__btn"
+          aria-label="Later bars"
+          disabled={first + shown >= sec.bars}
+          onClick={() => setPage(Math.min(sec.bars - shown, first + shown))}
+        >
+          <I.ChevronRight />
+        </button>
+      </span>
+    ) : null;
+
+  const choosingBar = phone && (count > 0 || selectMode);
 
   return (
     <div
@@ -344,22 +737,116 @@ export function PianoRoll({ track }: { track: Track }) {
         setScroll((s) => Math.max(0, Math.min(maxScroll, s + e.deltaY)));
       }}
     >
-      {shown < sec.bars && (
-        <div className="roll__pages">
-          <button className="btn" aria-label="Earlier bars" disabled={first === 0} onClick={() => setPage(Math.max(0, first - shown))}>
-            <I.ChevronLeft />
-          </button>
-          <span>{shown === 1 ? `Bar ${first + 1} of ${sec.bars}` : `Bars ${first + 1}–${first + shown} of ${sec.bars}`}</span>
-          <button
-            className="btn"
-            aria-label="Later bars"
-            disabled={first + shown >= sec.bars}
-            onClick={() => setPage(Math.min(sec.bars - shown, first + shown))}
-          >
-            <I.ChevronRight />
-          </button>
-        </div>
-      )}
+      <div className="rbar" role="toolbar" aria-label="Edit notes" data-choosing={choosingBar}>
+        {choosingBar ? (
+          <>
+            <button className="btn rbar__btn" aria-label="Stop choosing" title="Stop choosing (Esc)" onClick={act.none}>
+              <E.Close />
+            </button>
+            <span className="rbar__count">{count}</span>
+            {editTools}
+            {tool('More', <I.More />, () => setPop(pop === 'more' ? null : 'more'))}
+          </>
+        ) : (
+          <>
+            {pages}
+            <button
+              className="btn rbar__btn"
+              aria-pressed={selectMode}
+              aria-label="Select"
+              title="Select: taps choose notes, a drag draws a box (Shift- or Ctrl-drag does it anytime)"
+              onClick={() => setSelectMode(!selectMode)}
+            >
+              <E.Select />
+            </button>
+            {phone ? (
+              <>
+                {tool('Paste', <E.Paste />, act.paste, hasClip)}
+                {tool('Select all', <E.SelectAll />, () => {
+                  act.all();
+                  setSelectMode(true);
+                }, notes.length > 0)}
+              </>
+            ) : (
+              <>
+                {tool('Select all', <E.SelectAll />, act.all, notes.length > 0, `${mod}+A`)}
+                <span className="rbar__sep" />
+                {editTools}
+                <span className="rbar__sep" />
+                {tool('Quantize', <E.Quantize />, () => setPop(pop === 'quantize' ? null : 'quantize'), count > 0, 'Q applies the last settings')}
+                {tool('Humanize', <E.Humanize />, () => setPop(pop === 'humanize' ? null : 'humanize'), count > 0)}
+                {count > 0 && <span className="rbar__count">{count} chosen</span>}
+              </>
+            )}
+            <span className="bar__grow" />
+            <button
+              className="btn rbar__btn"
+              aria-pressed={velOpen}
+              aria-label="Velocity lane"
+              title={velOpen ? 'Hide the velocity lane' : 'Show the velocity lane'}
+              onClick={() => setVelOpen(!velOpen)}
+            >
+              <E.Velocity />
+            </button>
+          </>
+        )}
+        {pop === 'more' && (
+          <div className="menu rbar__menu" role="menu">
+            <button role="menuitem" disabled={!hasClip} onClick={() => {
+                setPop(null);
+                act.paste();
+              }}>
+              Paste
+            </button>
+            {!drums && (
+              <>
+                <button role="menuitem" disabled={!count} onClick={() => {
+                setPop(null);
+                act.transpose(12);
+              }}>
+                  Up an octave
+                </button>
+                <button role="menuitem" disabled={!count} onClick={() => {
+                setPop(null);
+                act.transpose(-12);
+              }}>
+                  Down an octave
+                </button>
+              </>
+            )}
+            <button role="menuitem" disabled={!count} onClick={() => setPop('quantize')}>
+              Quantize…
+            </button>
+            <button role="menuitem" disabled={!count} onClick={() => setPop('humanize')}>
+              Humanize…
+            </button>
+            <button role="menuitem" onClick={() => {
+                setPop(null);
+                act.all();
+              }}>
+              Select all
+            </button>
+            <button role="menuitem" onClick={() => {
+                setPop(null);
+                setVelOpen(!velOpen);
+              }}>
+              {velOpen ? 'Hide velocity' : 'Show velocity'}
+            </button>
+          </div>
+        )}
+        {(pop === 'quantize' || pop === 'humanize') && (
+          <ToolPanel
+            kind={pop}
+            grid={ui.grid}
+            count={count}
+            onClose={() => setPop(null)}
+            onApply={() => {
+              if (pop === 'quantize') act.quantize();
+              else act.humanize();
+            }}
+          />
+        )}
+      </div>
       <div className="roll__area">
         <canvas
           ref={ref}
@@ -372,6 +859,77 @@ export function PianoRoll({ track }: { track: Track }) {
           onDoubleClick={remove}
           onContextMenu={remove}
         />
+      </div>
+      {velOpen && (
+        <div className="roll__vel">
+          <canvas
+            ref={velRef}
+            aria-label="Velocity of each note"
+            onPointerDown={onVelDown}
+            onPointerMove={onVelMove}
+            onPointerUp={onVelUp}
+            onPointerCancel={onVelUp}
+            onContextMenu={(e) => e.preventDefault()}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Quantize or humanize the chosen notes: the amounts, then Apply (one undo step each time). */
+function ToolPanel({ kind, grid, count, onApply, onClose }: { kind: 'quantize' | 'humanize'; grid: number; count: number; onApply: () => void; onClose: () => void }) {
+  const [, redraw] = useState(0);
+  const set = (patch: Partial<typeof tools>) => {
+    Object.assign(tools, patch);
+    redraw((n) => n + 1);
+  };
+  // Until a size is chosen, quantize to the editor's grid.
+  if (!tools.size) tools.size = sizeForGrid(grid);
+  return (
+    <div className="menu rbar__panel" role="dialog" aria-label={kind === 'quantize' ? 'Quantize' : 'Humanize'}>
+      {kind === 'quantize' ? (
+        <>
+          <label className="rbar__row">
+            <span>Grid</span>
+            <select className="input" value={tools.size} onChange={(e) => set({ size: e.target.value })}>
+              {QUANTIZE_SIZES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="rbar__row">
+            <span>Strength</span>
+            <input type="range" min={0} max={100} step={5} value={tools.strength} onChange={(e) => set({ strength: Number(e.target.value) })} />
+            <output>{tools.strength}%</output>
+          </label>
+        </>
+      ) : (
+        <>
+          <label className="rbar__row">
+            <span>Timing ±</span>
+            <input type="range" min={0} max={40} step={1} value={tools.timingMs} onChange={(e) => set({ timingMs: Number(e.target.value) })} />
+            <output>{tools.timingMs} ms</output>
+          </label>
+          <label className="rbar__row">
+            <span>Velocity ±</span>
+            <input type="range" min={0} max={40} step={1} value={tools.velocity} onChange={(e) => set({ velocity: Number(e.target.value) })} />
+            <output>{tools.velocity}</output>
+          </label>
+        </>
+      )}
+      <div className="rbar__actions">
+        <span className="hint">
+          {count} {count === 1 ? 'note' : 'notes'}
+        </span>
+        <button className="btn" onClick={onClose}>
+          Close
+        </button>
+        <button className="btn btn--primary" disabled={!count} onClick={onApply}>
+          {kind === 'quantize' ? 'Quantize' : 'Humanize'}
+        </button>
       </div>
     </div>
   );

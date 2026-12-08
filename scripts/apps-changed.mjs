@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// Which of the other apps (Lumora Studio, Titler, Photo) a change touches,
+// Which of the other apps (Lumora Studio, Titler, Photo, Producer) a change touches,
 // so CI builds only those; the others are carried over from the last
 // release unchanged (.github/workflows/ci.yml).
 //
 //   git diff --name-only <last release> HEAD | node scripts/apps-changed.mjs
 //   node scripts/apps-changed.mjs <changed file> ...   (paths from the repo root)
 //
-// Prints `edit=true|false`, `titler=…`, `photo=…` (for $GITHUB_OUTPUT).
+// Prints `edit=true|false`, `titler=…`, `photo=…`, `producer=…` (for $GITHUB_OUTPUT).
 // An app is touched by a change to any file its build reads: its own folder,
 // every source file its screens import (followed from its entry, across the
 // shared Lumora code too), every Rust crate it uses (followed through the
-// Cargo.toml path dependencies), and the files every build reads.
+// Cargo.toml path dependencies), other folders its build copies in (`also`),
+// and the files every build reads.
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative, resolve } from 'node:path';
@@ -22,6 +23,8 @@ export const APPS = {
   edit: { folder: 'editor', entry: 'editor/app/src/main.tsx', crate: 'editor/src-tauri' },
   titler: { folder: 'titler', entry: 'titler/app/main.tsx', crate: 'titler/src-tauri' },
   photo: { folder: 'photo', entry: 'photo/app/main.tsx', crate: 'photo/src-tauri' },
+  // Every recorded sound is built into the desktop app (producer/vite.config.ts).
+  producer: { folder: 'producer', entry: 'producer/app/main.tsx', crate: 'producer/src-tauri', also: ['docs/producer-samples'] },
 };
 
 /** Read by every build: a change here builds everything. */
@@ -102,9 +105,14 @@ export function touched(changed) {
     }
     const sources = new Set(sourceFiles(app.entry));
     const crates = crateFolders(app.crate);
+    const also = app.also ?? [];
     out[id] = files.some(
       (f) =>
-        f.startsWith(`${app.folder}/`) || sources.has(f) || crates.some((c) => f.startsWith(`${c}/`)) || (f.startsWith(`${app.folder}`) && !f.includes('/')),
+        f.startsWith(`${app.folder}/`) ||
+        sources.has(f) ||
+        crates.some((c) => f.startsWith(`${c}/`)) ||
+        also.some((d) => f.startsWith(`${d}/`)) ||
+        (f.startsWith(`${app.folder}`) && !f.includes('/')),
     );
   }
   return out;

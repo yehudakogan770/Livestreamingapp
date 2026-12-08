@@ -2491,6 +2491,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumora-producer"
+version = "0.1.0"
+dependencies = [
+ "lumora-crash",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-process",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+]
+
+[[package]]
 name = "lumora-seats"
 version = "0.1.0"
 dependencies = [

@@ -7,6 +7,7 @@
 import type { Note } from '../model';
 import { newId } from '../model';
 import { humanize, quantize } from '../theory/quantize';
+import { quantizeTo } from './creator';
 
 /** Notes kept by Copy and Cut, with starts counted from the earliest of them. */
 export interface Clip {
@@ -127,6 +128,16 @@ export function moveRows(notes: readonly Note[], ids: ReadonlySet<string>, by: n
 /** Quantizes the chosen notes (strength 0–1; see theory/quantize). The others stay where they are. */
 export function quantizeChosen(notes: readonly Note[], ids: ReadonlySet<string>, grid: number, strength = 1, swing = 0, lengths = false): Note[] {
   const moved = new Map(quantize(chosen(notes, ids), grid, strength, swing, { lengths }).map((n) => [n.id, n]));
+  return notes.map((n) => moved.get(n.id) ?? n);
+}
+
+/**
+ * Quantizes the chosen notes to one of the keyboard's sizes (QUANTIZE_SIZES:
+ * straight, triplet, mixed and swing), strength 0–100 %. A note snapped onto
+ * the part's end goes to its start, as the loop plays it.
+ */
+export function quantizeChosenTo(notes: readonly Note[], ids: ReadonlySet<string>, sizeId: string, strength: number, len: number): Note[] {
+  const moved = new Map(quantizeTo(chosen(notes, ids), sizeId, strength, len).map((n) => [n.id, n]));
   return notes.map((n) => moved.get(n.id) ?? n);
 }
 
