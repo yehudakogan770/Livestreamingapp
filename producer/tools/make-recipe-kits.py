@@ -738,12 +738,13 @@ def sharpness(y):
 
 
 # Keys whose attack doesn't change with velocity on a real instrument: the metronome's click and bell and the
-# square click (pure tones), and sounds that swell in (a brush swirl, a long whistle or guiro: attack >= 10 ms).
-STEADY_ATTACK = {32, 33, 34}
+# square click (pure tones), the whistles, the snare roll, the effects, and sounds that swell in (a brush swirl,
+# a guiro: attack >= 10 ms).
+STEADY_ATTACK = {25, 32, 33, 34, 71, 72}
 
 
 def has_attack(r, keys=()):
-    return r.get('a', 0) < 10 and not (set(keys) & STEADY_ATTACK)
+    return r.get('a', 0) < 10 and not (set(keys) & STEADY_ATTACK) and not any(CLASS.get(k) == 'fx' for k in keys)
 
 
 def checks(y):
@@ -840,29 +841,34 @@ CURVE_V = sorted({i / 10 for i in range(1, 11)} | {v / 127 for v in VEL_TEST})
 
 
 def raise_curve(c, v, step, cap):
-    """Raise curve c (points at velocities 0.1 ... 1) around velocity v by `step` (shared by its two points)."""
+    """Raise curve c (points at velocities 0.1 ... 1) around velocity v by `step` (shared by its two points; a
+    negative step lowers it), within -cap ... cap."""
     x = min(max(v * 10 - 1, 0.0), 9.0)
     i = min(int(math.floor(x)), 8)
     f = x - i
-    c[i] = round(min(cap, c[i] + step * (1 - f)), 3)
-    c[i + 1] = round(min(cap, c[i + 1] + step * f), 3)
+    c[i] = round(min(cap, max(-cap, c[i] + step * (1 - f))), 3)
+    c[i + 1] = round(min(cap, max(-cap, c[i + 1] + step * f)), 3)
 
 
 def own_curve(r, field, measure, step, cap):
-    """A key's own velocity curve (field 'hc': shelf dB, 'ae': attack edge) where its recordings need it: raised
-    where the measure (brightness or attack) falls between two velocities, until it rises all the way."""
+    """A key's own velocity curve (field 'hc': shelf dB, 'ae': attack edge) where its recordings need it: where
+    the measure (brightness or attack) falls between two velocities, raised at the higher one, or lowered at the
+    lower one once the raise is at its cap, until it rises all the way."""
     c = list(r.get(field) or [0.0] * 10)
     short = dict(r, n=min(r['n'], 0.4))
-    for _ in range(24):
+    for _ in range(40):
         m = [sum(measure(render(dict(short, **{field: c}), v, rr)) for rr in (0, 1)) / 2 for v in CURVE_V]
         changed = False
-        best = m[0]
+        best, at = m[0], CURVE_V[0]
         for v, x in zip(CURVE_V[1:], m[1:]):
             if x < best * 1.01:
                 before = list(c)
                 raise_curve(c, v, step, cap)
+                if c == before:
+                    raise_curve(c, at, -step, cap)
                 changed = changed or c != before
-            best = max(best, x)
+            if x > best:
+                best, at = x, v
         if not changed:
             break
     return c
