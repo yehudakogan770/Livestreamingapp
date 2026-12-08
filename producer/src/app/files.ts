@@ -8,6 +8,7 @@ import type { SoundEngine } from '../audio/types';
 import { isUserSoundId } from '../audio/userBank';
 import { SOUNDS, soundDef } from '../audio/bank';
 import { createEngine, noteRing } from '../audio/engine';
+import { keyTone, toneRing } from '../audio/drumParams';
 import { parseKeyboardVoice } from '../audio/keyboardVoice';
 import { styleToSty, readSty } from '../formats/sty';
 import { styleToMidi, importMidi, notesToMidi, type SoundMatch, type TimedNote } from '../formats/midi';
@@ -393,7 +394,9 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
     const key = `${sound.voice} ${sound.pitch} ${n.velocity}`;
     let ring = rings.get(key);
     if (ring === undefined) rings.set(key, (ring = Math.min(DRUM_RING, (noteRing(probe, sound.voice, sound.pitch, n.velocity) ?? DRUM_RING) + 0.05)));
-    return { at, until: at + ring + REVERB_RING };
+    // Drum Setup: a key pitched down rings longer (its echo, the DSP, rings on too: counted with the reverb's tail).
+    const tone = t ? keyTone(t, n.pitch) : undefined;
+    return { at, until: at + toneRing(tone, ring) + REVERB_RING + (tone?.variation ? 2 : 0) };
   });
   const pieces = typeof OfflineAudioContext.prototype.suspend === 'function' ? renderPieces(frames, rate, spans, pieceCount(seconds)) : [{ from: 0, keep: 0, to: frames }];
   const done = pieces.map(() => 0);
@@ -492,7 +495,7 @@ export function playNotes(engine: SoundEngine, style: Style, notes: readonly Tim
     const t = tracks.get(n.track);
     if (!t || t.mute || (solo && !t.solo)) continue;
     const sound = soundAt(t, n.pitch);
-    engine.play(t.id, sound.voice, sound.pitch, n.velocity, lead + n.start * tickSec, Math.max(0.02, n.length * tickSec));
+    engine.play(t.id, sound.voice, sound.pitch, n.velocity, lead + n.start * tickSec, Math.max(0.02, n.length * tickSec), keyTone(t, n.pitch));
   }
 }
 
@@ -569,6 +572,9 @@ function midiToStyle(m: ReturnType<typeof importMidi>, name: string): Style {
     // Played as written: a song from another app is not over a source chord.
     slot.follow = 'fixed';
     notes[slot.id] = t.notes.map((n) => ({ ...n, id: newId('n') }));
+    // The drum channel's XG Drum Setup (NRPNs), when the file has one.
+    if (t.drums && t.drumLevel) slot.drumLevel = t.drumLevel;
+    if (t.drums && t.drumSetup) slot.drumSetup = t.drumSetup;
   }
   style.sections = { mainA: { bars, notes } };
   return style;

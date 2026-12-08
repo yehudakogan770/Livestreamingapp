@@ -327,16 +327,18 @@ def snare(p, v, rng):
         body += g * np.sin(phase_of(f) + rng.uniform(0, 2 * np.pi)) * np.exp(-t / (p['bdec'] * (0.75 + 0.25 * v) / (m ** 0.5)))
     body *= np.minimum(1.0, t / 0.0005)
     wires = noise(n, rng)
-    wires = hp(wires, p.get('whp', 1800) * (0.85 + 0.25 * v))
-    wires = peq(wires, p.get('wpeak', 5000), p.get('wpg', 4.0), 0.8)
-    wires = lp(wires, p.get('wlp', 9000) * (0.55 + 0.45 * v) + 1500)
+    wires = hp(wires, p.get('whp', 900) * (0.85 + 0.25 * v))
+    wires = peq(wires, p.get('wpeak', 3200), p.get('wpg', 5.0), 0.9)
+    wires = lp(wires, p.get('wlp', 6500) * (0.6 + 0.4 * v) + 1000, order=4)
     wd = p['wdec'] * (0.85 + 0.3 * v)
     wenv = (0.7 * np.exp(-t / wd) + 0.3 * np.exp(-t / (wd * 2.5))) * np.minimum(1, np.maximum(t - 0.0008, 0) / 0.002)
     wires *= wenv
-    crack = bp(noise(n, rng), 1200, min(16000, 7000 + 9000 * v)) * np.exp(-t / p.get('cdec', 0.004))
+    thwack = bp(noise(n, rng), 350, 1400) * np.exp(-t / p.get('thdec', 0.03))
+    crack = bp(noise(n, rng), 1000, min(16000, 4000 + 5000 * v)) * np.exp(-t / p.get('cdec', 0.004))
     x = (p.get('bodyg', 1.0) * (0.45 + 0.55 * v)) * body / (np.abs(body).max() + 1e-9)
-    x += (p.get('wireg', 0.8) * (1.15 - 0.35 * v)) * wires / (np.abs(wires).max() + 1e-9)
-    x += (p.get('crackg', 0.6) * v ** 1.5) * crack / (np.abs(crack).max() + 1e-9)
+    x += (p.get('wireg', 0.8) * 0.55 * (1.1 - 0.3 * v)) * wires / (np.abs(wires).max() + 1e-9)
+    x += (p.get('thg', 0.35) * (0.5 + 0.5 * v)) * thwack / (np.abs(thwack).max() + 1e-9)
+    x += (p.get('crackg', 0.6) * 0.5 * v ** 1.5) * crack / (np.abs(crack).max() + 1e-9)
     if p.get('rim', 0) > 0 and v > 0.7:
         ring = np.sin(2 * np.pi * p.get('rimf', 950) * t) * np.exp(-t / 0.035) + 0.5 * np.sin(2 * np.pi * p.get('rimf', 950) * 2.3 * t) * np.exp(-t / 0.02)
         x += p['rim'] * (v - 0.7) / 0.3 * ring * 0.5
@@ -370,7 +372,7 @@ def clap(p, v, rng):
         env += e * (1.0 if last else 0.75 + 0.2 * rng.random())
     c = p['center'] * (0.85 + 0.3 * v)
     nz = noise(n, rng)
-    x = bp(nz, c * 0.6, c * 1.7) + p.get('air', 0.3) * (0.4 + 0.6 * v) * bp(nz, 3500, 10000, order=1)
+    x = bp(nz, c * 0.55, c * 1.6) + 0.45 * p.get('air', 0.3) * (0.4 + 0.6 * v) * bp(nz, 3000, 8000, order=1)
     x *= env
     x = down(x)
     if p.get('real', 0) > 0:
@@ -406,7 +408,7 @@ def hat(p, v, rng, kind):
     m = metal(n, p['base'], rng)
     nz = noise(n, rng)
     x = (1 - p['noise']) * m + p['noise'] * 2.5 * nz
-    x = bp(x, p['bp'] * (0.85 + 0.25 * v), min(19000, p['bp'] * 2.4))
+    x = bp(x, p['bp'] * (0.85 + 0.25 * v), min(17000, p['bp'] * 1.7))
     x = hp(x, p['hp'] * (0.9 + 0.2 * v), order=2)
     a = 0.0004 if kind != 'pedal' else 0.004
     env = np.minimum(1.0, t / a) * (0.75 * np.exp(-t / (dec * (0.75 + 0.35 * v))) + 0.25 * np.exp(-t / (dec * 0.25)))
@@ -415,7 +417,8 @@ def hat(p, v, rng, kind):
     x *= env
     tick = hp(noise(n, rng), 9000) * np.exp(-t / 0.0007) * (0.2 + 0.6 * v)
     x = x / (np.abs(x).max() + 1e-9) + tick
-    x = lp(x, 9000 + 9000 * v ** 1.2)
+    stick = bp(noise(n, rng), 900, 3500) * np.exp(-t / 0.002) * (0.05 + 0.12 * v)
+    x = lp(x + stick, 6000 + 6000 * v ** 1.2)
     return down(x)
 
 
@@ -429,10 +432,10 @@ def cymbal(p, v, rng):
         m = m * (1 - p['trash'] + p['trash'] * np.sign(np.sin(2 * np.pi * 437 * t)))
     nz = noise(n, rng)
     x = 0.6 * m / (np.abs(m).max() + 1e-9) + p.get('noise', 0.5) * nz / 3
-    x = hp(x, p.get('hp', 2500) * (0.8 + 0.3 * v))
+    x = hp(x, p.get('hp', 2500) * 0.35 * (0.8 + 0.3 * v))
     # Brightness falls over the ring: a moving low-pass (crossfade of two fixed ones).
-    bright = lp(x, 16000 * (0.6 + 0.4 * v))
-    dark = lp(x, 4500 * (0.7 + 0.3 * v))
+    bright = lp(x, 12000 * (0.55 + 0.45 * v))
+    dark = lp(x, 3200 * (0.7 + 0.3 * v))
     w = np.exp(-t / (p['dec'] * 0.35))
     x = bright * w + dark * (1 - w)
     att = p.get('att', 0.0006) * (1.8 - 0.8 * v)

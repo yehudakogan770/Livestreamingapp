@@ -9,6 +9,7 @@
 
 import { FALLBACK_SOUND, SOUNDS, soundDef } from './bank';
 import { EXCLUSIVE } from './drums';
+import { shapeHit, type KeyTone } from './drumTone';
 import { keyboardVoiceInfo } from './keyboardVoice';
 import type { SoundFx } from './sampled';
 import { requestSound, sampleState } from './sampler';
@@ -289,7 +290,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     live = live.filter((l) => l.end > now - 1);
   }
 
-  function start(track: string, soundId: string, pitch: number, velocity: number, when: number, duration?: number): NoteHandle {
+  function start(track: string, soundId: string, pitch: number, velocity: number, when: number, duration?: number, tone?: KeyTone): NoteHandle {
     const d = soundDef(soundId) ?? soundDef(FALLBACK);
     if (!d) return SILENT;
     if (sampleState(d.id) !== 'ready') {
@@ -319,7 +320,10 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       voice.dispose();
       return SILENT;
     }
-    gain.connect(d.fx ? fxInput(s, d.fx) : s.input);
+    const into = d.fx ? fxInput(s, d.fx) : s.input;
+    // A drum key's Drum Setup (pitch, filter, envelope, pan, sends, alternate group) shapes the hit.
+    const shaped = tone ? shapeHit(voice, gain, tone, { into, fader: s.fader, pan: s.pan, master: masterGain, reverbIn, track, origin }) : null;
+    if (!shaped) gain.connect(into);
 
     const exclusive = d.drums ? EXCLUSIVE[key] : undefined;
     const l: Live = {
@@ -365,7 +369,10 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
 
     return {
       stop(at: number) {
-        if (l.oneShot) return;
+        if (l.oneShot) {
+          shaped?.keyOff(Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime));
+          return;
+        }
         const rt = Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime, voice.minRelease);
         if (rt >= l.released || rt >= l.end) return;
         l.released = rt;
@@ -385,12 +392,12 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       // Imported sounds come and go while the engine runs: look them up in the live list too.
       return soundById.get(id) ?? SOUNDS.find((s) => s.id === id) ?? keyboardVoiceInfo(id);
     },
-    noteOn(track, sound, pitch, velocity, when) {
-      return start(track, sound, pitch, velocity, when);
+    noteOn(track, sound, pitch, velocity, when, tone) {
+      return start(track, sound, pitch, velocity, when, undefined, tone);
     },
-    play(track, sound, pitch, velocity, when, duration) {
+    play(track, sound, pitch, velocity, when, duration, tone) {
       const len = Math.max(Number.isFinite(duration) ? duration : 0, 0.005);
-      start(track, sound, pitch, velocity, when, len).stop(when + len);
+      start(track, sound, pitch, velocity, when, len, tone).stop(when + len);
     },
     mix(track, m) {
       strip(track, m);
