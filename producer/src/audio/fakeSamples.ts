@@ -44,6 +44,18 @@ export function fakeManifest(): Manifest {
   return { format: 1, version: 'test', sampleRate: FAKE_RATE, sounds };
 }
 
+const tones = new Map<number, Float32Array>();
+/** A 110 Hz sine after the decoder delay, `length` frames (made once per length: the bank has many files). */
+function toneOf(length: number): Float32Array {
+  let t = tones.get(length);
+  if (!t) {
+    t = new Float32Array(length);
+    for (let i = FAKE_DELAY; i < length; i++) t[i] = 0.5 * Math.sin((2 * Math.PI * 110 * (i - FAKE_DELAY)) / FAKE_RATE);
+    tones.set(length, t);
+  }
+  return t;
+}
+
 /** A sample source with fake files; `fail` paths (or all, with true) cannot be fetched. */
 export function fakeSource(opts: { fail?: boolean | ((path: string) => boolean); delay?: number } = {}): SampleSource & { fetched: string[] } {
   const m = fakeManifest();
@@ -68,10 +80,8 @@ export function fakeSource(opts: { fail?: boolean | ((path: string) => boolean);
       const path = new TextDecoder().decode(bytes);
       const f = frames.get(path) ?? { frames: FAKE_RATE, ch: 1 };
       const b = new FakeBuffer(f.ch, f.frames + FAKE_DELAY, FAKE_RATE);
-      for (let ch = 0; ch < f.ch; ch++) {
-        const d = b.getChannelData(ch);
-        for (let i = FAKE_DELAY; i < d.length; i++) d[i] = 0.5 * Math.sin((2 * Math.PI * 110 * (i - FAKE_DELAY)) / FAKE_RATE);
-      }
+      const tone = toneOf(f.frames + FAKE_DELAY);
+      for (let ch = 0; ch < f.ch; ch++) b.getChannelData(ch).set(tone);
       return b as unknown as AudioBuffer;
     },
   };
