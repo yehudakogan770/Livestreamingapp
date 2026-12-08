@@ -191,6 +191,39 @@ export interface Track {
   rtr?: Retrigger;
   /** Drum Setup: a level (0–127, 127 = as played) for single drum keys, by MIDI pitch. */
   drumLevel?: Record<string, number>;
+  /**
+   * A drum part's own sound on single keys, by MIDI pitch: any key of any kit
+   * (the 808's kick on the kick key, the EDM kit's clap on the clap key). Keys
+   * left out play the part's kit. Only Lumora plays these; a style saved for
+   * the keyboard keeps the kit's own sound on each key.
+   */
+  keySounds?: Record<number, KeySound>;
+}
+
+/** The sound a drum key plays instead of its kit's own: key `pitch` of kit `voice`. */
+export interface KeySound {
+  voice: string;
+  pitch: number;
+}
+
+/**
+ * What key `pitch` of `track` sounds: the key's own sound (keySounds), else
+ * the track's sound on that key. Only a part played as written (drums) has
+ * sounds of its own on keys; a part that follows the chord plays its sound.
+ */
+export function soundAt(track: Pick<Track, 'voice' | 'keySounds' | 'follow'>, pitch: number): KeySound {
+  const own = track.follow === 'fixed' ? track.keySounds?.[pitch] : undefined;
+  return own ?? { voice: track.voice, pitch };
+}
+
+/** Every sound `tracks` play (their sounds and the sounds of their keys), each once: what to load before playing. */
+export function trackVoices(tracks: readonly Pick<Track, 'voice' | 'keySounds'>[]): string[] {
+  const out = new Set<string>();
+  for (const t of tracks) {
+    out.add(t.voice);
+    for (const k of Object.values(t.keySounds ?? {})) out.add(k.voice);
+  }
+  return [...out];
 }
 
 /** Yamaha's retrigger rules that Lumora plays (Pitch Shift needs pitch bend, which the sound engine doesn't have). */

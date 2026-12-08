@@ -2,10 +2,10 @@
 // each in its own color (middle), and below them the editor and the
 // instruments to play on the screen.
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SectionId, Style, Track } from '../model';
-import { PART_COLOR, SECTIONS, SECTION_LABELS, sectionTicks } from '../model';
-import { addSection, removeSection, setBars, setTrack, setUi, useApp, change } from '../store/state';
+import { PART_COLOR, SECTIONS, sectionTicks } from '../model';
+import { addSection, removeSection, setBars, setTrack, setUi, useApp, change, toast } from '../store/state';
 import { transport } from '../play/transport';
 import { context, useCanvasSize, useFrames } from './canvas';
 import { usePosition, stopAll } from './TopBar';
@@ -14,27 +14,27 @@ import { KeysPanel, PadsPanel, GuitarPanel, ChordsPanel } from './PlayPanels';
 import { SoundPicker, useSoundName } from './SoundPicker';
 import { Generate } from './Generate';
 import * as I from './icons';
-import { usePhone } from './layout';
+import { useCompactParts, usePhone } from './layout';
+import { SECTION_GROUPS, sectionKey, sectionName, sectionShort } from './sectionNames';
 import { RecordOptions } from './RecordOptions';
-
-const GROUPS: { title: string; ids: SectionId[]; cols?: 4 }[] = [
-  { title: 'Intro', ids: ['introA', 'introB', 'introC'] },
-  { title: 'Main', ids: ['mainA', 'mainB', 'mainC', 'mainD'], cols: 4 },
-  { title: 'Fill in', ids: ['fillA', 'fillB', 'fillC', 'fillD'], cols: 4 },
-  { title: 'Break and ending', ids: ['break', 'endingA', 'endingB', 'endingC'], cols: 4 },
-];
 
 const DEFAULT_BARS: Partial<Record<SectionId, number>> = { fillA: 1, fillB: 1, fillC: 1, fillD: 1, break: 1 };
 
 export function Make() {
   const { style, ui } = useApp();
+  const compact = useCompactParts();
+  // The one-line part chooser always shows a part: choose the first when none is.
+  const first = style?.tracks[0]?.id;
+  useEffect(() => {
+    if (compact && first && !style?.tracks.some((t) => t.id === ui.track)) setUi({ track: first });
+  }, [compact, first, ui.track, style?.tracks]);
   if (!style) return null;
   return (
     <div className="make">
       <Sections style={style} current={ui.section} />
-      <div className="work">
-        <SectionHead style={style} id={ui.section} />
-        <Tracks style={style} />
+      <div className={compact ? 'work work--compact' : 'work'}>
+        <SectionHead style={style} id={ui.section} parts={compact ? <PartBar style={style} /> : null} />
+        {!compact && <Tracks style={style} />}
         <Lower />
       </div>
     </div>
@@ -45,10 +45,10 @@ function Sections({ style, current }: { style: Style; current: SectionId }) {
   const pos = usePosition();
   return (
     <nav className="side" aria-label="Sections">
-      {GROUPS.map((g) => (
+      {SECTION_GROUPS.map((g) => (
         <div key={g.title}>
           <h3>{g.title}</h3>
-          <div className={`secs${g.cols === 4 ? ' secs--4' : ''}`}>
+          <div className={`secs${g.ids.length === 4 ? ' secs--4' : ''}`}>
             {g.ids.map((id) => (
               <button
                 key={id}
@@ -56,13 +56,15 @@ function Sections({ style, current }: { style: Style; current: SectionId }) {
                 aria-current={id === current}
                 data-empty={!style.sections[id]}
                 data-playing={pos.state !== 'stopped' && pos.section === id}
-                title={style.sections[id] ? `${SECTION_LABELS[id]}: ${style.sections[id]!.bars} bars` : `${SECTION_LABELS[id]} (empty)`}
+                title={style.sections[id] ? `${sectionName(id)}: ${style.sections[id]!.bars} bars` : `${sectionName(id)} (empty)`}
+                aria-label={sectionName(id)}
                 onClick={() => {
                   setUi({ section: id });
                   if (transport.isPlaying() && style.sections[id]) transport.queue(id);
                 }}
               >
-                {SECTION_LABELS[id].replace(/^(Intro|Main|Fill|Ending) /, '')}
+                <span className="sec__key">{sectionKey(id)}</span>
+                <span className="sec__short">{sectionShort(id)}</span>
               </button>
             ))}
           </div>
@@ -73,14 +75,14 @@ function Sections({ style, current }: { style: Style; current: SectionId }) {
   );
 }
 
-function SectionHead({ style, id }: { style: Style; id: SectionId }) {
+function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts: ReactNode }) {
   const sec = style.sections[id];
   const [gen, setGen] = useState(false);
   if (!sec) {
     const others = SECTIONS.filter((s) => style.sections[s]);
     return (
       <div className="work__head">
-        <span className="work__title">{SECTION_LABELS[id]}</span>
+        <span className="work__title">{sectionName(id)}</span>
         <span className="hint">This section is empty.</span>
         <button className="btn btn--primary btn--small" onClick={() => addSection(id, DEFAULT_BARS[id] ?? (id.startsWith('main') ? 4 : 2))}>
           <I.Plus />
@@ -91,7 +93,7 @@ function SectionHead({ style, id }: { style: Style; id: SectionId }) {
             <option value="">Start as a copy of…</option>
             {others.map((o) => (
               <option key={o} value={o}>
-                {SECTION_LABELS[o]}
+                {sectionName(o)}
               </option>
             ))}
           </select>
@@ -101,31 +103,35 @@ function SectionHead({ style, id }: { style: Style; id: SectionId }) {
   }
   return (
     <div className="work__head">
-      <span className="work__title">{SECTION_LABELS[id]}</span>
-      <label className="bar__group">
-        <span className="bar__label">Bars</span>
-        <select className="input" value={sec.bars} onChange={(e) => setBars(id, Number(e.target.value))}>
-          {[1, 2, 3, 4, 6, 8, 12, 16].map((b) => (
-            <option key={b}>{b}</option>
-          ))}
-        </select>
-      </label>
-      <button className="btn btn--small" onClick={() => setGen(true)}>
-        Make parts for me…
-      </button>
-      <span className="bar__grow" />
-      <button
-        className="btn btn--small btn--ghost"
-        onClick={() => {
-          if (confirm(`Remove ${SECTION_LABELS[id]} and its notes? (Undo brings it back.)`)) {
+      <span className="work__sec">
+        <span className="work__title">{sectionName(id)}</span>
+        <label className="bar__group">
+          <span className="bar__label">Bars</span>
+          <select className="input" value={sec.bars} onChange={(e) => setBars(id, Number(e.target.value))}>
+            {[1, 2, 3, 4, 6, 8, 12, 16].map((b) => (
+              <option key={b}>{b}</option>
+            ))}
+          </select>
+        </label>
+        <button className="btn btn--small" onClick={() => setGen(true)}>
+          {parts ? 'Make parts…' : 'Make parts for me…'}
+        </button>
+        <span className="bar__grow" />
+        <button
+          className={parts ? 'btn btn--ghost btn--icon' : 'btn btn--small btn--ghost'}
+          aria-label={`Remove ${sectionName(id)}`}
+          title={`Remove ${sectionName(id)} and its notes`}
+          onClick={() => {
             stopAll();
             removeSection(id);
-          }
-        }}
-      >
-        <I.Trash />
-        <span className="hide-phone">Remove section</span>
-      </button>
+            toast(`${sectionName(id)} removed. Undo brings it back.`);
+          }}
+        >
+          <I.Trash />
+          {!parts && 'Remove section'}
+        </button>
+      </span>
+      {parts}
       {gen && <Generate section={id} onClose={() => setGen(false)} />}
     </div>
   );
@@ -142,28 +148,81 @@ function Tracks({ style }: { style: Style }) {
   );
 }
 
+/** On a small screen: the part being edited in one line, with its sound, mute and solo. */
+function PartBar({ style }: { style: Style }) {
+  const { ui } = useApp();
+  const [picking, setPicking] = useState(false);
+  const track = style.tracks.find((t) => t.id === ui.track) ?? style.tracks[0];
+  const sound = useSoundName(track?.voice ?? '');
+  if (!track) return null;
+  const recording = ui.rec !== 'off' && ui.track === track.id;
+  return (
+    <div className="partbar" role="group" aria-label="Part" data-rec={recording}>
+      <span className="partbar__pick">
+        <span className="partbar__color" style={{ background: PART_COLOR[track.part] }} />
+        <select className="input" aria-label="Part" value={track.id} onChange={(e) => setUi({ track: e.target.value })}>
+          {style.tracks.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+              {t.mute ? ' (muted)' : t.solo ? ' (solo)' : ''}
+            </option>
+          ))}
+        </select>
+      </span>
+      <button className="btn partbar__sound" title={`${sound}: choose the sound`} onClick={() => setPicking(true)}>
+        <span>{sound}</span> ▾
+      </button>
+      <button
+        className="ms"
+        data-kind="m"
+        aria-pressed={track.mute}
+        aria-label={`Mute ${track.name}`}
+        title="Mute"
+        onClick={() => setTrack(track.id, { mute: !track.mute })}
+      >
+        M
+      </button>
+      <button
+        className="ms"
+        data-kind="s"
+        aria-pressed={track.solo}
+        aria-label={`Solo ${track.name}`}
+        title="Solo"
+        onClick={() => setTrack(track.id, { solo: !track.solo })}
+      >
+        S
+      </button>
+      {picking && (
+        <SoundPicker
+          value={track.voice}
+          drums={track.part.startsWith('rhythm')}
+          onPick={(id) => change((s) => ({ ...s, tracks: s.tracks.map((t) => (t.id === track.id ? { ...t, voice: id } : t)) }))}
+          onClose={() => setPicking(false)}
+        />
+      )}
+    </div>
+  );
+}
+
 function TrackRow({ style, track, selected, recording }: { style: Style; track: Track; selected: boolean; recording: boolean }) {
   const [picking, setPicking] = useState(false);
   const sound = useSoundName(track.voice);
   return (
-    <div className="trk" role="option" aria-selected={selected}>
+    <div className="trk" role="option" aria-selected={selected} data-rec={recording}>
       <div className="trk__head" onClick={() => setUi({ track: track.id })}>
         <span className="trk__color" style={{ background: PART_COLOR[track.part] }} />
         <span className="trk__name">
-          <strong>{track.name}</strong>
-          <span>
-            <button
-              className="btn btn--ghost btn--small"
-              style={{ padding: 0, height: 'auto', color: 'inherit' }}
-              title="Choose the sound"
-              onClick={(e) => {
-                e.stopPropagation();
-                setPicking(true);
-              }}
-            >
-              {sound} ▾
-            </button>
-          </span>
+          <strong title={recording ? `${track.name} (recording)` : track.name}>{track.name}</strong>
+          <button
+            className="trk__sound"
+            title={`${sound}: choose the sound`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setPicking(true);
+            }}
+          >
+            <span>{sound}</span> ▾
+          </button>
         </span>
         <span className="trk__btns" onClick={(e) => e.stopPropagation()}>
           <button className="ms" data-kind="m" aria-pressed={track.mute} title="Mute" onClick={() => setTrack(track.id, { mute: !track.mute })}>
@@ -183,9 +242,6 @@ function TrackRow({ style, track, selected, recording }: { style: Style; track: 
             style={{ width: 56 }}
             onChange={(e) => setTrack(track.id, { volume: Number(e.target.value) }, `vol-${track.id}`)}
           />
-          <span className="ms" data-kind="r" aria-pressed={recording} aria-hidden="true" style={{ visibility: recording ? 'visible' : 'hidden' }}>
-            ●
-          </span>
         </span>
       </div>
       <Lane style={style} track={track} onPick={() => setUi({ track: track.id })} />
@@ -261,14 +317,14 @@ function Lower() {
   const panels = [
     ['keys', 'Piano'],
     ['drums', 'Drums'],
-    ['guitar', 'Guitar strum'],
+    ['guitar', phone ? 'Guitar' : 'Guitar strum'],
     ['chords', 'Chords'],
   ] as const;
   return (
-    <section className="lower" aria-label="Editor and instruments">
+    <section className="lower" aria-label="Editor and instruments" data-play={tab === 'play'}>
       <div className="tabs" role="tablist">
         <button className="tab" role="tab" aria-selected={tab === 'edit'} onClick={() => setTab('edit')}>
-          {drums ? 'Drum editor' : 'Note editor'}
+          {phone ? 'Editor' : drums ? 'Drum editor' : 'Note editor'}
         </button>
         {panels.map(([id, label]) => (
           <button
@@ -278,7 +334,10 @@ function Lower() {
             aria-selected={tab === 'play' && ui.panel === id}
             onClick={() => {
               setTab('play');
-              setUi({ panel: id });
+              // The drum pads play a drum part: from any other part, go to Rhythm 1.
+              const rhythm = style?.tracks.find((t) => t.part === 'rhythm1') ?? style?.tracks.find((t) => t.part.startsWith('rhythm'));
+              if (id === 'drums' && !drums && rhythm) setUi({ panel: id, track: rhythm.id });
+              else setUi({ panel: id });
             }}
           >
             {label}
@@ -290,7 +349,9 @@ function Lower() {
         {!phone && (
           <>
             <span className="bar__grow" />
-            <RecordOptions />
+            <span className="bar__group lower__rec">
+              <RecordOptions />
+            </span>
           </>
         )}
       </div>
@@ -361,8 +422,8 @@ function MixStrip({ track, onPick }: { track: Track; onPick: () => void }) {
       <span className="mix__color" style={{ background: PART_COLOR[track.part] }} />
       <div className="mix__head">
         <strong>{track.name}</strong>
-        <button className="btn btn--ghost btn--small mix__sound" title="Choose the sound" onClick={onPick}>
-          {sound} ▾
+        <button className="btn btn--ghost btn--small mix__sound" title={`${sound}: choose the sound`} onClick={onPick}>
+          <span>{sound}</span> ▾
         </button>
         <span className="trk__btns">
           <button className="ms" data-kind="m" aria-pressed={track.mute} title="Mute" onClick={() => setTrack(track.id, { mute: !track.mute })}>

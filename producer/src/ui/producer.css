@@ -280,7 +280,8 @@ select.input {
 
 .work {
   display: grid;
-  grid-template-rows: auto minmax(120px, 1fr) minmax(170px, 42%);
+  /* The parts take what they need (up to all eight), the editor the rest. */
+  grid-template-rows: auto minmax(88px, max-content) minmax(200px, 1fr);
   min-width: 0;
   min-height: 0;
 }
@@ -302,7 +303,7 @@ select.input {
 }
 .trk {
   display: grid;
-  grid-template-columns: 236px 1fr;
+  grid-template-columns: 264px 1fr;
   height: 44px;
   border-bottom: 1px solid var(--line);
 }
@@ -417,15 +418,62 @@ select.input {
 .roll {
   position: absolute;
   inset: 0;
+  display: flex;
+  flex-direction: column;
   touch-action: none;
 }
 
 .keys {
   position: absolute;
-  inset: 8px;
+  inset: 44px 8px 8px;
   display: flex;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.keys__bar {
+  gap: 6px;
+  white-space: nowrap;
+}
+.keys__oct {
+  width: 34px;
+  padding: 0;
+}
+.keys__oct svg {
+  width: 14px;
+  height: 14px;
+}
+.keys__range {
+  min-width: 58px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+/* A choice of a few (Small / Medium / Large). */
+.seg {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.seg__btn {
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-left: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.seg__btn:first-child {
+  border-left: none;
+}
+.seg__btn[aria-checked='true'] {
+  background: var(--panel-2);
+  color: var(--ink);
 }
 .key {
   position: relative;
@@ -443,11 +491,16 @@ select.input {
 .key--black {
   position: absolute;
   top: 0;
+  left: 66%;
+  width: 68%;
   height: 60%;
   z-index: 1;
   border-radius: 0 0 3px 3px;
   background: #1c1c1f;
   border: 1px solid #000;
+}
+.key--black[data-left='true'] {
+  background: #2a2c3a;
 }
 .key--black[data-down='true'] {
   background: var(--accent);
@@ -472,6 +525,8 @@ select.input {
   gap: 6px;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .pad {
   border: 1px solid var(--line-2);
@@ -488,6 +543,60 @@ select.input {
 .pad[data-down='true'] {
   background: #5c2f4a;
   color: #fff;
+}
+.pad {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+}
+.pad__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pad__sound {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 10px;
+  line-height: 1.25;
+  color: var(--accent-2);
+}
+.pad[data-own='true'] {
+  border-color: #7a4a66;
+}
+.pads[data-choosing='true'] .pad {
+  border-style: dashed;
+  border-color: var(--ink-3);
+}
+.pads__choose[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+/* Choosing one drum key's sound. */
+.keysound {
+  width: min(680px, calc(100vw - 32px));
+}
+.keysound__now b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.keysound__group h3 {
+  margin: 0;
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.keysound .dialog__foot {
+  align-items: center;
 }
 .pad[data-group='fx'] {
   background: #2a2832;
@@ -555,11 +664,16 @@ select.input {
 }
 .lib__top {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 4px;
 }
 .lib h1 {
-  margin: 0 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
   font-size: 22px;
 }
 .lib__sub {
@@ -574,7 +688,7 @@ select.input {
 }
 .lib__list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
   gap: 10px;
 }
 .card {
@@ -607,19 +721,25 @@ select.input {
   font-size: 14px;
 }
 .genres {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 /* ---- Live ------------------------------------------------------------------------------ */
 
+.livegrid {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(150px, 34%);
+  min-height: 0;
+}
 .live {
   display: grid;
   grid-template-columns: 1fr 300px;
   gap: 12px;
   padding: 12px;
   min-height: 0;
+  overflow-y: auto;
 }
 .live__secs {
   display: grid;
@@ -1596,6 +1716,16 @@ button.sc__td:active {
   min-width: 0;
   color: var(--sc-ink-2);
 }
+.sc__drumkit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sc__drumkit .sc__sub {
+  flex: 1;
+  min-width: 0;
+}
 .sc__drumbottom {
   display: flex;
   gap: 24px;
@@ -1679,6 +1809,8 @@ button.sc__td:active {
   border-top: 3px solid #3a1f2c;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .kb__bed .key[data-left='true'] {
   background: #d6d8e4;
@@ -1697,13 +1829,27 @@ button.sc__td:active {
   height: 8px;
   background: var(--accent-2);
 }
-.kb__oct {
-  width: 40px;
-  border: 1px solid #3a3a41;
-  border-radius: 6px;
-  background: #2a2a2f;
-  font-size: 20px;
-  cursor: pointer;
+/* Fingers, or keys that don't all fit: the octave buttons, the range and the key size above the keys. */
+.kb__keys[data-head='true'] {
+  flex-direction: column;
+  gap: 0;
+}
+.kb__keyhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+.octs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+select.keysize {
+  flex: none;
+  width: auto;
 }
 
 /* A tablet held upright: the style buttons go under the screen so the screen gets the width. */
@@ -1801,25 +1947,30 @@ button.sc__td:active {
 /* ---- Pages of bars in the editor, sheets ---------------------------------------------- */
 
 .roll__pages {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  z-index: 2;
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px;
-  border: 1px solid var(--line-2);
-  border-radius: 8px;
-  background: rgb(34 34 38 / 0.94);
-  font-size: 12px;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.roll__pages .btn {
-  width: 34px;
-  height: 30px;
-  font-size: 16px;
+.roll__pages span {
+  min-width: 96px;
+  text-align: center;
 }
+.roll__pages .btn {
+  width: 44px;
+  height: 36px;
+  padding: 0;
+}
+.roll__area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
 .sheet {
   width: min(480px, 100vw);
   max-height: 85vh;
@@ -1928,6 +2079,13 @@ button.sc__td:active {
   .mix__row input {
     height: 28px;
   }
+  .seg__btn {
+    height: 30px;
+    padding: 0 10px;
+  }
+  .keys__oct {
+    width: 44px;
+  }
 }
 
 /* ---- Phones ------------------------------------------------------------------------------- */
@@ -2002,6 +2160,16 @@ button.sc__td:active {
   .pads--phone {
     top: 44px;
     grid-template-columns: repeat(4, 1fr);
+    grid-auto-rows: minmax(64px, 1fr);
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  /* Playing an instrument: it gets the height, the parts stay in view. */
+  .work:has(.lower[data-play='true']) {
+    grid-template-rows: minmax(72px, 15%) minmax(240px, 1fr);
+  }
+  .work:has(.lower[data-play='true']) > .work__head {
+    display: none;
   }
   .pad {
     font-size: 12px;
@@ -2030,7 +2198,7 @@ button.sc__td:active {
     grid-template-columns: 1fr;
   }
   .kb {
-    grid-template-rows: minmax(0, 1fr) 150px;
+    grid-template-rows: minmax(0, 1fr) 210px;
   }
   .kb__panel {
     grid-template-columns: 1fr;
@@ -2560,4 +2728,367 @@ button.sc__td:active {
   font-size: 11px;
   font-weight: 600;
   background: rgb(25 25 28 / 0.7);
+}
+
+/* A phone on its side (or any short touch screen): an instrument gets the
+   height. The sections, the section bar and the parts come back with the
+   editor tab; the top bar keeps play, record and the chord. */
+@media (max-height: 520px) and (pointer: coarse) {
+  .make:has(.lower[data-play='true']) > .side,
+  .work:has(.lower[data-play='true']) > .work__head,
+  .work:has(.lower[data-play='true']) > .tracks {
+    display: none;
+  }
+  .work:has(.lower[data-play='true']) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .make:has(.lower[data-play='true']) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .lower__rec {
+    display: none;
+  }
+  .kb {
+    grid-template-rows: minmax(0, 1fr) minmax(150px, 44%);
+  }
+  .kb__style {
+    padding: 6px 12px;
+    gap: 6px;
+  }
+  .kb__btn {
+    height: 40px;
+  }
+  /* Playing live on a phone on its side: the keys get half the height, the sections eight across. */
+  .livegrid {
+    grid-template-rows: minmax(0, 1fr) minmax(170px, 52%);
+  }
+  .live__secs {
+    grid-template-columns: repeat(8, 1fr);
+    grid-auto-rows: 44px;
+  }
+  .live__secs .sec {
+    font-size: 14px;
+  }
+}
+
+/* ---- Top bar: folds into More by measuring itself (TopBar.tsx) ------------------------ */
+
+.bar {
+  overflow: hidden;
+}
+.bar > * {
+  flex-shrink: 0;
+}
+.bar > .bar__name {
+  flex: 0 1 180px;
+  width: auto;
+  min-width: 96px;
+}
+.bar > .bar__grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.bar__tap {
+  min-width: 40px;
+}
+.sheet__grid .bar__group .input--num {
+  width: 72px;
+}
+
+/* ---- Make: parts, sections and the editor (Make.tsx) ---------------------------------- */
+
+.work__sec {
+  display: contents;
+}
+.sec__short {
+  display: none;
+}
+.trk__sound {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.trk__sound:hover {
+  color: var(--ink);
+}
+.trk__sound span {
+  color: inherit;
+  font-size: inherit;
+}
+.trk[data-rec='true'] .trk__name strong::before,
+.partbar[data-rec='true'] .partbar__pick::after {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--rec);
+  vertical-align: 1px;
+}
+.mix__sound span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* One line for the part on small screens: the part, its sound, mute and solo. */
+.partbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.partbar__pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.partbar__color {
+  position: absolute;
+  left: 1px;
+  top: 6px;
+  bottom: 6px;
+  width: 4px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+.partbar__pick select.input {
+  width: 100%;
+  height: 44px;
+  padding-left: 12px;
+  font-weight: 600;
+}
+.partbar[data-rec='true'] .partbar__pick::after {
+  position: absolute;
+  right: 28px;
+}
+.partbar__sound {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  justify-content: space-between;
+  color: var(--ink-2);
+}
+.partbar__sound span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.partbar .ms {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  font-size: 14px;
+  border-radius: var(--radius);
+}
+.work--compact,
+.work.work--compact:has(.lower[data-play='true']) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.work.work--compact:has(.lower[data-play='true']) > .work__head {
+  display: flex;
+}
+.work--compact:has(.lower[data-play='true']) .work__sec {
+  display: none;
+}
+.work--compact .work__head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+/* Phones: the sections in rows that all fit (no strip to scroll sideways):
+   two rows held upright, one row on its side. */
+@media (max-width: 760px), (max-height: 520px) and (max-width: 900px) {
+  .make .side {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 8px;
+    overflow: visible;
+  }
+  .make .side > div,
+  .make .side .secs {
+    display: contents;
+  }
+  .make .side h3,
+  .make .side .hint,
+  .make .side .sec__key {
+    display: none;
+  }
+  .make .side .sec__short {
+    display: inline;
+  }
+  .make .side > div:nth-child(3) .sec:first-child {
+    grid-column-start: 1;
+  }
+  .make .side .sec {
+    width: auto;
+    height: 36px;
+    padding: 0 1px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+}
+@media (min-width: 701px) and (max-width: 900px) {
+  .trk {
+    grid-template-columns: 224px 1fr;
+  }
+}
+
+/* ---- Song: the lanes take the height there is (Song.tsx) -------------------------------- */
+
+.song__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.song__lane {
+  min-height: 100%;
+}
+.song__arr {
+  flex: 1 1 auto;
+}
+.song__arr canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* ---- Library: your styles, then the kinds of music (Library.tsx) ------------------------ */
+
+.lib__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 24px 0 10px;
+}
+.lib__head h2 {
+  margin: 0 auto 0 0;
+}
+.lib__search {
+  width: 220px;
+  max-width: 100%;
+}
+.lib__card {
+  padding: 0;
+  gap: 0;
+  cursor: default;
+}
+.lib__open {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 12px 8px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.lib__open strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib__rename {
+  margin: 8px 8px 4px;
+  font-weight: 600;
+}
+.lib__tools {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px 8px;
+}
+.lib__tools .btn {
+  flex: 1 1 auto;
+}
+.lib__delete {
+  color: var(--ink-2);
+}
+.lib__delete:hover {
+  color: #ff8a80;
+}
+.btn--danger {
+  background: #a3332c;
+  border-color: #a3332c;
+  color: #fff;
+}
+.btn--danger:hover {
+  background: #8e2b25;
+}
+.genre {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--panel);
+  cursor: pointer;
+}
+.genre:hover {
+  border-color: var(--accent);
+}
+.genre span {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lib__head + .lib__empty {
+  padding: 8px 0 4px;
+}
+.lib__undo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+@media (max-width: 700px) {
+  .lib h1 {
+    font-size: 18px;
+    white-space: nowrap;
+  }
+  .lib__search {
+    flex: 1 1 160px;
+    width: auto;
+  }
+  .genre {
+    height: 44px;
+  }
+}
+@media (max-height: 520px) and (min-width: 600px) and (max-width: 900px) {
+  .make .side {
+    grid-template-columns: repeat(15, minmax(0, 1fr));
+  }
+  .make .side > div:nth-child(3) .sec:first-child {
+    grid-column-start: auto;
+  }
+  .make .side .sec {
+    height: 34px;
+  }
+}
+@media (max-width: 700px) {
+  .song__scroll {
+    padding: 8px 8px 6px;
+  }
+}
+@media (pointer: coarse) {
+  .mix .trk__btns .ms {
+    width: 40px;
+    height: 36px;
+  }
 }

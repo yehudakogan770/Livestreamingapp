@@ -130,6 +130,8 @@ describe.skipIf(!PACKED)('sample pack', () => {
   const m = (PACKED ? read('manifest.json') : { sounds: [] }) as Manifest;
   // The EDM pack (make-edm.py) is a second manifest in the same format, merged by the sampler.
   if (PACKED && existsSync(join(PACK, 'edm-manifest.json'))) m.sounds = [...m.sounds, ...read('edm-manifest.json').sounds];
+  // So is the Pro pack of multi-sampled recordings (make-pro.py).
+  if (PACKED && existsSync(join(PACK, 'pro-manifest.json'))) m.sounds = [...m.sounds, ...read('pro-manifest.json').sounds];
 
   it('has every sound of the bank, and only those', () => {
     expect(m.format).toBe(1);
@@ -139,6 +141,23 @@ describe.skipIf(!PACKED)('sample pack', () => {
     for (const id of ids) expect(SAMPLED.some((s) => s.id === id), id).toBe(true);
     expect(existsSync(join(PACK, 'LICENSE.txt'))).toBe(true);
     expect(readFileSync(join(PACK, 'LICENSE.txt'), 'utf8')).toContain('MIT');
+  });
+
+  it('ships the credits the Pro pack needs (the Salamander piano is CC BY)', () => {
+    if (!m.sounds.some((s) => s.id.startsWith('s-pro-'))) return;
+    const credits = readFileSync(join(PACK, 'PRO-CREDITS.md'), 'utf8');
+    expect(credits).toContain('Alexander Holm');
+    expect(credits).toContain('CC BY 3.0');
+    for (const s of m.sounds.filter((x) => x.id.startsWith('s-pro-'))) expect(credits, s.id).toContain(SAMPLED.find((x) => x.id === s.id)!.name);
+  });
+
+  it('gives the Pro sounds several velocity layers and keeps every file under 50 MB', () => {
+    for (const s of m.sounds.filter((x) => x.id.startsWith('s-pro-'))) {
+      const most = Math.max(...s.zones.map((z) => z.layers.length));
+      if (s.id === 's-pro-grand') expect(most, s.id).toBeGreaterThanOrEqual(5);
+      if (s.id === 's-pro-kit') expect(s.zones.find((z) => z.lo === 38)!.layers.length, s.id).toBeGreaterThanOrEqual(5);
+      for (const z of s.zones) for (const l of z.layers) expect(l.frames * l.ch * 2, l.file).toBeLessThan(50e6);
+    }
   });
 
   it('covers every key and velocity, with files that exist and sane loops', () => {

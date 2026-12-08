@@ -15,8 +15,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Chord, ChordType, SectionId, Style, Track } from '../model';
-import { CHORD_TYPES, PART_NAMES, SECTIONS, SECTION_LABELS, barTicks } from '../model';
-import { addSection, change, flush, getState, setBars, setNotes, setTrack, setUi, toast, undo, useApp } from '../store/state';
+import { CHORD_TYPES, PART_NAMES, SECTIONS, SECTION_LABELS, barTicks, soundAt } from '../model';
+import { addSection, change, flush, getState, setBars, setKeySound, setNotes, setTrack, setUi, toast, undo, useApp } from '../store/state';
 import { listStyles, loadStyle, saveStyle, type StyleSummary } from '../store/library';
 import { transport } from '../play/transport';
 import { connectMidi, down, midi, noteDown, noteUp, onKeys } from '../play/input';
@@ -52,9 +52,12 @@ import { SOUNDS, migrateVoice } from '../audio/bank';
 import type { SoundCategory } from '../audio/types';
 import { NOTE_NAMES, isBlack, useCanvasSize } from './canvas';
 import { DRUM_KEYS, drumName } from './drums';
-import { SoundPicker, useSoundName } from './SoundPicker';
+import { KITS, auditionKey, kitGroups, useKitKeys } from './KeySoundPicker';
+import { drumCategory, drumKeyName } from '../audio/drums';
+import { SoundPicker, soundName, useSoundName } from './SoundPicker';
 import { startRecording, stopAll, usePosition } from './TopBar';
-import { usePhone } from './layout';
+import { usePhone, useTouch } from './layout';
+import { KeyBed, KeySizeChoice, OctaveShift, keysFrom, shiftWhites, useKeySize, whitesThatFit, type KeySize } from './Keyboard';
 
 /** The instrument's screen, in CSS pixels before scaling. */
 const SCREEN_W = 800;
@@ -176,7 +179,7 @@ export function Creator() {
         <Screen style={style} />
         {phone && <StyleButtons style={style} />}
       </div>
-      <KeyBed />
+      <Keys />
     </div>
   );
 }
@@ -1765,8 +1768,6 @@ function RtrWin({ track, onClose }: { track: Track; onClose: () => void }) {
 // Drum Setup and Clear Drum Inst
 // ---------------------------------------------------------------------------
 
-const DRUM_GROUP: Record<string, string> = { kit: 'Drums', perc: 'Percussion', fx: 'Effects' };
-
 /** The last key pressed on the keys (on screen or a USB keyboard) while `on`. */
 function useKeyPressed(on: boolean, f: (p: number) => void) {
   const held = useRef(new Set<number>());
@@ -1791,7 +1792,6 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
   const [note, setNote] = useState(used[0] ?? 36);
   useKeyPressed(true, setNote);
   const level = track.drumLevel?.[note] ?? 127;
-  const group = DRUM_KEYS.find((k) => k.pitch === note)?.group;
   const setLevel = (v: number) => {
     const levels = { ...(track.drumLevel ?? {}) };
     if (v >= 127) delete levels[note];
@@ -1805,6 +1805,16 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
   const audition = (p: number) => {
     setNote(p);
     void transport.hit(track, p, 100);
+  };
+  // The key's sound: a key of any kit (Kit, Category and Instrument, as on the keyboard).
+  const sound = soundAt(track, note);
+  const own = !!track.keySounds?.[note];
+  const keyKit = migrateVoice(sound.voice);
+  const groups = kitGroups(useKitKeys(keyKit));
+  const category = drumCategory(sound.pitch);
+  const setSound = (voice: string, pitch: number) => {
+    setKeySound(track.id, note, { voice, pitch });
+    void auditionKey(track, voice, pitch);
   };
   return (
     <WinFrame title={`Drum Setup - ${CH_NAME(track)}`} onClose={onClose} wide>
@@ -1832,18 +1842,72 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
         <div className="sc__drumfields">
           <label>
             <span>Kit</span>
-            <button className="sc__field" onClick={() => screen.pickSound(track)}>
-              {kit}
+            <button
+              className="sc__field"
+              onClick={() =>
+                screen.list({
+                  title: 'Kit',
+                  options: KITS.map((k) => ({ value: k.id, label: k.name })),
+                  value: keyKit,
+                  cols: 2,
+                  onPick: (v) => setSound(v, sound.pitch),
+                })
+              }
+            >
+              {soundName(keyKit)}
             </button>
           </label>
           <label>
             <span>Category</span>
-            <span className="sc__field sc__field--ro">{group ? DRUM_GROUP[group] : '–'}</span>
+            <button
+              className="sc__field"
+              onClick={() =>
+                screen.list({
+                  title: 'Category',
+                  options: groups.map(([c]) => ({ value: c, label: c })),
+                  value: category,
+                  cols: 2,
+                  onPick: (c) => {
+                    const first = groups.find(([g]) => g === c)?.[1][0];
+                    if (first !== undefined) setSound(keyKit, first);
+                  },
+                })
+              }
+            >
+              {category}
+            </button>
           </label>
           <label>
             <span>Instrument</span>
-            <span className="sc__field sc__field--ro">{drumName(note)}</span>
+            <button
+              className="sc__field"
+              onClick={() =>
+                screen.list({
+                  title: `Instrument - ${category}`,
+                  options: (groups.find(([g]) => g === category)?.[1] ?? []).map((p) => ({ value: p, label: drumKeyName(p) })),
+                  value: sound.pitch,
+                  cols: 2,
+                  onPick: (p) => setSound(keyKit, p),
+                })
+              }
+            >
+              {drumKeyName(sound.pitch)}
+            </button>
           </label>
+        </div>
+        <div className="sc__drumkit">
+          <span className="sc__sub">
+            Channel kit: {kit}
+            {own ? ". On the keyboard this key plays the kit's own sound." : ''}
+          </span>
+          {own && (
+            <button className="sc__btn" onClick={() => setKeySound(track.id, note, null)}>
+              Kit Sound
+            </button>
+          )}
+          <button className="sc__btn" onClick={() => screen.pickSound(track)}>
+            Channel Kit
+          </button>
         </div>
         <div className="sc__drumbottom">
           <Fader value={level} onChange={setLevel} label="Level" />
@@ -2174,81 +2238,56 @@ function InstrumentIcon({ voice }: { voice: string }) {
 // The keys
 // ---------------------------------------------------------------------------
 
-/** The keys: as many as fit (61 on a computer, C1–C6 as Yamaha names them), the chord area marked, with octave buttons when they don't all fit. */
-function KeyBed() {
+/** Key width (CSS pixels, at least) for each key size on the keyboard's keys. */
+const BED_KEY_WIDTH: Record<KeySize, number> = { small: 22, medium: 44, large: 60 };
+
+/**
+ * The keys: as many as fit at the key size (61 on a computer, C1–C6 as Yamaha
+ * names them), the chord area marked, with octave buttons when they don't
+ * all fit (a phone shows one or two octaves, big enough to play).
+ */
+function Keys() {
   const { ui } = useApp();
+  const touch = useTouch();
+  const phone = usePhone();
+  const size = useKeySize();
   const box = useRef<HTMLDivElement>(null);
   const { w } = useCanvasSize(box);
   const [, force] = useState(0);
   useEffect(() => onKeys(() => force((n) => n + 1)), []);
-  // About 22 px a white key at least; 61 keys (C1–C6) when they fit.
-  const whitesFit = w === 0 ? 36 : Math.max(10, Math.floor(w / 22));
-  const octaves = Math.max(1, Math.min(5, Math.floor((whitesFit - 1) / 7)));
-  const span = octaves * 12 + 1;
-  const [low, setLow] = useState(36);
-  const start = Math.max(24, Math.min(96 - span + 1, octaves >= 5 ? 36 : low));
-  const keys = useMemo(() => Array.from({ length: span }, (_, i) => start + i), [start, span]);
-  const whites = keys.filter((p) => !isBlack(p));
-  const pressed = useRef(new Map<number, number>());
-  const press = (e: React.PointerEvent, p: number) => {
-    e.preventDefault();
-    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-    pressed.current.set(e.pointerId, p);
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    noteDown(p, Math.round(60 + Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 60));
-  };
-  const release = (e: React.PointerEvent) => {
-    const p = pressed.current.get(e.pointerId);
-    if (p === undefined) return;
-    pressed.current.delete(e.pointerId);
-    noteUp(p);
-  };
-  const enter = (e: React.PointerEvent, p: number) => {
-    if (!pressed.current.has(e.pointerId) || e.buttons === 0) return;
-    release(e);
-    press(e, p);
-  };
+  const whites = whitesThatFit(w, BED_KEY_WIDTH[size], 5, 36);
+  const all = whites >= 36;
+  const [low, setLow] = useState(48);
+  // The lowest white key: C1 when all 61 fit, else where the octave buttons put it (kept within C0–C8).
+  const start = all ? 36 : Math.max(24, Math.min(shiftWhites(108, -(whites - 1)), low));
+  const keys = useMemo(() => keysFrom(start, whites), [start, whites]);
+  const top = keys[keys.length - 1] ?? start;
   const left = (p: number) => ui.arranger && ui.rec === 'off' && p < ui.split;
   return (
-    <div className="kb__keys">
-      {octaves < 5 && (
-        <button className="kb__oct" aria-label="Lower keys" onClick={() => setLow((l) => Math.max(24, l - 12))}>
-          ‹
-        </button>
+    <div className="kb__keys" data-head={touch || !all}>
+      {(touch || !all) && (
+        <div className="kb__keyhead">
+          <OctaveShift
+            range={`${yNote(start)}–${yNote(top)}`}
+            onLower={() => setLow(Math.max(24, start - 12))}
+            onHigher={() => setLow(start + 12)}
+            canLower={!all && start > 24}
+            canHigher={!all && top < 108}
+          />
+          <KeySizeChoice compact={phone} />
+        </div>
       )}
-      <div ref={box} className="kb__bed" onPointerUp={release} onPointerCancel={release} onPointerLeave={release}>
-        {whites.map((p) => {
-          const black = p + 1;
-          const hasBlack = isBlack(black) && black <= start + span - 1;
-          return (
-            <div key={p} className="key" data-down={down.has(p)} data-left={left(p)} onPointerDown={(e) => press(e, p)} onPointerEnter={(e) => enter(e, p)}>
-              {p % 12 === 0 && <span className="key__label">{yNote(p)}</span>}
-              {p === ui.split && ui.arranger && <span className="kb__split" title="Split point" />}
-              {hasBlack && (
-                <div
-                  className="key key--black"
-                  style={{ left: '62%', width: '76%' }}
-                  data-down={down.has(black)}
-                  data-left={left(black)}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    press(e, black);
-                  }}
-                  onPointerEnter={(e) => {
-                    e.stopPropagation();
-                    enter(e, black);
-                  }}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {octaves < 5 && (
-        <button className="kb__oct" aria-label="Higher keys" onClick={() => setLow((l) => Math.min(96 - span + 1, l + 12))}>
-          ›
-        </button>
-      )}
+      <KeyBed
+        boxRef={box}
+        className="kb__bed"
+        keys={keys}
+        name={yNote}
+        isDown={(p) => down.has(p)}
+        isLeft={left}
+        mark={ui.arranger ? ui.split : null}
+        onDown={noteDown}
+        onUp={noteUp}
+      />
     </div>
   );
 }

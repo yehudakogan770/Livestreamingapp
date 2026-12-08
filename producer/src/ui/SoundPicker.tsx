@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { SOUNDS, migrateVoice } from '../audio/bank';
 import type { SoundCategory } from '../audio/types';
 import { transport } from '../play/transport';
+import { Dialog } from './Dialog';
 
 const BY_ID = new Map(SOUNDS.map((s) => [s.id, s]));
 
@@ -52,49 +53,47 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
     q.trim() ? `${s.name} ${s.tags.join(' ')} ${s.category}`.toLowerCase().includes(q.trim().toLowerCase()) : s.category === cat,
   );
   return (
-    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-label="Choose a sound" style={{ width: 'min(640px, calc(100vw - 32px))' }}>
-        <h2>Choose a sound</h2>
-        <input className="input" placeholder="Search sounds" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-        <div className="sounds">
-          <div className="sounds__cats" role="listbox" aria-label="Kinds">
-            {cats.map((c) => (
-              <button key={c} role="option" aria-selected={!q && c === cat} onClick={() => (setQ(''), setCat(c))}>
-                {c}
-              </button>
-            ))}
-          </div>
-          <div className="sounds__list" role="listbox" aria-label="Sounds">
-            {shown.map((s) => (
-              <button
-                key={s.id}
-                role="option"
-                aria-selected={s.id === current?.id}
-                onClick={() => {
-                  onPick(s.id);
-                  void audition(s.id, s.drums);
-                }}
-              >
-                {s.name}
-                <span className="hint"> · {s.tags.slice(0, 3).join(', ')}</span>
-              </button>
-            ))}
-            {shown.length === 0 && (
-              <p className="hint" style={{ padding: 10 }}>
-                No sound matches.
-              </p>
-            )}
-          </div>
+    <Dialog label="Choose a sound" onClose={onClose} style={{ width: 'min(640px, calc(100vw - 32px))' }}>
+      <h2>Choose a sound</h2>
+      <input className="input" placeholder="Search sounds" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      <div className="sounds">
+        <div className="sounds__cats" role="listbox" aria-label="Kinds">
+          {cats.map((c) => (
+            <button key={c} role="option" aria-selected={!q && c === cat} onClick={() => (setQ(''), setCat(c))}>
+              {c}
+            </button>
+          ))}
         </div>
-        {drums !== !!current?.drums && current && (
-          <p>{drums ? 'This part is a drum part: a drum kit plays a different drum on each key.' : 'A drum kit on this part plays drums, not notes.'}</p>
-        )}
-        <div className="dialog__foot">
-          <button className="btn btn--primary" onClick={onClose}>
-            Done
-          </button>
+        <div className="sounds__list" role="listbox" aria-label="Sounds">
+          {shown.map((s) => (
+            <button
+              key={s.id}
+              role="option"
+              aria-selected={s.id === current?.id}
+              onClick={() => {
+                onPick(s.id);
+                void audition(s.id, s.drums);
+              }}
+            >
+              {s.name}
+              <span className="hint"> · {s.tags.slice(0, 3).join(', ')}</span>
+            </button>
+          ))}
+          {shown.length === 0 && (
+            <p className="hint" style={{ padding: 10 }}>
+              No sound matches.
+            </p>
+          )}
         </div>
       </div>
-    </div>
+      {drums !== !!current?.drums && current && (
+        <p>{drums ? 'This part is a drum part: a drum kit plays a different drum on each key.' : 'A drum kit on this part plays drums, not notes.'}</p>
+      )}
+      <div className="dialog__foot">
+        <button className="btn btn--primary" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </Dialog>
   );
 }

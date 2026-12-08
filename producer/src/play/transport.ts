@@ -11,9 +11,10 @@
 // alone, which drift), so playback stays exact even while the screen is busy.
 
 import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
-import { PPQ, barTicks, newId, noteVelocity, sectionTicks, tickSeconds } from '../model';
+import { PPQ, barTicks, newId, noteVelocity, sectionTicks, soundAt, tickSeconds, trackVoices } from '../model';
 import type { NoteHandle, SoundEngine } from '../audio/types';
 import { createEngine } from '../audio/engine';
+import { loadVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
 import { fitNote, rootInOctave, trackFit } from '../theory/transpose';
 import { partAt, songBars, songOf, songChords, songNotes, type SongNote } from '../app/song';
 
@@ -36,6 +37,8 @@ export interface Position {
   songTick?: number;
   /** Song mode: the bar of the song playing (0-based, with the fraction of the bar played). */
   songBar?: number;
+  /** Play was pressed and the style's sounds are still loading (they load on first use). */
+  loading: boolean;
 }
 
 /** A recorded note, given to the app when its key is let go. */
@@ -117,8 +120,36 @@ export class Transport {
   clickAlways = false;
   private clickedTo = -1;
 
+  /** Sounds loading before playback starts (Play pressed, sounds not in yet). */
+  private loadingSounds = false;
+  /** Counts Play and Stop presses: a start still waiting for its sounds gives way to a later press. */
+  private startToken = 0;
+  /** Told when sounds could not be loaded (no internet, never kept on this device); the sample sets missing. */
+  onSoundsMissing: ((missing: string[]) => void) | null = null;
+
   constructor() {
-    this.chord = { root: 0, type: 'maj7' };
+    // C major until a chord is played (the style is written over C Maj7, as
+    // Yamaha's are, but the chord heard before any is played is plain C).
+    this.chord = { root: 0, type: 'maj' };
+  }
+
+  /**
+   * Wait until the style's sounds are loaded, showing that they are. False
+   * when Play or Stop was pressed again meanwhile, or no sound could be
+   * loaded at all (then onSoundsMissing has been told).
+   */
+  private async soundsFor(style: Style): Promise<boolean> {
+    const token = ++this.startToken;
+    const voices = trackVoices(style.tracks);
+    if (voicesReady(voices)) return true;
+    this.loadingSounds = true;
+    this.emit();
+    const missing = await loadVoices(voices);
+    if (token !== this.startToken) return false;
+    this.loadingSounds = false;
+    if (missing.length) this.onSoundsMissing?.(missing);
+    this.emit();
+    return missing.length < sampleIds(voices).length;
   }
 
   /** Make the audio (it can only start from a tap or a key). */
@@ -126,7 +157,7 @@ export class Transport {
     if (!this.ctx) {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
       this.engine = createEngine(this.ctx);
-      if (this.style) this.engine.preload(this.style.tracks.map((t) => t.voice));
+      if (this.style) preloadVoices(trackVoices(this.style.tracks));
     }
     if (this.ctx.state !== 'running') await this.ctx.resume();
     return this.engine!;
@@ -146,8 +177,8 @@ export class Transport {
       this.stop();
       return;
     }
-    this.chord = this.chord ?? style.source;
-    this.engine?.preload(style.tracks.map((t) => t.voice));
+    // Loaded now, so Play starts at once (no audio context needed to load them).
+    preloadVoices(trackVoices(style.tracks));
     if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
     if (this.mode === 'song' && this.state !== 'stopped' && this.ctx) {
       // An edit while the song plays: what is not yet scheduled follows it at once.
@@ -204,11 +235,11 @@ export class Transport {
       this.state === 'counting' && this.style
         ? Math.min(this.countBars, Math.floor(this.countBars + (now - this.passStart) / (tickSeconds(this.style.tempo) * barTicks(this.style))) + 1)
         : 0;
-    return { state: this.state, section: this.section, tick, next: this.next, countBar };
+    return { state: this.state, section: this.section, tick, next: this.next, countBar, loading: this.loadingSounds };
   }
 
   private songPosition(now: number, style: Style): Position {
-    const base: Position = { state: this.state, section: this.section, tick: 0, next: null, countBar: 0 };
+    const base: Position = { state: this.state, section: this.section, tick: 0, next: null, countBar: 0, loading: this.loadingSounds };
     if (this.state === 'stopped' || this.songLen <= 0) return base;
     const tickSec = tickSeconds(style.tempo);
     let songTick = (now - this.songStart) / tickSec;
@@ -242,9 +273,13 @@ export class Transport {
   async playSong(fromBar = 0): Promise<void> {
     const style = this.style;
     if (!style) return;
-    const engine = await this.start();
+    // The audio starts now (while the tap counts as one), the sounds load meanwhile.
+    const started = this.start();
+    started.catch(() => undefined);
     // Recorded sounds load on first use: wait for this style's, so no note is lost.
-    await engine.ready(style.tracks.map((t) => t.voice));
+    if (!(await this.soundsFor(style))) return;
+    const engine = await started;
+    if (!this.style) return;
     for (const t of style.tracks) engine.mix(t.id, this.mixOf(t, style));
     this.stopSounding(this.ctx!.currentTime);
     this.mode = 'song';
@@ -295,7 +330,8 @@ export class Transport {
           if (!track || track.mute || (solo && !track.solo)) continue;
           const when = this.songStart + n.start * tickSec;
           const dur = Math.max(0.02, n.length * tickSec);
-          const handle = engine.noteOn(track.id, track.voice, n.pitch, n.velocity, when);
+          const sound = soundAt(track, n.pitch);
+          const handle = engine.noteOn(track.id, sound.voice, sound.pitch, n.velocity, when);
           handle.stop(when + dur);
           this.sounding.push({ handle, track, written: n.pitch, velocity: n.velocity, end: when + dur });
         }
@@ -337,8 +373,10 @@ export class Transport {
   async play(section: SectionId, countIn = 0) {
     if (!this.style?.sections[section]) return;
     this.mode = 'section';
-    const engine = await this.start();
-    await engine.ready(this.style.tracks.map((t) => t.voice));
+    const started = this.start();
+    started.catch(() => undefined);
+    if (!(await this.soundsFor(this.style))) return;
+    const engine = await started;
     if (!this.style?.sections[section]) return;
     for (const t of this.style.tracks) engine.mix(t.id, this.mixOf(t, this.style));
     this.stopSounding(this.ctx!.currentTime);
@@ -359,6 +397,8 @@ export class Transport {
   }
 
   stop() {
+    this.startToken++;
+    this.loadingSounds = false;
     clearInterval(this.timer);
     this.timer = undefined;
     if (this.ctx) this.stopSounding(this.ctx.currentTime);
@@ -559,6 +599,7 @@ export class Transport {
   private scheduleRange(style: Style, section: SectionId, from: number, to: number, tickSec: number) {
     const engine = this.engine!;
     const sec = style.sections[section]!;
+    const len = sectionTicks(style, sec);
     const solo = style.tracks.some((t) => t.solo);
     for (const track of style.tracks) {
       if (track.mute || (solo && !track.solo)) continue;
@@ -571,8 +612,10 @@ export class Transport {
         const velocity = noteVelocity(track, n.pitch, n.velocity);
         if (pitch === null || velocity === 0) continue;
         const when = this.passStart + n.start * tickSec;
-        const dur = Math.max(0.02, n.length * tickSec);
-        const handle = engine.noteOn(track.id, track.voice, pitch, velocity, when);
+        // A note is cut at the section's end (left from a longer section, a bar removed).
+        const dur = Math.max(0.02, Math.min(n.length, len - n.start) * tickSec);
+        const sound = soundAt(track, pitch);
+        const handle = engine.noteOn(track.id, sound.voice, sound.pitch, velocity, when);
         handle.stop(when + dur);
         this.sounding.push({ handle, track, written: n.pitch, velocity, end: when + dur });
       }
@@ -603,7 +646,8 @@ export class Transport {
     const engine = await this.start();
     const at = this.ctx!.currentTime;
     this.held.get(pitch)?.handle.stop(at);
-    const handle = engine.noteOn(track.id, track.voice, pitch, noteVelocity(track, pitch, velocity), at);
+    const sound = soundAt(track, pitch);
+    const handle = engine.noteOn(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), at);
     this.held.set(pitch, { pitch, velocity, at, handle });
   }
 
@@ -620,7 +664,8 @@ export class Transport {
   async hit(track: Track, pitch: number, velocity: number) {
     const engine = await this.start();
     const at = this.ctx!.currentTime;
-    engine.play(track.id, track.voice, pitch, noteVelocity(track, pitch, velocity), at, 0.5);
+    const sound = soundAt(track, pitch);
+    engine.play(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), at, 0.5);
     this.recordNote(track, { pitch, velocity, at, handle: { stop() {} } }, at + 0.05);
   }
 

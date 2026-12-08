@@ -70,3 +70,13 @@ export const More = () => (
     <circle cx="12.5" cy="8" r="1.4" />
   </svg>
 );
+export const ChevronLeft = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M10 3 5 8l5 5" />
+  </svg>
+);
+export const ChevronRight = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="m6 3 5 5-5 5" />
+  </svg>
+);

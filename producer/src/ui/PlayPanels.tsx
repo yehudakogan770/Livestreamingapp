@@ -11,10 +11,13 @@ import { down, noteDown, noteUp, onKeys, playChord, connectMidi, midi, computerO
 import { chordName } from '../theory/chords';
 import { guitarVoicing, GUITAR_TUNING } from '../theory/patterns';
 import { DRUM_KEYS } from './drums';
-import { isBlack, NOTE_NAMES, useCanvasSize } from './canvas';
+import { NOTE_NAMES, useCanvasSize } from './canvas';
 import { useChordName } from './TopBar';
-import { usePhone } from './layout';
+import { useCompact, usePhone, useTouch } from './layout';
+import { KeyBed, KeySizeChoice, OctaveShift, keysFrom, useKeySize, whitesThatFit, type KeySize } from './Keyboard';
 import { DrumKit } from './DrumKit';
+import { KeySoundPicker, keySoundLabel } from './KeySoundPicker';
+import { soundName } from './SoundPicker';
 
 let keysVersion = 0;
 const keysSub = (l: () => void) =>
@@ -25,13 +28,6 @@ const keysSub = (l: () => void) =>
 function useKeysDown() {
   useSyncExternalStore(keysSub, () => keysVersion);
   return down;
-}
-
-/** Pointer velocity from where on a key it was pressed (lower is louder, as on a real key). */
-function velocityAt(e: React.PointerEvent, el: HTMLElement) {
-  const r = el.getBoundingClientRect();
-  const f = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-  return Math.round(60 + f * 60);
 }
 
 function MidiButton() {
@@ -48,94 +44,59 @@ function MidiButton() {
   );
 }
 
+/** Key width (CSS pixels, at least) for each key size: Medium and Large are thumb-sized. */
+const KEY_WIDTH: Record<KeySize, number> = { small: 34, medium: 44, large: 60 };
+
+const sciName = (p: number) => `${NOTE_NAMES[p % 12]}${Math.floor(p / 12) - 1}`;
+
 export function KeysPanel({ track }: { track: Track }) {
   const { ui } = useApp();
   const held = useKeysDown();
   const phone = usePhone();
+  const compact = useCompact();
+  const size = useKeySize();
   const [low, setLow] = useState(48);
   const box = useRef<HTMLDivElement>(null);
   const { w } = useCanvasSize(box);
-  // As many keys as fit at a finger's width: three octaves on a computer or
-  // tablet, one or two on a phone.
-  const octaves = w === 0 ? 3 : Math.max(1, Math.min(3, Math.floor(w / (7 * 34))));
-  const span = octaves * 12 + (octaves < 3 ? 1 : 0);
-  const whites: number[] = [];
-  for (let p = low; p < low + span; p++) if (!isBlack(p)) whites.push(p);
-  const pressed = useRef(new Map<number, number>());
-  const press = (e: React.PointerEvent, p: number) => {
-    e.preventDefault();
-    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-    pressed.current.set(e.pointerId, p);
-    noteDown(p, velocityAt(e, e.currentTarget as HTMLElement));
-  };
-  const release = (e: React.PointerEvent) => {
-    const p = pressed.current.get(e.pointerId);
-    if (p === undefined) return;
-    pressed.current.delete(e.pointerId);
-    noteUp(p);
-  };
-  const enter = (e: React.PointerEvent, p: number) => {
-    // Sliding across the keys plays each one (a glissando).
-    if (!pressed.current.has(e.pointerId) || e.buttons === 0) return;
-    release(e);
-    press(e, p);
-  };
+  // As many keys as fit at the key size (up to three octaves): about an
+  // octave on a phone held upright, two on its side.
+  const whites = whitesThatFit(w, KEY_WIDTH[size], 5, 22);
+  const keys = keysFrom(low, whites);
+  const top = keys[keys.length - 1] ?? low;
   const leftHand = ui.arranger && ui.rec === 'off';
   return (
     <>
-      <div className="tabs" style={{ position: 'absolute', top: 0, left: 0, right: 0, borderBottom: 'none' }}>
-        <button className="btn btn--small" onClick={() => setLow((l) => Math.max(12, l - 12))} aria-label="Lower octave">
-          −
-        </button>
-        <button className="btn btn--small" onClick={() => setLow((l) => Math.min(84, l + 12))} aria-label="Higher octave">
-          +
-        </button>
-        <span className="hint">{`C${low / 12 - 1}`}</span>
+      <div className="tabs keys__bar" style={{ position: 'absolute', top: 0, left: 0, right: 0, borderBottom: 'none' }}>
+        <OctaveShift
+          range={`${sciName(low)}–${sciName(top)}`}
+          onLower={() => setLow((l) => Math.max(12, l - 12))}
+          onHigher={() => setLow((l) => Math.min(96, l + 12))}
+          canLower={low > 12}
+          canHigher={low < 96}
+        />
         <label className="bar__group" title="Keys left of the split make the chord the style follows">
           <input type="checkbox" checked={ui.arranger} onChange={(e) => setUi({ arranger: e.target.checked })} />
-          <span className="bar__label">Left hand plays chords</span>
+          <span className="bar__label">{phone ? 'Chords' : compact ? 'Left hand chords' : 'Left hand plays chords'}</span>
         </label>
-        {!phone && (
+        {!compact && (
           <span className="hint">
             Playing: {track.name}. Computer keys A–K play notes (Z / X: octave {computerOctave()}).
           </span>
         )}
         <span className="bar__grow" />
-        <MidiButton />
+        <KeySizeChoice compact={phone} />
+        {!phone && <MidiButton />}
       </div>
-      <div ref={box} className="keys" style={{ top: 40 }} onPointerUp={release} onPointerCancel={release} onPointerLeave={release}>
-        {whites.map((p) => {
-          const black = p + 1;
-          const hasBlack = isBlack(black) && black < low + span;
-          return (
-            <div
-              key={p}
-              className="key"
-              data-down={held.has(p)}
-              data-left={leftHand && p < ui.split}
-              onPointerDown={(e) => press(e, p)}
-              onPointerEnter={(e) => enter(e, p)}
-            >
-              {p % 12 === 0 && <span className="key__label">{`C${p / 12 - 1}`}</span>}
-              {hasBlack && (
-                <div
-                  className="key key--black"
-                  style={{ left: '62%', width: '76%' }}
-                  data-down={held.has(black)}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    press(e, black);
-                  }}
-                  onPointerEnter={(e) => {
-                    e.stopPropagation();
-                    enter(e, black);
-                  }}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
+      <KeyBed
+        boxRef={box}
+        className="keys"
+        keys={keys}
+        name={sciName}
+        isDown={(p) => held.has(p)}
+        isLeft={(p) => leftHand && p < ui.split}
+        onDown={noteDown}
+        onUp={noteUp}
+      />
     </>
   );
 }
@@ -148,12 +109,27 @@ const PAD_GROUPS = [
 
 export function PadsPanel({ track }: { track: Track }) {
   const phone = usePhone();
+  // Fingers (a phone, a tablet): one group of pads at a time, so each is big enough to hit.
+  const grouped = useTouch() || phone;
   const [group, setGroup] = useState<'kit' | 'perc' | 'fx'>('kit');
   const [view, setView] = useState<'kit' | 'pads'>('kit');
   const [hit, setHit] = useState<number | null>(null);
+  // Choosing sounds: a tap on a pad opens its sound instead of playing it.
+  const [choosing, setChoosing] = useState(false);
+  const [picking, setPicking] = useState<number | null>(null);
+  const hold = useRef<{ timer: ReturnType<typeof setTimeout>; pointer: number } | null>(null);
   const drums = track.part.startsWith('rhythm');
+  const endHold = () => {
+    if (hold.current) clearTimeout(hold.current.timer);
+    hold.current = null;
+  };
+  useEffect(() => endHold, []);
   const strike = (e: React.PointerEvent, p: number) => {
     e.preventDefault();
+    if (choosing) {
+      setPicking(p);
+      return;
+    }
     setHit(p);
     setTimeout(() => setHit((h) => (h === p ? null : h)), 120);
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -162,6 +138,12 @@ export function PadsPanel({ track }: { track: Track }) {
     const dy = Math.abs(e.clientY - (r.top + r.height / 2)) / (r.height / 2);
     const vel = Math.round(127 - Math.min(1, Math.hypot(dx, dy)) * 50);
     void transport.hit(track, p, vel);
+    // Held down: choose the pad's sound.
+    endHold();
+    hold.current = { pointer: e.pointerId, timer: setTimeout(() => (endHold(), setPicking(p)), 600) };
+  };
+  const letGo = (e: React.PointerEvent) => {
+    if (hold.current?.pointer === e.pointerId) endHold();
   };
   if (!drums) {
     return (
@@ -170,14 +152,14 @@ export function PadsPanel({ track }: { track: Track }) {
       </p>
     );
   }
-  // A phone shows one group of pads at a time, four across.
-  const keys = phone ? DRUM_KEYS.filter((k) => k.group === group) : DRUM_KEYS;
+  // A phone shows one group of pads at a time, four across (a tablet, eight across).
+  const keys = grouped ? DRUM_KEYS.filter((k) => k.group === group) : DRUM_KEYS;
   const choose = (
     <div className="tabs pads__groups" role="tablist" aria-label="Pads">
-      <button className="tab" role="tab" aria-selected={view === 'kit'} onClick={() => setView('kit')}>
+      <button className="tab" role="tab" aria-selected={view === 'kit'} onClick={() => (setView('kit'), setChoosing(false))}>
         Drum kit
       </button>
-      {(phone ? PAD_GROUPS : ([['all', 'Pads']] as const)).map(([id, label]) => (
+      {(grouped ? PAD_GROUPS : ([['all', 'Pads']] as const)).map(([id, label]) => (
         <button
           key={id}
           className="tab"
@@ -191,25 +173,56 @@ export function PadsPanel({ track }: { track: Track }) {
           {label}
         </button>
       ))}
+      <span className="bar__grow" />
+      {choosing && !phone && <span className="hint">Tap a pad to choose its sound.</span>}
+      <button
+        className="btn btn--small pads__choose"
+        aria-pressed={choosing}
+        title="Choose the sound of each pad: any drum of any kit"
+        onClick={() => {
+          setChoosing((c) => !c);
+          setView('pads');
+        }}
+      >
+        {choosing ? 'Done' : phone ? 'Sounds' : 'Choose sounds'}
+      </button>
     </div>
   );
+  const picker = picking !== null && <KeySoundPicker track={track} pitch={picking} onClose={() => setPicking(null)} />;
   if (view === 'kit')
     return (
       <>
         {choose}
         <DrumKit track={track} />
+        {picker}
       </>
     );
   return (
     <>
       {choose}
-      <div className={phone ? 'pads pads--phone' : 'pads pads--below'}>
-        {keys.map((k) => (
-          <button key={k.pitch} className="pad" data-group={k.group} data-down={hit === k.pitch} onPointerDown={(e) => strike(e, k.pitch)}>
-            {k.name}
-          </button>
-        ))}
+      <div className={phone ? 'pads pads--phone' : 'pads pads--below'} data-choosing={choosing} onContextMenu={(e) => e.preventDefault()}>
+        {keys.map((k) => {
+          const own = track.keySounds?.[k.pitch];
+          return (
+            <button
+              key={k.pitch}
+              className="pad"
+              data-group={k.group}
+              data-down={hit === k.pitch}
+              data-own={!!own}
+              aria-label={own ? `${k.name}: ${keySoundLabel(own)}` : k.name}
+              onPointerDown={(e) => strike(e, k.pitch)}
+              onPointerUp={letGo}
+              onPointerCancel={letGo}
+              onPointerLeave={letGo}
+            >
+              <span className="pad__name">{k.name}</span>
+              {own && <span className="pad__sound">{own.pitch === k.pitch ? soundName(own.voice) : keySoundLabel(own)}</span>}
+            </button>
+          );
+        })}
       </div>
+      {picker}
     </>
   );
 }

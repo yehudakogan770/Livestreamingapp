@@ -472,7 +472,7 @@ export function decodeTrack(data: Uint8Array): MidiEvent[] {
 /** Reads a Standard MIDI File (also inside an RMID wrapper). Throws `MidiFormatError` for files it can't read. */
 export function readMidi(input: Uint8Array): ReadMidiFile {
   const bytes = unwrapRmid(input);
-  if (bytes.length < 14 || readId(bytes, 0) !== 'MThd') throw new MidiFormatError('This is not a MIDI file (it does not start with "MThd").');
+  if (bytes.length < 14 || readId(bytes, 0) !== 'MThd') throw new MidiFormatError("This file isn't a style or MIDI file Lumora can read.");
   const headerLen = readU32(bytes, 4);
   if (headerLen < 6) throw new MidiFormatError('The MIDI file header is too short.');
   const format = ((bytes[8] ?? 0) << 8) | (bytes[9] ?? 0);

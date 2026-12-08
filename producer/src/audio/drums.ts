@@ -104,3 +104,27 @@ export const EXCLUSIVE: Record<number, number> = {
   29: 6,
   30: 6,
 };
+
+/** The kinds of drum sound, as the keyboard's Drum Setup groups them. */
+export const DRUM_CATEGORIES = ['Kick', 'Snare', 'Tom', 'Hi-hat', 'Cymbal', 'Percussion', 'FX'] as const;
+export type DrumCategory = (typeof DRUM_CATEGORIES)[number];
+
+const CATEGORY_KEYS: Record<Exclude<DrumCategory, 'Percussion'>, readonly number[]> = {
+  Kick: [35, 36],
+  Snare: [25, 37, 38, 39, 40],
+  Tom: [41, 43, 45, 47, 48, 50],
+  'Hi-hat': [42, 44, 46],
+  Cymbal: [49, 51, 52, 53, 55, 57, 59],
+  FX: [29, 30, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100],
+};
+
+/** The kind of sound on drum key `pitch` (percussion for every key not in another kind). */
+export function drumCategory(pitch: number): DrumCategory {
+  for (const [c, keys] of Object.entries(CATEGORY_KEYS)) if (keys.includes(pitch)) return c as DrumCategory;
+  return 'Percussion';
+}
+
+/** The name of drum key `pitch` ("Key 101" for a key with no name). */
+export function drumKeyName(pitch: number): string {
+  return DRUM_NOTE_NAMES[pitch] ?? `Key ${pitch}`;
+}

@@ -2,7 +2,7 @@
 // play / record, the chord being played, undo, and saving out. On a phone it
 // is two rows, with tempo, beat and the keyboard under "More".
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
 import { change, closeStyle, redo, setUi, undo, useApp, getState, type View } from '../store/state';
 import { transport } from '../play/transport';
@@ -10,8 +10,10 @@ import { onKeys } from '../play/input';
 import { chordName } from '../theory/chords';
 import { ExportMenu } from './ExportMenu';
 import * as I from './icons';
-import { useCompact, usePhone } from './layout';
+import { usePhone } from './layout';
 import { RecordOptions } from './RecordOptions';
+import { Dialog } from './Dialog';
+import { clampTempo, tap, typedTempo } from './tempo';
 
 export function usePosition() {
   const [, force] = useState(0);
@@ -81,9 +83,8 @@ export function stopAll() {
 }
 
 /** Make / Keyboard / Song / Play live (short names on a phone). */
-function Views() {
+function Views({ short = false }: { short?: boolean }) {
   const { ui } = useApp();
-  const phone = usePhone();
   const go = (view: View) => {
     stopAll();
     transport.loopOne = view === 'create' || view === 'keyboard';
@@ -97,9 +98,9 @@ function Views() {
   ];
   return (
     <div className="bar__group bar__views" role="tablist" aria-label="Screen">
-      {views.map(([id, label, short, title]) => (
+      {views.map(([id, label, shortName, title]) => (
         <button key={id} className="tab" role="tab" aria-selected={ui.view === id} title={title} onClick={() => go(id)}>
-          {phone ? short : label}
+          {short ? shortName : label}
         </button>
       ))}
     </div>
@@ -107,7 +108,7 @@ function Views() {
 }
 
 /** Play / stop, record and where it is. */
-function PlayButtons() {
+function PlayButtons({ showPos = true }: { showPos?: boolean }) {
   const { style, ui } = useApp();
   const pos = usePosition();
   if (!style) return null;
@@ -146,32 +147,95 @@ function PlayButtons() {
           <I.Rec />
         </button>
       )}
-      <span className="pos hide-phone" aria-label="Bar and beat">
-        {playing ? where : '1.1'}
-      </span>
+      {showPos && (
+        <span className="pos hide-phone" aria-label="Bar and beat">
+          {playing ? where : '1.1'}
+        </span>
+      )}
     </div>
   );
 }
 
+/** The tempo: typed (set on Enter or on leaving the field), nudged with the arrow keys or + and −. */
 function Tempo() {
   const { style } = useApp();
+  // The text being typed (null: showing the style's tempo).
+  const [text, setText] = useState<string | null>(null);
   if (!style) return null;
+  const set = (v: number) => {
+    const t = clampTempo(v);
+    if (t !== getState().style?.tempo) change((s) => ({ ...s, tempo: t }), 'tempo');
+  };
+  const commit = () => {
+    if (text === null) return;
+    set(typedTempo(text, style.tempo));
+    setText(null);
+  };
   return (
     <label className="bar__group">
       <span className="bar__label">Tempo</span>
       <input
         className="input input--num"
-        type="number"
+        type="text"
         inputMode="numeric"
-        min={30}
-        max={300}
-        value={style.tempo}
-        onChange={(e) => {
-          const v = Math.round(Number(e.target.value));
-          if (v >= 30 && v <= 300) change((s) => ({ ...s, tempo: v }), 'tempo');
+        enterKeyHint="done"
+        aria-label="Tempo, beats a minute (30 to 300)"
+        title="Tempo (30–300). Up and down arrows or + and − change it by 1, with Shift by 10."
+        value={text ?? String(style.tempo)}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setText(e.target.value.replace(/[^0-9.,]/g, ''))}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 10 : 1;
+          const base = typedTempo(text ?? '', style.tempo);
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape' && text !== null) {
+            e.preventDefault();
+            e.stopPropagation();
+            setText(null);
+          } else if (e.key === 'ArrowUp' || e.key === '+' || e.key === '=') {
+            e.preventDefault();
+            set(base + step);
+            setText(null);
+          } else if (e.key === 'ArrowDown' || e.key === '-') {
+            e.preventDefault();
+            set(base - step);
+            setText(null);
+          }
         }}
       />
     </label>
+  );
+}
+
+/** Tap tempo: tap along with the music (from the second tap the tempo follows). */
+function TapTempo({ wide = false }: { wide?: boolean }) {
+  const taps = useRef<number[]>([]);
+  const hit = () => {
+    const r = tap(taps.current, performance.now());
+    taps.current = r.taps;
+    if (r.tempo !== null && r.tempo !== getState().style?.tempo) change((s) => ({ ...s, tempo: r.tempo! }), 'tempo');
+  };
+  return (
+    <button
+      className={wide ? 'btn' : 'btn btn--small bar__tap'}
+      title="Tap tempo: tap along with the beat"
+      aria-label="Tap tempo"
+      onPointerDown={(e) => {
+        if (e.button === 0) hit();
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+          e.preventDefault();
+          e.stopPropagation();
+          hit();
+        }
+      }}
+    >
+      {wide ? 'Tap tempo' : 'Tap'}
+    </button>
   );
 }
 
@@ -256,14 +320,46 @@ function UndoRedo() {
   );
 }
 
+/**
+ * How much of the wide bar goes under "More" so the rest fits (0: nothing).
+ * Each step moves one more thing; the bar measures itself after each change.
+ */
+const FIT_STEPS = 7;
+
+/** The bar's own width, kept up to date. */
+function useWidth(ref: RefObject<HTMLElement | null>): number {
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setW(el.clientWidth);
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
+
 export function TopBar() {
   const { style, ui } = useApp();
   const phone = usePhone();
-  const compact = useCompact();
   const chord = useChordName();
   const [exporting, setExporting] = useState(false);
   const [more, setMore] = useState(false);
   const exportBtn = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const width = useWidth(bar);
+  // Start from everything shown whenever the room or the screen changes, then fold until it fits.
+  const [fit, setFit] = useState({ step: 0, key: '' });
+  const key = `${width}|${ui.view}|${phone}`;
+  const step = fit.key === key ? fit.step : 0;
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el || phone) return;
+    const over = el.scrollWidth > el.clientWidth + 1;
+    if (fit.key !== key) setFit({ step: over ? 1 : 0, key });
+    else if (over && fit.step < FIT_STEPS) setFit({ step: fit.step + 1, key });
+  });
   if (!style) return null;
   const name = (
     <input className="input bar__name" aria-label="Style name" value={style.name} onChange={(e) => change((s) => ({ ...s, name: e.target.value }), 'name')} />
@@ -273,17 +369,19 @@ export function TopBar() {
       <I.Back />
     </button>
   );
+  const iconSave = phone || step >= 7;
   const saveAs = (
     <button
       ref={exportBtn}
-      className={phone ? 'btn btn--primary btn--icon' : 'btn btn--primary'}
+      className={iconSave ? 'btn btn--primary btn--icon' : 'btn btn--primary'}
       aria-label="Save as"
+      title="Save as"
       aria-haspopup="menu"
       aria-expanded={exporting}
       onClick={() => setExporting((v) => !v)}
     >
       <I.Download />
-      {!phone && 'Save as'}
+      {!iconSave && 'Save as'}
     </button>
   );
   const chordNow = (
@@ -291,57 +389,67 @@ export function TopBar() {
       {chord}
     </span>
   );
+  const moreBtn = (
+    <button className="btn btn--ghost btn--icon" aria-label="More settings" title="More settings" aria-expanded={more} onClick={() => setMore((v) => !v)}>
+      <I.More />
+    </button>
+  );
+
+  // What the wide bar shows, by how much had to fold away.
+  const folded = phone || step >= 1;
+  const showPos = !phone && step < 2;
+  const beatInBar = !phone && step < 3;
+  const tapInBar = !phone && step < 4;
+  const shortViews = phone || step >= 5;
+  const tempoInBar = !phone && step < 6;
 
   const sheet = (
-    <div className="scrim scrim--sheet" onClick={() => setMore(false)}>
-      <div className="sheet" role="dialog" aria-label="Settings" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet__head">
-          <h2>{style.name}</h2>
-          <Saved />
-        </div>
-        <div className="sheet__grid">
-          <Tempo />
-          <Beat />
-        </div>
-        {ui.view === 'create' && (
-          <>
-            <Metronome label />
-            <div className="sheet__opts">
-              <RecordOptions />
-            </div>
-          </>
-        )}
-        <label className="field">
-          <span>The keyboard it is made for</span>
-          <Keyboard />
-        </label>
-        <button className="btn" onClick={() => transport.silence()}>
-          <I.Panic />
-          Stop every sound
-        </button>
-        <button className="btn btn--ghost" onClick={() => setMore(false)}>
-          Done
-        </button>
+    <Dialog sheet label="More settings" onClose={() => setMore(false)}>
+      <div className="sheet__head">
+        <h2>{style.name}</h2>
+        <Saved />
       </div>
-    </div>
+      {(!tempoInBar || !beatInBar || !tapInBar) && (
+        <div className="sheet__grid">
+          {!tempoInBar && <Tempo />}
+          {!tapInBar && <TapTempo wide />}
+          {!beatInBar && <Beat />}
+        </div>
+      )}
+      {ui.view === 'create' && (phone || !beatInBar) && <Metronome label />}
+      {ui.view === 'create' && phone && (
+        <div className="sheet__opts">
+          <RecordOptions />
+        </div>
+      )}
+      <label className="field">
+        <span>The keyboard it is made for</span>
+        <Keyboard />
+      </label>
+      <button className="btn" onClick={() => transport.silence()}>
+        <I.Panic />
+        Stop every sound
+      </button>
+      <button className="btn btn--ghost" onClick={() => setMore(false)}>
+        Done
+      </button>
+    </Dialog>
   );
 
   if (phone) {
     return (
-      <header className="bar bar--phone">
+      <header className="bar bar--phone" ref={bar}>
         <div className="bar__row">
           {back}
           {name}
           <UndoRedo />
           {saveAs}
-          <button className="btn btn--ghost btn--icon" aria-label="More settings" aria-expanded={more} onClick={() => setMore((v) => !v)}>
-            <I.More />
-          </button>
+          {moreBtn}
         </div>
         <div className="bar__row">
-          <Views />
+          <Views short />
           <span className="bar__grow" />
-          <PlayButtons />
+          <PlayButtons showPos={false} />
           {chordNow}
         </div>
         {exporting && <ExportMenu anchor={exportBtn.current} onClose={() => setExporting(false)} />}
@@ -351,27 +459,26 @@ export function TopBar() {
   }
 
   return (
-    <header className="bar">
+    <header className="bar" ref={bar} data-fit={step}>
       {back}
       {name}
-      <Views />
-      <span className="bar__sep" />
-      <PlayButtons />
-      <span className="bar__sep" />
-      <Tempo />
-      <Beat />
-      {ui.view === 'create' && <Metronome />}
+      <Views short={shortViews} />
+      {showPos && <span className="bar__sep" />}
+      <PlayButtons showPos={showPos} />
+      {showPos && <span className="bar__sep" />}
+      {tempoInBar && <Tempo />}
+      {tapInBar && <TapTempo />}
+      {beatInBar && <Beat />}
+      {beatInBar && ui.view === 'create' && <Metronome />}
       {chordNow}
       <span className="bar__grow" />
-      {!compact && <Saved />}
+      {!folded && <Saved />}
       <UndoRedo />
-      {!compact && <Keyboard />}
+      {!folded && <Keyboard />}
       {saveAs}
       {exporting && <ExportMenu anchor={exportBtn.current} onClose={() => setExporting(false)} />}
-      {compact ? (
-        <button className="btn btn--ghost btn--icon" aria-label="More settings" aria-expanded={more} onClick={() => setMore((v) => !v)}>
-          <I.More />
-        </button>
+      {folded ? (
+        moreBtn
       ) : (
         <button className="btn btn--ghost btn--icon" aria-label="Stop every sound" title="Stop every sound" onClick={() => transport.silence()}>
           <I.Panic />

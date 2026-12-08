@@ -9,7 +9,8 @@
 
 import { CHORD_TYPES, KEYBOARDS, PARTS, PART_NAMES, RETRIGGERS, SECTIONS, newId, sectionTicks } from '../model';
 import { repairSong } from '../app/song';
-import type { Chord, ChordType, Follow, KeyboardId, Note, PartId, Retrigger, Section, SectionId, Style, Track } from '../model';
+import { migrateVoice, soundDef } from '../audio/bank';
+import type { Chord, ChordType, Follow, KeySound, KeyboardId, Note, PartId, Retrigger, Section, SectionId, Style, Track } from '../model';
 
 export const PROJECT_APP = 'lumora-producer';
 export const PROJECT_VERSION = 1;
@@ -121,7 +122,27 @@ function repairTrack(x: unknown, used: Set<string>): Track | null {
     mute: bool(x.mute),
     solo: bool(x.solo),
     ...repairSff(x),
+    ...repairKeySounds(x.keySounds, part),
   };
+}
+
+/**
+ * A drum part's own sounds on single keys: kept for keys 0–127 that name a
+ * key of a drum kit of the bank (a kit of an earlier version becomes the kit
+ * that took its place); anything else is left out.
+ */
+function repairKeySounds(x: unknown, part: PartId): Partial<Track> {
+  if (!isObject(x) || (part !== 'rhythm1' && part !== 'rhythm2')) return {};
+  const out: Record<number, KeySound> = {};
+  for (const [k, v] of Object.entries(x)) {
+    const key = Number(k);
+    if (!Number.isInteger(key) || key < 0 || key > 127 || !isObject(v) || typeof v.voice !== 'string') continue;
+    const voice = migrateVoice(v.voice.trim().slice(0, 100));
+    const pitch = v.pitch;
+    if (!soundDef(voice)?.drums || typeof pitch !== 'number' || !Number.isInteger(pitch) || pitch < 0 || pitch > 127) continue;
+    out[key] = { voice, pitch };
+  }
+  return Object.keys(out).length ? { keySounds: out } : {};
 }
 
 /** The Style Creator's optional SFF settings of a track (left out when missing or invalid). */

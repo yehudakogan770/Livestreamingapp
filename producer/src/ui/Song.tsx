@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChordType, SectionId, SongPart, Style } from '../model';
-import { PART_COLOR, SECTIONS, SECTION_LABELS, barTicks } from '../model';
+import { PART_COLOR, SECTIONS, barTicks } from '../model';
 import { change, toast, useApp } from '../store/state';
 import { transport } from '../play/transport';
 import {
@@ -28,7 +28,8 @@ import { download, fileName, renderSongWav, saveSongMidi } from '../app/files';
 import { NOTE_NAMES, chordName } from '../theory/chords';
 import { usePosition, stopAll } from './TopBar';
 import * as I from './icons';
-import { usePhone } from './layout';
+import { useCompactParts } from './layout';
+import { sectionName } from './sectionNames';
 
 /** Width of one bar on the timeline (a finger's width, at least). */
 const BAR_W = 52;
@@ -45,8 +46,8 @@ const TYPES: { type: ChordType; label: string }[] = [
   { type: 'add9', label: 'add9' },
 ];
 
-/** A part's short name on its block: "Main A", "Fill B", "Break". */
-const short = (id: SectionId) => SECTION_LABELS[id];
+/** A part's name on its block: "Main A", "Fill B", "Break", "Ending 1". */
+const short = (id: SectionId) => sectionName(id);
 
 /** Change the song (one undo step; `merge` joins quick repeats, like tapping + several times). */
 function edit(fn: (song: SongPart[]) => SongPart[], merge?: string) {
@@ -151,7 +152,7 @@ function SongView({ style }: { style: Style }) {
                     data-kind={sectionKind(p.section)}
                     data-missing={missing}
                     style={{ width: p.bars * BAR_W }}
-                    title={`${SECTION_LABELS[p.section]}: ${p.bars} ${p.bars === 1 ? 'bar' : 'bars'}${missing ? ' (this section is empty)' : ''}`}
+                    title={`${sectionName(p.section)}: ${p.bars} ${p.bars === 1 ? 'bar' : 'bars'}${missing ? ' (this section is empty)' : ''}`}
                     onClick={() => {
                       setSel(i);
                       setBar(null);
@@ -209,7 +210,7 @@ function SongView({ style }: { style: Style }) {
                 >
                   {SECTIONS.filter((s) => style.sections[s] || s === part.section).map((s) => (
                     <option key={s} value={s}>
-                      {SECTION_LABELS[s]}
+                      {sectionName(s)}
                     </option>
                   ))}
                 </select>
@@ -290,7 +291,7 @@ function SongView({ style }: { style: Style }) {
             >
               {existing.map((s) => (
                 <option key={s} value={s}>
-                  {SECTION_LABELS[s]}
+                  {sectionName(s)}
                 </option>
               ))}
             </select>
@@ -412,10 +413,21 @@ function formatTime(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** Every part across the whole song, one lane each in its color, under the chords. */
+/** Every part across the whole song, one lane each in its color, under the chords; the lanes share the height there is. */
 function Arrangement({ style, song, bars }: { style: Style; song: SongPart[]; bars: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const LANE = usePhone() ? 24 : 40;
+  const box = useRef<HTMLDivElement>(null);
+  const min = useCompactParts() ? 20 : 40;
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setRoom(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const count = Math.max(1, style.tracks.length);
+  const LANE = Math.max(min, Math.min(120, Math.floor(room / count)));
   const w = bars * BAR_W;
   const h = style.tracks.length * LANE;
   const notes = useMemo(() => songNotes(style, song), [style, song]);
@@ -432,6 +444,8 @@ function Arrangement({ style, song, bars }: { style: Style; song: SongPart[]; ba
     g.clearRect(0, 0, w, h);
     const tpb = barTicks(style);
     const px = BAR_W / tpb;
+    // Notes keep to a band in the middle of a tall lane, so they still read as a part.
+    const pad = Math.max(4, (LANE - 56) / 2);
     style.tracks.forEach((t, i) => {
       const y0 = i * LANE;
       g.fillStyle = i % 2 ? '#1f1f23' : '#222226';
@@ -447,17 +461,18 @@ function Arrangement({ style, song, bars }: { style: Style; song: SongPart[]; ba
       const span = Math.max(12, hi - lo + 1);
       g.fillStyle = PART_COLOR[t.part];
       g.globalAlpha = t.mute ? 0.3 : 0.9;
+      const thick = LANE >= 60 ? 3 : 2;
       for (const n of own) {
-        const y = y0 + LANE - 4 - ((n.pitch - lo) / span) * (LANE - 8);
-        g.fillRect(n.start * px, y - 1, Math.max(1.5, n.length * px), 2);
+        const y = y0 + LANE - pad - ((n.pitch - lo) / span) * (LANE - pad * 2);
+        g.fillRect(n.start * px, y - thick / 2, Math.max(1.5, n.length * px), thick);
       }
       g.globalAlpha = 1;
     });
     g.fillStyle = '#34343a';
     for (let b = 0; b <= bars; b++) g.fillRect(b * BAR_W, 0, 1, h);
-  }, [notes, style, w, h, bars]);
+  }, [notes, style, w, h, bars, LANE]);
   return (
-    <div className="song__arr" style={{ width: w }}>
+    <div ref={box} className="song__arr" style={{ width: w, minHeight: count * min + 2 }}>
       <canvas ref={ref} style={{ width: w, height: h }} aria-label="Every part across the song" />
       <div className="song__arrnames" aria-hidden="true">
         {style.tracks.map((t) => (

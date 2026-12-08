@@ -15,8 +15,12 @@ import { context, isBlack, pitchName, useCanvasSize, useFrames } from './canvas'
 import { DRUM_KEYS, drumName } from './drums';
 import { usePosition } from './TopBar';
 import { useTouch } from './layout';
+import * as I from './icons';
 
 const KEYS_W = 64;
+
+/** The undo key of a note's drawing and sizing (one undo step together). */
+export const noteMerge = (id: string) => `edit-${id}`;
 const EDGE = 6;
 
 type Drag =
@@ -149,6 +153,14 @@ export function PianoRoll({ track }: { track: Track }) {
       g.lineWidth = 1;
       g.strokeRect(Math.min(d.x0, d.x1) + 0.5, Math.min(d.y0, d.y1) + 0.5, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
     }
+    // More rows than fit: a scroll bar on the right shows where the view is.
+    const total = rows.length * rowH;
+    if (total > h + 4) {
+      const thumb = Math.max(24, (h / total) * h);
+      const top = (scroll / Math.max(1, total - h)) * (h - thumb);
+      g.fillStyle = 'rgba(236, 236, 239, 0.28)';
+      g.fillRect(w - 5, Math.min(h - thumb, Math.max(0, top)), 4, thumb);
+    }
     // Playhead.
     const p = transport.position();
     if (p.state === 'playing' && p.section === ui.section) {
@@ -236,7 +248,8 @@ export function PianoRoll({ track }: { track: Track }) {
     // Never two drum hits on the same spot.
     if (drums && notes.some((n) => n.pitch === pitch && n.start === start)) return;
     const note: Note = { id: newId('n'), pitch, start, length: Math.min(lastLen, len - start), velocity: 100 };
-    write((ns) => [...ns, note]);
+    // The new note and the drag that sizes it are one undo step.
+    write((ns) => [...ns, note], noteMerge(note.id));
     setSel(new Set([note.id]));
     drag.current = { kind: 'new', id: note.id, start };
     preview(pitch, 100);
@@ -275,7 +288,7 @@ export function PianoRoll({ track }: { track: Track }) {
       const end = Math.max(start + Math.max(1, ui.grid || 30), snap(tAt(px)));
       const length = Math.min(len - start, end - start);
       setLastLen(length);
-      write((ns) => ns.map((n) => (n.id === id ? { ...n, length } : n)), `edit-${id}`);
+      write((ns) => ns.map((n) => (n.id === id ? { ...n, length } : n)), noteMerge(id));
       return;
     }
     const dt = snap(tAt(px) - d.fromTick);
@@ -333,31 +346,33 @@ export function PianoRoll({ track }: { track: Track }) {
     >
       {shown < sec.bars && (
         <div className="roll__pages">
-          <button className="btn btn--small" aria-label="Earlier bars" disabled={first === 0} onClick={() => setPage(Math.max(0, first - shown))}>
-            ‹
+          <button className="btn" aria-label="Earlier bars" disabled={first === 0} onClick={() => setPage(Math.max(0, first - shown))}>
+            <I.ChevronLeft />
           </button>
           <span>{shown === 1 ? `Bar ${first + 1} of ${sec.bars}` : `Bars ${first + 1}–${first + shown} of ${sec.bars}`}</span>
           <button
-            className="btn btn--small"
+            className="btn"
             aria-label="Later bars"
             disabled={first + shown >= sec.bars}
             onClick={() => setPage(Math.min(sec.bars - shown, first + shown))}
           >
-            ›
+            <I.ChevronRight />
           </button>
         </div>
       )}
-      <canvas
-        ref={ref}
-        tabIndex={0}
-        aria-label={drums ? 'Drum editor' : 'Note editor'}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-        onDoubleClick={remove}
-        onContextMenu={remove}
-      />
+      <div className="roll__area">
+        <canvas
+          ref={ref}
+          tabIndex={0}
+          aria-label={drums ? 'Drum editor' : 'Note editor'}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          onDoubleClick={remove}
+          onContextMenu={remove}
+        />
+      </div>
     </div>
   );
 }

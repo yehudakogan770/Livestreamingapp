@@ -52,7 +52,7 @@ export interface SampleSource {
   manifest(): Promise<Manifest>;
   /** A file of the samples folder. */
   file(path: string, version: string): Promise<ArrayBuffer>;
-  decode(bytes: ArrayBuffer, ctx: BaseAudioContext): Promise<AudioBuffer>;
+  decode(bytes: ArrayBuffer, ctx?: BaseAudioContext): Promise<AudioBuffer>;
 }
 
 // ---- Loaded sounds ---------------------------------------------------------------
@@ -139,9 +139,9 @@ async function fetchOk(url: string): Promise<Response> {
 
 /**
  * The sound packs: the General MIDI bank, and others made in the same format
- * (the EDM pack) when they are there. Their sounds are merged into one manifest.
+ * (the EDM pack, the Pro pack) when they are there. Their sounds are merged into one manifest.
  */
-const PACKS = ['manifest.json', 'edm-manifest.json'];
+const PACKS = ['manifest.json', 'edm-manifest.json', 'pro-manifest.json'];
 
 /** A pack's manifest: from the network when there is one (a newer pack), else the copy kept last time. */
 async function loadPack(base: string, name: string, store: CacheStorage | null): Promise<{ m: Manifest; fresh: boolean } | null> {
@@ -192,7 +192,7 @@ async function loadFile(base: string, path: string, version: string): Promise<Ar
 let decoder: BaseAudioContext | null = null;
 
 /** Decode at the files' own rate (44.1 kHz) when possible: no resampling now, less memory than 48 kHz. */
-function decodeContext(ctx: BaseAudioContext): BaseAudioContext {
+function decodeContext(ctx?: BaseAudioContext): BaseAudioContext {
   if (decoder) return decoder;
   try {
     const Offline = (globalThis as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext;
@@ -200,7 +200,9 @@ function decodeContext(ctx: BaseAudioContext): BaseAudioContext {
   } catch {
     decoder = null;
   }
-  return decoder ?? ctx;
+  const d = decoder ?? ctx;
+  if (d) return d;
+  throw new Error('No way to decode sounds here.');
 }
 
 const webSource: SampleSource = {
@@ -253,7 +255,7 @@ function soundStart(b: AudioBuffer): number {
   return 0;
 }
 
-async function loadLayer(l: ManifestLayer, m: Manifest, version: string, ctx: BaseAudioContext): Promise<Layer> {
+async function loadLayer(l: ManifestLayer, m: Manifest, version: string, ctx?: BaseAudioContext): Promise<Layer> {
   let p = buffers.get(l.file);
   if (!p) {
     p = slot(async () => {
@@ -269,7 +271,20 @@ async function loadLayer(l: ManifestLayer, m: Manifest, version: string, ctx: Ba
   return layer;
 }
 
-async function loadSound(id: string, ctx: BaseAudioContext): Promise<Loaded> {
+/** The keys drum kit `id` has a sound on (from the list of samples; undefined when it can't be read or `id` isn't a kit). */
+export async function kitKeys(id: string): Promise<number[] | undefined> {
+  try {
+    const s = (await manifest()).sounds.find((x) => x.id === id);
+    if (!s || s.kind !== 'drums') return undefined;
+    const keys = new Set<number>();
+    for (const z of s.zones) for (let p = z.lo; p <= z.hi; p++) keys.add(p);
+    return [...keys].sort((a, b) => a - b);
+  } catch {
+    return undefined;
+  }
+}
+
+async function loadSound(id: string, ctx?: BaseAudioContext): Promise<Loaded> {
   const m = await manifest();
   const s = m.sounds.find((x) => x.id === id);
   if (!s) throw new Error(`no samples for ${id}`);
@@ -284,8 +299,11 @@ async function loadSound(id: string, ctx: BaseAudioContext): Promise<Loaded> {
   return { drums: s.kind === 'drums', zones };
 }
 
-/** Start loading sound `id` (once); the promise never rejects. */
-export function requestSound(id: string, ctx: BaseAudioContext): Promise<void> {
+/**
+ * Start loading sound `id` (once); the promise never rejects. `ctx` is only
+ * needed where the browser has no OfflineAudioContext to decode with.
+ */
+export function requestSound(id: string, ctx?: BaseAudioContext): Promise<void> {
   const known = entries.get(id);
   if (known && known.state !== 'failed') return known.promise;
   const e: Entry = { state: 'loading', promise: Promise.resolve() };
@@ -308,6 +326,119 @@ export function sampleState(id: string): SampleState {
 
 function loaded(id: string): Loaded | undefined {
   return entries.get(id)?.sound;
+}
+
+// ---- Keeping every sound on the device (for playing with no internet) -------------
+
+/** Bytes per frame and channel of the MP3 files, on average (for a size before downloading). */
+const BYTES_PER_FRAME = 0.2;
+
+export interface OfflineFiles {
+  /** Files kept on this device already, and in all. */
+  kept: number;
+  total: number;
+  /** Size of all the files and of those still to download, in bytes (estimated). */
+  totalBytes: number;
+  missingBytes: number;
+}
+
+interface FileRef {
+  url: string;
+  version: string;
+  bytes: number;
+}
+
+async function allFiles(): Promise<FileRef[]> {
+  const m = await manifest();
+  const base = samplesBase();
+  const seen = new Map<string, FileRef>();
+  for (const s of m.sounds)
+    for (const z of s.zones)
+      for (const l of z.layers) {
+        const url = base + l.file;
+        if (!seen.has(url)) seen.set(url, { url, version: s.pack ?? m.version, bytes: Math.round(l.frames * Math.max(1, l.ch) * BYTES_PER_FRAME) });
+      }
+  return [...seen.values()];
+}
+
+/** The files kept already, by version. */
+async function keptUrls(store: CacheStorage, versions: Set<string>): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const v of versions) {
+    const c = await store.open(CACHE_PREFIX + v).catch(() => null);
+    const keys = (await c?.keys().catch(() => [])) ?? [];
+    for (const r of keys) out.add(r.url);
+  }
+  return out;
+}
+
+async function offlinePlan(): Promise<{ files: FileRef[]; kept: Set<string>; store: CacheStorage | null }> {
+  const files = await allFiles();
+  const store = cacheStorage();
+  const kept = store ? await keptUrls(store, new Set(files.map((f) => f.version))) : new Set<string>();
+  return { files, kept, store };
+}
+
+function summary(files: FileRef[], kept: Set<string>): OfflineFiles {
+  let totalBytes = 0;
+  let missingBytes = 0;
+  let n = 0;
+  for (const f of files) {
+    totalBytes += f.bytes;
+    if (kept.has(f.url)) n++;
+    else missingBytes += f.bytes;
+  }
+  return { kept: n, total: files.length, totalBytes, missingBytes };
+}
+
+/** How many of the sound files are kept on this device (throws when the list of sounds can't be read). */
+export async function offlineFiles(): Promise<OfflineFiles> {
+  const { files, kept } = await offlinePlan();
+  return summary(files, kept);
+}
+
+/**
+ * Download every sound file of every pack into the device's storage, so all
+ * sounds play with no internet. `onProgress` after each file; stops early
+ * when `signal` is aborted. Returns where it stands at the end (some files
+ * may be missing when the connection dropped).
+ */
+export async function keepAllSounds(onProgress: (p: OfflineFiles) => void, signal?: AbortSignal): Promise<OfflineFiles> {
+  const { files, kept, store } = await offlinePlan();
+  if (!store) throw new Error('This browser does not keep files (private browsing?).');
+  // Ask the browser not to clear them when space runs low.
+  void navigator.storage?.persist?.().catch(() => false);
+  const todo = files.filter((f) => !kept.has(f.url));
+  const caches = new Map<string, Promise<Cache>>();
+  const cacheFor = (v: string) => {
+    let c = caches.get(v);
+    if (!c) caches.set(v, (c = store.open(CACHE_PREFIX + v)));
+    return c;
+  };
+  let failed = 0;
+  let got = 0;
+  onProgress(summary(files, kept));
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length && !signal?.aborted) {
+      const f = todo[next++]!;
+      try {
+        const res = await fetch(f.url, { signal });
+        if (!res.ok) throw new Error(String(res.status));
+        await (await cacheFor(f.version)).put(f.url, res);
+        kept.add(f.url);
+        got++;
+      } catch {
+        if (signal?.aborted) return;
+        failed++;
+        // No connection: stop instead of failing every file in turn.
+        if (failed >= 8 && got === 0) return;
+      }
+      onProgress(summary(files, kept));
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  return summary(files, kept);
 }
 
 // ---- Playing a note ----------------------------------------------------------------

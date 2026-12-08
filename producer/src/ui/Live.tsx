@@ -41,7 +41,7 @@ export function Live() {
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateRows: '1fr minmax(150px, 34%)', minHeight: 0 }}>
+    <div className="livegrid">
       <div className="live">
         <div className="live__secs" role="group" aria-label="Sections">
           {SECTIONS.map((id) => (

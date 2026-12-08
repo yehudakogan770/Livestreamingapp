@@ -22,3 +22,5 @@ export const usePhone = media(PHONE);
 export const useTouch = media(TOUCH);
 /** Narrower than a wide computer screen (a tablet, a small laptop window). */
 export const useCompact = media('(max-width: 1180px)');
+/** Too small for the list of parts (a phone, or any screen held on its side): parts get a one-line chooser. */
+export const useCompactParts = media('(max-width: 700px), (max-height: 520px)');

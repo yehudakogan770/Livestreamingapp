@@ -358,13 +358,14 @@ export function copyChannel(style: Style, section: SectionId, trackId: string, s
   const notes = assemble(from.notes[srcTrackId] ?? [], sectionTicks(src, from), sectionTicks(style, sec));
   const tracks = style.tracks.map((t) => {
     if (t.id !== trackId) return t;
-    const { highKey: _h, noteLow: _l, noteHigh: _n, rtr: _r, drumLevel: _d, ...rest } = t;
+    const { highKey: _h, noteLow: _l, noteHigh: _n, rtr: _r, drumLevel: _d, keySounds: _k, ...rest } = t;
     const sff: Partial<Track> = {};
     if (srcTrack.highKey !== undefined) sff.highKey = srcTrack.highKey;
     if (srcTrack.noteLow !== undefined) sff.noteLow = srcTrack.noteLow;
     if (srcTrack.noteHigh !== undefined) sff.noteHigh = srcTrack.noteHigh;
     if (srcTrack.rtr !== undefined) sff.rtr = srcTrack.rtr;
     if (srcTrack.drumLevel !== undefined) sff.drumLevel = { ...srcTrack.drumLevel };
+    if (srcTrack.keySounds !== undefined) sff.keySounds = { ...srcTrack.keySounds };
     return { ...rest, voice: srcTrack.voice, follow: srcTrack.follow, ...sff };
   });
   return { ...style, tracks, sections: { ...style.sections, [section]: { ...sec, notes: { ...sec.notes, [trackId]: notes } } } };

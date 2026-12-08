@@ -134,11 +134,35 @@ async function put(style: Style): Promise<void> {
   await done(tx);
 }
 
-export async function deleteStyle(id: string): Promise<void> {
+/** What a delete took away: enough to bring the style back (restoreStyle). */
+export interface DeletedStyle {
+  style: Style;
+  backups: Backup[];
+}
+
+/** Delete a style and its earlier versions; gives back what restoreStyle needs to undo it (null: there was no such style). */
+export async function deleteStyle(id: string): Promise<DeletedStyle | null> {
+  const db = await open();
+  const tx = db.transaction([STYLES, BACKUPS]);
+  const style = (await result(tx.objectStore(STYLES).get(id))) as Style | undefined;
+  const backups = ((await result(tx.objectStore(BACKUPS).index('styleId').getAll(id))) ?? []) as Backup[];
   await remove(id);
   // Remembered so the delete reaches the account (and the person's other devices).
   markDeleted(id);
   changed({ kind: 'deleted', id });
+  return style ? { style, backups } : null;
+}
+
+/** Undo a delete: the style comes back as it was, with its earlier versions. */
+export async function restoreStyle(d: DeletedStyle): Promise<void> {
+  const db = await open();
+  const tx = db.transaction([STYLES, BACKUPS], 'readwrite');
+  tx.objectStore(STYLES).put(d.style);
+  for (const b of d.backups) tx.objectStore(BACKUPS).put(b);
+  await done(tx);
+  forgetDeleted([d.style.id]);
+  // Counts as a change made here, so the account has it again too.
+  changed({ kind: 'saved', id: d.style.id });
 }
 
 async function remove(id: string): Promise<void> {

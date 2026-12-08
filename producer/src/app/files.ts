@@ -3,7 +3,8 @@
 // project file (.lumbeat), which keeps everything.
 
 import type { SectionId, SongPart, Style, Track } from '../model';
-import { SECTIONS, SECTION_LABELS, newId, noteVelocity, PPQ, sectionTicks, tickSeconds, PART_NAMES } from '../model';
+import { SECTIONS, SECTION_LABELS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
+import type { SoundEngine } from '../audio/types';
 import { SOUNDS } from '../audio/bank';
 import { createEngine } from '../audio/engine';
 import { styleToSty, readSty } from '../formats/sty';
@@ -102,16 +103,27 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
   const tail = 2.5;
   const ctx = new OfflineAudioContext(2, Math.ceil((lead + length * tickSec + tail) * rate), rate);
   const engine = createEngine(ctx);
+  // Every sound (the drum keys' own sounds too) is loaded first: a sound not in yet plays nothing.
+  await engine.ready(trackVoices(style.tracks));
+  playNotes(engine, style, notes, lead);
+  return ctx.startRendering();
+}
+
+/**
+ * Schedule `notes` on `engine` with the style's mix (muted and unsoloed tracks
+ * left out, each drum key with its own sound), `lead` seconds in.
+ */
+export function playNotes(engine: SoundEngine, style: Style, notes: readonly TimedNote[], lead: number) {
+  const tickSec = tickSeconds(style.tempo);
   const solo = style.tracks.some((t) => t.solo);
   const tracks = new Map(style.tracks.map((t) => [t.id, t]));
   for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo) });
   for (const n of notes) {
     const t = tracks.get(n.track);
     if (!t || t.mute || (solo && !t.solo)) continue;
-    engine.play(t.id, t.voice, n.pitch, n.velocity, lead + n.start * tickSec, Math.max(0.02, n.length * tickSec));
+    const sound = soundAt(t, n.pitch);
+    engine.play(t.id, sound.voice, sound.pitch, n.velocity, lead + n.start * tickSec, Math.max(0.02, n.length * tickSec));
   }
-  await engine.ready(style.tracks.map((t) => t.voice));
-  return ctx.startRendering();
 }
 
 /** The sound of the bank closest to a keyboard voice (General MIDI program), for files from elsewhere. */

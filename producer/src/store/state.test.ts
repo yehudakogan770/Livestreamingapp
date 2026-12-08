@@ -46,4 +46,18 @@ describe('the open style', () => {
     setNotes('mainB', t, () => [{ id: 'n2', pitch: 36, start: 0, length: 240, velocity: 100 }]);
     expect(getState().style!.sections.mainB).toBeUndefined();
   });
+
+  it('a note drawn and dragged longer is one undo step', () => {
+    const s = blankStyle('D');
+    s.sections.mainA = { bars: 1, notes: {} };
+    openStyle(s);
+    const t = s.tracks[2]!.id;
+    // The piano roll adds the note and sizes it with the same key (noteMerge in PianoRoll.tsx).
+    setNotes('mainA', t, (ns) => [...ns, { id: 'n9', pitch: 48, start: 0, length: 120, velocity: 100 }], 'edit-n9');
+    for (const length of [240, 360, 480]) setNotes('mainA', t, (ns) => ns.map((n) => (n.id === 'n9' ? { ...n, length } : n)), 'edit-n9');
+    expect(getState().style!.sections.mainA!.notes[t]![0]!.length).toBe(480);
+    undo();
+    expect(getState().style!.sections.mainA!.notes[t] ?? []).toHaveLength(0);
+    expect(getState().canUndo).toBe(false);
+  });
 });

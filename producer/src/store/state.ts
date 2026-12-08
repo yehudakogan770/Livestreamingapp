@@ -3,7 +3,7 @@
 // style to the library a moment later.
 
 import { useSyncExternalStore } from 'react';
-import type { Note, PartId, SectionId, Style, Track } from '../model';
+import type { KeySound, Note, PartId, SectionId, Style, Track } from '../model';
 import { PARTS, PART_NAMES, newId } from '../model';
 import { saveStyle } from './library';
 import { migrateVoice } from '../audio/bank';
@@ -242,6 +242,24 @@ export function setNotes(section: SectionId, track: string, fn: (notes: Note[]) 
 
 export function setTrack(id: string, patch: Partial<Track>, merge?: string) {
   change((s) => ({ ...s, tracks: s.tracks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }), merge);
+}
+
+/**
+ * Drum key `key` of track `id` plays `sound` (a key of any kit); null, or the
+ * track's own kit on the same key, gives the key back to the kit.
+ */
+export function setKeySound(id: string, key: number, sound: KeySound | null) {
+  change((s) => ({
+    ...s,
+    tracks: s.tracks.map((t) => {
+      if (t.id !== id) return t;
+      const map = { ...(t.keySounds ?? {}) };
+      if (!sound || (migrateVoice(sound.voice) === migrateVoice(t.voice) && sound.pitch === key)) delete map[key];
+      else map[key] = { voice: sound.voice, pitch: sound.pitch };
+      const { keySounds: _k, ...rest } = t;
+      return Object.keys(map).length ? { ...rest, keySounds: map } : rest;
+    }),
+  }));
 }
 
 /** Add a section (empty, or a copy of another). */

@@ -1,7 +1,8 @@
 // The sounds of the bank: real recorded instruments and drum kits, rendered from
-// the MuseScore General soundfont (MIT license) by producer/tools/make-samples.py
-// into docs/producer-samples (the app's files) and docs/producer-hq (lossless
-// masters for the keyboard). Each one names the keyboard voice that matches it
+// the MuseScore General soundfont (MIT license) by producer/tools/make-samples.py,
+// the EDM pack (make-edm.py) and the Pro pack of multi-sampled recordings
+// (make-pro.py, ids "s-pro-…"), into docs/producer-samples (the app's files) and
+// producer/tools/out/hq (lossless masters for the keyboard). Each one names the keyboard voice that matches it
 // (General MIDI program; drum kits are bank MSB 127), used when saving a style.
 
 import type { SoundCategory, SoundInfo } from './types';
@@ -78,6 +79,7 @@ const EP: Extra = { fx: 'chorus' };
 export const SAMPLED: SampledSound[] = [
   // Drum kits
   kit('s-kit-standard', 'Standard Kit', 0, ['acoustic', 'pop', 'rock', 'live']),
+  kit('s-pro-kit', 'Studio Kit', 0, ['acoustic', 'studio', 'pop', 'rock', 'live', 'real']),
   kit('s-kit-room', 'Room Kit', 8, ['acoustic', 'room', 'roomy', 'live']),
   kit('s-kit-power', 'Power Kit', 16, ['rock', 'big', 'gated', 'big room']),
   kit('s-kit-electronic', 'Electronic Kit', 24, ['electronic', 'edm', 'house', 'dance']),
@@ -86,7 +88,9 @@ export const SAMPLED: SampledSound[] = [
   kit('s-kit-808', 'TR-808 Kit', 25, ['808', 'trap', 'hip hop', 'analog']),
   kit('s-kit-jazz', 'Jazz Kit', 32, ['jazz', 'soft', 'swing']),
   kit('s-kit-brush', 'Brush Kit', 40, ['brushes', 'jazz', 'ballad']),
+  kit('s-pro-kit-brush', 'Studio Brush Kit', 40, ['brushes', 'jazz', 'ballad', 'real']),
   kit('s-kit-orchestra', 'Orchestra Kit', 48, ['orchestra', 'concert', 'timpani']),
+  kit('s-pro-kit-darbuka', 'Darbuka Kit', 0, ['darbuka', 'doumbek', 'middle eastern', 'frame drum', 'tambourine', 'percussion']),
   kit('s-kit-standard1', 'Standard Kit 2', 1, ['acoustic', 'pop', 'variation']),
   kit('s-kit-standard2', 'Standard Kit 3', 2, ['acoustic', 'pop', 'variation']),
   kit('s-kit-standard3', 'Standard Kit 4', 3, ['acoustic', 'pop', 'variation']),
@@ -114,6 +118,7 @@ export const SAMPLED: SampledSound[] = [
 
   // Piano
   s('s-grand', 'Grand Piano', 'Piano', 0, ['piano', 'acoustic', 'concert', 'ballad']),
+  s('s-pro-grand', 'Concert Grand', 'Piano', 0, ['piano', 'grand', 'concert', 'acoustic', 'ballad']),
   s('s-bright', 'Bright Piano', 'Piano', 1, ['piano', 'pop', 'bright', 'rock']),
   s('s-grand-mellow', 'Mellow Grand', 'Piano', 0, ['piano', 'soft', 'warm', 'ballad']),
   s('s-electric-grand', 'Electric Grand', 'Piano', 2, ['piano', 'cp-80', '80s', 'stage'], EP),
@@ -133,6 +138,8 @@ export const SAMPLED: SampledSound[] = [
   s('s-organ-perc', 'Jazz Organ', 'Organ', 17, ['organ', 'percussion', 'jazz', 'click']),
   s('s-organ-rock', 'Rock Organ', 'Organ', 18, ['organ', 'rock', 'rotary']),
   s('s-organ-church', 'Pipe Organ', 'Organ', 19, ['organ', 'pipe', 'church', 'majestic'], { release: 0.5 }),
+  s('s-pro-organ-pipe', 'Concert Pipe Organ', 'Organ', 19, ['organ', 'pipe', 'concert', 'real'], { release: 0.6 }),
+  s('s-pro-organ-soft', 'Soft Pipe Organ', 'Organ', 19, ['organ', 'pipe', 'soft', 'flute stop', 'real'], { release: 0.6 }),
   s('s-organ-church2', 'Pipe Organ 2', 'Organ', 19, ['organ', 'pipe', 'full'], { release: 0.5 }),
   s('s-organ-reed', 'Reed Organ', 'Organ', 20, ['organ', 'harmonium', 'reed']),
   s('s-organ-detuned1', 'Chorus Organ', 'Organ', 16, ['organ', 'detuned', 'chorus']),
@@ -143,11 +150,14 @@ export const SAMPLED: SampledSound[] = [
   s('s-accordion-it', 'Italian Accordion', 'Accordion & harmonica', 21, ['accordion', 'italian', 'musette']),
   s('s-bandoneon', 'Bandoneon', 'Accordion & harmonica', 23, ['bandoneon', 'tango']),
   s('s-harmonica', 'Harmonica', 'Accordion & harmonica', 22, ['harmonica', 'blues', 'country']),
+  s('s-pro-harmonica', 'Chromatic Harmonica', 'Accordion & harmonica', 22, ['harmonica', 'chromatic', 'blues', 'real']),
 
   // Guitar
   s('s-guitar-nylon', 'Nylon Guitar', 'Guitar', 24, ['guitar', 'nylon', 'classical', 'acoustic']),
   s('s-guitar-steel', 'Steel Guitar', 'Guitar', 25, ['guitar', 'steel', 'acoustic', 'strum']),
+  s('s-pro-guitar-archtop', 'Archtop Guitar', 'Guitar', 26, ['guitar', 'archtop', 'acoustic', 'jazz']),
   s('s-guitar-clean', 'Clean Electric Guitar', 'Guitar', 27, ['guitar', 'electric', 'clean']),
+  s('s-pro-guitar-clean', 'Studio Clean Guitar', 'Guitar', 27, ['guitar', 'electric', 'clean', 'studio']),
   s('s-guitar-jazz', 'Jazz Guitar', 'Guitar', 26, ['guitar', 'jazz', 'hollow body']),
   s('s-guitar-muted', 'Muted Guitar', 'Guitar', 28, ['guitar', 'muted', 'funk', 'palm mute']),
   s('s-guitar-funk', 'Funk Guitar', 'Guitar', 28, ['guitar', 'funk', 'chicken scratch']),
@@ -162,8 +172,10 @@ export const SAMPLED: SampledSound[] = [
 
   // Bass
   s('s-bass-finger', 'Finger Bass', 'Bass', 33, ['electric bass', 'finger', 'pop', 'funk']),
+  s('s-pro-bass-finger', 'Studio Finger Bass', 'Bass', 33, ['electric bass', 'finger', 'jazz bass', 'studio']),
   s('s-bass-pick', 'Pick Bass', 'Bass', 34, ['electric bass', 'pick', 'rock']),
   s('s-bass-acoustic', 'Acoustic Bass', 'Bass', 32, ['upright', 'double bass', 'jazz']),
+  s('s-pro-bass-upright', 'Upright Bass', 'Bass', 32, ['upright', 'double bass', 'jazz', 'pizzicato']),
   s('s-bass-fretless', 'Fretless Bass', 'Bass', 35, ['fretless', 'smooth', 'jazz']),
   s('s-bass-slap', 'Slap Bass', 'Bass', 36, ['slap', 'funk', 'popping']),
   s('s-bass-pop', 'Slap Bass 2', 'Bass', 37, ['slap', 'pop', 'funk']),
@@ -174,14 +186,19 @@ export const SAMPLED: SampledSound[] = [
 
   // Strings
   s('s-strings', 'Strings Ensemble', 'Strings', 48, ['strings', 'orchestra', 'ensemble', 'lush']),
+  s('s-pro-strings', 'Studio Strings', 'Strings', 48, ['strings', 'orchestra', 'ensemble', 'lush', 'real']),
   s('s-strings-slow', 'Slow Strings', 'Strings', 49, ['strings', 'slow', 'cinematic'], { release: 0.8 }),
   s('s-violin', 'Violin', 'Strings', 40, ['violin', 'solo', 'classical']),
+  s('s-pro-violin', 'Solo Violin', 'Strings', 40, ['violin', 'solo', 'expressive', 'real']),
   s('s-cello', 'Cello', 'Strings', 42, ['cello', 'solo', 'warm']),
+  s('s-pro-cellos', 'Cellos', 'Strings', 42, ['cello', 'section', 'warm', 'real']),
   s('s-viola', 'Viola', 'Strings', 41, ['viola', 'solo']),
   s('s-contrabass', 'Contrabass', 'Strings', 43, ['contrabass', 'bowed', 'low']),
   s('s-strings-pizz', 'Pizzicato Strings', 'Strings', 45, ['pizzicato', 'plucked', 'orchestra']),
+  s('s-pro-pizz', 'Studio Pizzicato', 'Strings', 45, ['pizzicato', 'plucked', 'orchestra', 'real']),
   s('s-strings-tremolo', 'Tremolo Strings', 'Strings', 44, ['tremolo', 'tension', 'cinematic']),
   s('s-harp', 'Harp', 'Strings', 46, ['harp', 'glissando', 'orchestra']),
+  s('s-pro-harp', 'Concert Harp', 'Strings', 46, ['harp', 'concert', 'orchestra', 'real']),
   s('s-synth-strings1', 'Synth Strings', 'Strings', 50, ['synth strings', 'disco', 'retro']),
   s('s-synth-strings2', 'Synth Strings 2', 'Strings', 51, ['synth strings', 'soft', '80s']),
   s('s-synth-strings3', 'Synth Strings 3', 'Strings', 50, ['synth strings', 'string machine']),
@@ -198,10 +215,15 @@ export const SAMPLED: SampledSound[] = [
 
   // Brass
   s('s-brass', 'Brass Section', 'Brass', 61, ['brass', 'section', 'horns', 'big band']),
+  s('s-pro-brass', 'Studio Brass', 'Brass', 61, ['brass', 'section', 'horns', 'real']),
   s('s-trumpet', 'Trumpet', 'Brass', 56, ['trumpet', 'solo', 'jazz']),
+  s('s-pro-trumpet', 'Studio Trumpet', 'Brass', 56, ['trumpet', 'solo', 'real']),
   s('s-trombone', 'Trombone', 'Brass', 57, ['trombone', 'low brass']),
+  s('s-pro-trombone', 'Studio Trombone', 'Brass', 57, ['trombone', 'low brass', 'real']),
   s('s-horn', 'French Horn', 'Brass', 60, ['horn', 'mellow', 'orchestra']),
+  s('s-pro-horn', 'Studio French Horn', 'Brass', 60, ['horn', 'mellow', 'orchestra', 'real']),
   s('s-tuba', 'Tuba', 'Brass', 58, ['tuba', 'low brass', 'oompah']),
+  s('s-pro-tuba', 'Studio Tuba', 'Brass', 58, ['tuba', 'low brass', 'real']),
   s('s-trumpet-muted', 'Muted Trumpet', 'Brass', 59, ['trumpet', 'mute', 'jazz']),
   s('s-brass2', 'Brass Section 2', 'Brass', 61, ['brass', 'section', 'bright']),
 
@@ -213,12 +235,18 @@ export const SAMPLED: SampledSound[] = [
 
   // Woodwind
   s('s-sax-alto', 'Alto Sax', 'Woodwind', 65, ['sax', 'alto', 'jazz', 'smooth']),
+  s('s-pro-sax-alto', 'Studio Alto Sax', 'Woodwind', 65, ['sax', 'alto', 'jazz', 'real']),
   s('s-sax-tenor', 'Tenor Sax', 'Woodwind', 66, ['sax', 'tenor', 'jazz', 'rock']),
+  s('s-pro-sax-tenor', 'Studio Tenor Sax', 'Woodwind', 66, ['sax', 'tenor', 'jazz', 'real']),
   s('s-sax-soprano', 'Soprano Sax', 'Woodwind', 64, ['sax', 'soprano', 'smooth']),
   s('s-sax-baritone', 'Baritone Sax', 'Woodwind', 67, ['sax', 'baritone', 'low']),
+  s('s-pro-sax-bari', 'Studio Baritone Sax', 'Woodwind', 67, ['sax', 'baritone', 'low', 'real']),
   s('s-flute', 'Flute', 'Woodwind', 73, ['flute', 'classical', 'airy']),
+  s('s-pro-flute', 'Studio Flute', 'Woodwind', 73, ['flute', 'classical', 'airy', 'real']),
   s('s-clarinet', 'Clarinet', 'Woodwind', 71, ['clarinet', 'klezmer', 'classical']),
+  s('s-pro-clarinet', 'Studio Clarinet', 'Woodwind', 71, ['clarinet', 'klezmer', 'classical', 'real']),
   s('s-oboe', 'Oboe', 'Woodwind', 68, ['oboe', 'classical', 'reed']),
+  s('s-pro-oboe', 'Studio Oboe', 'Woodwind', 68, ['oboe', 'classical', 'reed', 'real']),
   s('s-pan-flute', 'Pan Flute', 'Woodwind', 75, ['pan flute', 'andes', 'breathy']),
   s('s-piccolo', 'Piccolo', 'Woodwind', 72, ['piccolo', 'high', 'march']),
   s('s-english-horn', 'English Horn', 'Woodwind', 69, ['english horn', 'reed', 'mellow']),
@@ -259,10 +287,14 @@ export const SAMPLED: SampledSound[] = [
 
   // Bells and mallets
   s('s-vibraphone', 'Vibraphone', 'Bells', 11, ['vibraphone', 'jazz', 'mallet']),
+  s('s-pro-vibraphone', 'Studio Vibraphone', 'Bells', 11, ['vibraphone', 'jazz', 'mallet', 'real']),
   s('s-marimba', 'Marimba', 'Bells', 12, ['marimba', 'mallet', 'wood'], { release: 0.3 }),
+  s('s-pro-marimba', 'Studio Marimba', 'Bells', 12, ['marimba', 'mallet', 'wood', 'real'], { release: 0.3 }),
   s('s-glockenspiel', 'Glockenspiel', 'Bells', 9, ['glockenspiel', 'bright', 'toy']),
   s('s-xylophone', 'Xylophone', 'Bells', 13, ['xylophone', 'mallet', 'bright'], { release: 0.3 }),
+  s('s-pro-xylophone', 'Studio Xylophone', 'Bells', 13, ['xylophone', 'mallet', 'bright', 'real'], { release: 0.3 }),
   s('s-tubular-bells', 'Tubular Bells', 'Bells', 14, ['bells', 'chimes', 'tubular']),
+  s('s-pro-tubular-bells', 'Concert Tubular Bells', 'Bells', 14, ['bells', 'chimes', 'tubular', 'real']),
   s('s-celesta', 'Celesta', 'Bells', 8, ['celesta', 'sparkle', 'magic']),
   s('s-music-box', 'Music Box', 'Bells', 10, ['music box', 'lullaby', 'tiny']),
   s('s-church-bell', 'Big Bell', 'Bells', 14, ['bell', 'tower', 'big']),
