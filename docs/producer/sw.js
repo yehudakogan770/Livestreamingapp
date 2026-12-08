@@ -4,9 +4,12 @@
 // with no internet (every part of the app, including the parts loaded only when
 // first used, like rendering). Anything from elsewhere (a data source's
 // address) goes straight to the network, as if there were no service worker.
+// The recorded sounds (../producer-samples/) are outside this folder too: the
+// page keeps each one in Cache Storage itself the first time it is used
+// (producer/src/audio/sampler.ts), so none are downloaded with the app.
 
-const VERSION = 'd12f6c2efa95';
-const FILES = ["./assets/index-C4r2pzQS.css","./assets/index-CiDo-0-g.js","./assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2","./assets/inter-cyrillic-wght-normal-DqGufNeO.woff2","./assets/inter-greek-ext-wght-normal-DlzME5K_.woff2","./assets/inter-greek-wght-normal-CkhJZR-_.woff2","./assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2","./assets/inter-latin-wght-normal-Dx4kXJAl.woff2","./assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2","./assets/TwoStep-ckMXOo9S.js","./index.html","./favicon-32.png","./icon-180.png","./icon-192.png","./icon-512.png","./icon.svg","./manifest.webmanifest"];
+const VERSION = '7524ba5e580c';
+const FILES = ["./assets/index-B9gov-Cr.js","./assets/index-BdKiNY0F.css","./assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2","./assets/inter-cyrillic-wght-normal-DqGufNeO.woff2","./assets/inter-greek-ext-wght-normal-DlzME5K_.woff2","./assets/inter-greek-wght-normal-CkhJZR-_.woff2","./assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2","./assets/inter-latin-wght-normal-Dx4kXJAl.woff2","./assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2","./assets/TwoStep-C3v2cEK4.js","./index.html","./favicon-32.png","./icon-180.png","./icon-192.png","./icon-512.png","./icon.svg","./manifest.webmanifest"];
 const SHELL = `producer-shell-${VERSION}`;
 /** The fonts' other alphabets, kept once first used (their file names never change). */
 const FONTS = 'producer-fonts-1';

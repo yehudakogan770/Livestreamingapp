@@ -450,6 +450,17 @@ Work branch `claude/lumora-live-updates`, shipped by pushing HEAD to
   drum-removal fix shipped first on its own. In progress: recorded sounds
   (MuseScore General soundfont, MIT) replacing every synthesized sound, and an
   EDM pack; lossless masters kept for a later "export to the keyboard".
+- Producer stage 2b (same day): every sound is a recording (188 from the
+  MuseScore General soundfont, MIT, `producer/tools/make-samples.py`) plus a
+  15-sound EDM pack (`producer/tools/make-edm.py`, CC0 recordings + own
+  synthesis, credits in `producer/tools/EDM-CREDITS.md`). App files are in
+  `docs/producer-samples` (~80 MB, loaded on first use and kept offline);
+  lossless keyboard packs build to `producer/tools/out/*.zip` (not in git;
+  this session can't create GitHub releases, so they still need a home).
+  The Keyboard view is now the PSR-SX720 Style Creator display (Basic, Rec
+  Channel, Assembly, Channel Edit, SFF Edit). PSR-SX720 expansion memory is
+  about 1 GB; packs install via Yamaha Expansion Manager (.cpi on USB,
+  [MENU] → Expansion → Pack Installation).
 - Database updates are now automatic (owner: "Yes, make it automatic"):
   `.github/workflows/db-updates.yml` runs on the release branch when an
   `supabase/update-*.sql` changes (or by hand from the Actions tab), applies
