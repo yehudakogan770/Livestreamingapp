@@ -1,7 +1,7 @@
 // The note editor: a piano roll for instruments, a grid of named rows for
 // drums. Click an empty spot to add a note (drag to make it longer), drag a
 // note to move it, drag its right edge to change its length, double-click or
-// right-click it to remove it, Delete removes the chosen notes. The mouse
+// right-click it to remove it (a drum hit: click or tap it once), Delete removes the chosen notes. The mouse
 // wheel scrolls up and down; Ctrl + wheel zooms.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -153,7 +153,8 @@ export function PianoRoll({ track }: { track: Track }) {
       const n = notes[i]!;
       if (rowOf(n.pitch) !== r) continue;
       const nx = x(n.start);
-      const nx2 = Math.max(nx + 3, x(n.start + n.length));
+      // A drum hit counts as its whole grid square (it is drawn short, as it sounds).
+      const nx2 = Math.max(nx + 3, x(n.start + (drums ? Math.max(n.length, ui.grid || 120) : n.length)), drums ? nx + 14 : 0);
       if (px >= nx && px <= nx2) return { note: n, edge: !drums && px >= nx2 - EDGE };
     }
     return null;
@@ -181,6 +182,8 @@ export function PianoRoll({ track }: { track: Track }) {
       return;
     }
     const hit = hitNote(px, py);
+    // A drum hit: one click (or tap) that does not move removes it.
+    tapped.current = hit && drums && !e.shiftKey ? { id: hit.note.id, x: px, y: py } : null;
     if (hit) {
       if (hit.edge) {
         drag.current = { kind: 'size', id: hit.note.id, orig: hit.note };
@@ -201,6 +204,8 @@ export function PianoRoll({ track }: { track: Track }) {
     const pitch = rows[rowAt(py)];
     if (pitch === undefined) return;
     const start = snapDown(Math.max(0, Math.min(len - 1, tAt(px))));
+    // Never two drum hits on the same spot.
+    if (drums && notes.some((n) => n.pitch === pitch && n.start === start)) return;
     const note: Note = { id: newId('n'), pitch, start, length: Math.min(lastLen, len - start), velocity: 100 };
     write((ns) => [...ns, note]);
     setSel(new Set([note.id]));
@@ -208,9 +213,13 @@ export function PianoRoll({ track }: { track: Track }) {
     preview(pitch, 100);
   };
 
+  const tapped = useRef<{ id: string; x: number; y: number } | null>(null);
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current;
     const [px, py] = local(e);
+    const tp = tapped.current;
+    if (tp && Math.hypot(px - tp.x, py - tp.y) < 8) return;
+    tapped.current = null;
     if (!d) {
       const hit = px > KEYS_W ? hitNote(px, py) : null;
       ref.current!.style.cursor = hit?.edge ? 'ew-resize' : hit ? 'grab' : 'default';
@@ -249,7 +258,13 @@ export function PianoRoll({ track }: { track: Track }) {
     );
   };
 
-  const onUp = () => {
+  const onUp = (e: React.PointerEvent) => {
+    const tp = tapped.current;
+    tapped.current = null;
+    if (tp && e.type === 'pointerup') {
+      write((ns) => ns.filter((n) => n.id !== tp.id));
+      setSel(new Set());
+    }
     drag.current = null;
     repaint((n) => n + 1);
   };
