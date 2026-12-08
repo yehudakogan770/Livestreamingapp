@@ -30,7 +30,10 @@
     "titler/vite.config.ts",
     "photo/src",
     "photo/app",
-    "photo/vite.config.ts"
+    "photo/vite.config.ts",
+    "producer/src",
+    "producer/app",
+    "producer/vite.config.ts"
   ],
   "exclude": ["streamdeck/src/plugin.ts"]
 }

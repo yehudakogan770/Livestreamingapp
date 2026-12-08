@@ -27,6 +27,8 @@
     "photo:ui:build": "vite build --config photo/vite.config.ts --mode desktop",
     "photo:app:dev": "cd photo && tauri dev",
     "photo:app:build": "cd photo && tauri build",
+    "producer:dev": "vite --config producer/vite.config.ts",
+    "producer:build": "vite build --config producer/vite.config.ts",
     "site:images": "python3 scripts/site_images.py",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

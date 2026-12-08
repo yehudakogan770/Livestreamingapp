@@ -30,6 +30,7 @@ export default defineConfig({
       'streamdeck/src/**/*.test.ts',
       'titler/src/**/*.test.{ts,tsx}',
       'photo/src/**/*.test.{ts,tsx}',
+      'producer/src/**/*.test.{ts,tsx}',
       'companion/src/**/*.test.js',
       'scripts/**/*.test.ts',
     ],

@@ -1,0 +1,126 @@
+// Lumora Producer: the library (every style on this device), making a style,
+// and playing live.
+
+import { useEffect, useState } from 'react';
+import './producer.css';
+import { useApp, getState, setUi, setNotes, undo, redo } from '../store/state';
+import { keepForGood } from '../store/library';
+import { transport } from '../play/transport';
+import { computerKey, setRouting } from '../play/input';
+import { Library } from './Library';
+import { Make } from './Make';
+import { Live } from './Live';
+import { TopBar } from './TopBar';
+
+export function App() {
+  const { style, ui } = useApp();
+  const [update, setUpdate] = useState(document.documentElement.dataset.update === '1');
+
+  // The transport always plays the style as it is now.
+  useEffect(() => {
+    transport.setStyle(style);
+  }, [style]);
+
+  useEffect(() => {
+    void keepForGood();
+    setRouting({
+      track: () => {
+        const s = getState();
+        return s.style?.tracks.find((t) => t.id === s.ui.track) ?? null;
+      },
+      arranger: () => getState().ui.view === 'live' || getState().ui.panel === 'chords' || getState().ui.arranger,
+      split: () => getState().ui.split,
+    });
+    // A recorded note goes into the part being recorded.
+    transport.onRecorded = (r) => {
+      const grid = getState().ui.tidy ? getState().ui.grid : 0;
+      const note = grid > 0 ? { ...r.note, start: Math.round(r.note.start / grid) * grid } : r.note;
+      const len = (() => {
+        const s = getState().style;
+        const sec = s?.sections[r.section];
+        if (!s || !sec) return 0;
+        return sec.bars * ((s.beatsPerBar * 480 * 4) / s.beatUnit);
+      })();
+      if (len > 0) note.start %= len;
+      setNotes(r.section, r.track, (ns) => [...ns, note], 'rec');
+    };
+    const onUpdate = () => setUpdate(true);
+    window.addEventListener('producer-update', onUpdate);
+    return () => window.removeEventListener('producer-update', onUpdate);
+  }, []);
+
+  // Keys: Space plays and stops, Ctrl+Z / Ctrl+Y undo and redo, letters play notes.
+  useEffect(() => {
+    const typingInField = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      return !!t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    };
+    const down = (e: KeyboardEvent) => {
+      if (typingInField(e)) return;
+      const s = getState();
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redo();
+        return;
+      }
+      if (!s.style) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (transport.isPlaying()) {
+          transport.stop();
+          if (s.ui.rec !== 'off') setUi({ rec: 'off' });
+          transport.recTrack = null;
+        } else void transport.play(s.ui.section);
+        return;
+      }
+      if (computerKey(e, true)) e.preventDefault();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (typingInField(e)) return;
+      if (computerKey(e, false)) e.preventDefault();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
+
+  return (
+    <div className="pr">
+      {update && (
+        <div className="update" role="status">
+          A new version of Lumora Producer is ready.
+          <button
+            className="btn btn--small btn--primary"
+            onClick={() => {
+              void navigator.serviceWorker?.getRegistration().then((r) => {
+                r?.waiting?.postMessage({ type: 'skip-waiting' });
+                setTimeout(() => location.reload(), 300);
+              });
+            }}
+          >
+            Update now
+          </button>
+          <button className="btn btn--small btn--ghost" onClick={() => setUpdate(false)}>
+            Later
+          </button>
+        </div>
+      )}
+      {style && ui.view !== 'library' && <TopBar />}
+      <main className="pr__main">{!style || ui.view === 'library' ? <Library /> : ui.view === 'live' ? <Live /> : <Make />}</main>
+      {ui.toast && (
+        <div className="toast" role="status">
+          {ui.toast}
+        </div>
+      )}
+    </div>
+  );
+}

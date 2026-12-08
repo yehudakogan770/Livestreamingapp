@@ -1,0 +1,208 @@
+// Lumora Producer's own project file (.lumbeat): UTF-8 JSON
+// `{ "app": "lumora-producer", "v": 1, "style": { … } }`.
+//
+// Reading never trusts the file. `repairStyle` rebuilds a clean style from
+// whatever is there: missing fields get defaults, unknown sections and parts
+// are dropped, numbers are clamped into range, and notes that can't be played
+// are dropped, so a damaged, hand-edited or older file never crashes the app.
+// The app's storage uses `repairStyle` on everything it loads, too.
+
+import { CHORD_TYPES, KEYBOARDS, PARTS, PART_NAMES, SECTIONS, newId, sectionTicks } from '../model';
+import type { Chord, ChordType, Follow, KeyboardId, Note, PartId, Section, SectionId, Style, Track } from '../model';
+
+export const PROJECT_APP = 'lumora-producer';
+export const PROJECT_VERSION = 1;
+export const PROJECT_EXTENSION = '.lumbeat';
+export const PROJECT_MIME = 'application/json';
+
+/** The project file's bytes. */
+export function writeProject(style: Style): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify({ app: PROJECT_APP, v: PROJECT_VERSION, style }));
+}
+
+/**
+ * A style from a project file's bytes or text, repaired as needed. A bare
+ * style object (no wrapper) is accepted too. Null when it isn't JSON or holds
+ * nothing that looks like a style.
+ */
+export function readProject(input: Uint8Array | string): Style | null {
+  let text: string;
+  try {
+    text = typeof input === 'string' ? input : new TextDecoder('utf-8').decode(input);
+  } catch {
+    return null;
+  }
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(parsed)) return null;
+  if ('style' in parsed && isObject(parsed.style)) return repairStyle(parsed.style);
+  // A bare style: only when it has something of a style in it.
+  if ('tracks' in parsed || 'sections' in parsed) return repairStyle(parsed);
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Repair
+// ---------------------------------------------------------------------------
+
+const FOLLOWS: readonly Follow[] = ['fixed', 'bass', 'chord', 'melody'];
+const BEAT_UNITS = [1, 2, 4, 8, 16, 32];
+/** Longest section, in bars (Yamaha's own limit is 255). */
+export const MAX_BARS = 255;
+/** Most tracks kept (eight parts, with room for doubles). */
+const MAX_TRACKS = 64;
+/** Keys that would change an object's prototype when used as an id. */
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isObject(x: unknown): x is Record<string, unknown> {
+  return typeof x === 'object' && x !== null && !Array.isArray(x);
+}
+
+function num(x: unknown, fallback: number, min: number, max: number, integer = false): number {
+  let n = typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' ? Number(x) : NaN;
+  if (!Number.isFinite(n)) return fallback;
+  if (integer) n = Math.round(n);
+  return Math.min(max, Math.max(min, n));
+}
+
+function str(x: unknown, fallback: string, maxLength = 200): string {
+  return typeof x === 'string' ? x.slice(0, maxLength) : fallback;
+}
+
+function bool(x: unknown): boolean {
+  return x === true;
+}
+
+function safeId(x: unknown, used: Set<string>, prefix: string): string {
+  let id = typeof x === 'string' ? x.trim().slice(0, 100) : '';
+  if (!id || UNSAFE_KEYS.has(id) || used.has(id)) id = newId(prefix);
+  used.add(id);
+  return id;
+}
+
+function defaultFollow(part: PartId): Follow {
+  if (part === 'rhythm1' || part === 'rhythm2') return 'fixed';
+  if (part === 'bass') return 'bass';
+  if (part === 'phrase1' || part === 'phrase2') return 'melody';
+  return 'chord';
+}
+
+function repairChord(x: unknown): Chord {
+  const c: Chord = { root: 0, type: 'maj7' };
+  if (!isObject(x)) return c;
+  c.root = (((num(x.root, 0, -1e6, 1e6, true) % 12) + 12) % 12) | 0;
+  if (typeof x.type === 'string' && (CHORD_TYPES as readonly string[]).includes(x.type)) c.type = x.type as ChordType;
+  if (x.bass !== undefined && x.bass !== null) {
+    const b = num(x.bass, NaN, -1e6, 1e6, true);
+    if (Number.isFinite(b)) c.bass = ((b % 12) + 12) % 12;
+  }
+  return c;
+}
+
+function repairTrack(x: unknown, used: Set<string>): Track | null {
+  if (!isObject(x)) return null;
+  if (typeof x.part !== 'string' || !(PARTS as readonly string[]).includes(x.part)) return null;
+  const part = x.part as PartId;
+  return {
+    id: safeId(x.id, used, 't'),
+    part,
+    name: str(x.name, PART_NAMES[part], 60).trim() || PART_NAMES[part],
+    voice: str(x.voice, '', 100),
+    follow: typeof x.follow === 'string' && (FOLLOWS as readonly string[]).includes(x.follow) ? (x.follow as Follow) : defaultFollow(part),
+    volume: num(x.volume, 0.8, 0, 1),
+    pan: num(x.pan, 0, -1, 1),
+    reverb: num(x.reverb, 0.2, 0, 1),
+    mute: bool(x.mute),
+    solo: bool(x.solo),
+  };
+}
+
+function repairNotes(x: unknown, sectionLength: number): Note[] {
+  if (!Array.isArray(x)) return [];
+  const used = new Set<string>();
+  const out: Note[] = [];
+  for (const n of x) {
+    if (!isObject(n)) continue;
+    const pitch = num(n.pitch, NaN, 0, 127, true);
+    const start = num(n.start, NaN, 0, Number.MAX_SAFE_INTEGER, true);
+    if (!Number.isFinite(pitch) || !Number.isFinite(start)) continue;
+    if (start >= sectionLength) continue;
+    out.push({
+      id: safeId(n.id, used, 'n'),
+      pitch,
+      start,
+      length: num(n.length, 120, 1, sectionLength, true),
+      velocity: num(n.velocity, 100, 1, 127, true),
+    });
+  }
+  return out.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+}
+
+/**
+ * A clean, valid style from anything (a parsed file, a stored record). Null
+ * only when `x` isn't an object at all.
+ */
+export function repairStyle(x: unknown): Style | null {
+  if (!isObject(x)) return null;
+  const now = Date.now();
+  const beatsPerBar = num(x.beatsPerBar, 4, 1, 16, true);
+  const unit = num(x.beatUnit, 4, 1, 32, true);
+  const beatUnit = BEAT_UNITS.includes(unit) ? unit : 4;
+
+  const trackIds = new Set<string>();
+  const tracks: Track[] = [];
+  // Each kept track's key in the file's notes (none for a track whose id had to be replaced).
+  const noteKey = new Map<string, string>();
+  if (Array.isArray(x.tracks)) {
+    for (const t of x.tracks) {
+      if (tracks.length >= MAX_TRACKS) break;
+      const r = repairTrack(t, trackIds);
+      if (!r) continue;
+      tracks.push(r);
+      if (isObject(t) && typeof t.id === 'string' && t.id.trim() === r.id) noteKey.set(r.id, t.id);
+    }
+  }
+
+  const sections: Partial<Record<SectionId, Section>> = {};
+  if (isObject(x.sections)) {
+    for (const id of SECTIONS) {
+      if (!Object.prototype.hasOwnProperty.call(x.sections, id)) continue;
+      const s = x.sections[id];
+      if (!isObject(s)) continue;
+      const bars = num(s.bars, 4, 1, MAX_BARS, true);
+      const length = sectionTicks({ beatsPerBar, beatUnit }, { bars, notes: {} });
+      const notesIn = isObject(s.notes) ? s.notes : {};
+      const notes: Record<string, Note[]> = {};
+      for (const t of tracks) {
+        const key = noteKey.get(t.id);
+        const own = key !== undefined && Object.prototype.hasOwnProperty.call(notesIn, key) ? notesIn[key] : undefined;
+        notes[t.id] = repairNotes(own, length);
+      }
+      sections[id] = { bars, notes };
+    }
+  }
+
+  const keyboard: KeyboardId =
+    typeof x.keyboard === 'string' && Object.prototype.hasOwnProperty.call(KEYBOARDS, x.keyboard) ? (x.keyboard as KeyboardId) : 'psr-sx720';
+  const created = num(x.created, now, 0, 8.64e15, true);
+  return {
+    v: 1,
+    id: safeId(x.id, new Set(), 's'),
+    name: str(x.name, '', 100).trim() || 'Untitled style',
+    tempo: num(x.tempo, 120, 20, 400),
+    beatsPerBar,
+    beatUnit,
+    source: repairChord(x.source),
+    tracks,
+    sections,
+    keyboard,
+    notes: str(x.notes, '', 10_000),
+    created,
+    updated: num(x.updated, created, 0, 8.64e15, true),
+  };
+}

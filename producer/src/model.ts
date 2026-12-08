@@ -1,0 +1,245 @@
+// Lumora Producer's data: a style (the way a Yamaha arranger keyboard builds
+// one) made of sections, each with up to eight parts of notes, written over a
+// source chord and played back over whatever chord the left hand holds.
+//
+// Times are in ticks, PPQ to a quarter note (as in the MIDI file the style is
+// saved to). Pitches are MIDI note numbers (60 = middle C).
+
+/** Ticks a quarter note (Yamaha styles use 1920; 480 converts exactly to it). */
+export const PPQ = 480;
+
+/** The eight parts of a Yamaha style, in the keyboard's order (MIDI channels 9–16). */
+export const PARTS = ['rhythm1', 'rhythm2', 'bass', 'chord1', 'chord2', 'pad', 'phrase1', 'phrase2'] as const;
+export type PartId = (typeof PARTS)[number];
+
+export const PART_NAMES: Record<PartId, string> = {
+  rhythm1: 'Rhythm 1',
+  rhythm2: 'Rhythm 2',
+  bass: 'Bass',
+  chord1: 'Chord 1',
+  chord2: 'Chord 2',
+  pad: 'Pad',
+  phrase1: 'Phrase 1',
+  phrase2: 'Phrase 2',
+};
+
+/** MIDI channel (0-based) each part plays on in a style file: 8 → channel 9 … 15 → channel 16. */
+export const PART_CHANNEL: Record<PartId, number> = {
+  rhythm1: 8,
+  rhythm2: 9,
+  bass: 10,
+  chord1: 11,
+  chord2: 12,
+  pad: 13,
+  phrase1: 14,
+  phrase2: 15,
+};
+
+/** Each part's color, everywhere it shows (timeline, editors, mixer). */
+export const PART_COLOR: Record<PartId, string> = {
+  rhythm1: '#d9654b',
+  rhythm2: '#d98f3e',
+  bass: '#c9b23a',
+  chord1: '#5fae5a',
+  chord2: '#3fa59a',
+  pad: '#4d8fd6',
+  phrase1: '#8a6fd6',
+  phrase2: '#c565a8',
+};
+
+/** The sections of a Yamaha style, in the keyboard's order (the names written into the file). */
+export const SECTIONS = [
+  'introA',
+  'introB',
+  'introC',
+  'mainA',
+  'mainB',
+  'mainC',
+  'mainD',
+  'fillA',
+  'fillB',
+  'fillC',
+  'fillD',
+  'break',
+  'endingA',
+  'endingB',
+  'endingC',
+] as const;
+export type SectionId = (typeof SECTIONS)[number];
+
+export const SECTION_NAMES: Record<SectionId, string> = {
+  introA: 'Intro A',
+  introB: 'Intro B',
+  introC: 'Intro C',
+  mainA: 'Main A',
+  mainB: 'Main B',
+  mainC: 'Main C',
+  mainD: 'Main D',
+  fillA: 'Fill In AA',
+  fillB: 'Fill In BB',
+  fillC: 'Fill In CC',
+  fillD: 'Fill In DD',
+  break: 'Fill In BA',
+  endingA: 'Ending A',
+  endingB: 'Ending B',
+  endingC: 'Ending C',
+};
+
+/** What a section is called on the screen (the file uses SECTION_NAMES). */
+export const SECTION_LABELS: Record<SectionId, string> = {
+  ...SECTION_NAMES,
+  fillA: 'Fill A',
+  fillB: 'Fill B',
+  fillC: 'Fill C',
+  fillD: 'Fill D',
+  break: 'Break',
+};
+
+/** Chord types, as an arranger keyboard recognizes them. */
+export const CHORD_TYPES = [
+  'maj',
+  'maj6',
+  'maj7',
+  'maj7#11',
+  'add9',
+  'maj7(9)',
+  'maj6(9)',
+  'aug',
+  'min',
+  'min6',
+  'min7',
+  'min7b5',
+  'min(9)',
+  'min7(9)',
+  'min7(11)',
+  'minMaj7',
+  'minMaj7(9)',
+  'dim',
+  'dim7',
+  '7',
+  '7sus4',
+  '7b5',
+  '7(9)',
+  '7#11',
+  '7(13)',
+  '7(b9)',
+  '7(b13)',
+  '7(#9)',
+  'maj7aug',
+  '7aug',
+  '1+8',
+  '1+5',
+  'sus4',
+  'sus2',
+] as const;
+export type ChordType = (typeof CHORD_TYPES)[number];
+
+/** A chord: its root (0 = C … 11 = B), its type, and a different bass note for slash chords. */
+export interface Chord {
+  root: number;
+  type: ChordType;
+  bass?: number;
+}
+
+/** A note. `start` and `length` in ticks from the start of its section. */
+export interface Note {
+  id: string;
+  pitch: number;
+  start: number;
+  length: number;
+  /** 1–127. */
+  velocity: number;
+}
+
+/** How a part follows the chord (Yamaha's NTR / NTT, simplified to what matters when writing). */
+export type Follow =
+  /** Drums: never transposed. */
+  | 'fixed'
+  /** Bass: moves with the chord's root (or the slash bass), keeps its line's shape. */
+  | 'bass'
+  /** Chords, pads: each chord tone moves to the nearest tone of the new chord. */
+  | 'chord'
+  /** Phrases, riffs: moves with the root, scale notes bent to fit the chord. */
+  | 'melody';
+
+export interface Track {
+  id: string;
+  part: PartId;
+  name: string;
+  /** A sound from the sound bank (`audio/bank.ts`). */
+  voice: string;
+  follow: Follow;
+  /** 0–1. */
+  volume: number;
+  /** −1 (left) … 1 (right). */
+  pan: number;
+  /** 0–1: how much goes to the shared reverb. */
+  reverb: number;
+  mute: boolean;
+  solo: boolean;
+}
+
+export interface Section {
+  /** Its length in bars. */
+  bars: number;
+  /** Notes by track id. */
+  notes: Record<string, Note[]>;
+}
+
+/** A style: what is saved, synced and exported. */
+export interface Style {
+  /** Format version of this object (for later changes). */
+  v: 1;
+  id: string;
+  name: string;
+  /** Beats a minute. */
+  tempo: number;
+  /** Beats in a bar (4 for 4/4). */
+  beatsPerBar: number;
+  /** What one beat is (4: a quarter note). */
+  beatUnit: number;
+  /** The chord the parts are written over (Yamaha writes in CMaj7). */
+  source: Chord;
+  tracks: Track[];
+  sections: Partial<Record<SectionId, Section>>;
+  /** The keyboard it is made for (sounds chosen to match on export). */
+  keyboard: KeyboardId;
+  /** Free text: what it is for. */
+  notes: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  updated: number;
+}
+
+/** Keyboards the export knows. The PSR-SX720 first; the others share its format. */
+export type KeyboardId = 'psr-sx720' | 'psr-sx920' | 'genos2' | 'psr-sx600' | 'general-midi';
+
+export const KEYBOARDS: Record<KeyboardId, string> = {
+  'psr-sx720': 'Yamaha PSR-SX720',
+  'psr-sx920': 'Yamaha PSR-SX920',
+  'psr-sx600': 'Yamaha PSR-SX600',
+  genos2: 'Yamaha Genos2',
+  'general-midi': 'Any keyboard (General MIDI)',
+};
+
+/** Ticks in a bar of `style`. */
+export function barTicks(style: Pick<Style, 'beatsPerBar' | 'beatUnit'>): number {
+  return (style.beatsPerBar * PPQ * 4) / style.beatUnit;
+}
+
+/** Ticks in `section` of `style`. */
+export function sectionTicks(style: Pick<Style, 'beatsPerBar' | 'beatUnit'>, section: Section): number {
+  return section.bars * barTicks(style);
+}
+
+/** Seconds a tick lasts at `tempo` (quarter-note beats a minute). */
+export function tickSeconds(tempo: number): number {
+  return 60 / tempo / PPQ;
+}
+
+let counter = 0;
+/** A short id, unique within the page (and very likely beyond it). */
+export function newId(prefix = ''): string {
+  counter = (counter + 1) % 1e6;
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}${counter.toString(36)}`;
+}

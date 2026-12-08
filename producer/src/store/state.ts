@@ -1,0 +1,271 @@
+// The open style and what the screen shows, with undo and redo. Every change
+// goes through `change()`, which keeps the version before it and saves the
+// style to the library a moment later.
+
+import { useSyncExternalStore } from 'react';
+import type { Note, PartId, SectionId, Style, Track } from '../model';
+import { PARTS, PART_NAMES, newId } from '../model';
+import { saveStyle } from './library';
+
+export type View = 'create' | 'live' | 'library';
+export type Panel = 'keys' | 'drums' | 'guitar' | 'chords';
+
+export interface UiState {
+  view: View;
+  section: SectionId;
+  /** The track being edited (piano roll) and recorded. */
+  track: string | null;
+  panel: Panel;
+  /** Recording: armed waits for Play; counting in; recording. */
+  rec: 'off' | 'armed' | 'counting' | 'on';
+  /** Notes kept while recording (overdub) or replaced each pass. */
+  overdub: boolean;
+  /** Bars of the loop being recorded (the section's length). */
+  metronome: boolean;
+  countIn: boolean;
+  /** Grid for drawing and for tidying recordings, in ticks (0: off). */
+  grid: number;
+  /** Keys below this play chords (the keyboard's split point). */
+  split: number;
+  /** The arranger is on: the left hand (below the split) makes the chords. */
+  arranger: boolean;
+  /** Recorded notes are moved onto the grid. */
+  tidy: boolean;
+  /** Where saving stands. */
+  saved: 'saved' | 'saving' | 'failed';
+  /** A message shown for a few seconds. */
+  toast: string | null;
+}
+
+export interface AppState {
+  style: Style | null;
+  ui: UiState;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+const UNDO_LIMIT = 200;
+
+let style: Style | null = null;
+let ui: UiState = {
+  view: 'library',
+  section: 'mainA',
+  track: null,
+  panel: 'keys',
+  rec: 'off',
+  overdub: true,
+  metronome: true,
+  countIn: true,
+  grid: 120,
+  split: 54,
+  arranger: false,
+  tidy: true,
+  saved: 'saved',
+  toast: null,
+};
+let past: Style[] = [];
+let future: Style[] = [];
+let snapshot: AppState = { style, ui, canUndo: false, canRedo: false };
+const listeners = new Set<() => void>();
+
+function emit() {
+  snapshot = { style, ui, canUndo: past.length > 0, canRedo: future.length > 0 };
+  for (const l of listeners) l();
+}
+
+export function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function getState(): AppState {
+  return snapshot;
+}
+
+export function useApp(): AppState {
+  return useSyncExternalStore(subscribe, getState, getState);
+}
+
+export function setUi(patch: Partial<UiState>) {
+  ui = { ...ui, ...patch };
+  emit();
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function toast(message: string) {
+  clearTimeout(toastTimer);
+  setUi({ toast: message });
+  toastTimer = setTimeout(() => setUi({ toast: null }), 3200);
+}
+
+// ---- Saving ---------------------------------------------------------------
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let pending: Style | null = null;
+
+function scheduleSave() {
+  pending = style;
+  if (ui.saved !== 'saving') setUi({ saved: 'saving' });
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void flush(), 600);
+}
+
+/** Save now (also when the page is hidden or closed). */
+export async function flush(): Promise<void> {
+  clearTimeout(saveTimer);
+  const s = pending;
+  pending = null;
+  if (!s) return;
+  try {
+    await saveStyle(s);
+    if (!pending) setUi({ saved: 'saved' });
+  } catch {
+    pending = pending ?? s;
+    setUi({ saved: 'failed' });
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => void flush());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void flush();
+  });
+}
+
+// ---- Opening and changing ------------------------------------------------
+
+/** Show `s` (from the library or a file). */
+export function openStyle(s: Style) {
+  void flush();
+  style = s;
+  past = [];
+  future = [];
+  const firstSection = (Object.keys(s.sections)[0] as SectionId | undefined) ?? 'mainA';
+  ui = {
+    ...ui,
+    view: 'create',
+    section: s.sections.mainA ? 'mainA' : firstSection,
+    track: s.tracks[0]?.id ?? null,
+    rec: 'off',
+  };
+  emit();
+}
+
+export function closeStyle() {
+  void flush();
+  style = null;
+  past = [];
+  future = [];
+  ui = { ...ui, view: 'library', rec: 'off' };
+  emit();
+}
+
+/**
+ * Change the open style. `merge` (a key): changes in a row with the same key
+ * become one undo step (a slider being dragged, a recording pass).
+ */
+let lastMerge: { key: string; time: number } | null = null;
+export function change(fn: (s: Style) => Style, merge?: string) {
+  if (!style) return;
+  const next = fn(style);
+  if (next === style) return;
+  const now = Date.now();
+  const merging = merge && lastMerge?.key === merge && now - lastMerge.time < 1500;
+  if (!merging) {
+    past.push(style);
+    if (past.length > UNDO_LIMIT) past.shift();
+  }
+  lastMerge = merge ? { key: merge, time: now } : null;
+  future = [];
+  style = { ...next, updated: now };
+  scheduleSave();
+  emit();
+}
+
+export function undo() {
+  const prev = past.pop();
+  if (!prev || !style) return;
+  future.push(style);
+  style = { ...prev, updated: Date.now() };
+  lastMerge = null;
+  scheduleSave();
+  emit();
+}
+
+export function redo() {
+  const next = future.pop();
+  if (!next || !style) return;
+  past.push(style);
+  style = { ...next, updated: Date.now() };
+  lastMerge = null;
+  scheduleSave();
+  emit();
+}
+
+// ---- Common changes -------------------------------------------------------
+
+export function setNotes(section: SectionId, track: string, fn: (notes: Note[]) => Note[], merge?: string) {
+  change((s) => {
+    const sec = s.sections[section];
+    if (!sec) return s;
+    const notes = fn(sec.notes[track] ?? []);
+    return { ...s, sections: { ...s.sections, [section]: { ...sec, notes: { ...sec.notes, [track]: notes } } } };
+  }, merge);
+}
+
+export function setTrack(id: string, patch: Partial<Track>, merge?: string) {
+  change((s) => ({ ...s, tracks: s.tracks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }), merge);
+}
+
+/** Add a section (empty, or a copy of another). */
+export function addSection(id: SectionId, bars: number, copyFrom?: SectionId) {
+  change((s) => {
+    const src = copyFrom ? s.sections[copyFrom] : undefined;
+    const notes: Record<string, Note[]> = {};
+    if (src) for (const [t, ns] of Object.entries(src.notes)) notes[t] = ns.map((n) => ({ ...n, id: newId('n') }));
+    return { ...s, sections: { ...s.sections, [id]: { bars: src?.bars ?? bars, notes } } };
+  });
+}
+
+export function removeSection(id: SectionId) {
+  change((s) => {
+    const sections = { ...s.sections };
+    delete sections[id];
+    return { ...s, sections };
+  });
+}
+
+export function setBars(id: SectionId, bars: number) {
+  change((s) => {
+    const sec = s.sections[id];
+    if (!sec) return s;
+    return { ...s, sections: { ...s.sections, [id]: { ...sec, bars } } };
+  });
+}
+
+/** The tracks a new style starts with: one for each of the eight parts. */
+export function defaultTracks(): Track[] {
+  const voices: Record<PartId, string> = {
+    rhythm1: 'kit-edm',
+    rhythm2: 'kit-edm',
+    bass: 'bass-dark',
+    chord1: 'keys-piano-synth',
+    chord2: 'pluck-string',
+    pad: 'pad-soft',
+    phrase1: 'brass-saw',
+    phrase2: 'lead-supersaw',
+  };
+  const follow = { rhythm1: 'fixed', rhythm2: 'fixed', bass: 'bass', chord1: 'chord', chord2: 'chord', pad: 'chord', phrase1: 'melody', phrase2: 'melody' } as const;
+  return PARTS.map((part) => ({
+    id: newId('t'),
+    part,
+    name: PART_NAMES[part],
+    voice: voices[part],
+    follow: follow[part],
+    volume: part === 'pad' ? 0.55 : 0.8,
+    pan: 0,
+    reverb: part.startsWith('rhythm') ? 0.08 : 0.22,
+    mute: false,
+    solo: false,
+  }));
+}

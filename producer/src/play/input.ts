@@ -1,0 +1,171 @@
+// Where played notes come from (a keyboard plugged in by USB through Web
+// MIDI, the computer's keys, the keys and pads on the screen) and where they
+// go: below the split point (with the arranger on) they make the chord, above
+// it they play the chosen part, which records them while recording.
+
+import type { Chord, Track } from '../model';
+import { detectChord } from '../theory/chords';
+import { transport } from './transport';
+
+export interface Routing {
+  /** The part being played and recorded. */
+  track(): Track | null;
+  /** The arranger is on: the left hand makes the chords. */
+  arranger(): boolean;
+  /** Lowest key of the right hand. */
+  split(): number;
+}
+
+let routing: Routing | null = null;
+const chordKeys = new Set<number>();
+const listeners = new Set<() => void>();
+/** Keys sounding (for showing them on the screen). */
+export const down = new Set<number>();
+
+export function setRouting(r: Routing) {
+  routing = r;
+}
+
+export function onKeys(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+function emit() {
+  for (const l of listeners) l();
+}
+
+/** The chord the left hand holds (kept after the keys are let go, as a keyboard does). */
+export function currentChord(): Chord {
+  return transport.chord;
+}
+
+export function noteDown(pitch: number, velocity: number) {
+  const r = routing;
+  if (!r) return;
+  down.add(pitch);
+  if (r.arranger() && pitch < r.split() && transport.recTrack === null) {
+    chordKeys.add(pitch);
+    const c = detectChord([...chordKeys], 'fingered') ?? (chordKeys.size === 1 ? { root: pitch % 12, type: 'maj' as const } : null);
+    if (c) transport.setChord(c);
+    emit();
+    return;
+  }
+  const t = r.track();
+  if (t) void transport.keyDown(t, pitch, velocity);
+  emit();
+}
+
+export function noteUp(pitch: number) {
+  const r = routing;
+  down.delete(pitch);
+  if (chordKeys.delete(pitch)) {
+    emit();
+    return;
+  }
+  const t = r?.track();
+  if (t) transport.keyUp(t, pitch);
+  emit();
+}
+
+/** Set a chord directly (the chord buttons). */
+export function playChord(c: Chord) {
+  transport.setChord(c);
+  emit();
+}
+
+// ---- A keyboard plugged in (Web MIDI) ---------------------------------------
+
+export type MidiStatus = 'unsupported' | 'off' | 'denied' | 'on';
+let midiStatus: MidiStatus = typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator ? 'off' : 'unsupported';
+let midiNames: string[] = [];
+
+export function midi(): { status: MidiStatus; names: string[] } {
+  return { status: midiStatus, names: midiNames };
+}
+
+function onMessage(e: MIDIMessageEvent) {
+  const d = e.data;
+  if (!d || d.length < 2) return;
+  const kind = d[0]! & 0xf0;
+  const pitch = d[1]!;
+  const vel = d[2] ?? 0;
+  if (kind === 0x90 && vel > 0) noteDown(pitch, vel);
+  else if (kind === 0x80 || (kind === 0x90 && vel === 0)) noteUp(pitch);
+  // Sustain pedal and the rest: not used yet.
+}
+
+/** Connect every keyboard plugged in now or later. */
+export async function connectMidi(): Promise<MidiStatus> {
+  if (midiStatus === 'unsupported') return midiStatus;
+  try {
+    const access = await navigator.requestMIDIAccess();
+    const hook = () => {
+      midiNames = [];
+      access.inputs.forEach((input) => {
+        input.onmidimessage = onMessage;
+        if (input.name) midiNames.push(input.name);
+      });
+      emit();
+    };
+    access.onstatechange = hook;
+    hook();
+    midiStatus = 'on';
+  } catch {
+    midiStatus = 'denied';
+  }
+  emit();
+  return midiStatus;
+}
+
+// ---- The computer's keys ------------------------------------------------------
+
+/** Two rows of the computer keyboard as a piano (as most music apps do). */
+const KEYMAP: Record<string, number> = {
+  KeyA: 0,
+  KeyW: 1,
+  KeyS: 2,
+  KeyE: 3,
+  KeyD: 4,
+  KeyF: 5,
+  KeyT: 6,
+  KeyG: 7,
+  KeyY: 8,
+  KeyH: 9,
+  KeyU: 10,
+  KeyJ: 11,
+  KeyK: 12,
+  KeyO: 13,
+  KeyL: 14,
+  KeyP: 15,
+  Semicolon: 16,
+};
+
+let octave = 5;
+const typing = new Map<string, number>();
+
+export function computerOctave() {
+  return octave;
+}
+
+/** Handle a key of the computer keyboard; true when it was a note (or octave) key. */
+export function computerKey(e: KeyboardEvent, isDown: boolean): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (isDown && (e.code === 'KeyZ' || e.code === 'KeyX')) {
+    octave = Math.max(1, Math.min(8, octave + (e.code === 'KeyZ' ? -1 : 1)));
+    emit();
+    return true;
+  }
+  const off = KEYMAP[e.code];
+  if (off === undefined) return false;
+  if (isDown) {
+    if (e.repeat || typing.has(e.code)) return true;
+    const pitch = octave * 12 + off;
+    typing.set(e.code, pitch);
+    noteDown(pitch, 100);
+  } else {
+    const pitch = typing.get(e.code);
+    typing.delete(e.code);
+    if (pitch !== undefined) noteUp(pitch);
+  }
+  return true;
+}

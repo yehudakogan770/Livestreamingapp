@@ -1,0 +1,67 @@
+# Lumora Producer — the music and beats app
+
+The owner's request, word for word, is in
+`handoff-files/owner-notes/2026-12-06-handwritten-notes.md` ("Lumora Producer").
+On 2026-12-08 the owner said: **"Make the full music app."** The notes ask for
+the website version first ("so I can start using it right away, but make sure
+I will not lose the stuff I made before it was finished"), then tablet and
+computer apps that share the same library through the account.
+
+Code: `producer/` (web app, built into `docs/producer`, served at
+lumoraproduction.com/producer). `npm run producer:dev`, `npm run producer:build`
+(commit `docs/producer`).
+
+| Folder | What |
+|---|---|
+| `producer/src/model.ts` | The style: sections × 8 parts, notes in ticks (PPQ 480), source chord CMaj7 |
+| `producer/src/audio/` | Sound engine (Web Audio, synthesized sound bank) |
+| `producer/src/theory/` | Chord detection, the arranger's chord following (NTR/NTT), quantize, strums, guitar voicings, snare build-ups, starter beats |
+| `producer/src/formats/` | MIDI read/write, Yamaha style file (.sty, SFF1 + CASM) read/write, WAV, `.lumbeat` projects (with repair) |
+| `producer/src/play/` | Transport (look-ahead scheduling on the audio clock, keyboard-like section changes, loop recording) and input (Web MIDI keyboard, computer keys) |
+| `producer/src/store/` | The open style with undo; the library in IndexedDB (autosave, kept for good, 20 earlier versions per style) |
+| `producer/src/app/` | Files (save as / open), starting styles by kind of music, "Make parts for me" |
+| `producer/src/ui/` | Library, Make (sections, color-coded parts, note/drum editor, piano, drum pads, guitar strum, chord buttons), Play live |
+
+## Stages
+
+**Stage 1 — website, usable now (2026-12-08).** Style creator with all 15
+Yamaha sections and 8 parts; loop recording with count-in, metronome,
+overdub, tidy timing; note and drum editors; on-screen piano, drum pads,
+guitar strum (records as normal notes with their real length) and chord
+buttons; a USB keyboard through Web MIDI (Chrome/Edge); the arranger follows
+the left hand's chords; Play live with intro / fills at the bar line / ending;
+built-in synthesized sounds (EDM kits with risers, impacts, DJ-style FX,
+snare build-ups; saw brass, "nah" voice, plucks, dark/bend bass, piano-like
+synths, pads…); starting styles for 9 kinds of music and "Make parts for me";
+save as Yamaha style (.sty), MIDI, WAV, backup project; open .sty, .mid and
+projects; works offline; everything saved on the device as you go.
+
+**Stage 2 — account and sharing.** Sign-in (the Lumora account), library synced
+across devices (Supabase table, owner runs an update SQL), owner/admin view of
+everything made (the notes ask that sounds people make go to the admin
+library — needs a privacy notice), public library, comments, chats.
+
+**Stage 3 — real sounds.** Sampled instruments (multi-velocity) instead of only
+synthesis; the sound maker (sampling a recording, slicing, layering,
+envelopes, filters); recording voices into sounds; export of sounds as a
+Yamaha expansion pack (.ppf through Yamaha Expansion Manager — the pack
+format must be checked on the owner's PSR-SX720).
+
+**Stage 4 — songs and arranging.** Song mode (sections and chords on a
+timeline), audio tracks, splitting a recording into its instruments (stem
+separation), writing out sheet music for a band, Korg and other keyboards'
+formats, importing projects from other apps.
+
+**Stage 5 — apps.** Tablet and Windows apps from the same code (Tauri, like
+Photo/Titler), with an update button, no automatic updates, and an undo for
+updates (the owner's rule for all apps).
+
+**Stage 6 — AI beat helper** for the owner only (tell it the beat you want;
+needs an API key kept on a server, never in the app).
+
+## Not yet checked on real hardware
+
+- The .sty file on the PSR-SX720 (the format follows the published SFF1
+  documentation; the CASM chord rules are the part most likely to need a fix).
+- Web MIDI with the PSR-SX720 over USB (standard USB-MIDI; should work in
+  Chrome and Edge).

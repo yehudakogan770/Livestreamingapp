@@ -1,0 +1,443 @@
+// Playing a style: the sections loop the way an arranger keyboard plays them
+// (Intro → Main, a fill on the way to another Main, Break once, Ending then
+// stop), every part fitted to the chord the left hand holds, and loop
+// recording into the part being made.
+//
+// Notes are scheduled a little ahead on the audio clock (never with timers
+// alone, which drift), so playback stays exact even while the screen is busy.
+
+import type { Chord, Note, SectionId, Style, Track } from '../model';
+import { PPQ, barTicks, newId, sectionTicks, tickSeconds } from '../model';
+import type { NoteHandle, SoundEngine } from '../audio/types';
+import { createEngine } from '../audio/engine';
+import { fitNote } from '../theory/transpose';
+
+/** How far ahead notes are scheduled (seconds) and how often (ms). */
+const AHEAD = 0.12;
+const TICK_MS = 25;
+
+export type PlayState = 'stopped' | 'counting' | 'playing';
+
+export interface Position {
+  state: PlayState;
+  section: SectionId | null;
+  /** Ticks into the section. */
+  tick: number;
+  /** The section waiting to come next (a Main chosen while playing, an Ending). */
+  next: SectionId | null;
+  /** The bar of the count-in (1…), while counting in. */
+  countBar: number;
+}
+
+/** A recorded note, given to the app when its key is let go. */
+export interface Recorded {
+  section: SectionId;
+  track: string;
+  note: Note;
+}
+
+interface Sounding {
+  handle: NoteHandle;
+  track: Track;
+  /** The note as written (over the source chord) and when it ends. */
+  written: number;
+  velocity: number;
+  end: number;
+}
+
+interface Held {
+  pitch: number;
+  velocity: number;
+  /** Seconds (audio clock) when pressed. */
+  at: number;
+  handle: NoteHandle;
+}
+
+const isMain = (s: SectionId) => s.startsWith('main');
+const isIntro = (s: SectionId) => s.startsWith('intro');
+const isEnding = (s: SectionId) => s.startsWith('ending');
+const isFill = (s: SectionId) => s.startsWith('fill') || s === 'break';
+const fillFor: Partial<Record<SectionId, SectionId>> = { mainA: 'fillA', mainB: 'fillB', mainC: 'fillC', mainD: 'fillD' };
+
+export class Transport {
+  ctx: AudioContext | null = null;
+  engine: SoundEngine | null = null;
+  private style: Style | null = null;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private listeners = new Set<() => void>();
+
+  private state: PlayState = 'stopped';
+  private section: SectionId | null = null;
+  private next: SectionId | null = null;
+  /** The Main to go back to after a fill or a break. */
+  private main: SectionId = 'mainA';
+  /** Audio-clock time of tick 0 of the current section pass. */
+  private passStart = 0;
+  /** Ticks of the current section already scheduled in this pass. */
+  private scheduledTo = 0;
+  private countBars = 0;
+  /** Loop the one section shown (making a style) instead of playing like a keyboard. */
+  loopOne = true;
+
+  chord: Chord;
+  private sounding: Sounding[] = [];
+  private held = new Map<number, Held>();
+
+  /** Recording: into which track; notes given back to the app on key up. */
+  recTrack: string | null = null;
+  onRecorded: ((r: Recorded) => void) | null = null;
+  metronome = true;
+  private clickedTo = -1;
+
+  constructor() {
+    this.chord = { root: 0, type: 'maj7' };
+  }
+
+  /** Make the audio (it can only start from a tap or a key). */
+  async start(): Promise<SoundEngine> {
+    if (!this.ctx) {
+      this.ctx = new AudioContext({ latencyHint: 'interactive' });
+      this.engine = createEngine(this.ctx);
+    }
+    if (this.ctx.state !== 'running') await this.ctx.resume();
+    return this.engine!;
+  }
+
+  subscribe(l: () => void): () => void {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+  private emit() {
+    for (const l of this.listeners) l();
+  }
+
+  setStyle(style: Style | null) {
+    this.style = style;
+    if (!style) {
+      this.stop();
+      return;
+    }
+    this.chord = this.chord ?? style.source;
+    if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
+  }
+
+  private mixOf(t: Track, s: Style) {
+    const solo = s.tracks.some((x) => x.solo);
+    return { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo) };
+  }
+
+  position(): Position {
+    const now = this.ctx?.currentTime ?? 0;
+    let tick = 0;
+    if (this.style && this.section && this.state !== 'stopped') {
+      tick = Math.max(0, (now - this.passStart) / tickSeconds(this.style.tempo));
+      const sec = this.style.sections[this.section];
+      if (sec && this.state === 'playing') tick = Math.min(tick, sectionTicks(this.style, sec));
+    }
+    const countBar =
+      this.state === 'counting' && this.style
+        ? Math.min(this.countBars, Math.floor(this.countBars + (now - this.passStart) / (tickSeconds(this.style.tempo) * barTicks(this.style))) + 1)
+        : 0;
+    return { state: this.state, section: this.section, tick, next: this.next, countBar };
+  }
+
+  isPlaying() {
+    return this.state !== 'stopped';
+  }
+
+  /** Play from the start of `section` (after `countIn` bars of clicks). */
+  async play(section: SectionId, countIn = 0) {
+    if (!this.style?.sections[section]) return;
+    const engine = await this.start();
+    for (const t of this.style.tracks) engine.mix(t.id, this.mixOf(t, this.style));
+    this.stopSounding(this.ctx!.currentTime);
+    this.section = section;
+    this.next = null;
+    if (isMain(section)) this.main = section;
+    const t0 = this.ctx!.currentTime + 0.06;
+    this.countBars = countIn;
+    this.passStart = t0 + countIn * barTicks(this.style) * tickSeconds(this.style.tempo);
+    this.scheduledTo = 0;
+    this.clickedTo = countIn > 0 ? -countIn * this.beatsPerBar() - 1 : -1;
+    this.state = countIn > 0 ? 'counting' : 'playing';
+    if (countIn > 0) this.scheduleCountIn(t0, countIn);
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.pump(), TICK_MS);
+    this.pump();
+    this.emit();
+  }
+
+  stop() {
+    clearInterval(this.timer);
+    this.timer = undefined;
+    if (this.ctx) this.stopSounding(this.ctx.currentTime);
+    this.state = 'stopped';
+    this.next = null;
+    this.emit();
+  }
+
+  /** Stop at once, every sound (the panic button). */
+  silence() {
+    this.stop();
+    this.engine?.silence();
+    for (const h of this.held.values()) h.handle.stop(this.ctx?.currentTime ?? 0);
+    this.held.clear();
+  }
+
+  /**
+   * Choose the next section the way a keyboard does: a Main waits for the bar
+   * line, with its fill first; a fill, break or ending plays from the next bar.
+   */
+  queue(section: SectionId) {
+    if (!this.style?.sections[section]) return;
+    if (this.state === 'stopped') {
+      void this.play(section);
+      return;
+    }
+    if (isMain(section) && section !== this.section) {
+      const fill = fillFor[section];
+      this.next = fill && this.style.sections[fill] && !this.loopOne ? fill : section;
+      this.pendingMain = section;
+    } else {
+      this.next = section;
+    }
+    this.emit();
+  }
+  private pendingMain: SectionId | null = null;
+
+  /** Changing the chord: sounding notes of the parts that follow it move at once. */
+  setChord(chord: Chord) {
+    this.chord = chord;
+    if (!this.ctx || !this.style || !this.engine) return;
+    const now = this.ctx.currentTime;
+    const keep: Sounding[] = [];
+    for (const s of this.sounding) {
+      if (s.end <= now || s.track.follow === 'fixed') {
+        if (s.end > now) keep.push(s);
+        continue;
+      }
+      s.handle.stop(now + 0.01);
+      const pitch = this.fit(s.written, s.track);
+      if (pitch === null || s.end - now < 0.03) continue;
+      const handle = this.engine.noteOn(s.track.id, s.track.voice, pitch, s.velocity, now + 0.005);
+      handle.stop(s.end);
+      keep.push({ ...s, handle });
+    }
+    this.sounding = keep;
+    this.emit();
+  }
+
+  private fit(pitch: number, track: Track): number | null {
+    if (!this.style || track.follow === 'fixed') return pitch;
+    // While recording, parts are written over the source chord: play them as written.
+    if (this.recTrack) return pitch;
+    return fitNote(pitch, this.style.source, this.chord, track.follow);
+  }
+
+  private beatsPerBar() {
+    return this.style?.beatsPerBar ?? 4;
+  }
+
+  private scheduleCountIn(t0: number, bars: number) {
+    if (!this.style) return;
+    const beat = tickSeconds(this.style.tempo) * ((PPQ * 4) / this.style.beatUnit);
+    for (let i = 0; i < bars * this.style.beatsPerBar; i++) this.click(t0 + i * beat, i % this.style.beatsPerBar === 0);
+  }
+
+  private click(when: number, accent: boolean) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.frequency.value = accent ? 1760 : 1320;
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, when + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.06);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(when);
+    osc.stop(when + 0.08);
+    osc.onended = () => g.disconnect();
+  }
+
+  /** Schedule what falls within the next AHEAD seconds. */
+  private pump() {
+    const ctx = this.ctx;
+    const style = this.style;
+    const engine = this.engine;
+    if (!ctx || !style || !engine || !this.section) return;
+    const now = ctx.currentTime;
+    if (this.state === 'counting' && now >= this.passStart - 0.005) {
+      this.state = 'playing';
+      this.emit();
+    }
+    this.sounding = this.sounding.filter((s) => s.end > now);
+    const until = now + AHEAD;
+    // Several passes can fall in one window (very short sections).
+    for (let guard = 0; guard < 4; guard++) {
+      const sec = style.sections[this.section];
+      if (!sec) {
+        this.stop();
+        return;
+      }
+      const tickSec = tickSeconds(style.tempo);
+      const len = sectionTicks(style, sec);
+      const fromTick = this.scheduledTo;
+      const toTick = Math.min(len, (until - this.passStart) / tickSec);
+      if (toTick > fromTick) {
+        this.scheduleRange(style, this.section, fromTick, toTick, tickSec);
+        this.scheduledTo = toTick;
+      }
+      // A queued Main or fill starts at the next bar line, not the section end.
+      const bar = barTicks(style);
+      if (this.next && this.loopOne === false && isMain(this.section) && toTick < len) {
+        const nextBar = Math.ceil(fromTick / bar + 1e-9) * bar;
+        if (nextBar < len && toTick >= nextBar && this.scheduledTo >= nextBar) {
+          this.cut(nextBar, tickSec);
+          continue;
+        }
+      }
+      if (toTick < len) break;
+      this.endOfPass(len, tickSec);
+      if (this.state === 'stopped') return;
+    }
+    this.scheduleClicks(style, now, until);
+  }
+
+  /** Jump to what comes next at `atTick` of the current pass. */
+  private cut(atTick: number, tickSec: number) {
+    const at = this.passStart + atTick * tickSec;
+    this.stopSounding(at);
+    this.passStart = at;
+    this.advance();
+  }
+
+  private endOfPass(len: number, tickSec: number) {
+    this.passStart += len * tickSec;
+    this.advance();
+  }
+
+  private advance() {
+    this.scheduledTo = 0;
+    this.clickedTo = -1;
+    const cur = this.section!;
+    const style = this.style!;
+    let nxt: SectionId | null;
+    if (this.next) {
+      nxt = this.next;
+      this.next = null;
+      // After a fill comes the Main that was chosen.
+      if (isFill(nxt) && this.pendingMain) {
+        this.next = this.pendingMain;
+      }
+      this.pendingMain = null;
+    } else if (this.loopOne) {
+      nxt = cur;
+    } else if (isEnding(cur)) {
+      nxt = null;
+    } else if (isIntro(cur) || isFill(cur)) {
+      nxt = this.main;
+    } else {
+      nxt = cur;
+    }
+    if (!nxt || !style.sections[nxt]) {
+      this.state = 'stopped';
+      clearInterval(this.timer);
+      this.section = cur;
+      this.emit();
+      return;
+    }
+    this.section = nxt;
+    if (isMain(nxt)) this.main = nxt;
+    this.emit();
+  }
+
+  private scheduleRange(style: Style, section: SectionId, from: number, to: number, tickSec: number) {
+    const engine = this.engine!;
+    const sec = style.sections[section]!;
+    const solo = style.tracks.some((t) => t.solo);
+    for (const track of style.tracks) {
+      if (track.mute || (solo && !track.solo)) continue;
+      // The part being recorded is heard as it is played, not played back as well (unless overdubbing it).
+      const notes = sec.notes[track.id];
+      if (!notes) continue;
+      for (const n of notes) {
+        if (n.start < from || n.start >= to) continue;
+        const pitch = this.fit(n.pitch, track);
+        if (pitch === null) continue;
+        const when = this.passStart + n.start * tickSec;
+        const dur = Math.max(0.02, n.length * tickSec);
+        const handle = engine.noteOn(track.id, track.voice, pitch, n.velocity, when);
+        handle.stop(when + dur);
+        this.sounding.push({ handle, track, written: n.pitch, velocity: n.velocity, end: when + dur });
+      }
+    }
+  }
+
+  private scheduleClicks(style: Style, now: number, until: number) {
+    if (!this.metronome || !this.recTrack || this.state !== 'playing') return;
+    const beatTicks = (PPQ * 4) / style.beatUnit;
+    const beatSec = beatTicks * tickSeconds(style.tempo);
+    let b = Math.max(this.clickedTo + 1, Math.ceil((now - this.passStart) / beatSec - 1e-6));
+    for (; this.passStart + b * beatSec < until; b++) {
+      if (b < 0) continue;
+      this.click(this.passStart + b * beatSec, b % style.beatsPerBar === 0);
+      this.clickedTo = b;
+    }
+  }
+
+  private stopSounding(at: number) {
+    for (const s of this.sounding) if (s.end > at) s.handle.stop(at);
+    this.sounding = [];
+  }
+
+  // ---- Playing live (pads, keys, a MIDI keyboard) --------------------------
+
+  /** A key or pad pressed on `track` (sounds now; recorded if recording). */
+  async keyDown(track: Track, pitch: number, velocity: number) {
+    const engine = await this.start();
+    const at = this.ctx!.currentTime;
+    this.held.get(pitch)?.handle.stop(at);
+    const handle = engine.noteOn(track.id, track.voice, pitch, velocity, at);
+    this.held.set(pitch, { pitch, velocity, at, handle });
+  }
+
+  keyUp(track: Track, pitch: number) {
+    const h = this.held.get(pitch);
+    if (!h || !this.ctx) return;
+    this.held.delete(pitch);
+    const now = this.ctx.currentTime;
+    h.handle.stop(now);
+    this.recordNote(track, h, now);
+  }
+
+  /** A drum hit: no key up (one-shot), recorded at once with a short length. */
+  async hit(track: Track, pitch: number, velocity: number) {
+    const engine = await this.start();
+    const at = this.ctx!.currentTime;
+    engine.play(track.id, track.voice, pitch, velocity, at, 0.5);
+    this.recordNote(track, { pitch, velocity, at, handle: { stop() {} } }, at + 0.05);
+  }
+
+  private recordNote(track: Track, h: Held, upAt: number) {
+    const style = this.style;
+    const ctx = this.ctx;
+    if (!style || !ctx || this.recTrack !== track.id || this.state !== 'playing' || !this.section) return;
+    const sec = style.sections[this.section];
+    if (!sec) return;
+    // What was heard was late by the output's latency: the player played to that.
+    const late = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+    const tickSec = tickSeconds(style.tempo);
+    const len = sectionTicks(style, sec);
+    const wrap = (t: number) => ((t % len) + len) % len;
+    const start = wrap(Math.round((h.at - late - this.passStart) / tickSec));
+    const length = Math.max(PPQ / 16, Math.round((upAt - h.at) / tickSec));
+    this.onRecorded?.({
+      section: this.section,
+      track: track.id,
+      note: { id: newId('n'), pitch: h.pitch, start, length: Math.min(length, len), velocity: h.velocity },
+    });
+  }
+}
+
+/** The one transport of the page. */
+export const transport = new Transport();
