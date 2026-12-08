@@ -217,7 +217,7 @@ export const GENRE_DEFS: GenreDef[] = [
   // ---------------------------------------------------------------- Ballads
   {
     id: 'ballad',
-    name: 'Ballad',
+    name: 'Pop Ballad',
     group: 'Ballads',
     tempo: 72,
     beatsPerBar: 4,
@@ -761,7 +761,7 @@ export const GENRE_DEFS: GenreDef[] = [
     beatUnit: 4,
     swing: 0.67,
     about: 'A big-band swing: walking bass, ride and brushes, piano comping, guitar on the beat, sax and brass.',
-    sounds: { rhythm1: 's-kit-jazz', rhythm2: 's-pro-kit-brush', bass: 's-pro-bass-upright', chord1: 's-pro-grand', chord2: 's-pro-guitar-archtop', pad: 's-pro-strings', phrase1: 's-pro-sax-tenor', phrase2: 's-pro-brass' },
+    sounds: { rhythm1: 's-kit-jazz', rhythm2: 's-kit-brush', bass: 's-pro-bass-upright', chord1: 's-pro-grand', chord2: 's-pro-guitar-archtop', pad: 's-pro-strings', phrase1: 's-pro-sax-tenor', phrase2: 's-pro-brass' },
     fills: 'jazz',
     humanize: 8,
     drums: [
@@ -951,6 +951,7 @@ export const GENRE_DEFS: GenreDef[] = [
     pad: [null, null, '* - - - | - - - -'],
     phrase1: [null, null, 'G5 - E5 G5 | C6 - - - | B5 - A5 B5 | G5 - - -', 'C6 - G5 E5 | C6 - E6 - | D6 - B5 G5 | C6 - - -'],
     phrase2: [null, null, null, 'E6 F6 G6 - | E6 - C6 - | D6 E6 F6 - | D6 - B5 -'],
+    double: { bass: 12 },
     voicings: { chord1: [55, 60, 64], chord2: [52, 55, 60], pad: PAD_TRIAD },
     gate: { chord1: 0.45, bass: 0.6 },
     mix: { rhythm2: { pan: -0.2, volume: 0.5 } },
@@ -979,6 +980,7 @@ export const GENRE_DEFS: GenreDef[] = [
     pad: [null, null, '* - - - | - - - -'],
     phrase1: [null, null, 'E5 F5 G5 E5 | C5 - - - | D5 E5 F5 D5 | B4 - - -', 'G5 A5 G5 E5 | C6 - G5 - | F5 G5 F5 D5 | B4 - G4 -'],
     phrase2: [null, null, null, 'C5 - - - | E5 - - - | D5 - - - | G4 - - -'],
+    double: { bass: 12 },
     voicings: { chord1: TRIAD, chord2: GUITAR_TRIAD, pad: PAD_TRIAD },
     gate: { chord1: 0.45, chord2: 0.3, bass: 0.6 },
   },

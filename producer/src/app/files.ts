@@ -192,16 +192,32 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
   // Never a silent (or partly silent) file: say what is needed instead.
   const missing = failedVoices(voices);
   if (missing.length) throw new SoundsMissingError(missing);
-  playNotes(engine, style, notes, lead);
   onProgress?.({ phase: 'rendering', done: 0 });
-  // The browser tells nothing while it draws: it stops at points along the
-  // way (suspend), which tells how far it is and lets Cancel stop it there.
-  const steps = typeof ctx.suspend === 'function' ? Math.min(100, Math.max(1, Math.floor(seconds / 0.5))) : 0;
+  if (typeof ctx.suspend !== 'function') {
+    playNotes(engine, style, notes, lead);
+    return ctx.startRendering();
+  }
+  // Drawn a piece at a time: the browser stops (suspend) at the end of each
+  // piece, which tells how far it is, lets Cancel stop it there, and is when
+  // the next piece's notes are put in. Only the notes about to sound are in
+  // the audio graph at once, which keeps drawing fast however long the song.
+  const sorted = [...notes].sort((a, b) => a.start - b.start);
+  let next = 0;
+  let mixed = false;
+  const schedule = (until: number) => {
+    const from = next;
+    while (next < sorted.length && lead + sorted[next]!.start * tickSec < until) next++;
+    playNotes(engine, style, sorted.slice(from, next), lead, !mixed);
+    mixed = true;
+  };
+  // Pieces of about a 200th of the whole (a quarter second at least), on the browser's 128-frame blocks.
+  const quantum = 128 / rate;
+  const step = Math.max(1, Math.round(Math.max(0.25, seconds / 200) / quantum)) * quantum;
   let rejectCancel: (e: Error) => void = () => undefined;
   const canceled = new Promise<never>((_, reject) => (rejectCancel = reject));
   canceled.catch(() => undefined);
-  for (let i = 1; i < steps; i++) {
-    const at = (seconds * i) / steps;
+  const pause = (at: number) => {
+    if (at >= seconds - quantum) return;
     ctx
       .suspend(at)
       .then(() => {
@@ -210,11 +226,15 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
           rejectCancel(abortError());
           return;
         }
-        onProgress?.({ phase: 'rendering', done: i / steps });
+        onProgress?.({ phase: 'rendering', done: at / seconds });
+        schedule(at + 2 * step);
+        pause(at + step);
         return ctx.resume();
       })
       .catch(() => undefined);
-  }
+  };
+  schedule(2 * step);
+  pause(step);
   const done = await Promise.race([ctx.startRendering(), canceled]);
   if (signal?.aborted) throw abortError();
   onProgress?.({ phase: 'rendering', done: 1 });
@@ -225,11 +245,11 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
  * Schedule `notes` on `engine` with the style's mix (muted and unsoloed tracks
  * left out, each drum key with its own sound), `lead` seconds in.
  */
-export function playNotes(engine: SoundEngine, style: Style, notes: readonly TimedNote[], lead: number) {
+export function playNotes(engine: SoundEngine, style: Style, notes: readonly TimedNote[], lead: number, mix = true) {
   const tickSec = tickSeconds(style.tempo);
   const solo = style.tracks.some((t) => t.solo);
   const tracks = new Map(style.tracks.map((t) => [t.id, t]));
-  for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo) });
+  if (mix) for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo) });
   for (const n of notes) {
     const t = tracks.get(n.track);
     if (!t || t.mute || (solo && !t.solo)) continue;

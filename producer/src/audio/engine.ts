@@ -31,11 +31,17 @@ export { migrateVoice } from './bank';
  * gain, no compression, below about −8 dBFS in), easing into a ceiling near
  * −1 dBFS: measured in Chromium, a full-scale sine comes out at −1.7 dBFS, one
  * 6 dB over at −1.2, and a drum hit 3 dB over at −0.8. (A browser's
- * compressor adds a fixed "makeup gain" worked out from its settings, +2.31 dB
- * for these, as the limiter it replaces did with +2.28 dB, so every style
- * plays as loud as before.)
+ * compressor adds a fixed "makeup gain" worked out from its settings: +2.31 dB
+ * for these; the trim after it brings the ceiling to about −1.5 dBFS.)
  */
 export const MASTER_LIMITER = { threshold: -6, knee: 6, ratio: 20, attack: 0.001, release: 0.12 } as const;
+
+/**
+ * After the limiter, a fixed trim, so even drum hits the limiter cannot catch
+ * in time stay under −1 dBFS. The master volume starts at full to make up for
+ * it: the starter styles' Mains sit near −16 dB RMS with peaks under −1 dBFS.
+ */
+export const MASTER_TRIM = 10 ** (-1.5 / 20);
 
 const DEFAULT_MIX: TrackMix = { volume: 0.8, pan: 0, reverb: 0.15, mute: false };
 
@@ -86,17 +92,20 @@ function faderGain(v: number): number {
 export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): LumoraEngine {
   const dest = destination ?? ctx.destination;
 
-  // Master bus: gain → soft-knee limiter → output (live and every export).
+  // Master bus: gain → soft-knee limiter → trim → output (live and every export).
   const masterGain = ctx.createGain();
-  masterGain.gain.value = faderGain(0.8);
+  masterGain.gain.value = faderGain(1);
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = MASTER_LIMITER.threshold;
   limiter.knee.value = MASTER_LIMITER.knee;
   limiter.ratio.value = MASTER_LIMITER.ratio;
   limiter.attack.value = MASTER_LIMITER.attack;
   limiter.release.value = MASTER_LIMITER.release;
+  const trim = ctx.createGain();
+  trim.gain.value = MASTER_TRIM;
   masterGain.connect(limiter);
-  limiter.connect(dest);
+  limiter.connect(trim);
+  trim.connect(dest);
 
   // One reverb shared by every track: the lows are kept out so it stays clear.
   const reverbIn = ctx.createGain();

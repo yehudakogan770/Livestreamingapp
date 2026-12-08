@@ -31,7 +31,8 @@ export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; on
       await fn();
       onClose();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'That could not be saved.');
+      if (e instanceof Error && e.name === 'AbortError') toast('Canceled.');
+      else toast(e instanceof Error ? e.message : 'That could not be saved.');
     } finally {
       setBusy(false);
     }
@@ -50,7 +51,6 @@ export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; on
         role="menuitem"
         disabled={empty || busy}
         onClick={run(async () => {
-          toast('Making the sound file…');
           const blob = await renderWav(style, sectionsOf(style), 2);
           download(blob, fileName(style, '.wav'), 'audio/wav');
         })}

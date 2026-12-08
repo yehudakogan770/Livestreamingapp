@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SOUNDS } from './bank';
 import { DRUM_NOTE_NAMES } from './drums';
-import { MASTER_LIMITER, MAX_VOICES, createEngine, migrateVoice } from './engine';
+import { MASTER_LIMITER, MASTER_TRIM, MAX_VOICES, createEngine, migrateVoice } from './engine';
 import { FakeBufferSource, FakeCompressor, FakeContext, FakeDelay, FakeGain, FakeNode, FakeParam, FakeSource, asContext } from './fakeAudio';
 import { fakeSource } from './fakeSamples';
 import { setSampleSource } from './sampler';
@@ -28,7 +28,7 @@ beforeAll(async () => {
 afterAll(() => setSampleSource(null));
 
 describe('engine', () => {
-  it('builds the master chain once: limiter to the output, reverb in', () => {
+  it('builds the master chain once: limiter and trim to the output, reverb in', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
     expect(e.sounds()).toBe(SOUNDS);
@@ -36,13 +36,16 @@ describe('engine', () => {
     expect(e.sound('nope')).toBeUndefined();
     const toDest = ctx.created.filter((n) => n.outputs.includes(ctx.destination));
     expect(toDest).toHaveLength(1);
-    expect(toDest[0]?.constructor.name).toBe('FakeCompressor');
+    expect(toDest[0]).toBeInstanceOf(FakeGain);
+    expect((toDest[0] as FakeGain).gain.value).toBeCloseTo(MASTER_TRIM);
+    expect(ctx.created.filter((n) => n.outputs.includes(toDest[0]!))[0]?.constructor.name).toBe('FakeCompressor');
   });
 
-  it('ends in a gentle soft-knee limiter with a ceiling near −1 dBFS, right after the master volume', () => {
+  it('ends in a gentle soft-knee limiter and a trim, right after the master volume, so peaks stay under −1 dBFS', () => {
     const ctx = new FakeContext();
     const e = engineOn(ctx);
-    const lim = ctx.created.find((n): n is FakeCompressor => n instanceof FakeCompressor && n.outputs.includes(ctx.destination))!;
+    const trim = ctx.created.find((n) => n.outputs.includes(ctx.destination))!;
+    const lim = ctx.created.find((n): n is FakeCompressor => n instanceof FakeCompressor && n.outputs.includes(trim))!;
     expect(lim.threshold.value).toBe(MASTER_LIMITER.threshold);
     expect(lim.knee.value).toBe(MASTER_LIMITER.knee);
     expect(lim.knee.value).toBeGreaterThan(0);
@@ -55,9 +58,12 @@ describe('engine', () => {
     const into = ctx.created.filter((n) => n.outputs.includes(lim));
     expect(into).toHaveLength(1);
     expect(into[0]).toBeInstanceOf(FakeGain);
+    expect((into[0] as FakeGain).gain.value).toBe(1);
     e.master(0.5);
     ctx.runUntil(1);
     expect((into[0] as FakeGain).gain.value).toBeLessThan(0.64);
+    // The trim after it keeps drum hits the limiter cannot catch in time under −1 dBFS.
+    expect(20 * Math.log10(MASTER_TRIM)).toBeCloseTo(-1.5, 5);
   });
 
   it('plays every sound at many pitches and velocities without errors', () => {

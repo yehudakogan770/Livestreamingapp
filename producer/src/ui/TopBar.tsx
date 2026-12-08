@@ -2,6 +2,7 @@
 // play / record, the chord being played, undo, and saving out. On a phone it
 // is two rows, with tempo, beat and the keyboard under "More".
 
+import { OfflineSoundsDialog } from './OfflineSounds';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
 import { change, closeStyle, redo, setUi, undo, useApp, getState, type View } from '../store/state';
@@ -121,7 +122,7 @@ function PlayButtons({ showPos = true }: { showPos?: boolean }) {
     <div className="bar__group">
       <button
         className="btn btn--icon"
-        aria-label={playing ? 'Stop' : 'Play'}
+        aria-label={playing ? 'Stop' : pos.loading ? 'Loading sounds' : 'Play'}
         title={playing ? 'Stop (Space)' : 'Play (Space)'}
         aria-pressed={playing}
         onClick={() => {
@@ -133,7 +134,7 @@ function PlayButtons({ showPos = true }: { showPos?: boolean }) {
           }
         }}
       >
-        {playing ? <I.Stop /> : <I.Play />}
+        {pos.loading && !playing ? <span className="bar__loading" aria-hidden="true" /> : playing ? <I.Stop /> : <I.Play />}
       </button>
       {(ui.view === 'create' || ui.view === 'keyboard') && (
         <button
@@ -346,6 +347,7 @@ export function TopBar() {
   const chord = useChordName();
   const [exporting, setExporting] = useState(false);
   const [more, setMore] = useState(false);
+  const [offline, setOffline] = useState(false);
   const exportBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const width = useWidth(bar);
@@ -430,11 +432,21 @@ export function TopBar() {
         <I.Panic />
         Stop every sound
       </button>
+      <button
+        className="btn"
+        onClick={() => {
+          setMore(false);
+          setOffline(true);
+        }}
+      >
+        Keep all sounds for offline
+      </button>
       <button className="btn btn--ghost" onClick={() => setMore(false)}>
         Done
       </button>
     </Dialog>
   );
+  const offlineSheet = offline && <OfflineSoundsDialog onClose={() => setOffline(false)} />;
 
   if (phone) {
     return (
@@ -454,6 +466,7 @@ export function TopBar() {
         </div>
         {exporting && <ExportMenu anchor={exportBtn.current} onClose={() => setExporting(false)} />}
         {more && sheet}
+        {offlineSheet}
       </header>
     );
   }
@@ -485,6 +498,7 @@ export function TopBar() {
         </button>
       )}
       {more && sheet}
+      {offlineSheet}
     </header>
   );
 }

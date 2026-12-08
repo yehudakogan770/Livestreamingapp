@@ -113,10 +113,15 @@ export async function connectMidi(): Promise<MidiStatus> {
   } catch {
     // Refused by the player (or blocked for the site): "Allow the keyboard
     // again". Anything else (no prompt could be shown yet): ask again later.
-    midiStatus = (await midiPermission()) === 'denied' ? 'denied' : 'off';
+    midiStatus = statusAfterFailure(await midiPermission());
   }
   emit();
   return midiStatus;
+}
+
+/** After a failed request: "denied" only when the player (or the site's settings) refused it. */
+export function statusAfterFailure(permission: PermissionState): MidiStatus {
+  return permission === 'denied' ? 'denied' : 'off';
 }
 
 /** The browser's answer about MIDI for this site ('prompt': not asked yet, or unknown). */

@@ -1,6 +1,7 @@
 // Lumora Producer: the library (every style on this device), making a style,
 // and playing live.
 
+import { RenderProgress } from './RenderProgress';
 import { useEffect, useState } from 'react';
 import './producer.css';
 import { useApp, getState, setUi, setNotes, undo, redo } from '../store/state';
@@ -130,8 +131,19 @@ export function App() {
       )}
       {style && ui.view !== 'library' && <TopBar />}
       <main className="pr__main">
-        {!style || ui.view === 'library' ? <Library /> : ui.view === 'live' ? <Live /> : ui.view === 'song' ? <Song /> : ui.view === 'keyboard' ? <Creator /> : <Make />}
+        {!style || ui.view === 'library' ? (
+          <Library />
+        ) : ui.view === 'live' ? (
+          <Live />
+        ) : ui.view === 'song' ? (
+          <Song />
+        ) : ui.view === 'keyboard' ? (
+          <Creator />
+        ) : (
+          <Make />
+        )}
       </main>
+      <RenderProgress />
       {ui.toast && (
         <div className="toast" role="status">
           {ui.toast}

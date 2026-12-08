@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const saved: unknown[] = [];
 vi.mock('./library', () => ({ saveStyle: vi.fn(async (s: unknown) => void saved.push(s)) }));
 
-import { change, getState, openStyle, redo, undo, flush, setNotes, closeStyle } from './state';
+import { change, getState, openStyle, redo, undo, flush, setNotes, closeStyle, liveTrackFor } from './state';
 import { blankStyle } from '../app/files';
 
 describe('the open style', () => {
@@ -59,5 +59,26 @@ describe('the open style', () => {
     undo();
     expect(getState().style!.sections.mainA!.notes[t] ?? []).toHaveLength(0);
     expect(getState().canUndo).toBe(false);
+  });
+});
+
+describe('the right hand when playing live', () => {
+  it('plays Phrase 1 by default, not the part chosen in Make (often the drums)', () => {
+    const s = blankStyle();
+    const drums = s.tracks.find((t) => t.part === 'rhythm1')!;
+    expect(liveTrackFor(s, null)?.part).toBe('phrase1');
+    // What Make had chosen is not what Live is given: Live keeps its own choice.
+    expect(liveTrackFor(s, 'no-such-track')?.part).toBe('phrase1');
+    expect(liveTrackFor(s, drums.id)).toBe(drums);
+  });
+
+  it('falls back to the first part that is not drums', () => {
+    const s = blankStyle();
+    s.tracks = s.tracks.filter((t) => t.part !== 'phrase1');
+    expect(liveTrackFor(s, null)?.part).toBe('bass');
+  });
+
+  it('starts with no part chosen for Live', () => {
+    expect(getState().ui.liveTrack).toBeNull();
   });
 });

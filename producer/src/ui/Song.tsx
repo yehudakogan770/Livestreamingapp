@@ -381,7 +381,8 @@ function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; 
       await fn();
       onClose();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'That could not be saved.');
+      if (e instanceof Error && e.name === 'AbortError') toast('Canceled.');
+      else toast(e instanceof Error ? e.message : 'That could not be saved.');
     } finally {
       setBusy(false);
     }
@@ -392,7 +393,6 @@ function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; 
         role="menuitem"
         disabled={busy}
         onClick={run(async () => {
-          toast('Making the sound file…');
           const blob = await renderSongWav(style, song);
           download(blob, fileName(style, ' (song).wav'), 'audio/wav');
         })}

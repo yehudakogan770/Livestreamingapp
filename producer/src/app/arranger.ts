@@ -55,7 +55,7 @@ export interface GenreDef {
   gate?: Partial<Record<PartId, number>>;
   /** Ticks between strings of a strum, by part. */
   strum?: Partial<Record<PartId, number>>;
-  /** Parts doubled at an interval (−12: an octave below), as a string section plays a solo line. */
+  /** Parts doubled at an interval in semitones (12: an octave up, as a brass band doubles the tuba). */
   double?: Partial<Record<PartId, number>>;
   /** Changes to the usual arranger mix (see DEFAULT_MIX). */
   mix?: Partial<Record<PartId, Partial<PartMix>>>;
@@ -77,8 +77,8 @@ export const DEFAULT_MIX: Record<PartId, PartMix> = {
   phrase2: { volume: 0.55, pan: -0.3, reverb: 0.25 },
 };
 
-/** How hard each Main is played (A is a touch softer, D a touch harder). */
-const LEVEL_DYNAMICS = [0.94, 0.97, 1, 1.03];
+/** How hard each Main is played (D a touch harder). */
+const LEVEL_DYNAMICS = [1, 1, 1, 1.03];
 
 /** The setting for Main `level` (0–3): the last one given at or before it. */
 export function atLevel<T>(levels: Levels<T>, level: number): T | null {
