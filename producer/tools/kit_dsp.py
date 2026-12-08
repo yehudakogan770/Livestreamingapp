@@ -4,6 +4,9 @@ renderer of the keyboard export and of the checks (make-recipe-kits.py).
 
 A recipe makes one key's sound at a velocity (0-1) and a round robin from up to three sources of the pool:
 
+    hs  [Hz, dB per unit of velocity]: a high shelf, brighter on hard hits (around velocity 0.6)
+    vc  dB added per unit of velocity below 1 (set by the leveler: the engine scales the level by velocity,
+        the recipe only the sound)
     l   layers: [source index, gain dB, semitones, delay ms, velocity sensitivity] (gain x v^sens)
     pv  semitones added per unit of velocity above 0.75 (harder hits sound a little higher, as a skin does)
     hp  high-pass Hz (0 off)          lp  low-pass Hz (0 off); lv: octaves darker at velocity 0
@@ -26,6 +29,8 @@ import numpy as np
 from scipy import signal
 
 SR = 44100
+RR_SEMIS = (0.0, 0.07, -0.06)
+RR_DB = (0.0, -0.3, 0.2)
 ROOM_MS = (7.1, 11.3, 17.9, 23.7, 31.1, 41.3, 53.9, 67.1, 83.3, 101.9)
 
 
@@ -59,6 +64,12 @@ def biquad(kind, f, q, gain_db=0.0):
     elif kind == 'hp':
         b = [(1 + cw) / 2, -(1 + cw), (1 + cw) / 2]
         a = [1 + al, -2 * cw, 1 - al]
+    elif kind == 'hs':
+        A = 10 ** (gain_db / 40)
+        al = sw / 2 * math.sqrt(2)
+        sa = 2 * math.sqrt(A) * al
+        b = [A * ((A + 1) + (A - 1) * cw + sa), -2 * A * ((A - 1) + (A + 1) * cw), A * ((A + 1) + (A - 1) * cw - sa)]
+        a = [(A + 1) - (A - 1) * cw + sa, 2 * ((A - 1) - (A + 1) * cw), (A + 1) - (A - 1) * cw - sa]
     else:
         A = 10 ** (gain_db / 40)
         b = [1 + al * A, -2 * cw, 1 - al * A]
@@ -96,13 +107,15 @@ def render(r, v, rr, sources, load):
     """The sound of recipe `r` at velocity v (0-1), round robin rr, as float64 at 44.1 kHz. `sources` is
     the kit file's source list, `load(file)` gives a file's samples (already trimmed with trim_start)."""
     v = min(1.0, max(0.0, float(v)))
+    # Round robins of a single recording differ a little too (as a drummer's hits do): pitch and level.
+    hum = RR_SEMIS[rr % 3]
     parts = []
     for s, gain, semis, delay, vs in r['l']:
         src = sources[s]
         for li, w in pick_layers(src['layers'], v):
             lay = src['layers'][li]
             f = lay['f'][rr % len(lay['f'])]
-            rate = 2 ** ((semis + lay.get('p', 0) + r.get('pv', 0) * (v - 0.75)) / 12)
+            rate = 2 ** ((semis + lay.get('p', 0) + r.get('pv', 0) * (v - 0.75) + hum) / 12)
             y = resample(load(f), rate)
             k = db(gain) * w * max(v, 0.05) ** vs
             parts.append((round(delay * SR / 1000), y * k))
@@ -122,6 +135,9 @@ def render(r, v, rr, sources, load):
     if r.get('lp', 0) > 0:
         fc = min(r['lp'] * 2 ** (-r.get('lv', 0) * (1 - v)), SR * 0.45)
         y = signal.lfilter(*biquad('lp', fc, 0.7071), y)
+    if r.get('hs'):
+        f, k = r['hs']
+        y = signal.lfilter(*biquad('hs', f, 0.7071, k * (v - 0.6)), y)
     if r.get('eq'):
         f, g, q = r['eq']
         y = signal.lfilter(*biquad('peak', f, q, g), y)
@@ -157,4 +173,4 @@ def render(r, v, rr, sources, load):
     fade = min(n, round(0.003 * SR))
     if fade > 0:
         y[n - fade:] *= 0.5 + 0.5 * np.cos(np.pi * (np.arange(fade) + 1) / fade)
-    return y * db(r.get('g', 0))
+    return y * db(r.get('g', 0) + r.get('vc', 0) * (1 - v) + RR_DB[rr % 3])

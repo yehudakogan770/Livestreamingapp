@@ -589,6 +589,9 @@ def brush_set(spec):
             22: R(spec, n=0.6, tr=0.4, semis=1), 23: R(spec, n=0.8, a=15.0, d=0.2, h=0.03, lp=9000)}
 
 
+# The velocity tilt of each class: [shelf Hz, dB per unit of velocity] (hard hits brighter, soft darker).
+HS = {'kick': [2500, 9.0], 'snare': [2500, 10.0], 'clap': [2500, 9.0], 'hat': [6500, 7.0], 'tom': [2500, 9.0], 'cymbal': [5000, 7.0], 'perc': [3000, 7.0]}
+
 PERC_SETS = {}
 FX_SET = None
 CYM_SETS = {}
@@ -620,6 +623,11 @@ def from_pack(pack, sound, keys):
     return out
 
 
+# Kits of a pack whose core is another kit's (the Variations pack's Party Kit shares the Latin Kit's): they get
+# their own kick, snares, clap and hi-hats.
+OWN_CORE = {'s-var-kit-party': {17, 18, 24, 35, 36, 37, 38, 39, 40, 42, 44, 46}}
+
+
 def make_kit(kid, cat, how, index, rng, taken):
     """Every key of kit `kid`: {key: recipe}, and its core (for the distinctness check)."""
     d = design(cat)
@@ -628,7 +636,10 @@ def make_kit(kid, cat, how, index, rng, taken):
     core = {}
     if how in ('edm', 'pro', 'var'):
         pack = {'edm': EDMK, 'pro': PRO, 'var': VAR}[how]
-        keys.update(from_pack(pack, kid, [k for k in KEYS if k != 84]))  # 84 is the bell tree on Yamaha kits
+        skip = {84}  # 84 is the bell tree on Yamaha kits
+        if kid in OWN_CORE:
+            skip |= OWN_CORE[kid]
+        keys.update(from_pack(pack, kid, [k for k in KEYS if k not in skip]))
     # The core: kick, snare, clap, hats (new kits, or keys an existing kit lacks)
     choices = d['kicks']
     for attempt in range(400):
@@ -665,6 +676,10 @@ def make_kit(kid, cat, how, index, rng, taken):
     for k in KEYS:
         if k not in keys:
             keys[k] = new[k]
+    for k in KEYS:
+        c = CLASS[k]
+        if c != 'fx' and 'hs' not in keys[k] and k not in (84, 25):
+            keys[k] = dict(keys[k], hs=HS[c])
     missing = [k for k in KEYS if k not in keys]
     assert not missing, (kid, missing)
     return keys
@@ -701,10 +716,11 @@ def centroid(y):
 
 
 def sharpness(y):
-    """Attack: the peak of the first 5 ms against the RMS of the first 80 ms."""
-    a = np.abs(y[: int(0.005 * SR)]).max()
-    b = math.sqrt(float((y[: int(0.08 * SR)] ** 2).mean()) + 1e-12)
-    return float(a / b)
+    """Attack: how steep the hit starts, the RMS of the change between samples over the first 3 ms against the
+    peak of the first 50 ms (a crack, a click, a sharp stick: high; a soft round hit: low)."""
+    d = np.diff(y[: int(0.003 * SR) + 1])
+    pk = float(np.abs(y[: int(0.05 * SR)]).max()) + 1e-12
+    return float(math.sqrt(float((d * d).mean()) + 1e-24) / pk)
 
 
 def checks(y):
@@ -726,20 +742,27 @@ def checks(y):
     return bad
 
 
-def job_level(item):
-    """Render a recipe at velocity 1 and say its loudness and peak (and every check) at the app's zones."""
-    h, r, cls, zones = item
-    lv = loudness(render(r, 1.0))
-    peaks = []
+def job_measure(item):
+    """Loudness and peak of a recipe (no level set) at velocity 0.3, 1 and the app's zones, both round robins."""
+    h, r, zones = item
+    r = dict(r, g=0.0, vc=0.0)
+    out = {}
+    for v in sorted(set(zones) | {0.3, 1.0}):
+        ys = [render(r, v, rr) for rr in (0, 1)]
+        out[v] = (loudness(ys[0]), max(float(np.abs(y).max()) for y in ys))
+    return h, out
+
+
+def job_check(item):
+    """Every check of a recipe at the app's zones and round robins."""
+    h, r, zones = item
     probs = []
     for v in zones:
         for rr in (0, 1):
-            y = render(r, v, rr)
-            peaks.append(float(np.abs(y).max()))
-            p = checks(y)
+            p = checks(render(r, v, rr))
             if p:
                 probs.append((v, rr, p))
-    return h, lv, max(peaks), probs
+    return h, probs
 
 
 def job_velocity(item):
@@ -798,43 +821,41 @@ def main():
     print(f'{len(kits)} kits, {len(uniq)} unique recipes, {len(SRC.list)} sources')
     workers = int(os.environ.get('KITS_WORKERS', os.cpu_count() or 2))
     with ProcessPoolExecutor(max_workers=workers) as ex:
-        levels = {h: (lv, pk, probs) for h, lv, pk, probs in ex.map(job_level, [(h, r, c, z) for h, (r, c, z) in uniq.items()], chunksize=16)}
+        meas = dict(ex.map(job_measure, [(h, r, z) for h, (r, c, z) in uniq.items()], chunksize=16))
     # Level matching: each class to the loudness of the app's other kits (the EDM kits pack and the Studio kit, measured the same way)
-    by_class = {}
-    for kid, keys in defs.items():
-        for k, r in keys.items():
-            by_class.setdefault(CLASS[k], []).append(rkey(r))
     target = {}
     ref_ids = [kid for kid, _, _, how in kits if how in ('edm', 'pro')]
-    for c in by_class:
-        vals = [levels[rkey(defs[kid][k])][0] for kid in ref_ids for k in defs[kid] if CLASS[k] == c and not defs[kid][k]['l'][0][0] is None
+    for c in set(CLASS.values()):
+        vals = [meas[rkey(defs[kid][k])][1.0][0] for kid in ref_ids for k in defs[kid] if CLASS[k] == c
                 and SRC.list[defs[kid][k]['l'][0][0]]['id'].split(':')[1:2] == [kid]]
         target[c] = float(np.median(vals)) if vals else None
-    target.update({k: v for k, v in {'kick': target.get('kick') or -9.0, 'snare': target.get('snare') or -11.0, 'clap': target.get('clap') or -12.0,
-                                       'hat': target.get('hat') or -17.0, 'tom': target.get('tom') or -12.0, 'cymbal': target.get('cymbal') or -18.0,
-                                       'perc': target.get('perc') or -16.0, 'fx': target.get('fx') or -16.0}.items()})
-    gains = {}
+    for c, dflt in {'kick': -9.0, 'snare': -10.0, 'clap': -14.0, 'hat': -19.0, 'tom': -14.0, 'cymbal': -21.0, 'perc': -17.0, 'fx': -18.0}.items():
+        target[c] = target.get(c) or dflt
+    level = {}
     for h, (r, c, z) in uniq.items():
-        lv, pk, _ = levels[h]
-        g = target[c] - lv
+        m = meas[h]
+        # The sound itself is about as loud soft as hard (3 dB less at velocity 0.3): the engine scales the level by velocity.
+        vc = 0.0 if c == 'fx' else min(20.0, max(0.0, (m[1.0][0] - 3.0 - m[0.3][0]) / 0.7))
+        g = target[c] - m[1.0][0]
         # Never past -1 dBFS at any velocity
-        g = min(g, 20 * math.log10(10 ** (-1.2 / 20) / (pk + 1e-12)))
-        gains[h] = round(g, 2)
+        worst = max(pk * 10 ** (vc * (1 - v) / 20) for v, (_, pk) in m.items())
+        g = min(g, 20 * math.log10(10 ** (-1.2 / 20) / (worst + 1e-12)))
+        level[h] = (round(g, 2), round(vc, 2))
     for kid, keys in defs.items():
         for k in keys:
             r = keys[k]
-            keys[k] = dict(r, g=round(r.get('g', 0) + gains[rkey(r)], 2))
+            g, vc = level[rkey(r)]
+            keys[k] = dict(r, g=g, vc=vc)
     # Checks after leveling
     uniq = {}
     for kid, keys in defs.items():
         for k, r in keys.items():
             uniq.setdefault(rkey(r), (r, CLASS[k], ZONES5 if k in CORE5 else ZONES3))
     with ProcessPoolExecutor(max_workers=workers) as ex:
-        after = {h: (lv, pk, probs) for h, lv, pk, probs in ex.map(job_level, [(h, r, c, z) for h, (r, c, z) in uniq.items()], chunksize=16)}
-        problems = {h: p for h, (_, _, p) in after.items() if p}
+        problems = {h: p for h, p in ex.map(job_check, [(h, r, z) for h, (r, c, z) in uniq.items()], chunksize=16) if p}
         vel_items = {}
         for kid, keys in defs.items():
-            for k in (36, 38, 39, 42, 46, 41, 49, 63):
+            for k in sorted(CORE5) + [41, 45, 50, 49, 51, 63, 60, 56]:
                 vel_items.setdefault(rkey(keys[k]), keys[k])
         vel = dict(ex.map(job_velocity, list(vel_items.items()), chunksize=8))
         feats = dict(ex.map(job_features, [(kid, [defs[kid][k] for k in (36, 38, 39, 42)]) for kid in defs], chunksize=4))
@@ -852,11 +873,15 @@ def main():
     mono_s = sum(all(b >= a * 0.93 for a, b in zip(m['sharp'], m['sharp'][1:])) for m in vel.values())
     jumps = max(max(abs(b - a) for a, b in zip(m['loud'], m['loud'][1:])) for m in vel.values())
     rrc = [m['rrCorr'] for m in vel.values()]
+    cstep = max(max(b / a for a, b in zip(m['centroid'], m['centroid'][1:])) for m in vel.values())
+    bad_c = [h for h, m in vel.items() if not all(b >= a * 0.97 for a, b in zip(m['centroid'], m['centroid'][1:]))]
+    bad_s = [h for h, m in vel.items() if not all(b >= a * 0.93 for a, b in zip(m['sharp'], m['sharp'][1:]))]
     report = dict(kits=len(ids), recipes=len(uniq), sources=len(SRC.list), targets=target, problems=len(problems),
                   problemExamples=list(problems.items())[:12], distinct=dict(minDistance=float(dist[i, j]), pair=[ids[i], ids[j]],
                   medianNearest=float(np.median(dist.min(axis=1))), nearest=near, uniqueKickSnarePairs=len(pairs)),
                   velocity=dict(keys=len(vel), centroidMonotonic=mono_c, attackMonotonic=mono_s, maxLoudnessStepDb=jumps,
-                                rrCorrMedian=float(np.median(rrc)), rrCorrMax=float(max(rrc))),
+                                maxCentroidStepRatio=cstep, rrCorrMedian=float(np.median(rrc)), rrCorrMax=float(max(rrc)),
+                                centroidFails=[(h, vel[h]['centroid']) for h in bad_c[:8]], attackFails=[(h, vel[h]['sharp']) for h in bad_s[:8]]),
                   perCategory={c: sum(1 for k in kits if k[2] == c) for c in CATEGORIES},
                   edmKits=sum(1 for k in kits if CATEGORIES[k[2]][0] or k[3] == 'edm'))
     os.makedirs(os.path.dirname(REPORT), exist_ok=True)

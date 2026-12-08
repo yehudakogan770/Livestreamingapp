@@ -13,7 +13,8 @@ export function sampleIds(voices: readonly string[]): string[] {
   const out = new Set<string>();
   for (const v of voices) {
     const d = soundDef(v) ?? soundDef(FALLBACK_SOUND);
-    if (d) out.add(d.id);
+    // A synth preset needs only its recorded layers (often none).
+    if (d) for (const id of d.samples) out.add(id);
   }
   return [...out];
 }

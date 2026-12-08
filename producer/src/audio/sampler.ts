@@ -149,7 +149,7 @@ async function fetchOk(url: string): Promise<Response> {
  * The sound packs: the General MIDI bank, and others made in the same format
  * (the EDM pack, the Pro pack, the Variations pack) when they are there. Their sounds are merged into one manifest.
  */
-const PACKS = ['manifest.json', 'edm-manifest.json', 'pro-manifest.json', 'var-manifest.json'];
+const PACKS = ['manifest.json', 'edm-manifest.json', 'pro-manifest.json', 'var-manifest.json', 'edm-kits-manifest.json'];
 
 /** A pack's manifest: from the network when there is one (a newer pack), else the copy kept last time. */
 async function loadPack(base: string, name: string, store: CacheStorage | null): Promise<{ m: Manifest; fresh: boolean } | null> {
@@ -172,7 +172,11 @@ async function loadManifest(base: string): Promise<Manifest> {
   const packs = (await Promise.all(PACKS.map((n) => loadPack(base, n, store)))).filter((p) => p !== null);
   const main = packs[0]?.m;
   if (!main) throw new Error('The sounds could not be loaded.');
-  const sounds = packs.flatMap(({ m }) => m.sounds.map((snd) => ({ ...snd, pack: m.version })));
+  // A later pack's version of a sound replaces an earlier one (the EDM kits pack has new drums for the
+  // EDM, Trap and Standard kits); the list keeps the first one's place.
+  const byId = new Map<string, ManifestSound>();
+  for (const { m } of packs) for (const snd of m.sounds) byId.set(snd.id, { ...snd, pack: m.version });
+  const sounds = [...byId.values()];
   if (store && packs.every((p) => p.fresh)) void dropOldCaches(store, new Set(packs.map((p) => p.m.version)));
   return { ...main, sounds };
 }

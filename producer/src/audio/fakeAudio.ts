@@ -124,6 +124,11 @@ export class FakeOscillator extends FakeSource {
   }
 }
 
+/** A constant source (the synth's envelopes and modulation offsets). */
+export class FakeConstantSource extends FakeSource {
+  readonly offset = new FakeParam(this.ctx, 1);
+}
+
 export class FakeBuffer {
   private readonly data: Float32Array[];
   constructor(
@@ -230,6 +235,17 @@ export class FakeContext {
   }
   createBufferSource() {
     return new FakeBufferSource(this);
+  }
+  createConstantSource() {
+    return new FakeConstantSource(this);
+  }
+  createChannelMerger(inputs = 6) {
+    if (inputs < 1 || inputs > 32) throw new Error('IndexSizeError: channel merger inputs');
+    return new FakeNode(this);
+  }
+  createChannelSplitter(outputs = 6) {
+    if (outputs < 1 || outputs > 32) throw new Error('IndexSizeError: channel splitter outputs');
+    return new FakeNode(this);
   }
   createBiquadFilter() {
     return new FakeBiquad(this);

@@ -1,13 +1,18 @@
 // Lumora Producer's sound bank: recorded instruments and drum kits (sampled.ts,
-// played by sampler.ts), and the sounds imported on this device (userBank.ts:
+// played by sampler.ts), the EDM drum kits (kits/edmKits.ts), Lumora Synth's
+// presets (synth/presets.ts, played by synth/play.ts), and the sounds imported on this device (userBank.ts:
 // listed after the built-in ones, kept up to date as they change). Sounds of earlier versions (made by synthesis) are no
 // longer offered; a style saved with one plays the sampled sound that takes
 // its place (migrateVoice).
 
 import { DRUM_NOTE_NAMES } from './drums';
+import { EDM_KITS } from './kits/edmKits';
 import { keyboardVoiceFallback } from './keyboardVoice';
 import { RETIRED, SAMPLED, type SampledSound, type SoundFx } from './sampled';
+import type { SynthFx } from './synth/patch';
 import { playSample } from './sampler';
+import { playSynth, type LayerPlayer } from './synth/play';
+import { SYNTH_PRESETS, type SynthPreset } from './synth/presets';
 import type { SoundInfo } from './types';
 import { isUserSoundId, onUserSoundsChange, userSoundFallback, userSoundInfos, type UserSoundInfo } from './userBank';
 import type { Voice } from './voice';
@@ -18,7 +23,9 @@ export interface SoundDef extends SoundInfo {
   level: number;
   /** Seconds a note takes to fade after the key is let go. */
   release: number;
-  fx?: SoundFx;
+  fx?: SoundFx | SynthFx;
+  /** The sample sets the sound plays (loaded before it sounds): itself for a recorded sound, its layers for a synth preset (often none). */
+  samples: string[];
   /** Add the nodes of one note to `v` (`vel` 0–1). Returns false when this key plays nothing (or the samples aren't in yet). */
   build(v: Voice, pitch: number, vel: number): boolean;
 }
@@ -26,12 +33,25 @@ export interface SoundDef extends SoundInfo {
 function def(s: SampledSound | UserSoundInfo): SoundDef {
   const { id, name, category, drums, match, tags, release, level } = s;
   const fx = 'fx' in s ? s.fx : undefined;
-  return { id, name, category, drums, match, tags, release, level, ...(fx ? { fx } : {}), build: (v, pitch, vel) => playSample(v, id, pitch, vel, release) };
+  return { id, name, category, drums, match, tags, release, level, ...(fx ? { fx } : {}), samples: [id], build: (v, pitch, vel) => playSample(v, id, pitch, vel, release) };
+}
+
+/** A synth preset's recorded layer: the sampler's note into the synth's voice. */
+const layer: LayerPlayer = (h, sound, pitch, vel) => {
+  const d = BY_ID.get(sound);
+  return d ? playSample(h as Voice, sound, pitch, vel, d.release) : false;
+};
+
+function synthDef(p: SynthPreset): SoundDef {
+  const { id, name, category, drums, match, tags, release, level, fx, samples, patch } = p;
+  return { id, name, category, drums, match, tags, release, level, ...(fx ? { fx } : {}), samples, build: (v, pitch, vel) => playSynth(v, id, patch, pitch, vel, layer) };
 }
 
 const info = ({ id, name, category, drums, match, tags }: SoundDef): SoundInfo => ({ id, name, category, drums, match, tags });
 
-const DEFS: SoundDef[] = SAMPLED.map(def);
+// Recorded sounds first (a style's keyboard voice is matched to the first sound with its program), then
+// the EDM kits and the synth presets.
+const DEFS: SoundDef[] = [...SAMPLED.map(def), ...EDM_KITS.map(def), ...SYNTH_PRESETS.map(synthDef)];
 const BUILT_IN: SoundInfo[] = DEFS.map(info);
 const BY_ID = new Map(DEFS.map((d) => [d.id, d]));
 

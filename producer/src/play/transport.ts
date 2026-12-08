@@ -14,6 +14,7 @@ import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
 import { PPQ, barTicks, newId, noteVelocity, sectionTicks, soundAt, tickSeconds, trackVoices } from '../model';
 import type { NoteHandle, SoundEngine, TrackMix } from '../audio/types';
 import { createEngine } from '../audio/engine';
+import { setSynthTempo } from '../audio/synth/patch';
 import { midiOut } from './midiOut';
 import { keyTone } from '../audio/drumParams';
 import { failedVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
@@ -198,6 +199,8 @@ export class Transport {
     if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
     const old = this.sectionTickSec;
     this.sectionTickSec = tickSeconds(style.tempo);
+    // Synth presets' tempo delays and synced LFOs follow the style.
+    setSynthTempo(style.tempo);
     if (this.mode === 'section' && this.state !== 'stopped' && this.ctx && old && old !== this.sectionTickSec) {
       // A new tempo while sections play (Tap Tempo, the tempo box): keep the
       // place being heard now and go on from there at the new tempo.

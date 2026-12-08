@@ -7,12 +7,14 @@
 // silent. Call preload() when a style opens and await ready() before playing
 // or rendering.
 
-import { FALLBACK_SOUND, SOUNDS, soundDef } from './bank';
+import { FALLBACK_SOUND, SOUNDS, soundDef, type SoundDef } from './bank';
 import { EXCLUSIVE } from './drums';
 import { shapeHit, type KeyTone } from './drumTone';
 import { keyboardVoiceInfo } from './keyboardVoice';
 import type { SoundFx } from './sampled';
 import { requestSound, sampleState } from './sampler';
+import { synthFxInput } from './synth/fx';
+import type { SynthFx } from './synth/patch';
 import type { NoteHandle, SoundEngine, SoundInfo, TrackMix } from './types';
 import { Voice, clamp, impulseBuffer } from './voice';
 
@@ -61,7 +63,7 @@ interface Strip {
   pan: StereoPannerNode | null;
   send: GainNode;
   /** The built-in effects used on this track so far (made on first use). */
-  fx: Map<SoundFx, AudioNode>;
+  fx: Map<SoundFx | SynthFx, AudioNode>;
 }
 
 interface Live {
@@ -103,6 +105,11 @@ export interface EngineOptions {
   origin?: number;
 }
 
+/** True when every sample set `d` plays is loaded (a synth preset without recorded layers always is). */
+function soundReady(d: SoundDef): boolean {
+  return d.samples.every((id) => sampleState(id) === 'ready');
+}
+
 /**
  * How long a note of `soundId` on key `pitch` rings by itself, from its
  * start (seconds): a drum hit, or a sound that dies away even with the key
@@ -111,7 +118,7 @@ export interface EngineOptions {
  */
 export function noteRing(ctx: BaseAudioContext, soundId: string, pitch: number, velocity: number): number | undefined {
   const d = soundDef(soundId) ?? soundDef(FALLBACK);
-  if (!d || sampleState(d.id) !== 'ready') return undefined;
+  if (!d || !soundReady(d)) return undefined;
   const voice = new Voice(ctx, ctx.createGain(), 0);
   try {
     if (!d.build(voice, Math.round(clamp(pitch, 0, 127)), clamp(velocity / 127, 0, 1))) return 0;
@@ -221,9 +228,15 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
    * A built-in effect in front of a track's channel: a stereo chorus (electric
    * pianos) or a short room (drum kits), mixed with the dry sound.
    */
-  function fxInput(s: Strip, fx: SoundFx): AudioNode {
+  function fxInput(s: Strip, fx: SoundFx | SynthFx): AudioNode {
     const made = s.fx.get(fx);
     if (made) return made;
+    // A synth preset's tempo delay, hall, chorus with hall or delay with hall (synth/fx.ts).
+    const synth = synthFxInput(ctx, fx, s.input, lfo);
+    if (synth) {
+      s.fx.set(fx, synth);
+      return synth;
+    }
     const input = ctx.createGain();
     input.connect(s.input);
     if (fx === 'chorus') {
@@ -293,9 +306,9 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
   function start(track: string, soundId: string, pitch: number, velocity: number, when: number, duration?: number, tone?: KeyTone): NoteHandle {
     const d = soundDef(soundId) ?? soundDef(FALLBACK);
     if (!d) return SILENT;
-    if (sampleState(d.id) !== 'ready') {
+    if (!soundReady(d)) {
       // First use: load it (the note is lost; preload() and ready() avoid that).
-      void requestSound(d.id, ctx);
+      for (const id of d.samples) void requestSound(id, ctx);
       return SILENT;
     }
     const t = Math.max(Number.isFinite(when) ? when : 0, ctx.currentTime);
@@ -410,18 +423,10 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       for (const l of live) fade(l, now, SILENCE_FADE);
     },
     preload(ids) {
-      for (const id of ids) {
-        const d = soundDef(id);
-        if (d) void requestSound(d.id, ctx);
-      }
+      for (const id of ids) for (const s of soundDef(id)?.samples ?? []) void requestSound(s, ctx);
     },
     async ready(ids) {
-      await Promise.all(
-        ids.map((id) => {
-          const d = soundDef(id);
-          return d ? requestSound(d.id, ctx) : undefined;
-        }),
-      );
+      await Promise.all(ids.flatMap((id) => (soundDef(id)?.samples ?? []).map((s) => requestSound(s, ctx))));
     },
     voiceCount(at?: number) {
       const t = at ?? ctx.currentTime;

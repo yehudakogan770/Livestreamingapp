@@ -4,6 +4,7 @@
 // little silence in front as some MP3 decoders leave.
 
 import { FakeBuffer } from './fakeAudio';
+import { EDM_KITS } from './kits/edmKits';
 import { SAMPLED } from './sampled';
 import type { Manifest, ManifestLayer, ManifestSound, SampleSource } from './sampler';
 
@@ -24,7 +25,7 @@ function layers(path: string, sustain: boolean, seconds: number): ManifestLayer[
 }
 
 export function fakeManifest(): Manifest {
-  const sounds: ManifestSound[] = SAMPLED.map((s) => {
+  const sounds: ManifestSound[] = [...SAMPLED, ...EDM_KITS].map((s) => {
     if (s.drums) {
       const zones = [];
       for (let k = 27; k <= 87; k++) if (k !== 30) zones.push({ root: k, lo: k, hi: k, layers: layers(`${s.id}/${k}`, false, k === 49 ? 3 : 0.5) });

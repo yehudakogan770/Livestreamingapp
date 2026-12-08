@@ -71,7 +71,7 @@ describe('engine', () => {
       const ctx = new FakeContext(panner ? 48000 : 44100, panner);
       const e = engineOn(ctx);
       let t = 0.1;
-      for (const s of SOUNDS) {
+      for (const s of SOUNDS.filter((x) => !x.id.startsWith('y-'))) {
         const pitches = s.drums ? Object.keys(DRUM_NOTE_NAMES).map(Number).filter((k) => k >= 27 && k <= 87 && k !== 30) : [21, 36, 48, 60, 72, 84, 96, 108];
         for (const p of pitches) {
           for (const vel of [1, 64, 127]) {
@@ -85,6 +85,32 @@ describe('engine', () => {
         }
         ctx.runUntil(t + 30);
         t += 31;
+      }
+    }
+  });
+
+  it('plays synth presets (every 4th) across the keyboard, with and without a stereo panner, and frees their voices', () => {
+    const presets = SOUNDS.filter((s) => s.id.startsWith('y-')).filter((_, i) => i % 4 === 0);
+    expect(presets.length).toBeGreaterThan(500);
+    for (const panner of [true, false]) {
+      const ctx = new FakeContext(panner ? 48000 : 44100, panner);
+      const e = engineOn(ctx);
+      let t = 0.1;
+      for (const s of presets) {
+        for (const p of [24, 48, 60, 72, 96]) {
+          const from = ctx.created.length;
+          const h = e.noteOn('t1', s.id, p, 100, t);
+          h.stop(t + 0.3);
+          e.play('t2', s.id, p, 40, t + 0.01, 0.2);
+          const made = ctx.created.slice(from).filter((n) => n instanceof FakeSource);
+          expect(made.length, `${s.id} ${p}`).toBeGreaterThan(1);
+          t += 0.001;
+        }
+        ctx.runUntil(t + 30);
+        t += 31;
+        // Every source of the notes is stopped once they are over (only the channel effects' slow LFOs run on).
+        const running = ctx.sources().filter((x) => x.startTime !== null && x.stopTime === null && !(x instanceof FakeOscillator && x.frequency.value < 5));
+        expect(running.length, s.id).toBe(0);
       }
     }
   });

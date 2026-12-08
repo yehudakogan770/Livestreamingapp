@@ -6,31 +6,14 @@
 // sound on every one of these keys (make-recipe-kits.py checks it).
 
 import { DRUM_NOTE_NAMES, drumCategory, type DrumCategory } from '../drums';
+import { YAMAHA_LOW_NAMES, YAMAHA_OWN_NAMES } from './yamahaNames';
 
 /** The keys of a recipe kit, lowest first. */
 export const YAMAHA_KEYS: readonly number[] = [...Array.from({ length: 79 }, (_, i) => 13 + i), 93, 94, 95, 96, 97, 98, 99, 100];
 
-/** Names of the keys where the recipe kits differ from the app's general drum map. */
-const OWN_NAMES: Record<number, string> = {
-  13: 'Surdo mute',
-  14: 'Surdo open',
-  15: 'Hi Q',
-  16: 'Whip slap',
-  17: 'Snare soft',
-  18: 'Open rim shot',
-  19: 'Castanet',
-  20: 'Brush tap',
-  21: 'Brush swirl',
-  22: 'Brush slap',
-  23: 'Brush tap swirl',
-  24: 'Kick soft',
-  84: 'Bell tree',
-  91: 'Applause',
-};
-
 /** The name of key `pitch` of a recipe kit. */
 export function yamahaKeyName(pitch: number): string {
-  return OWN_NAMES[pitch] ?? DRUM_NOTE_NAMES[pitch] ?? `Key ${pitch}`;
+  return YAMAHA_OWN_NAMES[pitch] ?? YAMAHA_LOW_NAMES[pitch] ?? DRUM_NOTE_NAMES[pitch] ?? `Key ${pitch}`;
 }
 
 /** Alternate groups: keys of a group cut each other off on the same part. */

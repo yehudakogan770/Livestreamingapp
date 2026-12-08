@@ -4,6 +4,8 @@
 // keyboard export and the checks); recipeDsp.test.ts compares the two.
 
 export const SR = 44100;
+const RR_SEMIS = [0, 0.07, -0.06];
+const RR_DB = [0, -0.3, 0.2];
 const ROOM_MS = [7.1, 11.3, 17.9, 23.7, 31.1, 41.3, 53.9, 67.1, 83.3, 101.9];
 
 /** One layer of a recipe: [source index, gain dB, semitones, delay ms, velocity sensitivity]. */
@@ -17,6 +19,8 @@ export interface Recipe {
   lp?: number;
   lv?: number;
   eq?: [number, number, number];
+  hs?: [number, number];
+  vc?: number;
   dr?: number;
   dv?: number;
   tr?: number;
@@ -54,7 +58,7 @@ export function trimStart(x: Float32Array): Float32Array {
 
 const db = (g: number) => Math.pow(10, g / 20);
 
-function biquad(kind: 'lp' | 'hp' | 'peak', f: number, q: number, gainDb = 0): [number, number, number, number, number] {
+function biquad(kind: 'lp' | 'hp' | 'hs' | 'peak', f: number, q: number, gainDb = 0): [number, number, number, number, number] {
   const w = (2 * Math.PI * f) / SR;
   const cw = Math.cos(w);
   const al = Math.sin(w) / (2 * q);
@@ -66,6 +70,11 @@ function biquad(kind: 'lp' | 'hp' | 'peak', f: number, q: number, gainDb = 0): [
   } else if (kind === 'hp') {
     b = [(1 + cw) / 2, -(1 + cw), (1 + cw) / 2];
     a = [1 + al, -2 * cw, 1 - al];
+  } else if (kind === 'hs') {
+    const A = Math.pow(10, gainDb / 40);
+    const sa = 2 * Math.sqrt(A) * ((Math.sin(w) / 2) * Math.SQRT2);
+    b = [A * (A + 1 + (A - 1) * cw + sa), -2 * A * (A - 1 + (A + 1) * cw), A * (A + 1 + (A - 1) * cw - sa)];
+    a = [A + 1 - (A - 1) * cw + sa, 2 * (A - 1 - (A + 1) * cw), A + 1 - (A - 1) * cw - sa];
   } else {
     const A = Math.pow(10, gainDb / 40);
     b = [1 + al * A, -2 * cw, 1 - al * A];
@@ -141,6 +150,8 @@ export function recipeFiles(r: Recipe, sources: PoolSource[], v: number, rr: num
  */
 export function renderRecipe(r: Recipe, v: number, rr: number, sources: PoolSource[], load: (file: string) => Float32Array | undefined): Float32Array {
   v = Math.min(1, Math.max(0, v));
+  // Round robins of a single recording differ a little too (as a drummer's hits do): pitch and level.
+  const hum = RR_SEMIS[rr % 3]!;
   const parts: { d: number; y: Float32Array; rate: number; k: number; len: number }[] = [];
   for (const [s, gain, semis, delay, vs] of r.l) {
     const src = sources[s];
@@ -149,7 +160,7 @@ export function renderRecipe(r: Recipe, v: number, rr: number, sources: PoolSour
       const lay = src.layers[li]!;
       const x = load(lay.f[rr % lay.f.length]!);
       if (!x || x.length === 0) continue;
-      const rate = Math.pow(2, (semis + (lay.p ?? 0) + (r.pv ?? 0) * (v - 0.75)) / 12);
+      const rate = Math.pow(2, (semis + (lay.p ?? 0) + (r.pv ?? 0) * (v - 0.75) + hum) / 12);
       const len = rate === 1 ? x.length : Math.floor((x.length - 1) / rate) + 1;
       parts.push({ d: Math.round((delay * SR) / 1000), y: x, rate, k: db(gain) * w * Math.pow(Math.max(v, 0.05), vs), len });
     }
@@ -180,6 +191,7 @@ export function renderRecipe(r: Recipe, v: number, rr: number, sources: PoolSour
   }
   if ((r.hp ?? 0) > 0) filter(y, biquad('hp', r.hp!, Math.SQRT1_2));
   if ((r.lp ?? 0) > 0) filter(y, biquad('lp', Math.min(r.lp! * Math.pow(2, -(r.lv ?? 0) * (1 - v)), SR * 0.45), Math.SQRT1_2));
+  if (r.hs) filter(y, biquad('hs', r.hs[0], Math.SQRT1_2, r.hs[1] * (v - 0.6)));
   if (r.eq) filter(y, biquad('peak', r.eq[0], r.eq[2], r.eq[1]));
   const k = (r.dr ?? 0) + (r.dv ?? 0) * v;
   if (k > 0.001) for (let i = 0; i < n; i++) y[i] = Math.tanh(k * y[i]!) / k;
@@ -226,7 +238,7 @@ export function renderRecipe(r: Recipe, v: number, rr: number, sources: PoolSour
   const fade = Math.min(n, Math.round(0.003 * SR));
   for (let i = 0; i < fade; i++) y[n - fade + i]! *= 0.5 + 0.5 * Math.cos((Math.PI * (i + 1)) / fade);
   const out = new Float32Array(n);
-  const gain = db(r.g ?? 0);
+  const gain = db((r.g ?? 0) + (r.vc ?? 0) * (1 - v) + RR_DB[rr % 3]!);
   for (let i = 0; i < n; i++) out[i] = y[i]! * gain;
   return out;
 }

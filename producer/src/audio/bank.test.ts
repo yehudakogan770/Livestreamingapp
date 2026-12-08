@@ -44,10 +44,16 @@ describe('sound bank', () => {
     for (const p of [0, 8, 16, 24, 25, 32, 40, 48]) expect(kits).toContain(p);
   });
 
-  it('only offers recorded sounds, kinds in a fixed order', () => {
-    for (const s of SOUNDS) expect(s.id.startsWith('s-'), s.id).toBe(true);
-    const order = [...new Set(SOUNDS.map((s) => s.category))];
+  it('offers recorded sounds (kinds in a fixed order), then the synth presets', () => {
+    const recorded = SOUNDS.filter((s) => s.id.startsWith('s-'));
+    const synth = SOUNDS.filter((s) => s.id.startsWith('y-'));
+    expect(recorded.length + synth.length).toBe(SOUNDS.length);
+    expect(SOUNDS.slice(0, recorded.length)).toEqual(recorded);
+    const order = [...new Set(recorded.map((s) => s.category))];
     expect(order).toEqual(CATEGORIES);
+    // A synth preset needs only its recorded layers; a recorded sound itself.
+    for (const s of synth) expect(soundDef(s.id)!.samples.every((x) => x.startsWith('s-'))).toBe(true);
+    for (const s of recorded) expect(soundDef(s.id)!.samples).toEqual([s.id]);
   });
 
   it('has the sounds the owner asked for', () => {

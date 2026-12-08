@@ -170,8 +170,8 @@ export class Voice {
 
   constructor(
     readonly ctx: BaseAudioContext,
-    /** Where the voice's sound goes (the engine's gain for this note). */
-    readonly out: AudioNode,
+    /** Where the voice's sound goes (the engine's gain for this note; a synth swaps it for a moment to add a recorded layer). */
+    public out: AudioNode,
     /** When the note starts. */
     readonly t: number,
     /** The note's length when it is known (scheduled playback). */
@@ -181,6 +181,23 @@ export class Voice {
   private keep<T extends AudioNode>(n: T): T {
     this.nodes.push(n);
     return n;
+  }
+
+  /** Keep a node made elsewhere (the synth, synth/play.ts), to disconnect with the voice. */
+  node<T extends AudioNode>(n: T): T {
+    return this.keep(n);
+  }
+
+  /** Keep a source made elsewhere that has been started, to stop and clean up with the voice. */
+  track<T extends Source>(s: T): T {
+    return this.source(s);
+  }
+
+  /** An ADSR on any parameter (from `base` up to `peak`, down to `sustain`), released with the voice. */
+  envelope(param: AudioParam, base: number, peak: number, sustain: number, env: Adsr): Env {
+    const e = new Env(param, this.t, base, peak, sustain, env.a, env.d, env.r);
+    this.envs.push(e);
+    return e;
   }
 
   /** Keep a source that has been started, to stop and clean up with the voice. */

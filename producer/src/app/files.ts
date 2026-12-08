@@ -8,6 +8,7 @@ import type { SoundEngine } from '../audio/types';
 import { isUserSoundId } from '../audio/userBank';
 import { SOUNDS, soundDef } from '../audio/bank';
 import { createEngine, noteRing } from '../audio/engine';
+import { setSynthTempo } from '../audio/synth/patch';
 import { keyTone, toneRing } from '../audio/drumParams';
 import { parseKeyboardVoice } from '../audio/keyboardVoice';
 import { styleToSty, readSty } from '../formats/sty';
@@ -368,6 +369,8 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
   const { onProgress, signal } = opts;
   const rate = RENDER_RATE;
   const tickSec = tickSeconds(style.tempo);
+  // Synth presets' tempo delays and synced LFOs at the style's tempo.
+  setSynthTempo(style.tempo);
   // Every sound (the drum keys' own sounds too) is loaded first: a sound not in yet plays nothing.
   onProgress?.({ phase: 'loading', done: 0 });
   const seconds = LEAD + length * tickSec + TAIL;

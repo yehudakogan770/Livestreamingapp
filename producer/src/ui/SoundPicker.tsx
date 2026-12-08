@@ -13,6 +13,7 @@ import { Dialog } from './Dialog';
 import { KeyboardVoicesDialog } from './KeyboardVoices';
 import * as I from './icons';
 import { useCompactParts } from './layout';
+import { DEFAULT_FILTER, VoiceFilters, filterVoices, type VoiceFilter } from './VoiceFilters';
 
 // Kept in step with SOUNDS, which grows and shrinks as sounds are imported.
 const BY_ID = new Map(SOUNDS.map((s) => [s.id, s]));
@@ -205,6 +206,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   const [favorites, setFavorites] = useState<string[]>(loadFavorites);
   const [tab, setTab] = useState<VoiceTab>(current ? voiceTab(current) : drums ? 'Perc & Drum' : 'Piano');
   const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<VoiceFilter>(DEFAULT_FILTER);
   const [onKeyboard, setOnKeyboard] = useState(false);
   // A phone, or any screen held on its side: pages of voices, turned with ◄ ►.
   const paged = useCompactParts();
@@ -213,10 +215,15 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   const per = cols * rows;
 
   const words = q.trim().toLowerCase();
-  const shown = useMemo(
-    () => (words ? SOUNDS.filter((s) => `${s.name} ${s.tags.join(' ')} ${s.category}`.toLowerCase().includes(words)) : voicesOf(tab, favorites)),
+  const tabList = useMemo(
+    () => voicesOf(tab, favorites),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [words, tab, favorites, version],
+    [tab, favorites, version],
+  );
+  const shown = useMemo(
+    () => (words ? SOUNDS.filter((s) => `${s.name} ${s.tags.join(' ')} ${s.category}`.toLowerCase().includes(words)) : tab === 'Favorites' ? tabList : filterVoices(tabList, filter)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [words, tab, tabList, filter, version],
   );
   const pages = paged ? Math.max(1, Math.ceil(shown.length / per)) : 1;
   const [page, setPage] = useState(0);
@@ -225,7 +232,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
     const at = shown.findIndex((s) => s.id === current?.id);
     setPage(paged && at >= 0 ? Math.floor(at / per) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, words, per, paged]);
+  }, [tab, words, per, paged, filter]);
   const p = Math.min(page, pages - 1);
   const visible = paged ? shown.slice(p * per, p * per + per) : shown;
 
@@ -277,6 +284,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
             onClick={() => {
               setQ('');
               setTab(t);
+              setFilter(DEFAULT_FILTER);
             }}
           >
             {t === 'Favorites' && <I.Star on />}
@@ -284,6 +292,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
           </button>
         ))}
       </div>
+      {!words && tab !== 'Favorites' && <VoiceFilters list={tabList} value={filter} onChange={setFilter} />}
       <div className="voices__tools">
         <button className="btn voices__kbd" title="Voices you bought for your keyboard, played through it over MIDI" onClick={() => setOnKeyboard(true)}>
           On my keyboard
