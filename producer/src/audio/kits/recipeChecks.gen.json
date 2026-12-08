@@ -1,0 +1,22 @@
+{
+ "version": "702e450ac128",
+ "kits": 200,
+ "recipes": 5479,
+ "problems": 0,
+ "minDistance": 0.2876,
+ "closestPair": [
+  "s-kit-tech-house",
+  "s-kit-bass-house"
+ ],
+ "medianNearest": 0.6718,
+ "uniqueKickSnarePairs": 200,
+ "velocityKeys": 5075,
+ "brightnessRises": 5056,
+ "attackKeys": 4976,
+ "attackRises": 4552,
+ "brightnessWithin2pct": 5059,
+ "attackWithin2pct": 4713,
+ "maxBrightnessStep": 3.041,
+ "roundRobinCorrelationMedian": 0.6158,
+ "roundRobinDifferenceMin": 0.0472
+}

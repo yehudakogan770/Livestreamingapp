@@ -13,6 +13,8 @@ A recipe makes one key's sound at a velocity (0-1) and a round robin from up to 
     eq  [Hz, dB, Q] peaking EQ
     dr  drive (tanh), dv: more drive per unit of velocity
     tr  transient shaping (+ sharper attack, - softer), tv: more per unit of velocity (around 0.5)
+    at  attack edge: the band over 2 kHz of the first milliseconds x (1 + at (v - 0.5)): a hard hit's
+        stick edge, a soft hit's rounder start
     a   attack ms (fade in), h: hold s, d: decay s (time constant; 0 = none), dk: decay change per
         unit of velocity (around 0.5), n: length s (cut with a fade)
     cp  compression amount (0-1)
@@ -27,10 +29,17 @@ import math
 
 import numpy as np
 from scipy import signal
+from scipy.ndimage import maximum_filter1d
 
 SR = 44100
-RR_SEMIS = (0.0, 0.07, -0.06)
+RR_SEMIS = (0.0, 0.12, -0.1)
 RR_DB = (0.0, -0.3, 0.2)
+RR_TILT = (0.0, -1.5, 1.2)
+# Samples of the peak hold of the envelope followers: 12 ms, longer than half a period of a 50 Hz kick.
+HOLD = 2 * round(0.006 * SR) + 1
+# The attack edge: the band over EDGE_HZ, in the first few milliseconds (time constant EDGE_S).
+EDGE_HZ = 2000.0
+EDGE_S = 0.005
 ROOM_MS = (7.1, 11.3, 17.9, 23.7, 31.1, 41.3, 53.9, 67.1, 83.3, 101.9)
 
 
@@ -77,6 +86,11 @@ def biquad(kind, f, q, gain_db=0.0):
     return np.array(b) / a[0], np.array(a) / a[0]
 
 
+def peak_hold(x):
+    """The peak of |x| over the last HOLD samples (so the followers ride the level, not each wave)."""
+    return maximum_filter1d(np.abs(x), size=HOLD, origin=(HOLD - 1) // 2, mode='constant', cval=0.0)
+
+
 def one_pole(x, tau):
     c = 1 - math.exp(-1 / (tau * SR))
     return signal.lfilter([c], [1, -(1 - c)], x)
@@ -107,7 +121,8 @@ def render(r, v, rr, sources, load):
     """The sound of recipe `r` at velocity v (0-1), round robin rr, as float64 at 44.1 kHz. `sources` is
     the kit file's source list, `load(file)` gives a file's samples (already trimmed with trim_start)."""
     v = min(1.0, max(0.0, float(v)))
-    # Round robins of a single recording differ a little too (as a drummer's hits do): pitch and level.
+    # Round robins of a single recording differ a little too (as a drummer's hits do): pitch, level and
+    # brightness (RR_TILT, dB on the velocity shelf).
     hum = RR_SEMIS[rr % 3]
     parts = []
     for s, gain, semis, delay, vs in r['l']:
@@ -137,7 +152,7 @@ def render(r, v, rr, sources, load):
         y = signal.lfilter(*biquad('lp', fc, 0.7071), y)
     if r.get('hs'):
         f, k = r['hs']
-        y = signal.lfilter(*biquad('hs', f, 0.7071, k * (v - 0.6)), y)
+        y = signal.lfilter(*biquad('hs', f, 0.7071, k * (v - 0.6) + RR_TILT[rr % 3]), y)
     if r.get('eq'):
         f, g, q = r['eq']
         y = signal.lfilter(*biquad('peak', f, q, g), y)
@@ -146,10 +161,15 @@ def render(r, v, rr, sources, load):
         y = np.tanh(k * y) / k
     a = r.get('tr', 0) + r.get('tv', 0) * (v - 0.5)
     if abs(a) > 0.001:
-        ay = np.abs(y)
-        fast = one_pole(ay, 0.0005)
-        slow = one_pole(ay, 0.015)
+        held = peak_hold(y)
+        fast = one_pole(held, 0.0005)
+        slow = one_pole(held, 0.015)
         y = y * np.clip((fast + 1e-5) / (slow + 1e-5), 0.25, 4.0) ** a
+    if r.get('at', 0):
+        ka = max(-0.9, r['at'] * (v - 0.5))
+        c = 1 - math.exp(-2 * math.pi * EDGE_HZ / SR)
+        lp = signal.lfilter([c], [1, -(1 - c)], y)
+        y = y + ka * (y - lp) * np.exp(-np.arange(n) / (EDGE_S * SR))
     t = np.arange(n) / SR
     env = np.ones(n)
     if r.get('a', 0) > 0:
@@ -159,7 +179,7 @@ def render(r, v, rr, sources, load):
         env = env * np.exp(-np.maximum(t - r.get('h', 0), 0) / d)
     y = y * env
     if r.get('cp', 0) > 0:
-        e = one_pole(np.abs(y), 0.005)
+        e = one_pole(peak_hold(y), 0.005)
         thr = 0.3 * float(np.max(e)) + 1e-12
         y = y * np.where(e > thr, (np.maximum(e, thr) / thr) ** (-r['cp'] * 0.6), 1.0)
     if rm > 0:

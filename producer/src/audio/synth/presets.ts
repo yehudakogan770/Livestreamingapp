@@ -49,6 +49,11 @@ const LEVEL: Partial<Record<SoundCategory, number>> = {
   Vocal: 1.2,
 };
 
+/** The bank level of a synth sound of `category` (a Sound Designer sound too). */
+export function presetLevel(category: SoundCategory): number {
+  return LEVEL[category] ?? 1.4;
+}
+
 export function slug(name: string): string {
   return name
     .toLowerCase()

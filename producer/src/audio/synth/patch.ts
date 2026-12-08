@@ -13,6 +13,7 @@
 // filter, amp, pan; free-running in Hz or synced to the tempo) and glide.
 
 import type { Adsr } from '../voice';
+import type { Warp } from './wavetables';
 
 /** The oscillators' wave shapes: band-limited (no aliasing), see waves.ts. */
 export const WAVES = [
@@ -74,9 +75,21 @@ export interface Osc {
   fm?: FmMod;
   /** Pulse width modulation (saw oscillators only). */
   pwm?: Pwm;
+  /** Sound Designer: play a wavetable (wavetables.ts) instead of `wave`. */
+  table?: string;
+  /** Position in the wavetable, 0-1. */
+  pos?: number;
+  /** How the wave is bent before it plays (wavetables.ts WARPS). */
+  warp?: Warp;
+  /** Warp amount 0-1 (for FM: the modulation index, 0-1 of 8). */
+  warpAmt?: number;
+  /** Unison blend 0-1: the level of the outer voices against the middle one (unset: all equal). */
+  blend?: number;
+  /** The oscillator's place in the stereo field, -1 (left) to 1. */
+  pan?: number;
 }
 
-export type FilterType = 'lp' | 'hp' | 'bp' | 'off';
+export type FilterType = 'lp' | 'hp' | 'bp' | 'notch' | 'comb' | 'formant' | 'off';
 
 export interface Filter {
   type: FilterType;
@@ -93,10 +106,13 @@ export interface Filter {
   env: number;
   /** How much velocity opens the filter, in octaves between soft and hard. */
   vel: number;
+  /** The formant filter's vowel, 0 (A) to 1 (U). */
+  vowel?: number;
 }
 
 export type LfoTarget = 'pitch' | 'filter' | 'amp' | 'pan';
-export type LfoShape = 'sine' | 'triangle' | 'square' | 'saw';
+/** The shapes of an LFO: the four classic ones play as the browser's oscillators; the rest are drawn into a buffer. */
+export type LfoShape = 'sine' | 'triangle' | 'square' | 'saw' | 'ramp' | 'custom' | 'random';
 
 export interface Lfo {
   target: LfoTarget;
@@ -109,6 +125,14 @@ export interface Lfo {
   depth: number;
   /** Seconds before the LFO fades in (vibrato that comes in late). */
   delay: number;
+  /** Sound Designer: the drawn shape (custom), values -1..1 spread over one cycle (2-64 points). */
+  points?: number[];
+  /** The drawn shape holds each point (steps) instead of sliding between them. */
+  steps?: boolean;
+  /** Keep running across notes (free) instead of starting with each note. */
+  free?: boolean;
+  /** Only the built-in route is used when unset: 'none' makes it a modulation source only. */
+  route?: 'none';
 }
 
 export interface PitchEnv {
@@ -151,6 +175,70 @@ export interface Patch {
   fx?: SynthFx;
   /** Output gain (set when the library is made, so every preset sits at the bank's level). */
   gain: number;
+
+  // ---- Sound Designer (patch version 2; all optional, so older presets play as before) ----
+  /** Envelope 3 (a free modulation envelope; envelopes 1 and 2 are `amp` and `fenv`). */
+  menv?: Adsr;
+  /** The modulation matrix. */
+  mod?: ModRoute[];
+  /** Macro knobs 1-4 (values 0-1, with names). */
+  macros?: Macro[];
+  /** The editable effects chain (in place of `fx` when set). */
+  chain?: FxUnit[];
+  /** Most notes at once (unset: the engine's limit). */
+  voices?: number;
+  /** Mono only: a note played while another is held glides into it without starting the envelopes again. */
+  legato?: boolean;
+  /** Volume after the amp, 0-1 (a modulation target; unset: 1). */
+  volume?: number;
+  /** Place in the stereo field, -1 to 1 (unset: center). */
+  pan?: number;
+}
+
+/** Modulation sources: envelopes 1-3 (amp, filter, mod), LFOs 1-3, the player's controls, a random value per note and the four macros. */
+export const MOD_SOURCES = [
+  'env1',
+  'env2',
+  'env3',
+  'lfo1',
+  'lfo2',
+  'lfo3',
+  'velocity',
+  'key',
+  'modwheel',
+  'aftertouch',
+  'bend',
+  'random',
+  'macro1',
+  'macro2',
+  'macro3',
+  'macro4',
+] as const;
+export type ModSource = (typeof MOD_SOURCES)[number];
+
+/** One route of the matrix: `source` moves `target` (a key of MOD_TARGETS, mod.ts) by `amount` (-1..1 of its range). */
+export interface ModRoute {
+  source: ModSource;
+  target: string;
+  amount: number;
+  /** Off for the moment (kept in the list). */
+  off?: boolean;
+}
+
+export interface Macro {
+  name: string;
+  value: number;
+}
+
+/** Units of the effects chain (fxchain.ts). */
+export const FX_KINDS = ['distortion', 'eq', 'filter', 'compressor', 'chorus', 'phaser', 'flanger', 'delay', 'reverb'] as const;
+export type FxUnitKind = (typeof FX_KINDS)[number];
+export interface FxUnit {
+  kind: FxUnitKind;
+  on: boolean;
+  /** Dry/wet 0-1. */
+  mix: number;
+  params: Record<string, number>;
 }
 
 /**
@@ -254,4 +342,24 @@ const DRIFT = [0.31, -0.74, 0.92, -0.18, -0.55, 0.67, -0.95];
 /** Each unison voice's level, so a wider stack keeps about the same loudness. */
 export function unisonLevel(o: Osc): number {
   return o.level / Math.sqrt(o.unison);
+}
+
+/** Where unison voice `i` sits in the detune spread (-1..1, the supersaw curve): its detune is this × detune / 2. */
+export function unisonShape(o: Osc, i: number): number {
+  if (o.unison <= 1) return 0;
+  const x = (i / (o.unison - 1)) * 2 - 1;
+  return Math.sign(x) * (0.55 * Math.abs(x) + 0.45 * Math.pow(Math.abs(x), 2.2));
+}
+
+/** Unison voice `i`'s level with the blend (the middle voice against the outer ones); without a blend, unisonLevel. */
+export function unisonVoiceLevel(o: Osc, i: number): number {
+  if (o.blend === undefined || o.unison <= 1) return unisonLevel(o);
+  const w = (j: number) => {
+    const mid = (o.unison - 1) / 2;
+    const center = Math.abs(j - mid) < 0.75;
+    return center ? Math.min(1, 2 * (1 - o.blend!)) : Math.min(1, 2 * o.blend!);
+  };
+  let sum = 0;
+  for (let j = 0; j < o.unison; j++) sum += w(j) ** 2;
+  return sum > 0 ? (o.level * w(i)) / Math.sqrt(sum) : 0;
 }

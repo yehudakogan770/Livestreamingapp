@@ -12,9 +12,12 @@ import { RETIRED, SAMPLED, type SampledSound, type SoundFx } from './sampled';
 import type { SynthFx } from './synth/patch';
 import { playSample } from './sampler';
 import { playSynth, type LayerPlayer } from './synth/play';
-import { SYNTH_PRESETS, type SynthPreset } from './synth/presets';
+import { SYNTH_PRESETS, presetLevel, synthPreset, type SynthPreset } from './synth/presets';
+import { buildChain, chainFromFx, chainKey, registerChain, tapChain } from './synth/fxchain';
+import { synthFxInput } from './synth/fx';
+import { GROUP_VOICE, isUserPatchId, loadUserPatches, onUserPatchesChange, playablePatch, userPatches, DRAFT_ID, type UserPatch } from './synth/userPatches';
 import type { SoundInfo } from './types';
-import { isUserSoundId, onUserSoundsChange, userSoundFallback, userSoundInfos, type UserSoundInfo } from './userBank';
+import { isUserSoundId, onUserSoundsChange as onImportedChange, userSoundFallback, userSoundInfos, type UserSoundInfo } from './userBank';
 import type { Voice } from './voice';
 
 /** How a sound is played. */
@@ -24,10 +27,22 @@ export interface SoundDef extends SoundInfo {
   /** Seconds a note takes to fade after the key is let go. */
   release: number;
   fx?: SoundFx | SynthFx;
+  /**
+   * A Sound Designer sound's own effects chain (in place of `fx`), asked for
+   * each note: the engine makes one per track for each `key` and sends the
+   * sound into it.
+   */
+  insert?: () => SoundInsert | undefined;
   /** The sample sets the sound plays (loaded before it sounds): itself for a recorded sound, its layers for a synth preset (often none). */
   samples: string[];
   /** Add the nodes of one note to `v` (`vel` 0–1). Returns false when this key plays nothing (or the samples aren't in yet). */
   build(v: Voice, pitch: number, vel: number): boolean;
+}
+
+/** An effects chain in front of a track's channel (see SoundDef.insert). */
+export interface SoundInsert {
+  key: string;
+  make(ctx: BaseAudioContext, out: AudioNode, lfo: (hz: number) => OscillatorNode): AudioNode;
 }
 
 function def(s: SampledSound | UserSoundInfo): SoundDef {
@@ -47,6 +62,57 @@ function synthDef(p: SynthPreset): SoundDef {
   return { id, name, category, drums, match, tags, release, level, ...(fx ? { fx } : {}), samples, build: (v, pitch, vel) => playSynth(v, id, patch, pitch, vel, layer) };
 }
 
+/** A Sound Designer sound (kept, or the one being edited): it plays its patch as it is at each note. */
+function patchDef(u: UserPatch): SoundDef {
+  const { id } = u;
+  const voice = GROUP_VOICE[u.group];
+  const based = u.basedOn ? synthPreset(u.basedOn) : undefined;
+  const current = () => playablePatch(id) ?? u;
+  return {
+    id,
+    name: u.name,
+    category: voice.category,
+    drums: false,
+    match: based && based.group === u.group ? { ...based.match } : { program: voice.program, msb: 0, lsb: 0 },
+    tags: ['my sounds', 'synth', u.group.toLowerCase()],
+    get release() {
+      return current().patch.amp.r;
+    },
+    level: presetLevel(voice.category),
+    get fx() {
+      const p = current().patch;
+      return p.chain ? undefined : p.fx;
+    },
+    get samples() {
+      return [...new Set((current().patch.layers ?? []).map((l) => l.sound))];
+    },
+    insert: () => {
+      const p = current().patch;
+      // The sound being edited always gets one (its meters listen there).
+      if (!p.chain && id !== DRAFT_ID) return undefined;
+      // A preset's one-word effect, until the FX rack is changed: its own delay or hall, or the rack's chorus or room.
+      const legacy = !p.chain && p.fx && p.fx !== 'chorus' && p.fx !== 'room' ? p.fx : undefined;
+      const units = p.chain ?? (legacy ? [] : chainFromFx(p.fx));
+      return {
+        key: `chain:${id}:${legacy ?? ''}:${chainKey(units)}`,
+        make: (ctx, out, lfo) => {
+          const tap = ctx.createGain();
+          tap.connect(out);
+          if (legacy) {
+            tapChain(ctx, id, tap);
+            return synthFxInput(ctx, legacy, tap, lfo) ?? tap;
+          }
+          const c = buildChain(ctx, units, tap, lfo);
+          registerChain(ctx, id, c);
+          tapChain(ctx, id, tap);
+          return c.input;
+        },
+      };
+    },
+    build: (v, pitch, vel) => playSynth(v, id, current().patch, pitch, vel, layer),
+  };
+}
+
 const info = ({ id, name, category, drums, match, tags }: SoundDef): SoundInfo => ({ id, name, category, drums, match, tags });
 
 // Recorded sounds first (a style's keyboard voice is matched to the first sound with its program), then
@@ -63,15 +129,29 @@ const BY_ID = new Map(DEFS.map((d) => [d.id, d]));
 export const SOUNDS: SoundInfo[] = [...BUILT_IN];
 
 function syncUserSounds() {
-  for (const id of [...BY_ID.keys()]) if (isUserSoundId(id)) BY_ID.delete(id);
+  for (const id of [...BY_ID.keys()]) if (isUserSoundId(id) || isUserPatchId(id)) BY_ID.delete(id);
   const user = userSoundInfos().map(def);
-  for (const d of user) BY_ID.set(d.id, d);
-  SOUNDS.splice(BUILT_IN.length, SOUNDS.length, ...user.map(info));
+  const made = userPatches().map(patchDef);
+  for (const d of [...user, ...made]) BY_ID.set(d.id, d);
+  SOUNDS.splice(BUILT_IN.length, SOUNDS.length, ...user.map(info), ...made.map(info));
 }
-onUserSoundsChange(syncUserSounds);
-syncUserSounds();
 
-export { onUserSoundsChange };
+type BankChange = { removed: string[]; changed: string[] };
+const bankListeners = new Set<(change: BankChange) => void>();
+function bankChanged(change: BankChange) {
+  syncUserSounds();
+  for (const f of bankListeners) f(change);
+}
+onImportedChange(bankChanged);
+onUserPatchesChange(() => bankChanged({ removed: [], changed: [] }));
+syncUserSounds();
+void loadUserPatches();
+
+/** Told when sounds of this device change (imported sounds, and sounds made in the Sound Designer). */
+export function onUserSoundsChange(fn: (change: BankChange) => void): () => void {
+  bankListeners.add(fn);
+  return () => bankListeners.delete(fn);
+}
 
 /** The sound a part plays when its sound is unknown. */
 export const FALLBACK_SOUND = 's-grand';
@@ -83,8 +163,11 @@ export const FALLBACK_KIT = 's-kit-standard';
  * (unknown; the engine plays the grand piano). Call it when a style opens.
  */
 export function migrateVoice(id: string): string {
-  return BY_ID.has(id) || isUserSoundId(id) ? id : (RETIRED[id] ?? id);
+  return BY_ID.has(id) || isUserSoundId(id) || isUserPatchId(id) ? id : (RETIRED[id] ?? id);
 }
+
+/** What plays a Sound Designer sound this device doesn't have (yet): a plain saw lead. */
+export const MISSING_PATCH_SOUND = 'y-classic-saw-lead';
 
 /**
  * How sound `id` is played (undefined for an unknown id); sounds of earlier
@@ -96,6 +179,12 @@ export function soundDef(id: string): SoundDef | undefined {
   const m = migrateVoice(id);
   const d = BY_ID.get(m);
   if (d) return d;
+  // The Sound Designer's sound being edited, or a made sound not on this device.
+  if (m === DRAFT_ID) {
+    const u = playablePatch(m);
+    return u ? patchDef(u) : undefined;
+  }
+  if (isUserPatchId(m)) return BY_ID.get(MISSING_PATCH_SOUND) ?? BY_ID.get(FALLBACK_SOUND);
   // An imported sound that isn't on this device (a style from another device): the closest built-in sound.
   if (isUserSoundId(m)) return BY_ID.get(userSoundFallback(m, BUILT_IN) ?? '');
   return BY_ID.get(keyboardVoiceFallback(id) ?? '');

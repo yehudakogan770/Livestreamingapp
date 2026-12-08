@@ -12,15 +12,18 @@ import {
   envAmount,
   filterQ,
   lfoRate,
-  unisonLevel,
+  unisonVoiceLevel,
   unisonVoice,
   type Lfo,
-  type LfoShape,
+  type Osc,
   type Patch,
   type Wave,
 } from './patch';
 import { HARMONICS, noiseSamples, series, unisonPhase } from './waves';
 import { DC_CUT, DC_Q, hasFm } from './play';
+import { lfoShape } from './mod';
+import { tableSeries } from './wavetables';
+import type { Series } from './waves';
 
 /** One note of a recorded sound, as the sampler would play it (for the Brass, Strings and Bass layers). */
 export interface SampleNote {
@@ -71,12 +74,21 @@ const STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 
 const tables = new Map<string, Float32Array>();
 
 function table(wave: Exclude<Wave, 'noise'>, phase: number, f: number, sr: number): Float32Array {
-  const s = series(wave, phase);
+  return tableFor(series(wave, phase), `${wave}@${phase}`, f, sr);
+}
+
+/** A wavetable oscillator's table (its position fixed for the note). */
+function wtTable(o: Osc, phase: number, f: number, sr: number): Float32Array | undefined {
+  const s = tableSeries(o.table!, o.pos ?? 0, o.warp ?? 'none', o.warpAmt ?? 0, phase);
+  return s ? tableFor(s, `t:${o.table}@${o.pos ?? 0}|${o.warp ?? 'none'}:${o.warpAmt ?? 0}|${phase}`, f, sr) : undefined;
+}
+
+function tableFor(s: Series, name: string, f: number, sr: number): Float32Array {
   const most = Math.min(s.imag.length - 1, HARMONICS, Math.max(1, Math.floor(sr / 2 / f)));
   let n = 1;
   for (const x of STEPS) if (x <= most) n = x;
   n = Math.min(n, s.imag.length - 1);
-  const key = `${wave}@${phase}#${n}`;
+  const key = `${name}#${n}`;
   let tb = tables.get(key);
   if (!tb) {
     // One cycle, with one extra point for interpolation.
@@ -118,18 +130,8 @@ function env(base: number, peak: number, sustain: number, e: Adsr, release: numb
 
 // ---- LFOs (the browser's oscillator shapes, starting at the note) -----------------
 
-function lfoValue(shape: LfoShape, phase: number): number {
-  const p = phase - Math.floor(phase);
-  switch (shape) {
-    case 'sine':
-      return Math.sin(2 * Math.PI * p);
-    case 'triangle':
-      return p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
-    case 'square':
-      return p < 0.5 ? 1 : -1;
-    case 'saw':
-      return p < 0.5 ? 2 * p : 2 * p - 2;
-  }
+function lfoValue(l: Lfo, phase: number): number {
+  return lfoShape(l, phase);
 }
 
 function lfoGain(l: Lfo, depth: number, t: number): number {
@@ -151,14 +153,14 @@ class Biquad {
   y1 = [0, 0];
   y2 = [0, 0];
   constructor(
-    readonly type: 'lp' | 'hp' | 'bp',
+    readonly type: 'lp' | 'hp' | 'bp' | 'notch',
     readonly q: number,
     readonly sr: number,
   ) {}
   set(freq: number) {
     const nyq = this.sr / 2;
     // As Web Audio: a low pass at or over Nyquist passes everything (a high pass blocks everything).
-    if (this.type !== 'bp' && freq >= nyq) {
+    if ((this.type === 'lp' || this.type === 'hp') && freq >= nyq) {
       const pass = this.type === 'lp' ? 1 : 0;
       this.b0 = pass;
       this.b1 = this.b2 = this.a1 = this.a2 = 0;
@@ -169,7 +171,15 @@ class Biquad {
     const cw = Math.cos(w0);
     const sw = Math.sin(w0);
     let b0: number, b1: number, b2: number, a0: number, a1: number, a2: number;
-    if (this.type === 'bp') {
+    if (this.type === 'notch') {
+      const alpha = sw / (2 * Math.max(this.q, 1e-4));
+      b0 = 1;
+      b1 = -2 * cw;
+      b2 = 1;
+      a0 = 1 + alpha;
+      a1 = -2 * cw;
+      a2 = 1 - alpha;
+    } else if (this.type === 'bp') {
       const alpha = sw / (2 * Math.max(this.q, 1e-4));
       b0 = alpha;
       b1 = 0;
@@ -245,16 +255,18 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
   const notes = patch.chord && patch.chord.length > 0 ? patch.chord : [0];
   const chordLevel = 1 / Math.sqrt(notes.length);
   for (const o of patch.osc) {
-    if (o.level <= 0 || o.wave === 'noise') continue;
+    if (o.level <= 0 || (o.wave === 'noise' && !o.table)) continue;
     for (const nn of notes) {
       for (let u = 0; u < o.unison; u++) {
         const uv = unisonVoice(o, u);
         const pan = Math.round(uv.pan * 10) / 10;
         if (pan !== 0) stereo = true;
         const [gl, gr] = panGains(pan);
-        const lvl = unisonLevel(o) * chordLevel;
+        const lvl = unisonVoiceLevel(o, u) * chordLevel;
         const f = mtof(pitch + o.semi + nn);
-        const v: OscVoice = { tb: table(o.wave, unisonPhase(o.wave, u), f, sr), f, det: Math.pow(2, (o.cents + uv.cents) / 1200), phase: 0, gl: gl * lvl, gr: gr * lvl };
+        const ph = unisonPhase(o.table ? 'saw' : o.wave, u);
+        const tb = (o.table ? wtTable(o, ph, f, sr) : undefined) ?? table(o.wave === 'noise' ? 'sine' : o.wave, ph, f, sr);
+        const v: OscVoice = { tb, f, det: Math.pow(2, (o.cents + uv.cents) / 1200), phase: 0, gl: gl * lvl, gr: gr * lvl };
         if (o.fm && o.fm.index > 0) {
           const dev = f * o.fm.ratio;
           v.fm = { tb: table('sine', 0, f * o.fm.ratio, sr), ratio: o.fm.ratio, phase: 0, peak: o.fm.index * dev, sus: o.fm.index * o.fm.sustain * dev, tau: Math.max(o.fm.decay, 0.005) / 4 };
@@ -269,7 +281,7 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
     voices.push({ tb: table(patch.sub.wave, 0, f, sr), f, det: 1, phase: 0, gl: patch.sub.level, gr: patch.sub.level });
   }
 
-  const noiseLevel = (patch.noise?.level ?? 0) + patch.osc.filter((o) => o.wave === 'noise').reduce((a, o) => a + o.level, 0);
+  const noiseLevel = (patch.noise?.level ?? 0) + patch.osc.filter((o) => o.wave === 'noise' && !o.table).reduce((a, o) => a + o.level, 0);
   const noise = noiseLevel > 0 ? noiseSamples(sr) : null;
   const noiseDecay = patch.noise?.decay ?? 0;
 
@@ -301,11 +313,12 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
   let fenvAmt = 0;
   let fenv: Env | null = null;
   const filterLfos = patch.lfo.filter((l) => l.target === 'filter' && l.depth !== 0);
-  if (f.type !== 'off') {
+  // The reference renderer plays the low, high and band pass and the notch (the comb and formant filters are the browser's only).
+  if (f.type === 'lp' || f.type === 'hp' || f.type === 'bp' || f.type === 'notch') {
     cutoff = baseCutoff(f, pitch, vel);
     const stages = f.slope === 24 ? 2 : 1;
-    const q = filterQ(f);
-    for (let i = 0; i < stages; i++) filters.push(new Biquad(f.type, f.type === 'bp' ? q : stages === 2 ? q / 2 : q, sr));
+    const q = f.type === 'notch' ? 0.4 + f.res * 8 : filterQ(f);
+    for (let i = 0; i < stages; i++) filters.push(new Biquad(f.type, f.type === 'bp' || f.type === 'notch' ? q : stages === 2 ? q / 2 : q, sr));
     fenvAmt = envAmount(f, vel) * 1200;
     if (fenvAmt !== 0) fenv = env(0, fenvAmt, fenvAmt * patch.fenv.s, patch.fenv, hold);
     for (const bq of filters) bq.set(cutoff);
@@ -332,11 +345,11 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
     if (i % BLOCK === 0) {
       let cents = 0;
       if (pe) cents += pe.rise ? pe.semis * 100 * Math.min(1, t / pe.time) : pe.semis * 100 * Math.exp(-t / (pe.time / 4));
-      for (const l of pitchLfos) cents += lfoGain(l, l.depth, t) * lfoValue(l.shape, t * lfoRate(l, bpm));
+      for (const l of pitchLfos) cents += lfoGain(l, l.depth, t) * lfoValue(l, t * lfoRate(l, bpm));
       detFactor = Math.pow(2, cents / 1200);
       if (filters.length) {
         let fc = fenv ? fenv.valueAt(t) : 0;
-        for (const l of filterLfos) fc += lfoGain(l, l.depth * 1200, t) * lfoValue(l.shape, t * lfoRate(l, bpm));
+        for (const l of filterLfos) fc += lfoGain(l, l.depth * 1200, t) * lfoValue(l, t * lfoRate(l, bpm));
         const freq = cutoff * Math.pow(2, fc / 1200);
         for (const bq of filters) bq.set(freq);
       }
@@ -355,7 +368,7 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
       }
       let x = lookup(v.tb, v.phase);
       if (v.pwm) {
-        const w = v.pwm.width + v.pwm.amt * lfoValue('triangle', t * v.pwm.rate);
+        const w = v.pwm.width + v.pwm.amt * lfoShape({ shape: 'triangle' }, t * v.pwm.rate);
         x -= lookup(v.tb, v.phase - w * det);
       }
       v.phase += freq / sr;
@@ -404,12 +417,12 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
     let g = amp.valueAt(t);
     for (const lf of ampLfos) {
       const d = Math.min(1, lf.depth);
-      g *= 1 - d / 2 + lfoGain(lf, d / 2, t) * lfoValue(lf.shape, t * lfoRate(lf, bpm));
+      g *= 1 - d / 2 + lfoGain(lf, d / 2, t) * lfoValue(lf, t * lfoRate(lf, bpm));
     }
     l *= g;
     r *= g;
     for (const lf of panLfos) {
-      const p = Math.max(-1, Math.min(1, lfoGain(lf, Math.min(1, lf.depth), t) * lfoValue(lf.shape, t * lfoRate(lf, bpm))));
+      const p = Math.max(-1, Math.min(1, lfoGain(lf, Math.min(1, lf.depth), t) * lfoValue(lf, t * lfoRate(lf, bpm))));
       if (monoIn) {
         const [gl, gr] = panGains(p === 0 ? 1e-9 : p);
         const m = l;

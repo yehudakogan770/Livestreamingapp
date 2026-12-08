@@ -23,6 +23,7 @@ import { repairStyle } from '../formats/project';
 import { deleteSyncedStyle, deletedStyles, forgetDeleted, listStyles, loadStyle, onLocalChange, saveSyncedStyle } from './library';
 import { flush, getState, replaceOpen } from './state';
 import { baseAfter, planSync, type RemoteItem, type SyncAction } from './sync';
+import { adoptStylePatches, withPatches } from './stylePatches';
 
 export type CloudStatus = 'off' | 'signing-in' | 'syncing' | 'synced' | 'offline' | 'error';
 
@@ -388,14 +389,17 @@ async function fetchFull(userId: string, ids: string[]): Promise<Map<string, Row
 
 /** A row's style, as this device keeps it (null: not a style). */
 function styleOf(row: Row | undefined): Style | null {
+  // Sounds made in the Sound Designer that the style uses come with it.
+  if (row && !row.deleted) void adoptStylePatches(row.data);
   const s = row && !row.deleted ? repairStyle(row.data) : null;
   return s && row ? { ...s, id: row.id, updated: row.updated } : null;
 }
 
 function rowOf(s: Style) {
-  const data = JSON.stringify(s);
+  const full = withPatches(s);
+  const data = JSON.stringify(full);
   if (data.length > MAX_BYTES) throw new Error(`“${s.name}” is too big to sync (over 8 MB). It stays on this device.`);
-  return { id: s.id, name: s.name.slice(0, 200), data: s, updated: s.updated, deleted: false };
+  return { id: s.id, name: s.name.slice(0, 200), data: full, updated: s.updated, deleted: false };
 }
 
 /** Send a style: a new row, or in place of the row as it was (false: it changed meanwhile). */

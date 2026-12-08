@@ -62,6 +62,22 @@ export function setNoteTap(t: NoteTap | null) {
   if (!t) tapped.clear();
 }
 
+/**
+ * Something that takes every key and control instead of the app (the Sound
+ * Designer, while it is open): keys from any keyboard go only to it, with the
+ * mod wheel, aftertouch and pitch bend. Null to stop.
+ */
+export interface NoteSink {
+  down(pitch: number, velocity: number): void;
+  up(pitch: number): void;
+  /** Mod wheel and aftertouch 0-1, pitch bend -1..1. */
+  control?(kind: 'modwheel' | 'aftertouch' | 'bend', value: number): void;
+}
+let sink: NoteSink | null = null;
+export function setNoteSink(s: NoteSink | null) {
+  sink = s;
+}
+
 export interface Routing {
   /** The part being played and recorded. */
   track(): Track | null;
@@ -95,6 +111,12 @@ export function currentChord(): Chord {
 }
 
 export function noteDown(pitch: number, velocity: number) {
+  if (sink) {
+    down.add(pitch);
+    sink.down(pitch, velocity);
+    emit();
+    return;
+  }
   if (catcher) {
     const f = catcher;
     catcher = null;
@@ -131,6 +153,12 @@ export function noteDown(pitch: number, velocity: number) {
 }
 
 export function noteUp(pitch: number) {
+  if (sink) {
+    down.delete(pitch);
+    sink.up(pitch);
+    emit();
+    return;
+  }
   const r = routing;
   down.delete(pitch);
   if (tapped.delete(pitch)) {
@@ -179,8 +207,12 @@ function onMessage(e: MIDIMessageEvent) {
   const vel = d[2] ?? 0;
   if (kind === 0x90 && vel > 0) noteDown(pitch, vel);
   else if (kind === 0x80 || (kind === 0x90 && vel === 0)) noteUp(pitch);
-  else if (kind === 0xb0) controlChange(pitch, vel);
-  // Pitch bend and the rest: not used yet.
+  else if (kind === 0xb0) {
+    if (pitch === 1 && sink?.control) sink.control('modwheel', vel / 127);
+    else controlChange(pitch, vel);
+  } else if (kind === 0xd0) sink?.control?.('aftertouch', pitch / 127);
+  else if (kind === 0xe0) sink?.control?.('bend', Math.max(-1, ((vel << 7) + pitch - 8192) / 8191));
+  // The rest: not used.
 }
 
 /** A controller moved: the sustain pedal (CC 64; down from 64) holds Play live's right hand. */

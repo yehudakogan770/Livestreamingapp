@@ -7,7 +7,7 @@
 // silent. Call preload() when a style opens and await ready() before playing
 // or rendering.
 
-import { FALLBACK_SOUND, SOUNDS, soundDef, type SoundDef } from './bank';
+import { FALLBACK_SOUND, SOUNDS, soundDef, type SoundDef, type SoundInsert } from './bank';
 import { EXCLUSIVE } from './drums';
 import { shapeHit, type KeyTone } from './drumTone';
 import { keyboardVoiceInfo } from './keyboardVoice';
@@ -63,7 +63,7 @@ interface Strip {
   pan: StereoPannerNode | null;
   send: GainNode;
   /** The built-in effects used on this track so far (made on first use). */
-  fx: Map<SoundFx | SynthFx, AudioNode>;
+  fx: Map<SoundFx | SynthFx | string, AudioNode>;
 }
 
 interface Live {
@@ -272,6 +272,13 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     return input;
   }
 
+  /** A Sound Designer sound's effects chain in front of a track's channel (made once per track and key). */
+  function insertInput(s: Strip, ins: SoundInsert): AudioNode {
+    let made = s.fx.get(ins.key);
+    if (!made) s.fx.set(ins.key, (made = ins.make(ctx, s.input, lfo)));
+    return made;
+  }
+
   /** Fade a note out quickly from `t` (stealing, choking, silence). */
   function fade(l: Live, t: number, time: number) {
     if (l.fadedAt <= t || l.end <= t) return;
@@ -333,7 +340,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       voice.dispose();
       return SILENT;
     }
-    const into = d.fx ? fxInput(s, d.fx) : s.input;
+    const ins = d.insert?.();
+    const into = ins ? insertInput(s, ins) : d.fx ? fxInput(s, d.fx) : s.input;
     // A drum key's Drum Setup (pitch, filter, envelope, pan, sends, alternate group) shapes the hit.
     const shaped = tone ? shapeHit(voice, gain, tone, { into, fader: s.fader, pan: s.pan, master: masterGain, reverbIn, track, origin }) : null;
     if (!shaped) gain.connect(into);
