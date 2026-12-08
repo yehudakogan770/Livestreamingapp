@@ -80,3 +80,25 @@ export const ChevronRight = () => (
     <path {...p} d="m6 3 5 5-5 5" />
   </svg>
 );
+/** Filled when `on` (a favorite). */
+export const Star = ({ on = false }: { on?: boolean }) => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} fill={on ? 'currentColor' : 'none'} d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" />
+  </svg>
+);
+export const Close = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+  </svg>
+);
+/** The keyboard display's solid arrows (◄ ►). */
+export const ArrowLeft = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M11 3.5v9L4 8z" fill="currentColor" />
+  </svg>
+);
+export const ArrowRight = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M5 3.5v9L12 8z" fill="currentColor" />
+  </svg>
+);

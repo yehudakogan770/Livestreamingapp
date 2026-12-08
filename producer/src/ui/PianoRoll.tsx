@@ -136,7 +136,8 @@ export function PianoRoll({ track }: { track: Track }) {
     if (drums) return 0;
     const ps = notes.map((n) => n.pitch);
     const mid = ps.length ? Math.round((Math.min(...ps) + Math.max(...ps)) / 2) : 60;
-    return Math.max(0, (108 - mid) * 12 - 120);
+    // The middle of the notes, a little above the center of the editor.
+    return Math.max(0, (108 - mid) * rowH - 120);
   });
 
   const gridW = Math.max(1, w - KEYS_W);
@@ -247,6 +248,7 @@ export function PianoRoll({ track }: { track: Track }) {
       }
       if (e.altKey) return;
       if ((e.key === 'Delete' || e.key === 'Backspace') && count) run(act.remove);
+      else if (e.key === 'Escape' && pop) run(() => setPop(null));
       else if (e.key === 'Escape' && (count || selectMode)) run(act.none);
       else if (e.key === 'ArrowUp' && count) run(() => act.transpose(e.shiftKey ? 12 : 1));
       else if (e.key === 'ArrowDown' && count) run(() => act.transpose(e.shiftKey ? -12 : -1));
@@ -860,8 +862,9 @@ export function PianoRoll({ track }: { track: Track }) {
           onContextMenu={remove}
         />
       </div>
-      {velOpen && (
-        <div className="roll__vel">
+      {/* Kept in the page when hidden, so its size is known again when shown. */}
+      {
+        <div className="roll__vel" hidden={!velOpen}>
           <canvas
             ref={velRef}
             aria-label="Velocity of each note"
@@ -872,7 +875,7 @@ export function PianoRoll({ track }: { track: Track }) {
             onContextMenu={(e) => e.preventDefault()}
           />
         </div>
-      )}
+      }
     </div>
   );
 }
@@ -887,7 +890,7 @@ function ToolPanel({ kind, grid, count, onApply, onClose }: { kind: 'quantize' |
   // Until a size is chosen, quantize to the editor's grid.
   if (!tools.size) tools.size = sizeForGrid(grid);
   return (
-    <div className="menu rbar__panel" role="dialog" aria-label={kind === 'quantize' ? 'Quantize' : 'Humanize'}>
+    <div className="rbar__panel" role="dialog" aria-label={kind === 'quantize' ? 'Quantize' : 'Humanize'}>
       {kind === 'quantize' ? (
         <>
           <label className="rbar__row">

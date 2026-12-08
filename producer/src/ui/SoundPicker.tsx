@@ -1,11 +1,16 @@
-// Choosing a part's sound: categories on the left, sounds on the right; a
-// sound plays a short phrase when chosen, so it can be heard before keeping it.
+// Choosing a part's sound, as on the keyboard's Voice Selection display: the
+// kinds of voice across the top (the panel's voice buttons), the voices in a
+// grid (pages turned with ◄ ► on a phone, a scrolling grid on a larger
+// screen), the chosen one in green. A voice plays a short phrase when chosen,
+// so it can be heard before keeping it. Favorites are kept on this device.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { SOUNDS, migrateVoice } from '../audio/bank';
-import type { SoundCategory } from '../audio/types';
+import type { SoundCategory, SoundInfo } from '../audio/types';
 import { transport } from '../play/transport';
 import { Dialog } from './Dialog';
+import * as I from './icons';
+import { useCompactParts } from './layout';
 
 const BY_ID = new Map(SOUNDS.map((s) => [s.id, s]));
 
@@ -40,56 +45,265 @@ async function audition(id: string, drums: boolean) {
   }
 }
 
+// ---- The kinds of voice (the panel's voice buttons) ----------------------------------
+
+export type VoiceTab =
+  | 'Piano'
+  | 'E.Piano'
+  | 'Organ'
+  | 'Accordion'
+  | 'Guitar'
+  | 'Bass'
+  | 'Strings'
+  | 'Choir & Pad'
+  | 'Brass'
+  | 'Woodwind'
+  | 'Synth'
+  | 'Perc & Drum'
+  | 'World'
+  | 'EDM'
+  | 'FX'
+  | 'Favorites';
+
+const TAB_OF: Record<SoundCategory, VoiceTab> = {
+  Piano: 'Piano',
+  Keys: 'E.Piano',
+  Organ: 'Organ',
+  'Accordion & harmonica': 'Accordion',
+  Guitar: 'Guitar',
+  Bass: 'Bass',
+  Strings: 'Strings',
+  Vocal: 'Choir & Pad',
+  Pad: 'Choir & Pad',
+  Brass: 'Brass',
+  'Synth brass': 'Synth',
+  Woodwind: 'Woodwind',
+  'Synth lead': 'Synth',
+  Bells: 'Perc & Drum',
+  'Drum kits': 'Perc & Drum',
+  Percussion: 'Perc & Drum',
+  World: 'World',
+  FX: 'FX',
+};
+
+export const VOICE_TABS: VoiceTab[] = [
+  'Piano',
+  'E.Piano',
+  'Organ',
+  'Accordion',
+  'Guitar',
+  'Bass',
+  'Strings',
+  'Choir & Pad',
+  'Brass',
+  'Woodwind',
+  'Synth',
+  'Perc & Drum',
+  'World',
+  'EDM',
+  'FX',
+  'Favorites',
+];
+
+/** The panel button a sound is under (EDM sounds are also listed under EDM). */
+export function voiceTab(s: SoundInfo): VoiceTab {
+  return TAB_OF[s.category];
+}
+
+function isEdm(s: SoundInfo): boolean {
+  return s.id.startsWith('s-edm-') || s.tags.includes('edm');
+}
+
+/** The voices under a button: drum kits first under Perc & Drum, then the rest in the bank's order. */
+export function voicesOf(tab: VoiceTab, favorites: readonly string[] = []): SoundInfo[] {
+  if (tab === 'Favorites') return favorites.map((id) => BY_ID.get(id)).filter((s): s is SoundInfo => !!s);
+  if (tab === 'EDM') return SOUNDS.filter(isEdm);
+  const list = SOUNDS.filter((s) => TAB_OF[s.category] === tab);
+  return tab === 'Perc & Drum' ? [...list.filter((s) => s.drums), ...list.filter((s) => !s.drums)] : list;
+}
+
+/** A voice of the Studio pack (multi-sampled recordings). */
+export function isStudio(id: string): boolean {
+  return id.startsWith('s-pro-');
+}
+
+// ---- Favorites (this device) ---------------------------------------------------------
+
+const FAV_KEY = 'lumora.producer.favoriteVoices';
+
+export function loadFavorites(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(FAV_KEY) ?? '[]') as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && BY_ID.has(x)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFavorites(ids: string[]) {
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify(ids));
+  } catch {
+    // Not kept (private browsing): they last while the app is open.
+  }
+}
+
+// ---- The display ---------------------------------------------------------------------
+
+/** Voices on one page: as many rows as fit the grid's height, its columns by width. */
+function usePageSize(grid: RefObject<HTMLDivElement | null>, on: boolean) {
+  const [size, setSize] = useState({ cols: 2, rows: 6 });
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el || !on) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const rowH = parseFloat(cs.getPropertyValue('--row')) || 44;
+      const gap = parseFloat(cs.rowGap) || 2;
+      const cols = Math.max(1, Math.floor((el.clientWidth + gap) / (150 + gap)));
+      const rows = Math.max(1, Math.floor((el.clientHeight + gap) / (rowH + gap)));
+      setSize((s) => (s.cols === cols && s.rows === rows ? s : { cols, rows }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [grid, on]);
+  return size;
+}
+
 export function SoundPicker({ value, drums, onPick, onClose }: { value: string; drums: boolean; onPick: (id: string) => void; onClose: () => void }) {
-  const cats = useMemo(() => {
-    const list: SoundCategory[] = [];
-    for (const s of SOUNDS) if (!list.includes(s.category)) list.push(s.category);
-    return list;
-  }, []);
   const current = BY_ID.get(migrateVoice(value));
-  const [cat, setCat] = useState<SoundCategory>(current?.category ?? (drums ? 'Drum kits' : cats[0]!));
+  const [favorites, setFavorites] = useState<string[]>(loadFavorites);
+  const [tab, setTab] = useState<VoiceTab>(current ? voiceTab(current) : drums ? 'Perc & Drum' : 'Piano');
   const [q, setQ] = useState('');
-  const shown = SOUNDS.filter((s) =>
-    q.trim() ? `${s.name} ${s.tags.join(' ')} ${s.category}`.toLowerCase().includes(q.trim().toLowerCase()) : s.category === cat,
+  // A phone, or any screen held on its side: pages of voices, turned with ◄ ►.
+  const paged = useCompactParts();
+  const grid = useRef<HTMLDivElement>(null);
+  const { cols, rows } = usePageSize(grid, paged);
+  const per = cols * rows;
+
+  const words = q.trim().toLowerCase();
+  const shown = useMemo(
+    () => (words ? SOUNDS.filter((s) => `${s.name} ${s.tags.join(' ')} ${s.category}`.toLowerCase().includes(words)) : voicesOf(tab, favorites)),
+    [words, tab, favorites],
   );
+  const pages = paged ? Math.max(1, Math.ceil(shown.length / per)) : 1;
+  const [page, setPage] = useState(0);
+  // A new list opens on the page with the chosen voice (else the first).
+  useEffect(() => {
+    const at = shown.findIndex((s) => s.id === current?.id);
+    setPage(paged && at >= 0 ? Math.floor(at / per) : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, words, per, paged]);
+  const p = Math.min(page, pages - 1);
+  const visible = paged ? shown.slice(p * per, p * per + per) : shown;
+
+  // On a larger screen the chosen voice is scrolled into view when the display opens.
+  useEffect(() => {
+    if (paged) return;
+    grid.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
+  const toggleFavorite = (id: string) => {
+    setFavorites((f) => {
+      const next = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
+      saveFavorites(next);
+      return next;
+    });
+  };
+
   return (
-    <Dialog label="Choose a sound" onClose={onClose} style={{ width: 'min(640px, calc(100vw - 32px))' }}>
-      <h2>Choose a sound</h2>
-      <input className="input" placeholder="Search sounds" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-      <div className="sounds">
-        <div className="sounds__cats" role="listbox" aria-label="Kinds">
-          {cats.map((c) => (
-            <button key={c} role="option" aria-selected={!q && c === cat} onClick={() => (setQ(''), setCat(c))}>
-              {c}
+    <Dialog label="Voice selection" onClose={onClose} className="dialog voices">
+      <div className="voices__head">
+        <h2>Voice Selection</h2>
+        <span className="voices__now" title="The part's voice">
+          {current?.name ?? 'None'}
+        </span>
+        <button className="voices__close" aria-label="Close" title="Close" onClick={onClose}>
+          <I.Close />
+        </button>
+      </div>
+      <div className="voices__cats" role="tablist" aria-label="Kinds of voice">
+        {VOICE_TABS.map((t) => (
+          <button
+            key={t}
+            className="voices__cat"
+            role="tab"
+            aria-selected={!words && t === tab}
+            data-has={current && (t === voiceTab(current) || (t === 'EDM' && isEdm(current))) ? 'true' : undefined}
+            onClick={() => {
+              setQ('');
+              setTab(t);
+            }}
+          >
+            {t === 'Favorites' && <I.Star on />}
+            {t}
+          </button>
+        ))}
+      </div>
+      <div className="voices__tools">
+        <input className="input voices__search" type="search" placeholder="Search voices" aria-label="Search voices" value={q} onChange={(e) => setQ(e.target.value)} />
+        {paged && (
+          <div className="voices__pager arrows" role="group" aria-label="Page">
+            <button aria-label="Page before" disabled={p === 0} onClick={() => setPage(p - 1)}>
+              <I.ArrowLeft />
             </button>
-          ))}
-        </div>
-        <div className="sounds__list" role="listbox" aria-label="Sounds">
-          {shown.map((s) => (
-            <button
-              key={s.id}
-              role="option"
-              aria-selected={s.id === current?.id}
-              onClick={() => {
-                onPick(s.id);
-                void audition(s.id, s.drums);
-              }}
-            >
-              {s.name}
-              <span className="hint"> · {s.tags.slice(0, 3).join(', ')}</span>
+            <span className="voices__page" aria-live="polite">
+              {p + 1}/{pages}
+            </span>
+            <button aria-label="Next page" disabled={p >= pages - 1} onClick={() => setPage(p + 1)}>
+              <I.ArrowRight />
             </button>
-          ))}
-          {shown.length === 0 && (
-            <p className="hint" style={{ padding: 10 }}>
-              No sound matches.
-            </p>
-          )}
-        </div>
+          </div>
+        )}
+      </div>
+      <div
+        ref={grid}
+        className="voices__grid"
+        data-paged={paged || undefined}
+        style={paged ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } : undefined}
+        role="listbox"
+        aria-label={words ? 'Voices found' : `${tab} voices`}
+      >
+        {visible.map((s) => {
+          const fav = favorites.includes(s.id);
+          return (
+            <div key={s.id} className="voice" role="option" aria-selected={s.id === current?.id}>
+              <button
+                className="voice__pick"
+                title={s.tags.slice(0, 4).join(', ')}
+                onClick={() => {
+                  onPick(s.id);
+                  void audition(s.id, s.drums);
+                }}
+              >
+                <span className="voice__name">{s.name}</span>
+                {isStudio(s.id) && <span className="voice__studio">Studio</span>}
+              </button>
+              <button
+                className="voice__star"
+                aria-pressed={fav}
+                aria-label={fav ? `Take ${s.name} out of Favorites` : `Add ${s.name} to Favorites`}
+                title={fav ? 'In Favorites' : 'Add to Favorites'}
+                onClick={() => toggleFavorite(s.id)}
+              >
+                <I.Star on={fav} />
+              </button>
+            </div>
+          );
+        })}
+        {shown.length === 0 && (
+          <p className="voices__none">{words ? 'No voice matches.' : tab === 'Favorites' ? 'Tap the star of a voice to keep it here.' : 'No voices here.'}</p>
+        )}
       </div>
       {drums !== !!current?.drums && current && (
-        <p>{drums ? 'This part is a drum part: a drum kit plays a different drum on each key.' : 'A drum kit on this part plays drums, not notes.'}</p>
+        <p className="voices__note">
+          {drums ? 'This part is a drum part: a drum kit plays a different drum on each key.' : 'A drum kit on this part plays drums, not notes.'}
+        </p>
       )}
-      <div className="dialog__foot">
+      <div className="dialog__foot voices__foot">
         <button className="btn btn--primary" onClick={onClose}>
           Done
         </button>

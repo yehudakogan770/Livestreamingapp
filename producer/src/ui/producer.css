@@ -3829,6 +3829,12 @@ select.keysize {
   min-width: 180px;
 }
 .rbar__panel {
+  position: absolute;
+  z-index: 30;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel-2);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
   top: calc(100% + 2px);
   right: 6px;
   width: min(330px, calc(100% - 12px));
@@ -3886,6 +3892,15 @@ select.keysize {
   }
   .roll__vel {
     height: 60px;
+  }
+  .rbar__panel {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 8px;
+    width: auto;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
 }
 
@@ -4043,4 +4058,7 @@ select.keysize {
   .song__picker {
     max-height: 52vh;
   }
+}
+.roll__vel[hidden] {
+  display: none;
 }

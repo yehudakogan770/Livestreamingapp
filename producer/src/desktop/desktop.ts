@@ -42,15 +42,27 @@ async function saveAs(name: string, bytes: Uint8Array): Promise<void> {
   toast(`Saved ${baseName(path)}.`);
 }
 
+/** The website's pages the app links to (Terms of Use, Privacy Policy): opened in the computer's browser. */
+const SITE_PAGES = ['terms.html', 'privacy.html'];
+
 /**
  * Every "save" in the app ends in a download link (files.ts `download`): in
  * the desktop app it opens the Save dialog instead, so the file goes where
- * the person chooses, not straight into Downloads.
+ * the person chooses, not straight into Downloads. And a link to the
+ * website's Terms or Privacy Policy opens in the browser (the app has no
+ * copy of the website).
  */
 function saveDownloads() {
   document.addEventListener(
     'click',
     (e) => {
+      const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
+      const page = link instanceof HTMLAnchorElement && !link.download ? baseName(new URL(link.href).pathname) : '';
+      if (SITE_PAGES.includes(page)) {
+        e.preventDefault();
+        void invoke('open_site_page', { page }).catch(() => toast(`Couldn't open the browser. The page is at lumoraproduction.com/${page}`));
+        return;
+      }
       const a = e.target instanceof Element ? e.target.closest('a[download]') : null;
       if (!(a instanceof HTMLAnchorElement) || !a.href.startsWith('blob:')) return;
       e.preventDefault();

@@ -5,8 +5,9 @@
 import type { SectionId, SongPart, Style, Track } from '../model';
 import { PARTS, SECTIONS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
 import type { SoundEngine } from '../audio/types';
-import { SOUNDS } from '../audio/bank';
+import { SOUNDS, soundDef } from '../audio/bank';
 import { createEngine } from '../audio/engine';
+import { parseKeyboardVoice } from '../audio/keyboardVoice';
 import { styleToSty, readSty } from '../formats/sty';
 import { styleToMidi, importMidi, notesToMidi, type SoundMatch, type TimedNote } from '../formats/midi';
 import { songMarkers, songNotes, songOf, songTicks } from './song';
@@ -17,7 +18,11 @@ import { defaultTracks } from '../store/state';
 import { failedVoices, SoundsMissingError } from '../audio/needed';
 import { sectionName } from '../ui/sectionNames';
 
-const lookup = (id: string): SoundMatch | undefined => SOUNDS.find((s) => s.id === id)?.match;
+/** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
+const lookup = (id: string): SoundMatch | undefined => {
+  const kv = parseKeyboardVoice(id);
+  return kv ? { program: kv.program, msb: kv.msb, lsb: kv.lsb } : SOUNDS.find((s) => s.id === id)?.match;
+};
 
 /** The file name for `style` with `ext` (letters, digits, spaces, dashes). */
 export function fileName(style: Style, ext: string): string {
@@ -377,7 +382,7 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
   const spans: NoteSpan[] = sorted.map((n) => {
     const at = LEAD + n.start * tickSec;
     const t = tracks.get(n.track);
-    const drums = !!t && !!SOUNDS.find((s) => s.id === soundAt(t, n.pitch).voice)?.drums;
+    const drums = !!t && !!soundDef(soundAt(t, n.pitch).voice)?.drums;
     return { at, until: (drums ? at + DRUM_RING : at + n.length * tickSec + RELEASE_RING) + REVERB_RING };
   });
   const pieces = typeof OfflineAudioContext.prototype.suspend === 'function' ? renderPieces(frames, rate, spans, pieceCount(seconds)) : [{ from: 0, keep: 0, to: frames }];

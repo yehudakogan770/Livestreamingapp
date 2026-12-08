@@ -105,6 +105,51 @@ fn producer_write(request: Request<'_>) -> Result<(), String> {
     write_atomic(Path::new(&path), body(&request)?)
 }
 
+/// The Lumora website (the same as `SITE_URL` in app/src/site.ts and Lumora's lib.rs).
+const SITE_URL: &str = "https://lumoraproduction.com/";
+
+/// The pages of the website the app may open in the browser (only these).
+const SITE_PAGES: [&str; 2] = ["terms.html", "privacy.html"];
+
+/// Opens a web address in the computer's browser.
+fn open_in_browser(url: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    let mut cmd = {
+        let mut c = std::process::Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", url]);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(url);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(url);
+        c
+    };
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("The browser could not be opened: {e}"))?;
+    // Reaped once the opener hands the address to the browser.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+/// Opens a page of the Lumora website (Terms of Use or Privacy Policy) in the browser.
+#[tauri::command]
+fn open_site_page(page: String) -> Result<(), String> {
+    if !SITE_PAGES.contains(&page.as_str()) {
+        return Err("That page is not part of the Lumora website.".to_owned());
+    }
+    open_in_browser(&format!("{SITE_URL}{page}"))
+}
+
 /// Lumora Producer's own page (built in, or the dev server while developing):
 /// never another site.
 fn own_page(url: &Url) -> bool {
@@ -157,6 +202,7 @@ pub fn run() {
             initial_file,
             producer_read,
             producer_write,
+            open_site_page,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lumora Producer");
