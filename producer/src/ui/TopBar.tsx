@@ -87,22 +87,14 @@ export function TopBar() {
   const playing = pos.state !== 'stopped';
   const bar = barTicks(style);
   const beatT = bar / style.beatsPerBar;
-  const where =
-    pos.state === 'counting'
-      ? `−${pos.countBar}`
-      : `${Math.floor(pos.tick / bar) + 1}.${Math.floor((pos.tick % bar) / beatT) + 1}`;
+  const where = pos.state === 'counting' ? `−${pos.countBar}` : `${Math.floor(pos.tick / bar) + 1}.${Math.floor((pos.tick % bar) / beatT) + 1}`;
 
   return (
     <header className="bar">
       <button className="btn btn--ghost btn--icon" title="Library" aria-label="Back to the library" onClick={closeStyle}>
         <I.Back />
       </button>
-      <input
-        className="input bar__name"
-        aria-label="Style name"
-        value={style.name}
-        onChange={(e) => change((s) => ({ ...s, name: e.target.value }), 'name')}
-      />
+      <input className="input bar__name" aria-label="Style name" value={style.name} onChange={(e) => change((s) => ({ ...s, name: e.target.value }), 'name')} />
       <div className="bar__group" role="tablist" aria-label="Screen">
         <button className="tab" role="tab" aria-selected={ui.view === 'create'} onClick={() => setUi({ view: 'create' })}>
           Make

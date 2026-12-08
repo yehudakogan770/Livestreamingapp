@@ -249,6 +249,7 @@ paste file → Run). Verify with REST using the publishable key:
 - Planner: https://lumoraproduction.com/planner/
 - Titler (web): https://lumoraproduction.com/titler/
 - Photo (web): https://lumoraproduction.com/photo/
+- Producer (web): https://lumoraproduction.com/producer/
 - Privacy / terms: `/privacy.html`, `/terms.html`.
 - Admin pages: there is no separate web admin. The **owner controls**
   (approving accounts, which apps each account gets, sign-in settings) are
@@ -424,6 +425,23 @@ Work branch `claude/lumora-live-updates`, shipped by pushing HEAD to
   event's backup-lineup and instant-replay steps; the phone's pictures if
   they still read black after the layout fix (pictures come from
   `deckPictures.ts`, or `live.rs::preview_jpeg` with the unified engine).
+
+**Dec 8 — 4K playback like vMix, and Lumora Producer (stage 1).**
+- Unified engine: video files now come out of FFmpeg as NV12 and the GPU
+  converts them (`yuv.wgsl`), so 4K files play smoothly on the same machine;
+  stills and transparent files stay RGBA, HDR uses x2bgr10le
+  (`source.rs::file_format`). Shipped as v0.1.410.
+- Lumora Producer, the music app from the owner's Dec 6 notes
+  (`handoff-files/owner-notes/2026-12-06-handwritten-notes.md`): web version
+  at `/producer/` (source `producer/`, `npm run producer:dev`,
+  `npm run producer:build` → `docs/producer`). Styles for the PSR-SX720:
+  drum pads, loop recording, bass, auto pad, guitar strum, on-screen piano,
+  left-hand chords, 74 built-in EDM/band sounds, color-coded timeline, saves
+  `.sty` (with CASM), MIDI, WAV and `.lumbeat`. Everything is kept in the
+  browser (IndexedDB with backups) so nothing made now is lost later.
+  Plan and later stages: `docs/PRODUCER.md`.
+- Not yet checked on hardware: the `.sty` loading on a real PSR-SX720, and
+  Web MIDI with the keyboard.
 
 ---
 

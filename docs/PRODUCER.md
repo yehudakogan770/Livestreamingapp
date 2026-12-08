@@ -11,16 +11,16 @@ Code: `producer/` (web app, built into `docs/producer`, served at
 lumoraproduction.com/producer). `npm run producer:dev`, `npm run producer:build`
 (commit `docs/producer`).
 
-| Folder | What |
-|---|---|
-| `producer/src/model.ts` | The style: sections × 8 parts, notes in ticks (PPQ 480), source chord CMaj7 |
-| `producer/src/audio/` | Sound engine (Web Audio, synthesized sound bank) |
-| `producer/src/theory/` | Chord detection, the arranger's chord following (NTR/NTT), quantize, strums, guitar voicings, snare build-ups, starter beats |
-| `producer/src/formats/` | MIDI read/write, Yamaha style file (.sty, SFF1 + CASM) read/write, WAV, `.lumbeat` projects (with repair) |
-| `producer/src/play/` | Transport (look-ahead scheduling on the audio clock, keyboard-like section changes, loop recording) and input (Web MIDI keyboard, computer keys) |
-| `producer/src/store/` | The open style with undo; the library in IndexedDB (autosave, kept for good, 20 earlier versions per style) |
-| `producer/src/app/` | Files (save as / open), starting styles by kind of music, "Make parts for me" |
-| `producer/src/ui/` | Library, Make (sections, color-coded parts, note/drum editor, piano, drum pads, guitar strum, chord buttons), Play live |
+| Folder                  | What                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `producer/src/model.ts` | The style: sections × 8 parts, notes in ticks (PPQ 480), source chord CMaj7                                                                      |
+| `producer/src/audio/`   | Sound engine (Web Audio, synthesized sound bank)                                                                                                 |
+| `producer/src/theory/`  | Chord detection, the arranger's chord following (NTR/NTT), quantize, strums, guitar voicings, snare build-ups, starter beats                     |
+| `producer/src/formats/` | MIDI read/write, Yamaha style file (.sty, SFF1 + CASM) read/write, WAV, `.lumbeat` projects (with repair)                                        |
+| `producer/src/play/`    | Transport (look-ahead scheduling on the audio clock, keyboard-like section changes, loop recording) and input (Web MIDI keyboard, computer keys) |
+| `producer/src/store/`   | The open style with undo; the library in IndexedDB (autosave, kept for good, 20 earlier versions per style)                                      |
+| `producer/src/app/`     | Files (save as / open), starting styles by kind of music, "Make parts for me"                                                                    |
+| `producer/src/ui/`      | Library, Make (sections, color-coded parts, note/drum editor, piano, drum pads, guitar strum, chord buttons), Play live                          |
 
 ## Stages
 

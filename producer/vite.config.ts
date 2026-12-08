@@ -51,7 +51,7 @@ function serviceWorker(): Plugin {
 // ./producer/src), built into the website at docs/producer and served by GitHub
 // Pages with the rest of docs/. Build it with `npm run producer:build` and commit
 // docs/producer.
-// 
+//
 // (Mode "desktop": no service worker, built into dist-producer.)
 export default defineConfig(({ mode }) => {
   const desktop = mode === 'desktop';

@@ -76,7 +76,9 @@ export function Library() {
           }}
         />
       </div>
-      {failed && <p className="lib__empty">This browser is not letting Lumora Producer keep files (a private window?). Use a normal window so your work is saved.</p>}
+      {failed && (
+        <p className="lib__empty">This browser is not letting Lumora Producer keep files (a private window?). Use a normal window so your work is saved.</p>
+      )}
 
       <h2>Start from a kind of music</h2>
       <div className="genres">

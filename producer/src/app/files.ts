@@ -173,5 +173,3 @@ export function blankStyle(name = 'New style'): Style {
 export function sectionsOf(style: Style): SectionId[] {
   return SECTIONS.filter((s) => style.sections[s]);
 }
-
-

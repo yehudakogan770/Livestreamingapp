@@ -152,7 +152,7 @@ export function PadsPanel({ track }: { track: Track }) {
   }
   return (
     <div className="pads">
-      {DRUM_KEYS.slice(0, 32).map((k) => (
+      {DRUM_KEYS.map((k) => (
         <button key={k.pitch} className="pad" data-group={k.group} data-down={hit === k.pitch} onPointerDown={(e) => strike(e, k.pitch)}>
           {k.name}
         </button>
@@ -194,11 +194,15 @@ export function GuitarPanel({ track }: { track: Track }) {
     noteDown(p, vel);
     ringing.current.add(p);
     setLit((s) => new Set(s).add(i));
-    setTimeout(() => setLit((s) => {
-      const n = new Set(s);
-      n.delete(i);
-      return n;
-    }), 140);
+    setTimeout(
+      () =>
+        setLit((s) => {
+          const n = new Set(s);
+          n.delete(i);
+          return n;
+        }),
+      140,
+    );
   };
   const crossing = (y0: number, y1: number, vel: number) => {
     const h = box.current!.getBoundingClientRect().height;

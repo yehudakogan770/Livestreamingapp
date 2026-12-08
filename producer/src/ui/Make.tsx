@@ -85,12 +85,7 @@ function SectionHead({ style, id }: { style: Style; id: SectionId }) {
           Start it empty
         </button>
         {others.length > 0 && (
-          <select
-            className="input"
-            aria-label="Start as a copy of"
-            value=""
-            onChange={(e) => e.target.value && addSection(id, 4, e.target.value as SectionId)}
-          >
+          <select className="input" aria-label="Start as a copy of" value="" onChange={(e) => e.target.value && addSection(id, 4, e.target.value as SectionId)}>
             <option value="">Start as a copy of…</option>
             {others.map((o) => (
               <option key={o} value={o}>

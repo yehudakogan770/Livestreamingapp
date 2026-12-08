@@ -36,11 +36,12 @@ export function context(c: HTMLCanvasElement | null, w: number, h: number): Canv
 export function useFrames(on: boolean, draw: () => void) {
   const fn = useRef(draw);
   fn.current = draw;
+  // Still: drawn after every change (its size, its notes).
   useEffect(() => {
-    if (!on) {
-      fn.current();
-      return;
-    }
+    if (!on) fn.current();
+  });
+  useEffect(() => {
+    if (!on) return;
     let raf = 0;
     const loop = () => {
       fn.current();

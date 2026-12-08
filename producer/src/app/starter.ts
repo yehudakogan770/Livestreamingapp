@@ -39,7 +39,7 @@ export function drumsFor(beat: BeatPattern, bars: number, barT: number): Note[] 
 
 /** A bass line on the chord's root (C, written over CMaj7) following the kick drum, with a fifth and octave now and then. */
 export function bassFor(drums: Note[], bars: number, barT: number, beatsPerBar: number): Note[] {
-  const kicks = drums.filter((n) => n.pitch === 35 || n.pitch === 36).map((n) => n.start);
+  const kicks = drums.filter((n) => (n.pitch === 35 || n.pitch === 36) && n.start < bars * barT).map((n) => n.start);
   const beatT = barT / beatsPerBar;
   const starts = kicks.length ? [...new Set(kicks)].sort((a, b) => a - b) : Array.from({ length: bars * beatsPerBar }, (_, i) => i * beatT);
   const out: Note[] = [];
@@ -127,7 +127,13 @@ export function styleFromGenre(id: string): Style {
   const drumsB = [
     ...drumsFor(beat, mainBars, barT),
     { id: newId('n'), pitch: 49, start: 0, length: PPQ, velocity: 110 },
-    ...Array.from({ length: mainBars * bpb }, (_, i) => ({ id: newId('n'), pitch: 46, start: i * (barT / bpb) + barT / bpb / 2, length: PPQ / 4, velocity: 80 })),
+    ...Array.from({ length: mainBars * bpb }, (_, i) => ({
+      id: newId('n'),
+      pitch: 46,
+      start: i * (barT / bpb) + barT / bpb / 2,
+      length: PPQ / 4,
+      velocity: 80,
+    })),
   ];
   put(style, 'mainA', mainBars, {
     rhythm1: drumsA,

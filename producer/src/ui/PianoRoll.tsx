@@ -135,7 +135,7 @@ export function PianoRoll({ track }: { track: Track }) {
     }
     const d = drag.current;
     if (d?.kind === 'box') {
-      g.strokeStyle = '#9a80e6';
+      g.strokeStyle = '#de6aa8';
       g.lineWidth = 1;
       g.strokeRect(Math.min(d.x0, d.x1) + 0.5, Math.min(d.y0, d.y1) + 0.5, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
     }

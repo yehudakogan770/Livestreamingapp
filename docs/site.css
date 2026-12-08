@@ -1939,6 +1939,26 @@ section {
 .photo .studio__cta .fine a {
   color: #fff;
 }
+.producer {
+  --magenta: #c2448a;
+  background: var(--ink);
+}
+.prod--producer img {
+  border-radius: 5px;
+}
+.producer__verbs span:nth-child(3) {
+  color: #e47bb3;
+}
+.pages--producer li:first-child {
+  border-top-color: var(--magenta);
+}
+.btn--producer {
+  background: var(--magenta);
+  color: #fff;
+}
+.btn--producer:hover {
+  background: #d4579c;
+}
 .dl__more {
   max-width: 1140px;
 }

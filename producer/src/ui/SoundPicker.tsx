@@ -37,17 +37,7 @@ async function audition(id: string, drums: boolean) {
   }
 }
 
-export function SoundPicker({
-  value,
-  drums,
-  onPick,
-  onClose,
-}: {
-  value: string;
-  drums: boolean;
-  onPick: (id: string) => void;
-  onClose: () => void;
-}) {
+export function SoundPicker({ value, drums, onPick, onClose }: { value: string; drums: boolean; onPick: (id: string) => void; onClose: () => void }) {
   const cats = useMemo(() => {
     const list: SoundCategory[] = [];
     for (const s of SOUNDS) if (!list.includes(s.category)) list.push(s.category);
@@ -87,7 +77,11 @@ export function SoundPicker({
                 <span className="hint"> · {s.tags.slice(0, 3).join(', ')}</span>
               </button>
             ))}
-            {shown.length === 0 && <p className="hint" style={{ padding: 10 }}>No sound matches.</p>}
+            {shown.length === 0 && (
+              <p className="hint" style={{ padding: 10 }}>
+                No sound matches.
+              </p>
+            )}
           </div>
         </div>
         {drums !== !!current?.drums && current && (

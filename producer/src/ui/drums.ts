@@ -46,6 +46,11 @@ export const DRUM_KEYS: DrumKey[] = [
   { pitch: 93, name: 'Siren', group: 'fx' },
   { pitch: 94, name: 'Snap', group: 'fx' },
   { pitch: 95, name: 'Build-up snare', group: 'fx' },
+  { pitch: 96, name: 'Sub drop', group: 'fx' },
+  { pitch: 97, name: 'Short riser', group: 'fx' },
+  { pitch: 98, name: 'Tape stop', group: 'fx' },
+  { pitch: 99, name: 'Glitch', group: 'fx' },
+  { pitch: 100, name: 'Big clap', group: 'fx' },
 ];
 
 const NAMES = new Map(DRUM_KEYS.map((k) => [k.pitch, k.name]));

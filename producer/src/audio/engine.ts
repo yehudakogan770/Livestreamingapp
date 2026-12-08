@@ -1,0 +1,269 @@
+// Lumora Producer's sound engine: plays the bank's sounds through a channel
+// strip per track (volume, pan, reverb send) into one shared reverb and a
+// limiter. Works the same in an AudioContext (playing live) and an
+// OfflineAudioContext (rendering a WAV file).
+
+import { SOUNDS, soundDef } from './bank';
+import { EXCLUSIVE } from './drums';
+import type { NoteHandle, SoundEngine, SoundInfo, TrackMix } from './types';
+import { Voice, clamp, impulseBuffer } from './voice';
+
+/** Most notes sounding at once; the oldest is faded out to make room. */
+export const MAX_VOICES = 96;
+/** Seconds to fade a stolen or choked note. */
+const STEAL_FADE = 0.015;
+/** Seconds to fade everything on silence(). */
+const SILENCE_FADE = 0.03;
+/** Sound used for an id the bank doesn't have (an old project). */
+const FALLBACK = 'piano-grand';
+
+const DEFAULT_MIX: TrackMix = { volume: 0.8, pan: 0, reverb: 0.15, mute: false };
+
+/** The engine, with a couple of extras for the app and the tests. */
+export interface LumoraEngine extends SoundEngine {
+  /** Notes sounding (or scheduled) at time `at` (default: now). */
+  voiceCount(at?: number): number;
+}
+
+interface Strip {
+  input: GainNode;
+  fader: GainNode;
+  pan: StereoPannerNode | null;
+  send: GainNode;
+}
+
+interface Live {
+  voice: Voice;
+  /** The engine's gain for this note (velocity, and fades for stealing). */
+  gain: GainNode;
+  level: number;
+  track: string;
+  start: number;
+  /** When it is silent (Infinity while a key is held). */
+  end: number;
+  oneShot: boolean;
+  exclusive: number | undefined;
+  /** When the engine has faded it out (stolen, choked, silenced). */
+  fadedAt: number;
+  released: number;
+}
+
+const SILENT: NoteHandle = { stop() {} };
+
+/** Loudness from velocity (0–1): a curve, so soft playing is clearly softer. */
+function velocityGain(v: number): number {
+  return Math.pow(v, 1.5);
+}
+
+/** Fader position (0–1) to gain: squared, as a mixing desk fader feels. */
+function faderGain(v: number): number {
+  const x = clamp(v, 0, 1);
+  return x * x;
+}
+
+export function createEngine(ctx: BaseAudioContext, destination?: AudioNode): LumoraEngine {
+  const dest = destination ?? ctx.destination;
+
+  // Master: gain → limiter → output.
+  const masterGain = ctx.createGain();
+  masterGain.gain.value = faderGain(0.8);
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -4;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.15;
+  masterGain.connect(limiter);
+  limiter.connect(dest);
+
+  // One reverb shared by every track: the lows are kept out so it stays clear.
+  const reverbIn = ctx.createGain();
+  const reverbLowCut = ctx.createBiquadFilter();
+  reverbLowCut.type = 'highpass';
+  reverbLowCut.frequency.value = 200;
+  const convolver = ctx.createConvolver();
+  convolver.buffer = impulseBuffer(ctx);
+  const reverbOut = ctx.createGain();
+  reverbOut.gain.value = 0.6;
+  reverbIn.connect(reverbLowCut);
+  reverbLowCut.connect(convolver);
+  convolver.connect(reverbOut);
+  reverbOut.connect(masterGain);
+
+  const strips = new Map<string, Strip>();
+  let live: Live[] = [];
+  const soundById = new Map(SOUNDS.map((s) => [s.id, s]));
+
+  /** Set a param now: at once before anything has played, smoothly while playing. */
+  function setParam(p: AudioParam, value: number, fresh: boolean) {
+    if (fresh || ctx.currentTime === 0) {
+      p.cancelScheduledValues(0);
+      p.value = value;
+    } else {
+      p.cancelScheduledValues(ctx.currentTime);
+      p.setTargetAtTime(value, ctx.currentTime, 0.015);
+    }
+  }
+
+  function applyMix(s: Strip, m: TrackMix, fresh: boolean) {
+    setParam(s.fader.gain, m.mute ? 0 : faderGain(m.volume), fresh);
+    if (s.pan) setParam(s.pan.pan, clamp(m.pan, -1, 1), fresh);
+    setParam(s.send.gain, clamp(m.reverb, 0, 1), fresh);
+  }
+
+  function strip(track: string, m?: TrackMix): Strip {
+    let s = strips.get(track);
+    if (s) {
+      if (m) applyMix(s, m, false);
+      return s;
+    }
+    const input = ctx.createGain();
+    const fader = ctx.createGain();
+    const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+    const send = ctx.createGain();
+    input.connect(fader);
+    const post: AudioNode = pan ?? fader;
+    if (pan) fader.connect(pan);
+    post.connect(masterGain);
+    post.connect(send);
+    send.connect(reverbIn);
+    s = { input, fader, pan, send };
+    strips.set(track, s);
+    applyMix(s, m ?? DEFAULT_MIX, true);
+    return s;
+  }
+
+  /** Fade a note out quickly from `t` (stealing, choking, silence). */
+  function fade(l: Live, t: number, time: number) {
+    if (l.fadedAt <= t || l.end <= t) return;
+    l.fadedAt = t;
+    const g = l.gain.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(l.level, t);
+    g.linearRampToValueAtTime(0, t + time);
+    stopAt(l, t + time + 0.005);
+  }
+
+  function stopAt(l: Live, t: number) {
+    if (t >= l.end && l.end !== Infinity) return;
+    l.end = t;
+    l.voice.stopAt(t);
+  }
+
+  function prune(now: number) {
+    if (live.length < 64) return;
+    live = live.filter((l) => l.end > now - 1);
+  }
+
+  function start(track: string, soundId: string, pitch: number, velocity: number, when: number, duration?: number): NoteHandle {
+    const d = soundDef(soundId) ?? soundDef(FALLBACK);
+    if (!d) return SILENT;
+    const t = Math.max(Number.isFinite(when) ? when : 0, ctx.currentTime);
+    const key = Math.round(clamp(Number.isFinite(pitch) ? pitch : 60, 0, 127));
+    const vel = clamp((Number.isFinite(velocity) ? velocity : 100) / 127, 0, 1);
+    if (vel <= 0) return SILENT;
+    const s = strip(track);
+    prune(ctx.currentTime);
+
+    const gain = ctx.createGain();
+    const level = d.level * velocityGain(vel);
+    gain.gain.value = level;
+    const voice = new Voice(ctx, gain, t, duration);
+    let made = false;
+    try {
+      made = d.build(voice, key, vel);
+    } catch (e) {
+      voice.dispose();
+      throw e;
+    }
+    if (!made || voice.sources.length === 0) {
+      voice.dispose();
+      return SILENT;
+    }
+    gain.connect(s.input);
+
+    const exclusive = d.drums ? EXCLUSIVE[key] : undefined;
+    const l: Live = {
+      voice,
+      gain,
+      level,
+      track,
+      start: t,
+      end: Infinity,
+      oneShot: voice.oneShotEnd !== undefined,
+      exclusive,
+      fadedAt: Infinity,
+      released: Infinity,
+    };
+
+    // Choke: a closed hat cuts a ringing open hat on the same track (and so on).
+    if (exclusive !== undefined) {
+      for (const o of live) if (o.track === track && o.exclusive === exclusive && o.start <= t && o.end > t) fade(o, t, STEAL_FADE);
+    }
+
+    // Voice limit: count the notes sounding at `t`; fade the oldest to make room.
+    const sounding = live.filter((o) => o.start <= t && o.end > t && o.fadedAt > t);
+    if (sounding.length >= MAX_VOICES) {
+      sounding.sort((a, b) => a.start - b.start);
+      for (let i = 0; i <= sounding.length - MAX_VOICES; i++) {
+        const o = sounding[i];
+        if (o) fade(o, t, STEAL_FADE);
+      }
+    }
+
+    const natural = voice.oneShotEnd ?? voice.naturalEnd;
+    if (natural !== undefined) stopAt(l, natural + 0.01);
+    live.push(l);
+    voice.onDone(() => {
+      try {
+        gain.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+      const i = live.indexOf(l);
+      if (i >= 0) live.splice(i, 1);
+    });
+
+    return {
+      stop(at: number) {
+        if (l.oneShot) return;
+        const rt = Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime, voice.minRelease);
+        if (rt >= l.released || rt >= l.end) return;
+        l.released = rt;
+        const silentAt = voice.release(rt);
+        stopAt(l, Math.min(silentAt + 0.01, l.end));
+      },
+    };
+  }
+
+  return {
+    ctx,
+    sounds(): SoundInfo[] {
+      return SOUNDS;
+    },
+    sound(id: string): SoundInfo | undefined {
+      return soundById.get(id);
+    },
+    noteOn(track, sound, pitch, velocity, when) {
+      return start(track, sound, pitch, velocity, when);
+    },
+    play(track, sound, pitch, velocity, when, duration) {
+      const len = Math.max(Number.isFinite(duration) ? duration : 0, 0.005);
+      start(track, sound, pitch, velocity, when, len).stop(when + len);
+    },
+    mix(track, m) {
+      strip(track, m);
+    },
+    master(volume) {
+      setParam(masterGain.gain, faderGain(volume), false);
+    },
+    silence() {
+      const now = ctx.currentTime;
+      for (const l of live) fade(l, now, SILENCE_FADE);
+    },
+    voiceCount(at?: number) {
+      const t = at ?? ctx.currentTime;
+      return live.filter((l) => l.start <= t && l.end > t && l.fadedAt > t).length;
+    },
+  };
+}

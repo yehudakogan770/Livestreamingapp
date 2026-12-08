@@ -255,7 +255,16 @@ export function defaultTracks(): Track[] {
     phrase1: 'brass-saw',
     phrase2: 'lead-supersaw',
   };
-  const follow = { rhythm1: 'fixed', rhythm2: 'fixed', bass: 'bass', chord1: 'chord', chord2: 'chord', pad: 'chord', phrase1: 'melody', phrase2: 'melody' } as const;
+  const follow = {
+    rhythm1: 'fixed',
+    rhythm2: 'fixed',
+    bass: 'bass',
+    chord1: 'chord',
+    chord2: 'chord',
+    pad: 'chord',
+    phrase1: 'melody',
+    phrase2: 'melody',
+  } as const;
   return PARTS.map((part) => ({
     id: newId('t'),
     part,

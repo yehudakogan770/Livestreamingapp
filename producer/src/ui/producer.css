@@ -11,8 +11,8 @@
   --ink: #ececef;
   --ink-2: #a9a9b2;
   --ink-3: #74747d;
-  --accent: #7656d0;
-  --accent-2: #9a80e6;
+  --accent: #c2448a;
+  --accent-2: #de6aa8;
   --accent-ink: #ffffff;
   --rec: #e0483e;
   --ok: #52b36b;
@@ -71,7 +71,7 @@ select {
   color: var(--accent-ink);
 }
 .btn--primary:hover {
-  background: #6849c4;
+  background: #ad3a7a;
 }
 .btn--ghost {
   background: transparent;
@@ -90,7 +90,7 @@ select {
   padding: 0;
 }
 .btn[aria-pressed='true'] {
-  background: #3a3350;
+  background: #45283a;
   border-color: var(--accent);
 }
 .btn--rec[aria-pressed='true'] {
@@ -260,7 +260,7 @@ select.input {
 }
 .sec[aria-current='true'] {
   border-color: var(--accent);
-  background: #3a3350;
+  background: #45283a;
   color: var(--ink);
 }
 .sec[data-playing='true']::after {
@@ -306,7 +306,7 @@ select.input {
   border-bottom: 1px solid var(--line);
 }
 .trk[aria-selected='true'] {
-  background: #25232d;
+  background: #2a2228;
 }
 .trk__head {
   display: grid;
@@ -393,6 +393,7 @@ select.input {
   border-bottom: 1px solid var(--line);
 }
 .tab {
+  white-space: nowrap;
   height: 26px;
   padding: 0 10px;
   border: none;
@@ -481,7 +482,7 @@ select.input {
   padding: 6px;
 }
 .pad[data-down='true'] {
-  background: #4a3f6e;
+  background: #5c2f4a;
   color: #fff;
 }
 .pad[data-group='fx'] {
@@ -539,7 +540,7 @@ select.input {
 }
 .chordpad[aria-pressed='true'] {
   border-color: var(--accent);
-  background: #3a3350;
+  background: #45283a;
 }
 
 /* ---- Library ------------------------------------------------------------------------ */
@@ -732,7 +733,7 @@ select.input {
 }
 .sounds__cats button[aria-selected='true'],
 .sounds__list button[aria-selected='true'] {
-  background: #3a3350;
+  background: #45283a;
 }
 .sounds__list button:hover,
 .sounds__cats button:hover {
@@ -760,7 +761,7 @@ select.input {
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  background: #2b2740;
+  background: #35232f;
   border-bottom: 1px solid var(--line);
 }
 .hint {

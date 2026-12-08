@@ -874,14 +874,25 @@ function hey(sr: number, r: () => number): Float32Array {
 function yeah(sr: number, r: () => number): Float32Array {
   const len = 0.6;
   const d = buf(sr, len + 0.03);
-  const vowel = (t: number) => (t < 0.06 ? VOWEL.i! : t < 0.17 ? mixVowel('i', 'e', (t - 0.06) / 0.11) : t < 0.32 ? mixVowel('e', 'a', (t - 0.17) / 0.15) : VOWEL.a!);
+  const vowel = (t: number) =>
+    t < 0.06 ? VOWEL.i! : t < 0.17 ? mixVowel('i', 'e', (t - 0.06) / 0.11) : t < 0.32 ? mixVowel('e', 'a', (t - 0.17) / 0.15) : VOWEL.a!;
   const pitch = (x: number) => 200 * (x < 0.15 ? 0.95 + x * 0.6 : 1.04 - (x - 0.15) * 0.36);
   const amp = (t: number) => Math.min(1, t / 0.03) * (t > 0.38 ? fall(t - 0.38, 0.25) : 1);
   for (const [k, delay] of [
     [1, 0],
     [1.005, 0.012],
   ] as [number, number][]) {
-    const v = shout(sr, len, r, (x) => pitch(x) * k, vowel, amp, (t) => 0.05 * amp(t), 1, delay);
+    const v = shout(
+      sr,
+      len,
+      r,
+      (x) => pitch(x) * k,
+      vowel,
+      amp,
+      (t) => 0.05 * amp(t),
+      1,
+      delay,
+    );
     for (let i = 0; i < d.length; i++) d[i] = (d[i] ?? 0) + (v[i] ?? 0);
   }
   return finish(d, sr);
