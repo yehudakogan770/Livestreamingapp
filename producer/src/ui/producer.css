@@ -3042,7 +3042,7 @@ select.keysize {
    phone. Buttons are 36px with a mouse and 40px or more with fingers. */
 
 .live:not(.live--short) {
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 400px;
 }
 .live__side .lc {
   flex: 1 1 auto;
@@ -3148,18 +3148,25 @@ select.keysize {
 }
 .lc__voice {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto;
-  grid-template-areas:
-    'part sound sound'
-    'vol vol oct';
+  grid-template-columns: 64px minmax(0, 1fr) 64px auto;
+  grid-template-areas: 'part sound vol oct';
   gap: 6px;
   align-items: center;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
 }
-.lc__voice:last-child {
-  padding-bottom: 0;
-  border-bottom: none;
+/* A phone held upright: the volume and octave on a line of their own. */
+@media (max-width: 520px) {
+  .lc__voice {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'part sound sound'
+      'vol vol oct';
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .lc__voice:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
 }
 .lc__part {
   grid-area: part;
@@ -3903,6 +3910,12 @@ select.keysize {
 .song__picker {
   max-height: min(60vh, 520px);
   overflow-y: auto;
+}
+.song__pickhead--typed strong {
+  margin-right: 0;
+}
+.song__pickhead--typed .song__typed {
+  margin-right: auto;
 }
 .song__typed {
   width: 150px;

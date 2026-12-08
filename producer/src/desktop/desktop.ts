@@ -98,7 +98,7 @@ async function lookForUpdate() {
 
 export async function startDesktop(): Promise<void> {
   saveDownloads();
-  void listen<string>('producer-open-file', (e) => void openPath(e.payload));
+  void listen<string>('producer-open-file', (e) => void openPath(e.payload)).catch(() => undefined);
   setTimeout(() => void lookForUpdate().catch(() => undefined), 8000);
   const first = await invoke<string | null>('initial_file').catch(() => null);
   if (first) await openPath(first);

@@ -599,14 +599,11 @@ def render(job):
 
 
 def level(res, v):
-    """Each velocity layer to its ref's loudness at the same keys; zones keep half their own balance."""
-    for vel in sorted({r['vel'] for r in res}):
-        group = [r for r in res if r['vel'] == vel]
-        want = float(np.median([r['ref'] for r in group]))
-        med = float(np.median([r['lv'] for r in group]))
-        for r in group:
-            g = (want / med) * (med / max(r['lv'], 1e-9)) ** 0.5
-            mp.apply_gain(r, g, 0.0 if r['loop'] else v['limit'])
+    """Each note to the loudness of its ref's note (same key and velocity): the voice keeps the ref's
+    balance across the keys and velocities."""
+    for r in res:
+        apply = r['ref'] / max(r['lv'], 1e-9)
+        mp.apply_gain(r, apply, 0.0 if r['loop'] else v['limit'])
 
 
 def make_sound(v, res):

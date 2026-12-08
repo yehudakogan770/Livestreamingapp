@@ -4,6 +4,7 @@
 // its place (migrateVoice).
 
 import { DRUM_NOTE_NAMES } from './drums';
+import { keyboardVoiceFallback } from './keyboardVoice';
 import { RETIRED, SAMPLED, type SampledSound, type SoundFx } from './sampled';
 import { playSample } from './sampler';
 import type { SoundInfo } from './types';
@@ -43,9 +44,14 @@ export function migrateVoice(id: string): string {
   return BY_ID.has(id) ? id : (RETIRED[id] ?? id);
 }
 
-/** How sound `id` is played (undefined for an unknown id); sounds of earlier versions give their replacement. */
+/**
+ * How sound `id` is played (undefined for an unknown id); sounds of earlier
+ * versions give their replacement, and a voice of the keyboard
+ * (keyboardVoice.ts) Lumora's nearest sound, heard when it isn't played on
+ * the keyboard.
+ */
 export function soundDef(id: string): SoundDef | undefined {
-  return BY_ID.get(migrateVoice(id));
+  return BY_ID.get(migrateVoice(id)) ?? BY_ID.get(keyboardVoiceFallback(id) ?? '');
 }
 
 /** Names of the keys of a drum kit (General MIDI map plus Lumora's extras). */

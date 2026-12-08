@@ -392,7 +392,7 @@ function ChordPicker({ bar, style, song, onClose }: { bar: number; style: Style;
 
   return (
     <div className="song__picker" role="dialog" aria-label={`Chord of bar ${bar + 1}`}>
-      <div className="song__pickhead">
+      <div className="song__pickhead song__pickhead--typed">
         <strong>Bar {bar + 1}</strong>
         <input
           className="input song__typed"

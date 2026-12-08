@@ -295,7 +295,7 @@ function SetListBar({ style }: { style: Style }) {
           Previous
         </button>
         <span className="lc__setnow" title={at >= 0 ? `${at + 1} of ${ids.length}` : undefined}>
-          {ids.length === 0 ? 'No styles yet' : at >= 0 ? `${at + 1} / ${ids.length}  ${style.name}` : 'Not in the list'}
+          {ids.length === 0 ? 'No set list yet' : at >= 0 ? `${at + 1} / ${ids.length}  ${style.name}` : 'Not in the list'}
         </span>
         <button className="btn lc__btn" disabled={!stepSetList(ids, style.id, 1)} onClick={() => void go(1)} title={`Next style in the set list`}>
           Next
