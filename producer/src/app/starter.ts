@@ -25,6 +25,19 @@ export const GENRES: Genre[] = basicBeats().map((b) => ({
   slow: b.tempo < 90,
 }));
 
+/** Recorded sounds that suit each kind of music (parts not listed keep the defaults). */
+const GENRE_SOUNDS: Record<string, Partial<Record<Track['part'], string>>> = {
+  house: { rhythm1: 's-kit-edm', rhythm2: 's-kit-edm', bass: 's-edm-dark-bass', chord1: 's-edm-house-piano', chord2: 's-edm-pluck', pad: 's-edm-warm-pad', phrase1: 's-edm-saw-brass', phrase2: 's-edm-supersaw' },
+  trap: { rhythm1: 's-kit-trap', rhythm2: 's-kit-trap', bass: 's-edm-808', chord1: 's-ep-tine', chord2: 's-edm-pluck', pad: 's-edm-airy-pad', phrase1: 's-edm-future-stab', phrase2: 's-lead-square' },
+  pop: {},
+  reggaeton: { rhythm1: 's-kit-trap', rhythm2: 's-kit-trap', bass: 's-edm-808', chord1: 's-guitar-nylon', pad: 's-pad-warm', phrase1: 's-synth-brass1' },
+  'boom-bap': { rhythm1: 's-kit-808', rhythm2: 's-kit-808', bass: 's-bass-finger', chord1: 's-ep-tine', pad: 's-strings', phrase1: 's-sax-alto' },
+  dnb: { rhythm1: 's-kit-edm', rhythm2: 's-kit-edm', bass: 's-edm-reese', chord1: 's-ep-fm', pad: 's-edm-airy-pad', phrase1: 's-edm-supersaw' },
+  hora: { chord1: 's-accordion', chord2: 's-guitar-nylon', phrase1: 's-clarinet', phrase2: 's-violin' },
+  'six-eight': { chord1: 's-grand', chord2: 's-guitar-nylon', pad: 's-strings-slow', phrase1: 's-flute' },
+  waltz: { rhythm1: 's-kit-brush', rhythm2: 's-kit-brush', bass: 's-bass-acoustic', chord1: 's-grand', pad: 's-strings', phrase1: 's-violin' },
+};
+
 const fresh = (ns: Note[]) => ns.map((n) => ({ ...n, id: newId('n') }));
 
 /** The beat repeated (or cut) to fill `bars` bars. */
@@ -114,6 +127,8 @@ export function styleFromGenre(id: string): Style {
   const beat = basicBeat(id) ?? basicBeats()[0]!;
   const genre = GENRES.find((g) => g.id === beat.id)!;
   const style = blankStyle(beat.name);
+  const sounds = GENRE_SOUNDS[beat.id] ?? {};
+  style.tracks = style.tracks.map((t) => ({ ...t, voice: sounds[t.part] ?? t.voice }));
   style.tempo = beat.tempo;
   style.beatsPerBar = beat.beatsPerBar;
   style.beatUnit = beat.beatUnit;

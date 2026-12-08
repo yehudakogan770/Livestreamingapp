@@ -113,6 +113,8 @@ export class Transport {
   recTrack: string | null = null;
   onRecorded: ((r: Recorded) => void) | null = null;
   metronome = true;
+  /** Click with the metronome on whenever a section plays, not only while recording (the Style Creator screen). */
+  clickAlways = false;
   private clickedTo = -1;
 
   constructor() {
@@ -124,6 +126,7 @@ export class Transport {
     if (!this.ctx) {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
       this.engine = createEngine(this.ctx);
+      if (this.style) this.engine.preload(this.style.tracks.map((t) => t.voice));
     }
     if (this.ctx.state !== 'running') await this.ctx.resume();
     return this.engine!;
@@ -144,6 +147,7 @@ export class Transport {
       return;
     }
     this.chord = this.chord ?? style.source;
+    this.engine?.preload(style.tracks.map((t) => t.voice));
     if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
     if (this.mode === 'song' && this.state !== 'stopped' && this.ctx) {
       // An edit while the song plays: what is not yet scheduled follows it at once.
@@ -239,6 +243,8 @@ export class Transport {
     const style = this.style;
     if (!style) return;
     const engine = await this.start();
+    // Recorded sounds load on first use: wait for this style's, so no note is lost.
+    await engine.ready(style.tracks.map((t) => t.voice));
     for (const t of style.tracks) engine.mix(t.id, this.mixOf(t, style));
     this.stopSounding(this.ctx!.currentTime);
     this.mode = 'song';
@@ -332,6 +338,8 @@ export class Transport {
     if (!this.style?.sections[section]) return;
     this.mode = 'section';
     const engine = await this.start();
+    await engine.ready(this.style.tracks.map((t) => t.voice));
+    if (!this.style?.sections[section]) return;
     for (const t of this.style.tracks) engine.mix(t.id, this.mixOf(t, this.style));
     this.stopSounding(this.ctx!.currentTime);
     this.section = section;
@@ -572,7 +580,7 @@ export class Transport {
   }
 
   private scheduleClicks(style: Style, now: number, until: number) {
-    if (!this.metronome || !this.recTrack || this.state !== 'playing') return;
+    if (!this.metronome || (!this.recTrack && !this.clickAlways) || this.state !== 'playing' || this.mode === 'song') return;
     const beatTicks = (PPQ * 4) / style.beatUnit;
     const beatSec = beatTicks * tickSeconds(style.tempo);
     let b = Math.max(this.clickedTo + 1, Math.ceil((now - this.passStart) / beatSec - 1e-6));

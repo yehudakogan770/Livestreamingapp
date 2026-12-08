@@ -110,6 +110,7 @@ export async function renderBuffer(style: Style, notes: readonly TimedNote[], le
     if (!t || t.mute || (solo && !t.solo)) continue;
     engine.play(t.id, t.voice, n.pitch, n.velocity, lead + n.start * tickSec, Math.max(0.02, n.length * tickSec));
   }
+  await engine.ready(style.tracks.map((t) => t.voice));
   return ctx.startRendering();
 }
 

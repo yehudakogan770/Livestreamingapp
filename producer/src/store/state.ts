@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react';
 import type { Note, PartId, SectionId, Style, Track } from '../model';
 import { PARTS, PART_NAMES, newId } from '../model';
 import { saveStyle } from './library';
+import { migrateVoice } from '../audio/bank';
 
 export type View = 'create' | 'keyboard' | 'song' | 'live' | 'library';
 export type Panel = 'keys' | 'drums' | 'guitar' | 'chords';
@@ -135,8 +136,15 @@ if (typeof window !== 'undefined') {
 // ---- Opening and changing ------------------------------------------------
 
 /** Show `s` (from the library or a file). */
+/** Sounds of earlier versions (made by synthesis) swapped for the recorded ones that replace them. */
+function withRecordedSounds(s: Style): Style {
+  if (s.tracks.every((t) => migrateVoice(t.voice) === t.voice)) return s;
+  return { ...s, tracks: s.tracks.map((t) => ({ ...t, voice: migrateVoice(t.voice) })) };
+}
+
 export function openStyle(s: Style) {
   void flush();
+  s = withRecordedSounds(s);
   style = s;
   past = [];
   future = [];
@@ -158,6 +166,7 @@ export function openStyle(s: Style) {
  */
 export function replaceOpen(s: Style, expected: number): boolean {
   if (!style || style.id !== s.id || style.updated !== expected || pending) return false;
+  s = withRecordedSounds(s);
   past.push(style);
   if (past.length > UNDO_LIMIT) past.shift();
   future = [];
@@ -264,14 +273,14 @@ export function setBars(id: SectionId, bars: number) {
 /** The tracks a new style starts with: one for each of the eight parts. */
 export function defaultTracks(): Track[] {
   const voices: Record<PartId, string> = {
-    rhythm1: 'kit-edm',
-    rhythm2: 'kit-edm',
-    bass: 'bass-dark',
-    chord1: 'keys-piano-synth',
-    chord2: 'pluck-string',
-    pad: 'pad-soft',
-    phrase1: 'brass-saw',
-    phrase2: 'lead-supersaw',
+    rhythm1: 's-kit-standard',
+    rhythm2: 's-kit-standard',
+    bass: 's-bass-finger',
+    chord1: 's-grand',
+    chord2: 's-guitar-steel',
+    pad: 's-strings',
+    phrase1: 's-brass',
+    phrase2: 's-lead-saw',
   };
   const follow = {
     rhythm1: 'fixed',

@@ -102,6 +102,7 @@ SR = 44100
 # choirs) and the source is really stereo; everything else is mono.
 T3 = dict(layers=(40, 80, 118), step=3)
 T2 = dict(layers=(60, 115), step=3)
+T2W = dict(layers=(60, 115), step=4)
 T1 = dict(layers=(100,), step=3)
 T1W = dict(layers=(100,), step=4)
 T0 = dict(layers=(100,), step=6)
@@ -127,13 +128,13 @@ SLOW = dict(loop_at=1.8, loop_len=1.4, stereo=True)
 SOUNDS = [
     # Piano
     mel('s-grand', 0, 21, 108, 'decay', T3, cap=6, **ST),
-    mel('s-bright', 1, 21, 108, 'decay', T2, cap=4, **ST),
-    mel('s-grand-mellow', 0, 21, 108, 'decay', T1W, cap=4.5, bank=8, **ST),
+    mel('s-bright', 1, 21, 108, 'decay', T2W, cap=4, **ST),
+    mel('s-grand-mellow', 0, 21, 108, 'decay', T0, cap=4.5, bank=8, **ST),
     mel('s-electric-grand', 2, 28, 103, 'decay', T1, cap=4, **ST),
     mel('s-honky-tonk', 3, 28, 103, 'decay', T0, cap=4, **ST),
     # Keys
     mel('s-ep-tine', 4, 28, 103, 'decay', T3, cap=4.5, **ST),
-    mel('s-ep-fm', 5, 28, 103, 'decay', T2, cap=4, **ST),
+    mel('s-ep-fm', 5, 28, 103, 'decay', T2, cap=3.5, **ST),
     mel('s-ep-tine-detuned', 4, 28, 103, 'decay', T0, cap=4, bank=8, **ST),
     mel('s-ep-fm-detuned', 5, 28, 103, 'decay', T0, cap=4, bank=8, **ST),
     mel('s-harpsichord', 6, 29, 89, 'decay', T1W, cap=3),
@@ -200,7 +201,7 @@ SOUNDS = [
     mel('s-harp', 46, 24, 103, 'decay', T1W, cap=4),
     mel('s-timpani', 47, 36, 60, 'decay', T1W, cap=3),
     mel('s-strings', 48, 28, 96, 'sustain', T2, **LUSH),
-    mel('s-strings-slow', 49, 28, 96, 'sustain', T1, **SLOW),
+    mel('s-strings-slow', 49, 28, 96, 'sustain', T1W, **SLOW),
     mel('s-synth-strings1', 50, 28, 96, 'sustain', T1W, **LUSH),
     mel('s-synth-strings2', 51, 28, 96, 'sustain', T0, **LUSH),
     mel('s-synth-strings3', 50, 28, 96, 'sustain', T0, bank=8, **LUSH),
@@ -208,8 +209,8 @@ SOUNDS = [
     mel('s-orchestra-hit', 55, 48, 84, 'decay', T1W, cap=1.5),
     mel('s-fiddle', 110, 55, 96, 'sustain', T0),
     # Voices
-    mel('s-choir-aah', 52, 48, 84, 'sustain', T1, **LUSH),
-    mel('s-voice-ooh', 53, 48, 84, 'sustain', T1, **LUSH),
+    mel('s-choir-aah', 52, 48, 84, 'sustain', T1W, **LUSH),
+    mel('s-voice-ooh', 53, 48, 84, 'sustain', T1W, **LUSH),
     mel('s-synth-voice', 54, 48, 84, 'sustain', T1W, **LUSH),
     # Brass
     mel('s-trumpet', 56, 52, 84, 'sustain', T2),
@@ -219,8 +220,8 @@ SOUNDS = [
     mel('s-horn', 60, 41, 77, 'sustain', T1),
     mel('s-brass', 61, 36, 84, 'sustain', T2, **ST),
     mel('s-brass2', 61, 36, 84, 'sustain', T0, bank=8, **ST),
-    mel('s-synth-brass1', 62, 36, 84, 'sustain', T1W, **ST),
-    mel('s-synth-brass2', 63, 36, 84, 'sustain', T1W, **ST),
+    mel('s-synth-brass1', 62, 36, 84, 'sustain', T1W),
+    mel('s-synth-brass2', 63, 36, 84, 'sustain', T1W),
     mel('s-synth-brass3', 62, 36, 84, 'sustain', T0, bank=8, **ST),
     mel('s-synth-brass4', 63, 36, 84, 'sustain', T0, bank=8, **ST),
     # Woodwind
@@ -242,7 +243,7 @@ SOUNDS = [
     # Synth lead
     mel('s-lead-square', 80, 36, 96, 'sustain', T1W),
     mel('s-lead-saw', 81, 36, 96, 'sustain', T1W),
-    mel('s-lead-detuned-saw', 81, 36, 96, 'sustain', T1W, bank=20, **ST),
+    mel('s-lead-detuned-saw', 81, 36, 96, 'sustain', T1W, bank=20),
     mel('s-lead-calliope', 82, 48, 96, 'sustain', T0),
     mel('s-lead-chiff', 83, 48, 96, 'sustain', T0),
     mel('s-lead-charang', 84, 40, 88, 'sustain', T0),
@@ -370,7 +371,8 @@ def zones(s):
 
 def hold_for(s):
     if s['kind'] == 'sustain':
-        return max(3.0, s['loop_at'] + s['loop_len'] + 0.9)
+        # Long enough for a slow attack before the loop (only the part up to the loop is kept).
+        return max(5.0, s['loop_at'] + s['loop_len'] + 2.5)
     if s['drums']:
         return s['cap'] - 0.5
     return s['cap']
@@ -512,26 +514,26 @@ def note_from(x, start, s, key):
         env = envelope(mono)
         # The steady part: after the attack has settled.
         smooth = np.convolve(env, np.ones(5) / 5, mode='same')
-        top = smooth[: int(3.0 * 100)].max()
+        top = smooth[: int(3.5 * 100)].max()
         attack = int(np.argmax(smooth > top * 0.9)) / 100
-        ls_t = max(s['loop_at'], attack + 0.35)
-        le_t = min(hold_for(s) - 0.4, ls_t + s['loop_len'])
-        ls, le, corr = best_loop(mono, int(ls_t * SR), int(le_t * SR))
-        lvl_a = np.sqrt(np.mean(mono[ls: ls + int(0.3 * SR)] ** 2))
-        lvl_b = np.sqrt(np.mean(mono[le - int(0.3 * SR): le] ** 2))
-        if lvl_a > 0 and lvl_b / lvl_a > 10 ** (-9 / 20) and le - ls > 0.5 * SR:
-            # Bake a crossfade into the end of the loop: it ends exactly where its start began
-            # (equal-power when the two ends are not alike, as in ensembles).
-            xf = min(int(0.15 * SR), (le - ls) // 3)
-            wgt = np.linspace(0, 1, xf)[:, None]
-            fade_out, fade_in = (1 - wgt, wgt) if corr >= 0.5 else (np.sqrt(1 - wgt), np.sqrt(wgt))
-            seg = seg.copy()
-            seg[le - xf: le] = seg[le - xf: le] * fade_out + seg[ls - xf: ls] * fade_in
-            seg = np.concatenate([seg[:le], seg[ls: ls + int(0.1 * SR)]])
-            loop = (ls, le)
-        else:
-            # It dies away after all: keep it as a decaying sound.
-            seg = seg[: int(hold_for(s) * SR)]
+        ls_t = min(max(s['loop_at'], attack + 0.35), hold_for(s) - s['loop_len'] - 0.4)
+        ls, le, corr = best_loop(mono, int(ls_t * SR), int((ls_t + s['loop_len']) * SR))
+        seg = seg.copy()
+        # Even out the level over the loop, so it ends as loud as it starts (no pulsing as it repeats).
+        n = int(0.1 * SR)
+        lvl_a = np.sqrt(np.mean(mono[ls: ls + n] ** 2))
+        lvl_b = np.sqrt(np.mean(mono[le - n: le] ** 2))
+        if lvl_a > 0 and lvl_b > 0:
+            r = float(np.clip(lvl_a / lvl_b, 0.5, 2.0))
+            seg[ls:le] *= np.linspace(1, r, le - ls)[:, None]
+        # Bake a crossfade into the end of the loop: it ends exactly where its start began
+        # (equal-power when the two ends are not alike, as in ensembles).
+        xf = min(int(0.15 * SR), (le - ls) // 3)
+        wgt = np.linspace(0, 1, xf)[:, None]
+        fade_out, fade_in = (1 - wgt, wgt) if corr >= 0.5 else (np.sqrt(1 - wgt), np.sqrt(wgt))
+        seg[le - xf: le] = seg[le - xf: le] * fade_out + seg[ls - xf: ls] * fade_in
+        seg = np.concatenate([seg[:le], seg[ls: ls + int(0.1 * SR)]])
+        loop = (ls, le)
     if loop is None:
         env = envelope(seg.mean(axis=1))
         above = np.nonzero(env > peak * 0.001)[0]

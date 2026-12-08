@@ -126,7 +126,10 @@ const HQ_MADE = existsSync(join(HQ, 'manifest.json'));
 const PACKED = existsSync(join(PACK, 'manifest.json'));
 
 describe.skipIf(!PACKED)('sample pack', () => {
-  const m = (PACKED ? JSON.parse(readFileSync(join(PACK, 'manifest.json'), 'utf8')) : { sounds: [] }) as Manifest;
+  const read = (name: string) => JSON.parse(readFileSync(join(PACK, name), 'utf8')) as Manifest;
+  const m = (PACKED ? read('manifest.json') : { sounds: [] }) as Manifest;
+  // The EDM pack (make-edm.py) is a second manifest in the same format, merged by the sampler.
+  if (PACKED && existsSync(join(PACK, 'edm-manifest.json'))) m.sounds = [...m.sounds, ...read('edm-manifest.json').sounds];
 
   it('has every sound of the bank, and only those', () => {
     expect(m.format).toBe(1);

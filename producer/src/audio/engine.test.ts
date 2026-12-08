@@ -63,7 +63,7 @@ describe('engine', () => {
   });
 
   it('plays the sampled sound that took the place of a sound of an earlier version', () => {
-    expect(migrateVoice('kit-edm')).toBe('s-kit-electronic');
+    expect(migrateVoice('kit-edm')).toBe('s-kit-edm');
     expect(migrateVoice('s-grand')).toBe('s-grand');
     const ctx = new FakeContext();
     const e = engineOn(ctx);

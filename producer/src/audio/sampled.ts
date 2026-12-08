@@ -39,6 +39,21 @@ const RELEASE: Record<SoundCategory, number> = {
   FX: 0.6,
 };
 
+/**
+ * Gain by kind of sound. The files are evened out by loudness already; these
+ * set the mix of a typical style (measured in a browser: a held note of each
+ * kind comes out within a few dB of the others) with headroom for chords.
+ */
+const LEVEL: Partial<Record<SoundCategory, number>> = {
+  'Drum kits': 1.3,
+  Guitar: 1.8,
+  Bass: 1.8,
+  Brass: 1.7,
+  Woodwind: 1.9,
+  Strings: 1.3,
+  Vocal: 1.2,
+};
+
 type Extra = { release?: number; level?: number; fx?: SoundFx };
 
 function s(id: string, name: string, category: SoundCategory, program: number, tags: string[], extra: Extra = {}): SampledSound {
@@ -51,7 +66,7 @@ function s(id: string, name: string, category: SoundCategory, program: number, t
     match: { program, msb: drums ? 127 : 0, lsb: 0 },
     tags,
     release: extra.release ?? RELEASE[category],
-    level: extra.level ?? (drums ? 1 : 0.85),
+    level: extra.level ?? LEVEL[category] ?? 1.4,
     ...(drums ? { fx: 'room' as const } : extra.fx ? { fx: extra.fx } : {}),
   };
 }
@@ -66,6 +81,8 @@ export const SAMPLED: SampledSound[] = [
   kit('s-kit-room', 'Room Kit', 8, ['acoustic', 'room', 'roomy', 'live']),
   kit('s-kit-power', 'Power Kit', 16, ['rock', 'big', 'gated', 'big room']),
   kit('s-kit-electronic', 'Electronic Kit', 24, ['electronic', 'edm', 'house', 'dance']),
+  kit('s-kit-edm', 'EDM Kit', 24, ['edm', 'house', 'big room', 'dance', 'risers', 'fx']),
+  kit('s-kit-trap', 'Trap Kit', 25, ['trap', '808', 'hip hop', 'risers', 'fx']),
   kit('s-kit-808', 'TR-808 Kit', 25, ['808', 'trap', 'hip hop', 'analog']),
   kit('s-kit-jazz', 'Jazz Kit', 32, ['jazz', 'soft', 'swing']),
   kit('s-kit-brush', 'Brush Kit', 40, ['brushes', 'jazz', 'ballad']),
@@ -284,6 +301,21 @@ export const SAMPLED: SampledSound[] = [
   s('s-breath', 'Breath Noise', 'FX', 121, ['breath', 'noise']),
   s('s-fret-noise', 'Fret Noise', 'FX', 120, ['fret', 'guitar', 'noise']),
   s('s-gunshot', 'Gunshot', 'FX', 127, ['gunshot', 'bang']),
+
+  // EDM pack (make-edm.py)
+  s('s-edm-supersaw', 'Supersaw Lead', 'Synth lead', 81, ['supersaw', 'edm', 'trance', 'big room', 'lead']),
+  s('s-edm-pluck', 'EDM Pluck', 'Synth lead', 81, ['pluck', 'edm', 'house', 'tropical']),
+  s('s-edm-future-stab', 'Future Bass Stab', 'Synth lead', 81, ['future bass', 'stab', 'chords', 'edm']),
+  s('s-edm-house-piano', 'House Piano', 'Piano', 1, ['house', 'piano', '90s', 'edm']),
+  s('s-edm-synth-keys', 'Synth Keys', 'Keys', 4, ['synth', 'keys', 'edm', 'pop']),
+  s('s-edm-dark-bass', 'Dark Bass', 'Bass', 38, ['dark', 'house', 'edm', 'synth bass']),
+  s('s-edm-reese', 'Reese Bass', 'Bass', 38, ['reese', 'drum & bass', 'dnb', 'dark']),
+  s('s-edm-808', '808 Bass', 'Bass', 38, ['808', 'trap', 'hip hop', 'sub']),
+  s('s-edm-808-glide', '808 Glide', 'Bass', 38, ['808', 'glide', 'slide', 'trap']),
+  s('s-edm-saw-brass', 'Saw Brass', 'Synth brass', 62, ['saw', 'brass', 'edm', 'stab']),
+  s('s-edm-supersaw-pad', 'Supersaw Pad', 'Pad', 90, ['supersaw', 'chords', 'trance', 'edm']),
+  s('s-edm-warm-pad', 'EDM Warm Pad', 'Pad', 89, ['warm', 'edm', 'lush']),
+  s('s-edm-airy-pad', 'Airy Pad', 'Pad', 94, ['airy', 'breathy', 'ambient', 'edm']),
 ];
 
 /**
@@ -291,42 +323,42 @@ export const SAMPLED: SampledSound[] = [
  * offered) and the sampled sound that takes each one's place.
  */
 export const RETIRED: Record<string, string> = {
-  'kit-edm': 's-kit-electronic',
-  'kit-trap': 's-kit-808',
-  'kit-house': 's-kit-electronic',
-  'kit-bigroom': 's-kit-power',
+  'kit-edm': 's-kit-edm',
+  'kit-trap': 's-kit-trap',
+  'kit-house': 's-kit-edm',
+  'kit-bigroom': 's-kit-edm',
   'kit-808': 's-kit-808',
   'kit-acoustic': 's-kit-standard',
   'bass-sub': 's-sine',
-  'bass-reese': 's-bass-synth2',
-  'bass-dark': 's-bass-synth1',
-  'bass-bend': 's-bass-synth3',
+  'bass-reese': 's-edm-reese',
+  'bass-dark': 's-edm-dark-bass',
+  'bass-bend': 's-edm-808-glide',
   'bass-drop': 's-bass-synth4',
-  'bass-808': 's-bass-synth1',
+  'bass-808': 's-edm-808',
   'bass-synth': 's-bass-synth1',
   'bass-wobble': 's-bass-synth2',
   'bass-finger': 's-bass-finger',
-  'lead-supersaw': 's-lead-detuned-saw',
+  'lead-supersaw': 's-edm-supersaw',
   'lead-square': 's-lead-square',
   'lead-saw': 's-lead-saw',
-  'lead-bigroom': 's-lead-detuned-saw',
+  'lead-bigroom': 's-edm-supersaw',
   'lead-chip': 's-lead-square',
-  'pluck-synth': 's-ep-fm',
-  'pluck-future': 's-pad-poly',
+  'pluck-synth': 's-edm-pluck',
+  'pluck-future': 's-edm-future-stab',
   'pluck-bell': 's-fx-crystal',
   'pluck-string': 's-harp',
-  'brass-saw': 's-synth-brass1',
+  'brass-saw': 's-edm-saw-brass',
   'brass-poly': 's-synth-brass2',
   'brass-stab': 's-synth-brass3',
   'pad-soft': 's-pad-warm',
   'pad-warm': 's-pad-warm',
-  'pad-supersaw': 's-pad-poly',
+  'pad-supersaw': 's-edm-supersaw-pad',
   'pad-glass': 's-pad-halo',
   'pad-dark': 's-pad-sweep',
   'keys-ep': 's-ep-tine',
   'keys-ep-bright': 's-ep-fm',
-  'keys-piano-synth': 's-ep-tine',
-  'keys-piano-house': 's-bright',
+  'keys-piano-synth': 's-edm-synth-keys',
+  'keys-piano-house': 's-edm-house-piano',
   'keys-clav': 's-clav',
   'piano-grand': 's-grand',
   'piano-bright': 's-bright',

@@ -1,4 +1,4 @@
-// Recorded sounds: loads a sound's samples on first use (the manifest and the
+// Recorded sounds: loads a sound's samples on first use (the manifests and the
 // MP3 files of docs/producer-samples, made by producer/tools/make-samples.py),
 // keeps them on the device (Cache Storage, so a sound once used plays with no
 // internet), and plays a note from the nearest sample: the zone for the key,
@@ -36,6 +36,8 @@ export interface ManifestSound {
   id: string;
   kind: 'decay' | 'sustain' | 'drums';
   zones: ManifestZone[];
+  /** The version of the pack it came from (set when packs are merged). */
+  pack?: string;
 }
 
 export interface Manifest {
@@ -135,29 +137,41 @@ async function fetchOk(url: string): Promise<Response> {
   return res;
 }
 
-/** The manifest: from the network when there is one (a newer pack), else the copy kept last time. */
-async function loadManifest(base: string): Promise<Manifest> {
-  const url = `${base}manifest.json`;
-  const store = cacheStorage();
+/**
+ * The sound packs: the General MIDI bank, and others made in the same format
+ * (the EDM pack) when they are there. Their sounds are merged into one manifest.
+ */
+const PACKS = ['manifest.json', 'edm-manifest.json'];
+
+/** A pack's manifest: from the network when there is one (a newer pack), else the copy kept last time. */
+async function loadPack(base: string, name: string, store: CacheStorage | null): Promise<{ m: Manifest; fresh: boolean } | null> {
+  const url = base + name;
   try {
     const res = await fetchOk(url);
     if (store) {
       const c = await store.open(MANIFEST_CACHE).catch(() => null);
       await c?.put(url, res.clone()).catch(() => undefined);
     }
-    const m = (await res.json()) as Manifest;
-    if (store) void dropOldCaches(store, m.version);
-    return m;
-  } catch (e) {
+    return { m: (await res.json()) as Manifest, fresh: true };
+  } catch {
     const kept = store ? await (await store.open(MANIFEST_CACHE).catch(() => null))?.match(url) : undefined;
-    if (kept) return (await kept.json()) as Manifest;
-    throw e;
+    return kept ? { m: (await kept.json()) as Manifest, fresh: false } : null;
   }
 }
 
-async function dropOldCaches(store: CacheStorage, version: string) {
+async function loadManifest(base: string): Promise<Manifest> {
+  const store = cacheStorage();
+  const packs = (await Promise.all(PACKS.map((n) => loadPack(base, n, store)))).filter((p) => p !== null);
+  const main = packs[0]?.m;
+  if (!main) throw new Error('The sounds could not be loaded.');
+  const sounds = packs.flatMap(({ m }) => m.sounds.map((snd) => ({ ...snd, pack: m.version })));
+  if (store && packs.every((p) => p.fresh)) void dropOldCaches(store, new Set(packs.map((p) => p.m.version)));
+  return { ...main, sounds };
+}
+
+async function dropOldCaches(store: CacheStorage, versions: Set<string>) {
   try {
-    for (const k of await store.keys()) if (k.startsWith(CACHE_PREFIX) && k !== MANIFEST_CACHE && k !== CACHE_PREFIX + version) await store.delete(k);
+    for (const k of await store.keys()) if (k.startsWith(CACHE_PREFIX) && k !== MANIFEST_CACHE && !versions.has(k.slice(CACHE_PREFIX.length))) await store.delete(k);
   } catch {
     // Not allowed here (private browsing): nothing kept anyway.
   }
@@ -239,11 +253,11 @@ function soundStart(b: AudioBuffer): number {
   return 0;
 }
 
-async function loadLayer(l: ManifestLayer, m: Manifest, ctx: BaseAudioContext): Promise<Layer> {
+async function loadLayer(l: ManifestLayer, m: Manifest, version: string, ctx: BaseAudioContext): Promise<Layer> {
   let p = buffers.get(l.file);
   if (!p) {
     p = slot(async () => {
-      const buffer = await src().decode(await src().file(l.file, m.version), ctx);
+      const buffer = await src().decode(await src().file(l.file, version), ctx);
       return { buffer, offset: soundStart(buffer) };
     });
     buffers.set(l.file, p);
@@ -264,7 +278,7 @@ async function loadSound(id: string, ctx: BaseAudioContext): Promise<Loaded> {
       root: z.root,
       lo: z.lo,
       hi: z.hi,
-      layers: await Promise.all(z.layers.map((l) => loadLayer(l, m, ctx))),
+      layers: await Promise.all(z.layers.map((l) => loadLayer(l, m, s.pack ?? m.version, ctx))),
     })),
   );
   return { drums: s.kind === 'drums', zones };

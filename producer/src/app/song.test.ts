@@ -336,6 +336,8 @@ describe('playing the song', () => {
       play() {},
       mix() {},
       silence() {},
+      preload() {},
+      ready: async () => {},
     } as unknown as SoundEngine;
     const ctx = { currentTime: 1, state: 'running', resume: async () => {} };
     t.ctx = ctx as unknown as AudioContext;

@@ -658,7 +658,11 @@ def sustained(key, vel, rng, build, loop_at, loop_sec):
     ls = a + 1 + int(z[0]) if len(z) else a
     le = ls + g.frames
     keep = min(len(x), le + int(0.12 * SR))
-    return x[:keep], (ls, le)
+    x = x[:keep].copy()
+    # The audio is periodic to within -90 dB or better; make the part after the loop end an exact copy
+    # of the part after the loop start (what a sampler plays when it wraps).
+    x[le:] = x[ls: ls + keep - le]
+    return x, (ls, le)
 
 
 def decaying(key, vel, rng, build, seconds, floor_db=-60):
@@ -1504,6 +1508,21 @@ def mel_keys(s):
     return keys
 
 
+def lift_start(x, floor=0.01, fade_ms=0.5):
+    """Swells start on the bar line. The app's sampler skips everything quieter than 0.3 % of the peak,
+    so the near-silent first part of a swell is raised to just above that (about -40 dB under the peak,
+    still inaudible under the music) instead of being skipped, which would make it arrive late."""
+    from scipy.ndimage import maximum_filter1d, uniform_filter1d
+    pk = np.abs(x).max()
+    e = uniform_filter1d(maximum_filter1d(np.abs(x).max(axis=1), int(0.005 * SR)), int(0.005 * SR)) / pk
+    g = np.clip(floor / (e + 1e-12), 1.0, 1e5)
+    g = uniform_filter1d(np.minimum.accumulate(g), int(0.01 * SR), mode='nearest')
+    y = x * g[:, None]
+    n = max(1, int(fade_ms * 1e-3 * SR))
+    y[:n] *= np.linspace(0, 1, n)[:, None]
+    return y * (pk / np.abs(y).max())
+
+
 def render_job(job):
     """One file's audio (float stereo at 44.1 kHz) and loop."""
     kind, sid, key, vel = job
@@ -1523,6 +1542,8 @@ def render_job(job):
         x = dc_block(x)
         if key not in (84, 87, 97):  # the swells start where they become audible (trimmed inside)
             x = trim_onset(x)
+        else:
+            x = lift_start(x)
         loop = None
     return dict(sid=sid, key=key, vel=vel, audio=np.ascontiguousarray(x, dtype=np.float64), loop=loop)
 
@@ -1577,9 +1598,10 @@ def level_drums(results, kit):
         a = r['audio'] * g
         pk = np.abs(a).max()
         if pk > CEILING:
-            # Up to 6 dB of the peak is taken by the limiter, the rest by turning the piece down.
+            # Up to 9 dB of the peak is taken by the limiter (claps are all spikes), the rest by
+            # turning the piece down.
             over = 20 * np.log10(pk / CEILING)
-            lim = min(over, 6.0)
+            lim = min(over, 9.0)
             a = limit(a, CEILING * 10 ** ((over - lim) / 20) * 0.995)
             a *= min(1.0, CEILING / np.abs(a).max())
             r['limited_db'] = (lim, 20 * np.log10(10 ** (target / 20) / loudness(a, None, window=0)))
