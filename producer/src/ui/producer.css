@@ -3124,8 +3124,11 @@ select.keysize {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
 }
-.lc__row--split .lc__check {
-  grid-column: 1 / -1;
+.lc__checkrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .lc__btn {
   height: 36px;
@@ -3231,7 +3234,7 @@ select.keysize {
   line-height: 1.4;
 }
 .lc__offline {
-  align-self: flex-start;
+  flex: none;
 }
 .lc__setitems {
   display: flex;

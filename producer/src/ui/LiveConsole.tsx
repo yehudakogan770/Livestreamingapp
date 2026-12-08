@@ -450,10 +450,15 @@ function SetupTab({ style, onOffline }: { style: Style; onOffline: () => void })
         >
           {catching ? 'Press a key…' : 'Set from a key'}
         </button>
+      </div>
+      <div className="lc__checkrow">
         <label className="lc__check">
           <input type="checkbox" checked={panel.fullKeyboard} onChange={(e) => setLivePanel({ fullKeyboard: e.target.checked })} />
           <span>Full keyboard (no split)</span>
         </label>
+        <button className="btn lc__btn lc__offline" onClick={onOffline}>
+          Sounds for offline
+        </button>
       </div>
       <label className="field lc__field">
         <span>Chord fingering</span>
@@ -470,9 +475,6 @@ function SetupTab({ style, onOffline }: { style: Style; onOffline: () => void })
           ? 'Every key plays the right-hand voices; the chord comes from the chord buttons.'
           : FINGERING_HINTS[panel.fingering]}
       </p>
-      <button className="btn lc__btn lc__offline" onClick={onOffline}>
-        Sounds for offline
-      </button>
     </div>
   );
 }
