@@ -57,8 +57,74 @@ jobs:
             if [ "$producer_missing" = 1 ]; then sed 's/^producer=.*/producer=true/'; else cat; fi |
             tee -a "$GITHUB_OUTPUT"
 
+  # The checks run as parallel jobs, so the slowest part sets their time
+  # (about 4-5 minutes instead of 7-11 one after another); the release needs
+  # every one of them.
+  # This one (the id and name the release has always needed): Rust
+  # formatting, lints and tests on Linux, for the whole workspace.
   checks:
     name: Tests and checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      # The packages below (about 84 MB) are kept between runs on the same
+      # runner image: a slow package mirror took over 2 minutes to send them.
+      - name: Runner image (names the package cache)
+        id: image
+        run: echo "key=apt-${ImageOS:-ubuntu}-${ImageVersion:-0}-webkit2gtk41-v1" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/apt-debs
+          key: ${{ steps.image.outputs.key }}
+      - name: System libraries for the app window
+        # A stuck package mirror once hung this step for over an hour: give up
+        # quickly and try again instead.
+        timeout-minutes: 15
+        run: |
+          # Kept packages go where apt looks first; apt checks each against the
+          # package list and downloads any that differ or are missing.
+          if compgen -G "$HOME/apt-debs/*.deb" > /dev/null; then sudo cp "$HOME"/apt-debs/*.deb /var/cache/apt/archives/; fi
+          for i in 1 2 3; do
+            timeout 300 sudo apt-get update -o Acquire::Retries=3 &&
+              timeout 600 sudo apt-get install -y -o Acquire::Retries=3 -o APT::Keep-Downloaded-Packages=true libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev && break
+            echo "Package install failed (try $i), retrying"
+            sleep 10
+          done
+          mkdir -p "$HOME/apt-debs"
+          cp /var/cache/apt/archives/*.deb "$HOME/apt-debs/" 2>/dev/null || true
+      - name: Rust formatting
+        run: cargo fmt --all --check
+      - name: Rust lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Rust tests
+        run: cargo test --workspace
+
+  # The UI tests (vitest, every front end), split in three: each part runs a
+  # third of the test files (vitest --shard; together, every file once).
+  checks-ui:
+    name: Tests and checks (UI tests ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: UI tests
+        run: npx vitest run --shard=${{ matrix.shard }}/3
+
+  # The type check, and every build the website serves that must match what is
+  # committed.
+  checks-web:
+    name: Tests and checks (type check, website builds)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,26 +132,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@1.98.1
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: System libraries for the app window
-        # A stuck package mirror once hung this step for over an hour: give up
-        # quickly and try again instead.
-        timeout-minutes: 15
-        run: |
-          for i in 1 2 3; do
-            timeout 300 sudo apt-get update -o Acquire::Retries=3 &&
-              timeout 600 sudo apt-get install -y -o Acquire::Retries=3 libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev && break
-            echo "Package install failed (try $i), retrying"
-            sleep 10
-          done
       - run: npm ci
       - name: UI type check
         run: npm run typecheck
-      - name: UI tests
-        run: npm test
       # The online manual (docs/manual.html, manual.md, llms.txt) is built from
       # the app's own manual and must match what is committed.
       - name: Online manual (docs/manual.html is up to date)
@@ -135,12 +184,29 @@ jobs:
           fi
       - name: Stream Deck plugin builds
         run: npm run streamdeck:pack
-      - name: Rust formatting
-        run: cargo fmt --all --check
-      - name: Rust lints
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Rust tests
+
+  # The whole workspace's tests on Windows (every app's Rust code), beside the
+  # installers instead of before Lumora's build: about 3-4 minutes off
+  # Lumora's release. The release needs them, so nothing is published unless
+  # they pass. They run whenever any app is built, with their own cache of the
+  # test build (the first run builds it once).
+  windows-tests:
+    name: Engine tests on Windows
+    runs-on: windows-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.lumora == 'true' || needs.changes.outputs.edit == 'true' ||
+      needs.changes.outputs.titler == 'true' || needs.changes.outputs.photo == 'true' ||
+      needs.changes.outputs.producer == 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Engine tests on Windows
         run: cargo test --workspace
+        env:
+          # A crash in a test shows where it happened.
+          RUST_BACKTRACE: 1
 
   windows:
     name: Windows installer
@@ -178,11 +244,6 @@ jobs:
           path: ffmpeg-cache
           key: ffmpeg-win64-7.1-v1
       - run: npm ci
-      - name: Engine tests on Windows
-        run: cargo test --workspace
-        env:
-          # A crash in a test shows where it happened.
-          RUST_BACKTRACE: 1
       - name: Version, signing and FFmpeg
         shell: bash
         run: scripts/ci-windows.sh src-tauri/tauri.conf.json src-tauri
@@ -473,12 +534,17 @@ jobs:
   release:
     name: Public download and update
     runs-on: ubuntu-latest
-    needs: [changes, checks, windows, windows-edit, windows-titler, windows-photo, windows-producer]
-    # Every check passed; each app built, or skipped (carried over).
+    needs: [changes, checks, checks-ui, checks-web, windows-tests, windows, windows-edit, windows-titler, windows-photo, windows-producer]
+    # Every check passed (the Windows tests are skipped only when no app is
+    # built); each app built, or skipped (carried over).
     if: >-
       always() && github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/festive-curie-637ic2') &&
       needs.changes.result == 'success' && needs.checks.result == 'success' &&
+      needs.checks-ui.result == 'success' && needs.checks-web.result == 'success' &&
+      (needs.windows-tests.result == 'success' || (needs.windows-tests.result == 'skipped' &&
+        needs.windows.result == 'skipped' && needs.windows-edit.result == 'skipped' && needs.windows-titler.result == 'skipped' &&
+        needs.windows-photo.result == 'skipped' && needs.windows-producer.result == 'skipped')) &&
       (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
       (needs.windows-edit.result == 'success' || needs.windows-edit.result == 'skipped') &&
       (needs.windows-titler.result == 'success' || needs.windows-titler.result == 'skipped') &&
