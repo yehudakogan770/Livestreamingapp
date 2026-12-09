@@ -50,9 +50,19 @@ export const PROJECT_VERSION = 1;
 export const PROJECT_EXTENSION = '.lumbeat';
 export const PROJECT_MIME = 'application/json';
 
-/** The project file's bytes. */
-export function writeProject(style: Style): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify({ app: PROJECT_APP, v: PROJECT_VERSION, style }));
+/**
+ * The project file's bytes. `synths`: copies of the Sound Designer sounds
+ * ("My sounds") the style uses, so it plays the same on another device
+ * (store/stylePatches.ts); imported recordings stay on the device.
+ */
+export function writeProject(style: Style, synths: readonly unknown[] = []): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify({ app: PROJECT_APP, v: PROJECT_VERSION, style, ...(synths.length ? { synths } : {}) }));
+}
+
+/** A project file read: the style, and the made sounds it carries (unchecked: userPatches.ts repairs each when kept). */
+export interface ProjectFile {
+  style: Style;
+  synths: unknown[];
 }
 
 /**
@@ -61,6 +71,11 @@ export function writeProject(style: Style): Uint8Array {
  * nothing that looks like a style.
  */
 export function readProject(input: Uint8Array | string): Style | null {
+  return readProjectFile(input)?.style ?? null;
+}
+
+/** A project file's style and the made sounds that came with it (see readProject). */
+export function readProjectFile(input: Uint8Array | string): ProjectFile | null {
   let text: string;
   try {
     text = typeof input === 'string' ? input : new TextDecoder('utf-8').decode(input);
@@ -75,9 +90,18 @@ export function readProject(input: Uint8Array | string): Style | null {
     return null;
   }
   if (!isObject(parsed)) return null;
-  if ('style' in parsed && isObject(parsed.style)) return repairStyle(parsed.style);
+  // The made sounds: beside the style, or inside it (a style as the account keeps it).
+  const synthsOf = (o: Record<string, unknown>) => (Array.isArray(o.synths) ? o.synths.slice(0, 256) : []);
+  if ('style' in parsed && isObject(parsed.style)) {
+    const style = repairStyle(parsed.style);
+    const synths = synthsOf(parsed);
+    return style && { style, synths: synths.length ? synths : synthsOf(parsed.style) };
+  }
   // A bare style: only when it has something of a style in it.
-  if ('tracks' in parsed || 'sections' in parsed) return repairStyle(parsed);
+  if ('tracks' in parsed || 'sections' in parsed) {
+    const style = repairStyle(parsed);
+    return style && { style, synths: synthsOf(parsed) };
+  }
   return null;
 }
 

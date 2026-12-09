@@ -12,9 +12,10 @@
 // Files that count time in SMPTE frames are refused with a clear message.
 
 import { PART_CHANNEL, PPQ, SECTIONS, SECTION_NAMES, newId, noteVelocity, barTicks, sectionTicks } from '../model';
-import type { DrumKeySetup, Note, SectionId, Style, Track } from '../model';
+import type { Chord, DrumKeySetup, Note, SectionId, Style, Track } from '../model';
 import type { SoundInfo } from '../audio/types';
 import { drumSetupEvents, readDrumSetup } from './drumNrpn';
+import { xfChordEvent } from '../theory/chordSpec';
 
 /** A sound's best keyboard match: General MIDI program 0–127 and bank MSB/LSB. */
 export type SoundMatch = SoundInfo['match'];
@@ -620,6 +621,10 @@ export interface StyleToMidiOptions {
    * 'gm': drum parts on channel 10 and the others on 1, 2, 3 … — what a General MIDI player or DAW expects.
    */
   channels?: 'style' | 'gm';
+  /** Tempo changes (model ticks; the first, at tick 0, replaces the style's tempo). */
+  tempos?: readonly { tick: number; tempo: number }[];
+  /** Chord changes (model ticks), written as XF chord events in the conductor track. */
+  chords?: readonly { tick: number; chord: Chord }[];
 }
 
 /** Each track's MIDI channel (0-based) for `styleToMidi`. */
@@ -727,11 +732,15 @@ function writeStyleMidi(
   const end = Math.round(endTicks * scale);
   const channels = midiChannels(style, options.channels ?? 'style');
 
+  const tempos = options.tempos?.length ? options.tempos : [{ tick: 0, tempo: style.tempo }];
   const conductor: MidiEvent[] = [
     trackNameEvent(0, style.name || 'Lumora Producer'),
-    tempoEvent(0, style.tempo),
+    ...(tempos[0]!.tick > 0 ? [tempoEvent(0, style.tempo)] : []),
+    ...tempos.map((t) => tempoEvent(Math.round(t.tick * scale), t.tempo)),
     timeSignatureEvent(0, style.beatsPerBar, style.beatUnit),
     ...markers.map((m) => markerEvent(Math.round(m.tick * scale), m.text)),
+    // XF chord events (FF 7F 07 43 7B 01 …): the chord name a Yamaha keyboard shows while the song plays.
+    ...(options.chords ?? []).map((c) => metaEvent(Math.round(c.tick * scale), META.sequencerSpecific, xfChordEvent(c.chord).slice(3))),
   ];
 
   const partTracks = style.tracks.map((t) => {

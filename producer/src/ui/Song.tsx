@@ -21,10 +21,12 @@ import {
   setPartBars,
   setPartChords,
   setPartSection,
+  setPartTempo,
   songBars,
   songChords,
   songNotes,
   songOf,
+  songSeconds,
 } from '../app/song';
 import { download, fileName, renderSongStems, renderSongWav, saveSongMidi, stemsFileName } from '../app/files';
 import { exactName, parseChart } from '../theory/chordSpec';
@@ -108,7 +110,7 @@ function SongView({ style }: { style: Style }) {
           Loop
         </button>
         <span className="song__len">
-          {total} bars · {formatTime((total * style.beatsPerBar * (4 / style.beatUnit) * 60) / style.tempo)}
+          {total} bars · {formatTime(songSeconds(style, song))}
         </span>
         <div className="song__export">
           <button className="btn" aria-haspopup="menu" aria-expanded={menu} disabled={!total} onClick={() => setMenu(!menu)}>
@@ -153,6 +155,7 @@ function SongView({ style }: { style: Style }) {
                     <span>{short(p.section)}</span>
                     <small>
                       {p.bars} {p.bars === 1 ? 'bar' : 'bars'}
+                      {p.tempo !== undefined && ` · ${p.tempo} BPM`}
                     </small>
                   </button>
                 );
@@ -229,6 +232,7 @@ function SongView({ style }: { style: Style }) {
                     +
                   </button>
                 </div>
+                <PartTempo part={part} index={index} styleTempo={style.tempo} />
               </div>
               <div className="song__group">
                 <button
@@ -311,6 +315,32 @@ function SongView({ style }: { style: Style }) {
             </button>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The part's tempo: the style's until changed here (− and +, Shift by 10),
+ * then its own, shown on its block; "Style tempo" puts it back.
+ */
+function PartTempo({ part, index, styleTempo }: { part: SongPart; index: number; styleTempo: number }) {
+  const own = part.tempo !== undefined;
+  const tempo = part.tempo ?? styleTempo;
+  const set = (v: number) => edit((s) => setPartTempo(s, index, v), `tempo-${part.id}`);
+  return (
+    <div className="song__stepper song__tempo" role="group" aria-label="Tempo of this part" data-own={own}>
+      <button className="btn" aria-label="Slower" title="Slower (Shift: by 10)" disabled={tempo <= 30} onClick={(e) => set(tempo - (e.shiftKey ? 10 : 1))}>
+        −
+      </button>
+      <span title={own ? 'This part has its own tempo' : 'This part plays at the style’s tempo'}>{tempo} BPM</span>
+      <button className="btn" aria-label="Faster" title="Faster (Shift: by 10)" disabled={tempo >= 300} onClick={(e) => set(tempo + (e.shiftKey ? 10 : 1))}>
+        +
+      </button>
+      {own && (
+        <button className="btn btn--ghost song__tempoback" title="Play this part at the style's tempo again" onClick={() => edit((s) => setPartTempo(s, index, undefined))}>
+          Style tempo
+        </button>
       )}
     </div>
   );

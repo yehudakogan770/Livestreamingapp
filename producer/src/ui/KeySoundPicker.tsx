@@ -11,6 +11,7 @@ import { DRUM_CATEGORIES, DRUM_NOTE_NAMES, drumCategory, drumKeyName, type DrumC
 import { isRecipeKit, recipeKitCategory } from '../audio/kits/recipeKits';
 import { yamahaKeyCategory, yamahaKeyName } from '../audio/kits/yamahaMap';
 import { kitKeys } from '../audio/sampler';
+import { kitKeyName } from '../audio/kits/keyNames';
 import { Dialog } from './Dialog';
 import { setKeySound } from '../store/state';
 import { transport } from '../play/transport';
@@ -20,10 +21,7 @@ export const KITS = SOUNDS.filter((s) => s.drums);
 // Imported kits join (and leave) the list in place, so every user sees them.
 onUserSoundsChange(() => KITS.splice(0, KITS.length, ...SOUNDS.filter((s) => s.drums)));
 
-/** The name of key `pitch` of kit `kit` (the recipe kits have Yamaha's layout: a bell tree on 84...). */
-export function kitKeyName(kit: string, pitch: number): string {
-  return isRecipeKit(migrateVoice(kit)) ? yamahaKeyName(pitch) : drumKeyName(pitch);
-}
+export { kitKeyName };
 
 /** "Analog 808 Kit · Kick": what a key plays, for the pads and the pickers. */
 export function keySoundLabel(sound: { voice: string; pitch: number }): string {

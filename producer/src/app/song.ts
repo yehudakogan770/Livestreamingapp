@@ -4,11 +4,12 @@
 // view all build on these functions.
 
 import type { Chord, SectionId, SongPart, Style } from '../model';
-import { SECTIONS, barTicks, newId, noteVelocity } from '../model';
+import { SECTIONS, barTicks, newId, noteVelocity, tickSeconds } from '../model';
 import { chordName, mod12 } from '../theory/chords';
 import { HOLD, normalizeBar, parseBar, sameNotes } from '../theory/chordSpec';
 import { fitExact } from '../theory/follow';
 import { rootInOctave, trackFit } from '../theory/transpose';
+import { clampTempo } from '../ui/tempo';
 
 /** Most bars one part may play. */
 export const MAX_PART_BARS = 256;
@@ -250,6 +251,15 @@ export function setPartSection(song: readonly SongPart[], index: number, section
   return song.map((p, i) => (i === index ? { ...p, section } : p));
 }
 
+/** Give part `index` a tempo of its own (30–300), or (undefined) play it at the style's tempo again. */
+export function setPartTempo(song: readonly SongPart[], index: number, tempo: number | undefined): SongPart[] {
+  return song.map((p, i) => {
+    if (i !== index) return p;
+    const { tempo: _old, ...rest } = p;
+    return tempo === undefined || !Number.isFinite(tempo) ? rest : { ...rest, tempo: clampTempo(tempo) };
+  });
+}
+
 /**
  * Set the chords of song bar `bar`: one name ("Am"), several to change inside
  * the bar ("F G", "C . . G7"), or "" to keep the one before. Names that can't
@@ -324,9 +334,72 @@ export function repairSong(x: unknown): SongPart[] | undefined {
     let id = typeof r.id === 'string' ? r.id.trim().slice(0, 100) : '';
     if (!id || used.has(id) || id === '__proto__') id = newId('p');
     used.add(id);
-    out.push({ id, section: r.section as SectionId, bars, chords });
+    const tempo = typeof r.tempo === 'number' && Number.isFinite(r.tempo) ? clampTempo(r.tempo) : undefined;
+    out.push({ id, section: r.section as SectionId, bars, chords, ...(tempo !== undefined ? { tempo } : {}) });
   }
   return out;
+}
+
+// ---- The song's tempo ----------------------------------------------------------
+
+/** A tempo from `tick` on, and the seconds from the song's start at which it begins. */
+export interface TempoChange {
+  tick: number;
+  tempo: number;
+  sec: number;
+}
+
+/**
+ * The song's tempo map: where each part with a tempo other than the one
+ * before starts (a part without its own plays at the style's tempo). Always
+ * starts at tick 0. A song with no part tempos is one entry: the style's.
+ */
+export function songTempoMap(style: Pick<Style, 'beatsPerBar' | 'beatUnit' | 'tempo'>, song: readonly SongPart[]): TempoChange[] {
+  const bar = barTicks(style);
+  const starts = partStarts(song);
+  const out: TempoChange[] = [];
+  song.forEach((p, i) => {
+    const tempo = p.tempo ?? style.tempo;
+    const tick = starts[i]! * bar;
+    const last = out[out.length - 1];
+    if (last && last.tempo === tempo) return;
+    const sec = last ? last.sec + (tick - last.tick) * tickSeconds(last.tempo) : 0;
+    if (last && last.tick === tick) out[out.length - 1] = { tick, tempo, sec: last.sec };
+    else out.push({ tick, tempo, sec });
+  });
+  if (!out.length || out[0]!.tick > 0) out.unshift({ tick: 0, tempo: style.tempo, sec: 0 });
+  return out;
+}
+
+/** Seconds from the song's start to `tick`. */
+export function tempoSeconds(map: readonly TempoChange[], tick: number): number {
+  const c = map[changeAt(map, tick)];
+  if (!c) return 0;
+  return c.sec + (tick - c.tick) * tickSeconds(c.tempo);
+}
+
+/** The tick heard `sec` seconds from the song's start (before the start: negative, at the first tempo). */
+export function tempoTick(map: readonly TempoChange[], sec: number): number {
+  let lo = 0;
+  let hi = map.length - 1;
+  if (hi < 0) return 0;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (map[mid]!.sec <= sec) lo = mid;
+    else hi = mid - 1;
+  }
+  const c = map[lo]!;
+  return c.tick + (sec - c.sec) / tickSeconds(c.tempo);
+}
+
+/** The tempo at `tick`. */
+export function tempoAt(map: readonly TempoChange[], tick: number): number {
+  return map[changeAt(map, tick)]?.tempo ?? 120;
+}
+
+/** Seconds the whole song lasts. */
+export function songSeconds(style: Pick<Style, 'beatsPerBar' | 'beatUnit' | 'tempo'>, song: readonly SongPart[]): number {
+  return tempoSeconds(songTempoMap(style, song), songTicks(style, song));
 }
 
 // ---- The song's notes ---------------------------------------------------------

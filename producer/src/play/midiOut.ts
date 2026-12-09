@@ -22,6 +22,7 @@ import type { KeyTone } from '../audio/drumParams';
 import { soundDef } from '../audio/bank';
 import { parseKeyboardVoice, type KeyboardVoiceRef } from '../audio/keyboardVoice';
 import { levelToCc, panToCc } from '../formats/midi';
+import { drumSetupEvents } from '../formats/drumNrpn';
 
 // ---- The messages --------------------------------------------------------------
 
@@ -59,6 +60,16 @@ export function mixBytes(channel: number, m: Pick<TrackMix, 'volume' | 'pan' | '
     [0xb0 | ch, 10, panToCc(m.pan)],
     [0xb0 | ch, 91, levelToCc(m.reverb)],
   ];
+}
+
+/**
+ * A drum part's Drum Setup as the keyboard reads it: each changed key value
+ * as an XG NRPN (CC99 parameter, CC98 key, CC6 value), as in the saved style.
+ */
+export function drumSetupBytes(channel: number, track: Pick<Track, 'follow' | 'drumLevel' | 'drumSetup'>): number[][] {
+  const out: number[][] = [];
+  for (const e of drumSetupEvents(track, channel & 15)) if (e.type === 'controller') out.push([0xb0 | (e.channel & 15), e.controller & 127, data7(e.value)]);
+  return out;
 }
 
 /** Sustain pedal up and All Notes Off (the notes fade as when let go); with `cut`, All Sound Off as well. */
@@ -228,6 +239,8 @@ export class MidiOut {
   /** The voice and mix last sent on each channel (sent again only when they change). */
   private voiceSent = new Map<number, string>();
   private mixSent = new Map<number, string>();
+  /** The Drum Setup last sent on each channel, with the kit it was sent for. */
+  private drumSent = new Map<number, string>();
   private settings: MidiOutSettings;
   private listeners = new Set<() => void>();
   private snapshot: MidiOutState;
@@ -303,6 +316,7 @@ export class MidiOut {
       // A different (or reconnected) device: its voices must be chosen again.
       this.voiceSent.clear();
       this.mixSent.clear();
+      this.drumSent.clear();
       this.active.clear();
     }
     this.emit();
@@ -366,6 +380,21 @@ export class MidiOut {
       this.voiceSent.set(channel, key);
     }
     if (mix) this.setMix(channel, mix);
+  }
+
+  /**
+   * Send a drum part's Drum Setup (its changed keys, as NRPNs) on `channel`,
+   * once: again only after the kit was chosen again (which resets the keys on
+   * the keyboard), the setup changed, or playing started again.
+   */
+  sendDrumSetup(channel: number, track: Pick<Track, 'follow' | 'drumLevel' | 'drumSetup'>) {
+    const out = this.out;
+    if (!out || track.follow !== 'fixed') return;
+    const bytes = drumSetupBytes(channel, track);
+    const key = `${this.voiceSent.get(channel) ?? ''}|${bytes.map((b) => `${b[1]}.${b[2]}`).join(',')}`;
+    if (this.drumSent.get(channel) === key) return;
+    this.drumSent.set(channel, key);
+    for (const m of bytes) out.send(m);
   }
 
   setMix(channel: number, mix: Pick<TrackMix, 'volume' | 'pan' | 'reverb'>) {
@@ -534,6 +563,8 @@ export class MidiOut {
 
   /** The transport started playing: the first beat is heard at audio-clock time `at`. */
   started(at: number) {
+    // The Drum Setup goes again with the first notes (it may have been changed on the keyboard meanwhile).
+    this.drumSent.clear();
     if (!this.settings.sendClock) return;
     void this.connect();
     this.startClock(this.tempo?.() ?? this.bpm, this.perfTime(at));
@@ -570,6 +601,7 @@ export class MidiOut {
     if (!r.voice) return false;
     const channel = PART_CHANNEL[track.part];
     this.selectVoice(channel, r.voice, track);
+    this.sendDrumSetup(channel, track);
     this.note(channel, pitch, velocity, this.perfTime(at)).stop(this.perfTime(at + Math.max(0.005, dur)));
     return true;
   }
@@ -592,6 +624,8 @@ export class MidiOut {
       const channel = PART_CHANNEL[track.part];
       const m = mixes.get(trackId) ?? track;
       this.selectVoice(channel, r.voice, m);
+      // A drum part's Drum Setup goes with its kit, once, as the saved style's setup does.
+      this.sendDrumSetup(channel, track);
       // A drum key with a sound of its own plays the kit's own sound on that key on the keyboard.
       const key = writtenKey(track, sound, pitch);
       const midi = this.note(channel, key, velocity, this.perfTime(when));

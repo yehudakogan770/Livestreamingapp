@@ -420,6 +420,8 @@ export interface SongPart {
   bars: number;
   /** One chord name a bar ("Am", "F", "G7"); an empty string keeps the chord before it. */
   chords: string[];
+  /** Its own tempo (quarter-note beats a minute); none: the style's tempo. */
+  tempo?: number;
 }
 
 /** Keyboards the export knows. The PSR-SX720 first; the others share its format. */

@@ -72,12 +72,31 @@ CAP_DEFAULT = 1.0
 KIT_FILE = json.load(open(M.OUT_JSON))
 
 
+# The keys' names in the README, as the app shows them (audio/kits/yamahaMap.ts yamahaKeyName)
+KEY_NAMES = {
+    13: 'Surdo mute', 14: 'Surdo open', 15: 'Hi Q', 16: 'Whip slap', 17: 'Snare soft', 18: 'Open rim shot',
+    19: 'Castanet', 20: 'Brush tap', 21: 'Brush swirl', 22: 'Brush slap', 23: 'Brush tap swirl',
+    24: 'Kick soft', 25: 'Snare roll', 26: 'Finger snap', 27: 'High Q', 28: 'Slap', 29: 'Scratch push',
+    30: 'Scratch pull', 31: 'Sticks', 32: 'Square click', 33: 'Metronome click', 34: 'Metronome bell',
+    35: 'Kick 2', 36: 'Kick', 37: 'Side stick', 38: 'Snare', 39: 'Clap', 40: 'Snare 2', 41: 'Low floor tom',
+    42: 'Closed hat', 43: 'High floor tom', 44: 'Pedal hat', 45: 'Low tom', 46: 'Open hat',
+    47: 'Low-mid tom', 48: 'High-mid tom', 49: 'Crash', 50: 'High tom', 51: 'Ride', 52: 'China cymbal',
+    53: 'Ride bell', 54: 'Tambourine', 55: 'Splash', 56: 'Cowbell', 57: 'Crash 2', 58: 'Vibraslap',
+    59: 'Ride 2', 60: 'Bongo high', 61: 'Bongo low', 62: 'Conga mute', 63: 'Conga high', 64: 'Conga low',
+    65: 'Timbale high', 66: 'Timbale low', 67: 'Agogo high', 68: 'Agogo low', 69: 'Cabasa', 70: 'Maracas',
+    71: 'Whistle short', 72: 'Whistle long', 73: 'Guiro short', 74: 'Guiro long', 75: 'Claves',
+    76: 'Wood block high', 77: 'Wood block low', 78: 'Cuica mute', 79: 'Cuica open', 80: 'Triangle mute',
+    81: 'Triangle open', 82: 'Shaker', 83: 'Jingle bell', 84: 'Bell tree', 85: 'Downlifter', 86: 'Impact',
+    87: 'Reverse cymbal', 88: 'Laser', 89: 'Scratch', 90: 'Air horn', 91: 'Applause',
+}
+
+
 def layers_of(key):
     return V3 if key in LAYERS3 else V2 if key in LAYERS2 else V1
 
 
 def key_name(key):
-    return M.ROLE.get(key, f'key {key}').replace('-', ' ').capitalize()
+    return KEY_NAMES.get(key, f'Key {key}')
 
 
 def trim(y, cls):

@@ -20,7 +20,7 @@ import { keyTone } from '../audio/drumParams';
 import { failedVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
 import { rootInOctave, trackFit } from '../theory/transpose';
 import { fitExact } from '../theory/follow';
-import { partAt, songBars, songOf, songChords, songNotes, type SongNote } from '../app/song';
+import { changeAt, partAt, songBars, songChordChanges, songNotes, songOf, songTempoMap, tempoAt, tempoSeconds, tempoTick, type SongNote, type TempoChange } from '../app/song';
 import { FADE_SECONDS, fadeLevel, type FadeState } from './fade';
 
 /** How far ahead notes are scheduled (seconds) and how often (ms). */
@@ -102,18 +102,20 @@ export class Transport {
   private mode: 'section' | 'song' = 'section';
   /** Song mode: start again at the end instead of stopping. */
   loopSong = false;
-  /** Song mode: the song being played, its notes (fitted to the chords), and each bar's chord. */
+  /** Song mode: the song being played, its notes (fitted to the chords), its chord changes and its tempo map. */
   private song: SongPart[] = [];
   private songList: SongNote[] = [];
-  private songChordList: Chord[] = [];
+  private songChanges: { tick: number; chord: Chord }[] = [];
+  private songTempos: TempoChange[] = [];
   /** Song mode: the next note of `songList` to schedule. */
   private songCursor = 0;
   /** Song mode: audio-clock time of the song's tick 0, and the ticks scheduled so far. */
   private songStart = 0;
   private songTo = 0;
   private songLen = 0;
-  /** Song mode: the bar whose chord is shown. */
-  private songShownBar = -1;
+  /** Song mode: the chord change shown (its index in songChanges) and the tempo the synths follow. */
+  private songShown = -1;
+  private songTempo = 0;
 
   chord: Chord;
   private sounding: Sounding[] = [];
@@ -171,7 +173,7 @@ export class Transport {
       this.engine = midiOut.wrapEngine(
         createEngine(this.ctx),
         (id) => this.style?.tracks.find((t) => t.id === id),
-        () => this.style?.tempo ?? 120,
+        () => (this.mode === 'song' && this.songTempo) || (this.style?.tempo ?? 120),
       );
       if (this.style) preloadVoices(trackVoices(this.style.tracks));
     }
@@ -213,20 +215,19 @@ export class Transport {
     }
     if (this.mode === 'song' && this.state !== 'stopped' && this.ctx) {
       // An edit while the song plays: what is not yet scheduled follows it at once.
-      const oldTickSec = this.songTickSec;
+      const old = this.songTempos;
+      const now = this.ctx.currentTime;
+      const heard = tempoTick(old, now - this.songStart);
+      const scheduled = this.songStart + tempoSeconds(old, this.songTo);
       this.loadSong(style);
-      const tickSec = tickSeconds(style.tempo);
-      if (tickSec !== oldTickSec) {
-        // A new tempo: keep the place being heard now, and go on from there.
-        const now = this.ctx.currentTime;
-        const heard = (now - this.songStart) / oldTickSec;
-        this.songStart = now - heard * tickSec;
-      }
-      this.songTickSec = tickSec;
+      // A new tempo (the style's, or a part's): keep the place being heard now, and go on from there.
+      this.songStart = now - tempoSeconds(this.songTempos, heard);
+      // What is already scheduled (a few hundredths of a second) plays as it is; the rest follows the new tempo.
+      this.songTo = Math.min(this.songLen, Math.max(0, tempoTick(this.songTempos, scheduled - this.songStart)));
       this.songCursor = this.firstNoteFrom(this.songTo);
+      this.songShown = -1;
     }
   }
-  private songTickSec = 0;
   /** Seconds a tick lasts at the style's tempo as last seen (to follow a tempo change while playing). */
   private sectionTickSec = 0;
 
@@ -234,7 +235,8 @@ export class Transport {
   private loadSong(style: Style) {
     this.song = songOf(style);
     this.songList = songNotes(style, this.song);
-    this.songChordList = songChords(this.song, style.source);
+    this.songChanges = songChordChanges(style, this.song);
+    this.songTempos = songTempoMap(style, this.song);
     this.songLen = songBars(this.song) * barTicks(style);
   }
 
@@ -282,8 +284,7 @@ export class Transport {
       fade: this.fadeState(),
     };
     if (this.state === 'stopped' || this.songLen <= 0) return base;
-    const tickSec = tickSeconds(style.tempo);
-    let songTick = (now - this.songStart) / tickSec;
+    let songTick = tempoTick(this.songTempos, now - this.songStart);
     // Just after a loop back to the start was scheduled, the end of the song is still being heard.
     if (songTick < 0 && this.loopSong) songTick += this.songLen;
     songTick = Math.min(this.songLen, Math.max(0, songTick));
@@ -328,14 +329,13 @@ export class Transport {
     const total = songBars(this.song);
     if (!total) return;
     const bar = barTicks(style);
-    const tickSec = tickSeconds(style.tempo);
-    this.songTickSec = tickSec;
     const from = Math.max(0, Math.min(total - 1, Math.floor(Number.isFinite(fromBar) ? fromBar : 0)));
     this.songTo = from * bar;
-    this.songStart = this.ctx!.currentTime + 0.06 - this.songTo * tickSec;
+    this.songStart = this.ctx!.currentTime + 0.06 - tempoSeconds(this.songTempos, this.songTo);
+    this.songTempo = 0;
     midiOut.started(this.ctx!.currentTime + 0.06);
     this.songCursor = this.firstNoteFrom(this.songTo);
-    this.songShownBar = -1;
+    this.songShown = -1;
     this.next = null;
     this.pendingMain = null;
     this.countBars = 0;
@@ -351,9 +351,10 @@ export class Transport {
   /** Song mode's scheduling: the notes of the next AHEAD seconds, the chord shown, the end. */
   private pumpSong(style: Style, engine: SoundEngine, now: number) {
     this.sounding = this.sounding.filter((s) => s.end > now);
-    const tickSec = tickSeconds(style.tempo);
+    const map = this.songTempos;
     const until = now + AHEAD;
     const len = this.songLen;
+    const lenSec = tempoSeconds(map, len);
     if (len <= 0) {
       this.stop();
       return;
@@ -361,7 +362,7 @@ export class Transport {
     const tracks = new Map(style.tracks.map((t) => [t.id, t]));
     const solo = style.tracks.some((t) => t.solo);
     for (let guard = 0; guard < 4; guard++) {
-      const toTick = Math.min(len, (until - this.songStart) / tickSec);
+      const toTick = Math.min(len, tempoTick(map, until - this.songStart));
       if (toTick > this.songTo) {
         for (; this.songCursor < this.songList.length; this.songCursor++) {
           const n = this.songList[this.songCursor]!;
@@ -369,8 +370,8 @@ export class Transport {
           if (n.start < this.songTo) continue;
           const track = tracks.get(n.track);
           if (!track || track.mute || (solo && !track.solo)) continue;
-          const when = this.songStart + n.start * tickSec;
-          const dur = Math.max(0.02, n.length * tickSec);
+          const when = this.songStart + tempoSeconds(map, n.start);
+          const dur = Math.max(0.02, tempoSeconds(map, n.start + n.length) - (when - this.songStart));
           const sound = soundAt(track, n.pitch);
           const handle = engine.noteOn(track.id, sound.voice, sound.pitch, n.velocity, when, keyTone(track, n.pitch));
           handle.stop(when + dur);
@@ -381,26 +382,35 @@ export class Transport {
       if (toTick < len) break;
       if (!this.loopSong) {
         // Everything is scheduled: stop once the last bar has been heard (the notes ring on).
-        if (now >= this.songStart + len * tickSec) {
+        if (now >= this.songStart + lenSec) {
           clearInterval(this.timer);
           this.timer = undefined;
+          if (this.songTempo) setSynthTempo(style.tempo);
+          this.songTempo = 0;
           this.state = 'stopped';
           this.emit();
         }
         return;
       }
-      this.songStart += len * tickSec;
+      this.songStart += lenSec;
       this.songTo = 0;
       this.songCursor = 0;
     }
-    // The chord shown follows the bar being heard.
-    let heard = (now - this.songStart) / tickSec;
-    if (heard < 0 && this.loopSong) heard += len;
-    const b = Math.floor(heard / barTicks(style));
-    if (b >= 0 && b !== this.songShownBar && b < this.songChordList.length) {
-      this.songShownBar = b;
-      this.chord = this.songChordList[b]!;
-      const at = partAt(this.song, b);
+    // The chord shown follows the chord being heard (a bar with two chords shows each on its beat).
+    let heard = tempoTick(map, now - this.songStart);
+    if (heard < 0 && this.loopSong) heard = tempoTick(map, now - this.songStart + lenSec);
+    if (heard < 0 || heard >= len) return;
+    // Synth presets' tempo delays and synced LFOs follow the part's tempo.
+    const tempo = tempoAt(map, heard);
+    if (tempo !== this.songTempo) {
+      this.songTempo = tempo;
+      setSynthTempo(tempo);
+    }
+    const ci = changeAt(this.songChanges, heard);
+    if (ci >= 0 && ci !== this.songShown) {
+      this.songShown = ci;
+      this.chord = this.songChanges[ci]!.chord;
+      const at = partAt(this.song, Math.floor(heard / barTicks(style)));
       if (at) this.section = this.song[at.index]!.section;
       this.emit();
     }
@@ -449,6 +459,9 @@ export class Transport {
     if (this.ctx) this.stopSounding(this.ctx.currentTime);
     this.state = 'stopped';
     this.next = null;
+    // A song part's own tempo is over: the synths follow the style's again.
+    if (this.songTempo && this.style) setSynthTempo(this.style.tempo);
+    this.songTempo = 0;
     this.emit();
   }
 
