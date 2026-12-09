@@ -1,22 +1,22 @@
 {
- "version": "22756858aea2",
+ "version": "dc90d8e6b996",
  "kits": 200,
  "recipes": 5479,
  "problems": 0,
- "minDistance": 0.2882,
+ "minDistance": 0.2885,
  "closestPair": [
   "s-kit-tech-house",
   "s-kit-bass-house"
  ],
- "medianNearest": 0.675,
+ "medianNearest": 0.6761,
  "uniqueKickSnarePairs": 200,
  "velocityKeys": 5075,
- "brightnessRises": 5065,
- "attackKeys": 4976,
- "attackRises": 4858,
+ "brightnessRises": 5067,
+ "attackKeys": 4916,
+ "attackRises": 4869,
  "brightnessWithin2pct": 5068,
- "attackWithin2pct": 4920,
- "maxBrightnessStep": 2.708,
+ "attackWithin2pct": 4878,
+ "maxBrightnessStep": 3.386,
  "roundRobinCorrelationMedian": 0.6162,
  "roundRobinDifferenceMin": 0.0473
 }

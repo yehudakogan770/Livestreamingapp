@@ -833,6 +833,11 @@ def job_voice(item):
         ch['hc'] = shelf_curve(dict(r, **ch))
     if attack and not rising(vel_curves(dict(r, **ch))[1], 1.005):
         ch['ae'] = attack_curve(dict(r, **ch))
+        # The edge only goes so far on a key whose top is already bright: its shelf curve takes the rest
+        if not rising(vel_curves(dict(r, **ch))[1], 1.005):
+            ch['hc'] = own_curve(dict(r, **ch), 'hc', sharpness, 1.0, 12.0)
+            if not rising(vel_curves(dict(r, **ch))[0], 1.005):
+                ch['hc'] = shelf_curve(dict(r, **ch))
     return h, ch
 
 
@@ -848,6 +853,13 @@ def raise_curve(c, v, step, cap):
     f = x - i
     c[i] = round(min(cap, max(-cap, c[i] + step * (1 - f))), 3)
     c[i + 1] = round(min(cap, max(-cap, c[i + 1] + step * f)), 3)
+    # A velocity curve only rises: a raise lifts the points above it, a cut lowers the points below it
+    if step > 0:
+        for j in range(1, len(c)):
+            c[j] = max(c[j], c[j - 1])
+    else:
+        for j in range(len(c) - 2, -1, -1):
+            c[j] = min(c[j], c[j + 1])
 
 
 def own_curve(r, field, measure, step, cap):
