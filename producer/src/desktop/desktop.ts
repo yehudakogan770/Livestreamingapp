@@ -6,9 +6,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openFile } from '../app/files';
-import { setUpdateInstaller } from '../app/platform';
+import { setUpdateChecker, setUpdateInstaller, updateInstaller } from '../app/platform';
+import { transport } from '../play/transport';
 import { saveStyle } from '../store/library';
-import { openStyle, toast } from '../store/state';
+import { flush, openStyle, toast } from '../store/state';
 import { openError } from '../ui/Library';
 
 const baseName = (p: string) => p.replace(/^.*[\\/]/, '');
@@ -90,28 +91,119 @@ async function openPath(path: string) {
   }
 }
 
-/** A new version, looked for a little after the app opens (quietly nothing when offline). */
-async function lookForUpdate() {
-  const [{ check }, { relaunch }] = await Promise.all([import('@tauri-apps/plugin-updater'), import('@tauri-apps/plugin-process')]);
-  const update = await check().catch(() => null);
-  if (!update) return;
-  setUpdateInstaller(async (progress) => {
-    let done = 0;
-    let total: number | null = null;
-    await update.downloadAndInstall((e) => {
-      if (e.event === 'Started') total = e.data.contentLength ?? null;
-      if (e.event === 'Progress') done += e.data.chunkLength;
-      progress(total ? Math.min(100, Math.round((done / total) * 100)) : null);
+// ---- Updates: fully automatic ------------------------------------------------
+//
+// Looked for a little after the app opens, the moment the computer gets
+// back on the internet, every 15 minutes and when the window
+// comes back to the front. A new version downloads quietly in the
+// background; then a bar offers "Restart now", and if the person carries on
+// instead, it installs by itself when Lumora Producer is closed (the next
+// start is the new version). Offline: nothing happens, and it tries again later.
+
+type Pending = import('@tauri-apps/plugin-updater').Update;
+let pending: Pending | null = null;
+let downloaded = false;
+let busy = false;
+let lastLook = 0;
+
+export type UpdateCheck = { state: 'newest'; version: string } | { state: 'ready'; version: string } | { state: 'error'; message: string };
+
+async function lookForUpdate(asked = false): Promise<UpdateCheck | null> {
+  if (busy) return null;
+  if (downloaded && pending) return { state: 'ready', version: pending.version };
+  busy = true;
+  lastLook = Date.now();
+  try {
+    const [{ check }, { relaunch }, { getVersion }] = await Promise.all([
+      import('@tauri-apps/plugin-updater'),
+      import('@tauri-apps/plugin-process'),
+      import('@tauri-apps/api/app'),
+    ]);
+    const update = await check();
+    if (!update) return { state: 'newest', version: await getVersion() };
+    if (pending && pending.version !== update.version) await pending.close().catch(() => undefined);
+    pending = update;
+    await update.download();
+    downloaded = true;
+    setUpdateInstaller(async (progress) => {
+      progress(null);
+      await update.install();
+      await relaunch();
     });
-    await relaunch();
+    window.dispatchEvent(new Event('producer-update'));
+    return { state: 'ready', version: update.version };
+  } catch (e) {
+    if (asked) return { state: 'error', message: e instanceof Error ? e.message : String(e) };
+    return null;
+  } finally {
+    busy = false;
+  }
+}
+
+/** "Check for updates" (More): the answer, for the person to see. */
+export function checkForUpdatesNow(): Promise<UpdateCheck | null> {
+  return lookForUpdate(true);
+}
+
+// A downloaded update installs by itself once the app has been left alone for
+// a while (nothing playing, no key or mouse for 3 minutes): the work is saved
+// first and the app opens again on the new version. Any key or click resets
+// the wait, so it never happens in the middle of playing or editing.
+const IDLE_MS = 3 * 60 * 1000;
+let lastActivity = Date.now();
+function idleInstall() {
+  if (!downloaded || !pending) return;
+  if (Date.now() - lastActivity < IDLE_MS || transport.isPlaying()) return;
+  const install = updateInstaller();
+  if (!install) return;
+  downloaded = false;
+  void flush()
+    .then(() => install(() => undefined))
+    .catch(() => {
+      downloaded = true;
+    });
+}
+
+function watchForUpdates() {
+  setUpdateChecker(async () => {
+    const r = await checkForUpdatesNow();
+    if (!r) return 'Already looking for a new version. Try again in a moment.';
+    if (r.state === 'newest') return `You have the newest Lumora Producer (${r.version}).`;
+    if (r.state === 'ready') return `Version ${r.version} is downloaded. It installs when you take a break or close the app.`;
+    return `Couldn't check for updates: ${r.message}`;
   });
-  window.dispatchEvent(new Event('producer-update'));
+  setTimeout(() => void lookForUpdate(), 8000);
+  // The moment the computer is back on the internet: look right away.
+  window.addEventListener('online', () => void lookForUpdate());
+  for (const ev of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(ev, () => (lastActivity = Date.now()), { capture: true, passive: true });
+  setInterval(idleInstall, 30 * 1000);
+  setInterval(() => void lookForUpdate(), 15 * 60 * 1000);
+  // Back to the front after a while: look again (at most every 10 minutes).
+  window.addEventListener('focus', () => {
+    if (Date.now() - lastLook > 10 * 60 * 1000) void lookForUpdate();
+  });
+  // Closing with a downloaded update: install it on the way out.
+  void import('@tauri-apps/api/window')
+    .then(({ getCurrentWindow }) => {
+      const win = getCurrentWindow();
+      return win.onCloseRequested(async (e) => {
+        if (!downloaded || !pending) return;
+        e.preventDefault();
+        try {
+          await flush();
+          await pending.install();
+        } finally {
+          await win.destroy();
+        }
+      });
+    })
+    .catch(() => undefined);
 }
 
 export async function startDesktop(): Promise<void> {
   saveDownloads();
   void listen<string>('producer-open-file', (e) => void openPath(e.payload)).catch(() => undefined);
-  setTimeout(() => void lookForUpdate().catch(() => undefined), 8000);
+  watchForUpdates();
   const first = await invoke<string | null>('initial_file').catch(() => null);
   if (first) await openPath(first);
 }

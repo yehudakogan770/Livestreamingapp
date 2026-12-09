@@ -118,7 +118,9 @@ export function App() {
       {update && (
         <div className="update" role="status">
           {updating === null
-            ? 'A new version of Lumora Producer is ready.'
+            ? updateInstaller()
+              ? 'A new version of Lumora Producer is ready. It installs by itself when you take a break or close the app.'
+              : 'A new version of Lumora Producer is ready.'
             : updating === 'failed'
               ? "Couldn't update. Check the internet connection and try again."
               : `Updating Lumora Producer…${updating >= 0 ? ` ${updating}%` : ''} It opens again by itself.`}

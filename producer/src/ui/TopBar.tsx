@@ -7,10 +7,10 @@ import { ImportSounds } from './ImportSounds';
 import { MidiOutSettings } from './MidiOutSettings';
 import { KeyboardVoicesDialog } from './KeyboardVoices';
 import { OpenSoundDesigner } from './SoundDesignerLazy';
-import { isDesktop } from '../app/platform';
+import { isDesktop, updateChecker } from '../app/platform';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
-import { change, closeStyle, redo, setUi, undo, useApp, getState, type View } from '../store/state';
+import { change, closeStyle, redo, setUi, undo, useApp, getState, toast, type View } from '../store/state';
 import { transport } from '../play/transport';
 import { onKeys } from '../play/input';
 import { exactName } from '../theory/chordSpec';
@@ -449,6 +449,19 @@ export function TopBar() {
         Stop every sound
       </button>
       {/* The desktop app has every sound inside it. */}
+      {isDesktop && (
+        <button
+          className="btn"
+          onClick={() => {
+            const check = updateChecker();
+            if (!check) return;
+            toast('Looking for a new version…');
+            void check().then(toast);
+          }}
+        >
+          Check for updates
+        </button>
+      )}
       {!isDesktop && (
         <button
           className="btn"

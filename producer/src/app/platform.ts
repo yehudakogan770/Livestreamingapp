@@ -39,3 +39,14 @@ export function setUpdateInstaller(fn: typeof install) {
 export function updateInstaller(): typeof install {
   return install;
 }
+
+/** "Check for updates" on the desktop (set by src/desktop/desktop.ts): what it found, in words. */
+let checker: (() => Promise<string>) | null = null;
+
+export function setUpdateChecker(fn: typeof checker) {
+  checker = fn;
+}
+
+export function updateChecker(): typeof checker {
+  return checker;
+}
