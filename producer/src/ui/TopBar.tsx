@@ -555,15 +555,20 @@ export function TopBar() {
       {!folded && <Saved />}
       <UndoRedo />
       {!folded && <Keyboard />}
+      {!folded && (
+        <button className="btn btn--ghost" title="Make your own synth sounds" onClick={() => setDesigner(true)}>
+          Sound Designer
+        </button>
+      )}
       {saveAs}
       {exporting && <ExportMenu anchor={exportBtn.current} onClose={() => setExporting(false)} />}
-      {folded ? (
-        moreBtn
-      ) : (
+      {!folded && (
         <button className="btn btn--ghost btn--icon" aria-label="Stop every sound" title="Stop every sound" onClick={() => transport.silence()}>
           <I.Panic />
         </button>
       )}
+      {/* Always there: MIDI out, the Sound Designer, imports and the rest live under More. */}
+      {moreBtn}
       {more && sheet}
       {offlineSheet}
     </header>
