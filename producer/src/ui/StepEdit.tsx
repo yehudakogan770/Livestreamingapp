@@ -437,7 +437,7 @@ function Editor({ style, section, track }: { style: Style; section: SectionId; t
   }, [cursor, idx]);
 
   const fieldIdx = FIELDS.indexOf(field);
-  const label = (n: Note) => (drums ? drumLabel(n.pitch) : yamahaName(n.pitch));
+  const label = (n: Note) => (drums ? drumLabel(n.pitch, track.voice) : yamahaName(n.pitch));
 
   // ---- Drawing --------------------------------------------------------------------
 

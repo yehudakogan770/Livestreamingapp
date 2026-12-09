@@ -9,7 +9,7 @@
 import type { Note } from '../model';
 import { PPQ, newId } from '../model';
 import { drumKeyName } from '../audio/drums';
-import { drumName } from '../ui/drums';
+import { kitKeyName } from '../audio/kits/keyNames';
 
 // ---- Positions and names -----------------------------------------------------
 
@@ -72,10 +72,9 @@ export function parseNote(text: string): number | null {
   return p >= 0 && p <= 127 ? p : null;
 }
 
-/** What a drum key plays ("Kick", "Snare"…), from the kit map the drum editor uses. */
-export function drumLabel(pitch: number): string {
-  const own = drumName(pitch);
-  return own.startsWith('Key ') ? drumKeyName(pitch) : own;
+/** What a drum key plays ("Kick", "Snare", "Hi Q"…), by the names of `kit` (Yamaha's for the recipe kits). */
+export function drumLabel(pitch: number, kit?: string): string {
+  return kit ? kitKeyName(kit, pitch) : drumKeyName(pitch);
 }
 
 // ---- The event list ----------------------------------------------------------------
@@ -106,7 +105,7 @@ export interface Bounds extends Meter {
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** A field's value as shown in the list. */
-export function fieldText(n: Note, f: Field, m: Meter, drums = false): string {
+export function fieldText(n: Note, f: Field, m: Meter, drums = false, kit?: string): string {
   const p = positionParts(n.start, m);
   switch (f) {
     case 'meas':
@@ -116,7 +115,7 @@ export function fieldText(n: Note, f: Field, m: Meter, drums = false): string {
     case 'clock':
       return pad(p.clock, 3);
     case 'note':
-      return drums ? drumLabel(n.pitch) : yamahaName(n.pitch);
+      return drums ? drumLabel(n.pitch, kit) : yamahaName(n.pitch);
     case 'vel':
       return pad(n.velocity, 3);
     case 'gate':

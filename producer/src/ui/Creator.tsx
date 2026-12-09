@@ -52,8 +52,8 @@ import { DEFAULT_HIGH_KEY, BASS_HIGH, BASS_LOW } from '../theory/transpose';
 import { SOUNDS, migrateVoice } from '../audio/bank';
 import type { SoundCategory } from '../audio/types';
 import { NOTE_NAMES, isBlack, useCanvasSize } from './canvas';
-import { DRUM_KEYS, drumName } from './drums';
-import { KITS, auditionKey, kitGroups, useKitKeys } from './KeySoundPicker';
+import { DRUM_KEYS } from './drums';
+import { KITS, auditionKey, kitGroups, kitKeyName, useKitKeys } from './KeySoundPicker';
 import { DRUM_FINE_PRINT, DRUM_PAGES, DrumDials, DrumKeyTools, auditionDrum } from './drumSetup';
 import { editedKeys, type DrumPage } from '../audio/drumParams';
 import { drumCategory, drumKeyName } from '../audio/drums';
@@ -1599,7 +1599,7 @@ function RemoveWin({ style, track, onClose }: { style: Style; track: Track; onCl
   const [short, setShort] = useState(30);
   const k = key !== null && used.includes(key) ? key : (used[0] ?? 36);
   const value = kind === 'key' ? k : kind === 'soft' ? soft : kind === 'short' ? short : 0;
-  const keyName = (p: number) => (isRhythm(track) ? `${yNote(p)} ${drumName(p)}` : yNote(p));
+  const keyName = (p: number) => (isRhythm(track) ? `${yNote(p)} ${kitKeyName(track.voice, p)}` : yNote(p));
   const after = removeEvents(notes, kind, value).length;
   return (
     <EditWin
@@ -1878,7 +1878,10 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
   const sound = soundAt(track, note);
   const own = !!track.keySounds?.[note];
   const keyKit = migrateVoice(sound.voice);
-  const groups = kitGroups(useKitKeys(keyKit));
+  const groups = kitGroups(useKitKeys(keyKit), keyKit);
+  // The Note list: every key the part's kit has a sound on (and any key with notes), by Yamaha's names.
+  const ownKeys = useKitKeys(migrateVoice(track.voice));
+  const noteKeys = [...new Set([...(ownKeys ?? DRUM_KEYS.map((k) => k.pitch)), ...used])].sort((a, b) => a - b);
   const category = drumCategory(sound.pitch);
   const setSound = (voice: string, pitch: number) => {
     setKeySound(track.id, note, { voice, pitch });
@@ -1897,9 +1900,11 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
             onClick={() =>
               screen.list({
                 title: 'Note',
-                options: DRUM_KEYS.slice()
-                  .sort((a, b) => a.pitch - b.pitch)
-                  .map((k) => ({ value: k.pitch, label: `${yNote(k.pitch)} ${k.name}${edited.includes(k.pitch) ? ' *' : ''}`, dim: !used.includes(k.pitch) })),
+                options: noteKeys.map((p) => ({
+                  value: p,
+                  label: `${yNote(p)} ${kitKeyName(track.voice, p)}${edited.includes(p) ? ' *' : ''}`,
+                  dim: !used.includes(p),
+                })),
                 value: note,
                 cols: 3,
                 onPick: audition,
@@ -1925,7 +1930,7 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
           <DrumKeyTools
             track={track}
             note={note}
-            noteName={`${yNote(note)} ${drumName(note)}`}
+            noteName={`${yNote(note)} ${kitKeyName(track.voice, note)}`}
             confirm={(text, yes, onYes) => screen.ask({ text, yes, no: 'Cancel', onYes })}
             toast={toast}
           />
@@ -2016,7 +2021,7 @@ function DrumSetup({ style, track, onClose }: { style: Style; track: Track; onCl
           <div className="sc__chips">
             {chips.map((p) => (
               <button key={p} className="sc__chip" aria-pressed={p === note} data-edited={edited.includes(p) || undefined} onClick={() => audition(p)}>
-                {drumName(p)}
+                {kitKeyName(track.voice, p)}
               </button>
             ))}
             {!chips.length && <span className="sc__sub">No notes recorded yet.</span>}
@@ -2103,7 +2108,7 @@ function ClearDrum({ style, track, onClose }: { style: Style; track: Track; onCl
     const sec = getState().style?.sections[ui.section];
     if (!sec?.notes[track.id]?.some((n) => n.pitch === p)) return;
     setNotes(ui.section, track.id, (ns) => removeKey(ns, p));
-    toast(`${drumName(p)} deleted from ${CH_NAME(track)}`);
+    toast(`${kitKeyName(track.voice, p)} deleted from ${CH_NAME(track)}`);
   };
   useKeyPressed(true, clear);
   return (
@@ -2113,7 +2118,7 @@ function ClearDrum({ style, track, onClose }: { style: Style; track: Track; onCl
         <div className="sc__chips">
           {used.map((p) => (
             <button key={p} className="sc__chip" onClick={() => clear(p)}>
-              {yNote(p)} {drumName(p)}
+              {yNote(p)} {kitKeyName(track.voice, p)}
             </button>
           ))}
           {!used.length && <span className="sc__sub">{CH_NAME(track)} has no notes in this section.</span>}

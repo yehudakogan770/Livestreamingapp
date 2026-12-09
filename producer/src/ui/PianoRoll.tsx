@@ -26,7 +26,8 @@ import { PART_COLOR, PPQ, newId, sectionTicks, barTicks } from '../model';
 import { getState, setNotes, useApp } from '../store/state';
 import { transport } from '../play/transport';
 import { context, isBlack, pitchName, useCanvasSize, useFrames } from './canvas';
-import { DRUM_KEYS, drumName } from './drums';
+import { DRUM_KEYS } from './drums';
+import { kitKeyName } from '../audio/kits/keyNames';
 import { usePosition } from './TopBar';
 import { useCompactParts, usePhone, useTouch } from './layout';
 import * as I from './icons';
@@ -287,7 +288,7 @@ export function PianoRoll({ track }: { track: Track }) {
         g.fillStyle = drums || isBlack(p) ? '#c9c9cf' : '#38383e';
         g.font = '11px "Inter Variable", system-ui';
         g.textBaseline = 'middle';
-        g.fillText(drums ? drumName(p) : pitchName(p), 6, ry + rowH / 2, KEYS_W - 10);
+        g.fillText(drums ? kitKeyName(track.voice, p) : pitchName(p), 6, ry + rowH / 2, KEYS_W - 10);
       }
     }
     gridLines(g, h);
