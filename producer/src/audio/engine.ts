@@ -9,6 +9,7 @@
 
 import { FALLBACK_SOUND, SOUNDS, soundDef, type SoundDef, type SoundInsert } from './bank';
 import { EXCLUSIVE } from './drums';
+import { isRecipeKit, recipeKitAltGroup, recipeKitComplete } from './kits/recipeKits';
 import { shapeHit, type KeyTone } from './drumTone';
 import { keyboardVoiceInfo } from './keyboardVoice';
 import type { SoundFx } from './sampled';
@@ -346,7 +347,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     const shaped = tone ? shapeHit(voice, gain, tone, { into, fader: s.fader, pan: s.pan, master: masterGain, reverbIn, track, origin }) : null;
     if (!shaped) gain.connect(into);
 
-    const exclusive = d.drums ? EXCLUSIVE[key] : undefined;
+    // Alternate groups: the Yamaha layout's for the recipe kits (surdo too), the drum map's for the others.
+    const exclusive = d.drums ? (isRecipeKit(d.id) ? recipeKitAltGroup(key) : EXCLUSIVE[key]) : undefined;
     const l: Live = {
       voice,
       gain,
@@ -434,7 +436,11 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       for (const id of ids) for (const s of soundDef(id)?.samples ?? []) void requestSound(s, ctx);
     },
     async ready(ids) {
-      await Promise.all(ids.flatMap((id) => (soundDef(id)?.samples ?? []).map((s) => requestSound(s, ctx))));
+      const sets = ids.flatMap((id) => soundDef(id)?.samples ?? []);
+      await Promise.all(sets.map((s) => requestSound(s, ctx)));
+      // A recipe kit plays once its main keys are rendered and renders the others meanwhile; a file waits for all.
+      const Offline = (globalThis as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext;
+      if (Offline && ctx instanceof Offline) await Promise.all(sets.filter(isRecipeKit).map(recipeKitComplete));
     },
     voiceCount(at?: number) {
       const t = at ?? ctx.currentTime;

@@ -5,6 +5,7 @@
 
 import { FakeBuffer } from './fakeAudio';
 import { EDM_KITS } from './kits/edmKits';
+import { RECIPE_KIT_SOUNDS } from './kits/recipeKits';
 import { SAMPLED } from './sampled';
 import type { Manifest, ManifestLayer, ManifestSound, SampleSource } from './sampler';
 
@@ -25,7 +26,9 @@ function layers(path: string, sustain: boolean, seconds: number): ManifestLayer[
 }
 
 export function fakeManifest(): Manifest {
-  const sounds: ManifestSound[] = [...SAMPLED, ...EDM_KITS].map((s) => {
+  // The recipe kits too (kits/recipeKits.ts): with another sample source, a kit it carries plays from it.
+  const all = [...SAMPLED, ...EDM_KITS];
+  const sounds: ManifestSound[] = [...all, ...RECIPE_KIT_SOUNDS.filter((r) => !all.some((s) => s.id === r.id))].map((s) => {
     if (s.drums) {
       const zones = [];
       for (let k = 27; k <= 87; k++) if (k !== 30) zones.push({ root: k, lo: k, hi: k, layers: layers(`${s.id}/${k}`, false, k === 49 ? 3 : 0.5) });

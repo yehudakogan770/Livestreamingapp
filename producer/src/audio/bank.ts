@@ -1,5 +1,6 @@
-// Lumora Producer's sound bank: recorded instruments and drum kits (sampled.ts,
-// played by sampler.ts), the EDM drum kits (kits/edmKits.ts), Lumora Synth's
+// Lumora Producer's sound bank: recorded instruments (sampled.ts, played by
+// sampler.ts), the 200 drum kits of the recipe kit library (kits/recipeKits.ts:
+// the kits of sampled.ts and kits/edmKits.ts keep their ids there), Lumora Synth's
 // presets (synth/presets.ts, played by synth/play.ts), and the sounds imported on this device (userBank.ts:
 // listed after the built-in ones, kept up to date as they change). Sounds of earlier versions (made by synthesis) are no
 // longer offered; a style saved with one plays the sampled sound that takes
@@ -7,6 +8,7 @@
 
 import { DRUM_NOTE_NAMES } from './drums';
 import { EDM_KITS } from './kits/edmKits';
+import { RECIPE_KIT_SOUNDS, isRecipeKit } from './kits/recipeKits';
 import { keyboardVoiceFallback } from './keyboardVoice';
 import { RETIRED, SAMPLED, type SampledSound, type SoundFx } from './sampled';
 import type { SynthFx } from './synth/patch';
@@ -116,8 +118,16 @@ function patchDef(u: UserPatch): SoundDef {
 const info = ({ id, name, category, drums, match, tags }: SoundDef): SoundInfo => ({ id, name, category, drums, match, tags });
 
 // Recorded sounds first (a style's keyboard voice is matched to the first sound with its program), then
-// the EDM kits and the synth presets.
-const DEFS: SoundDef[] = [...SAMPLED.map(def), ...EDM_KITS.map(def), ...SYNTH_PRESETS.map(synthDef)];
+// the synth presets. The drum kits are the recipe kit library's, in its order (category by category,
+// Standard first), where the first kit was; the kits of the packs are among them with the same ids.
+const RECORDED = [...SAMPLED, ...EDM_KITS].filter((s) => !isRecipeKit(s.id));
+const KITS_AT = Math.max(0, SAMPLED.findIndex((s) => isRecipeKit(s.id)));
+const DEFS: SoundDef[] = [
+  ...RECORDED.slice(0, KITS_AT).map(def),
+  ...RECIPE_KIT_SOUNDS.map(def),
+  ...RECORDED.slice(KITS_AT).map(def),
+  ...SYNTH_PRESETS.map(synthDef),
+];
 const BUILT_IN: SoundInfo[] = DEFS.map(info);
 const BY_ID = new Map(DEFS.map((d) => [d.id, d]));
 

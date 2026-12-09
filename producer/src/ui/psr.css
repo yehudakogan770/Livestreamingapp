@@ -651,6 +651,11 @@ input[type='range'] {
   max-width: 320px;
   color: var(--ink);
 }
+.voices__kits {
+  flex: 0 1 180px;
+  min-width: 0;
+  color: var(--ink);
+}
 .voices__pager {
   margin-left: auto;
 }

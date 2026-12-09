@@ -1,11 +1,15 @@
 // The drum map: the keys follow the General MIDI drum map that Yamaha
 // keyboards use, plus Lumora's extra sounds (risers, impacts, shouts) on keys
-// 84–100. The kits themselves are recorded samples (see sampled.ts and
+// 84–100, and Yamaha's keys below it (13–24: surdo, brushes, soft kick and
+// snare...), which the recipe kits (kits/yamahaMap.ts) have. The kits themselves are recorded samples (see sampled.ts and
 // producer/tools/make-samples.py, which also makes the extra keys from the
 // soundfont's effects where one fits).
 
+import { YAMAHA_LOW_NAMES } from './kits/yamahaNames';
+
 /** The names of the keys a kit plays. */
 export const DRUM_NOTE_NAMES: Record<number, string> = {
+  ...YAMAHA_LOW_NAMES,
   25: 'Snare roll',
   26: 'Finger snap',
   27: 'High Q',
@@ -103,6 +107,8 @@ export const EXCLUSIVE: Record<number, number> = {
   81: 5,
   29: 6,
   30: 6,
+  13: 7,
+  14: 7,
 };
 
 /** The kinds of drum sound, as the keyboard's Drum Setup groups them. */
@@ -110,8 +116,8 @@ export const DRUM_CATEGORIES = ['Kick', 'Snare', 'Tom', 'Hi-hat', 'Cymbal', 'Per
 export type DrumCategory = (typeof DRUM_CATEGORIES)[number];
 
 const CATEGORY_KEYS: Record<Exclude<DrumCategory, 'Percussion'>, readonly number[]> = {
-  Kick: [35, 36],
-  Snare: [25, 37, 38, 39, 40],
+  Kick: [24, 35, 36],
+  Snare: [17, 18, 20, 21, 22, 23, 25, 37, 38, 39, 40],
   Tom: [41, 43, 45, 47, 48, 50],
   'Hi-hat': [42, 44, 46],
   Cymbal: [49, 51, 52, 53, 55, 57, 59],

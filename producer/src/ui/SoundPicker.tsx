@@ -9,6 +9,7 @@ import { SOUNDS, migrateVoice, onUserSoundsChange, soundDef } from '../audio/ban
 import type { SoundCategory, SoundInfo } from '../audio/types';
 import { transport } from '../play/transport';
 import { isMissingUserSound } from '../audio/userBank';
+import { RECIPE_KIT_GROUPS, recipeKitCategory } from '../audio/kits/recipeKits';
 import { Dialog } from './Dialog';
 import { KeyboardVoicesDialog } from './KeyboardVoices';
 import * as I from './icons';
@@ -152,6 +153,12 @@ export function voicesOf(tab: VoiceTab, favorites: readonly string[] = []): Soun
   return tab === 'Perc & Drum' ? [...list.filter((s) => s.drums), ...list.filter((s) => !s.drums)] : list;
 }
 
+/** The kit categories ("House", "Jazz"...) a button lists kits of: EDM's under EDM, all under Perc & Drum. */
+export function kitCategoriesOf(tab: VoiceTab): string[] {
+  if (tab === 'EDM') return RECIPE_KIT_GROUPS.filter(([, edm]) => edm).map(([c]) => c);
+  return tab === 'Perc & Drum' ? RECIPE_KIT_GROUPS.map(([c]) => c) : [];
+}
+
 /** A voice of the Studio pack (multi-sampled recordings). */
 export function isStudio(id: string): boolean {
   return id.startsWith('s-pro-');
@@ -210,6 +217,8 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   const [tab, setTab] = useState<VoiceTab>(current ? voiceTab(current) : drums ? 'Perc & Drum' : 'Piano');
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<VoiceFilter>(DEFAULT_FILTER);
+  const [kitCat, setKitCat] = useState('');
+  const kitCats = useMemo(() => kitCategoriesOf(tab), [tab]);
   const [onKeyboard, setOnKeyboard] = useState(false);
   // The Sound Designer: '' for a new sound, else the sound it starts from.
   const [designing, setDesigning] = useState<string | null>(null);
@@ -227,9 +236,14 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
     [tab, favorites, version],
   );
   const shown = useMemo(
-    () => (words ? SOUNDS.filter((s) => `${s.name} ${s.tags.join(' ')} ${s.category}`.toLowerCase().includes(words)) : tab === 'Favorites' ? tabList : filterVoices(tabList, filter)),
+    () =>
+      words
+        ? SOUNDS.filter((s) => `${s.name} ${s.tags.join(' ')} ${s.category} ${recipeKitCategory(s.id) ?? ''}`.toLowerCase().includes(words))
+        : tab === 'Favorites'
+          ? tabList
+          : filterVoices(tabList, filter).filter((s) => !kitCat || !kitCats.includes(kitCat) || recipeKitCategory(s.id) === kitCat),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [words, tab, tabList, filter, version],
+    [words, tab, tabList, filter, version, kitCat],
   );
   const pages = paged ? Math.max(1, Math.ceil(shown.length / per)) : 1;
   const [page, setPage] = useState(0);
@@ -238,7 +252,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
     const at = shown.findIndex((s) => s.id === current?.id);
     setPage(paged && at >= 0 ? Math.floor(at / per) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, words, per, paged, filter]);
+  }, [tab, words, per, paged, filter, kitCat]);
   const p = Math.min(page, pages - 1);
   const visible = paged ? shown.slice(p * per, p * per + per) : shown;
 
@@ -301,6 +315,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
             data-has={current && (t === voiceTab(current) || (t === 'EDM' && isEdm(current))) ? 'true' : undefined}
             onClick={() => {
               setQ('');
+              setKitCat('');
               setTab(t);
               setFilter(DEFAULT_FILTER);
             }}
@@ -315,6 +330,16 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
         <button className="btn voices__kbd" title="Voices you bought for your keyboard, played through it over MIDI" onClick={() => setOnKeyboard(true)}>
           On my keyboard
         </button>
+        {!words && kitCats.length > 0 && (
+          <select className="input voices__kits" aria-label="Kind of kit" title="Show one kind of kit" value={kitCat} onChange={(e) => setKitCat(e.target.value)}>
+            <option value="">All kits</option>
+            {kitCats.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        )}
         {!drums && (
           <>
             <button className="btn voices__design" title="Make a new sound in the Sound Designer" onClick={() => setDesigning('')}>

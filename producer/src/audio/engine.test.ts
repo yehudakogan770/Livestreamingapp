@@ -23,7 +23,8 @@ function notes(ctx: FakeContext, from: number): FakeBufferSource[] {
 beforeAll(async () => {
   setSampleSource(fakeSource());
   await engineOn(new FakeContext()).ready(SOUNDS.map((s) => s.id));
-});
+  // Every sound of the bank, the 200 recipe kits included
+}, 60_000);
 
 afterAll(() => setSampleSource(null));
 

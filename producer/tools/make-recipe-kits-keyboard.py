@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
 """Lumora's recipe drum kits for the keyboard: WAV files for Yamaha Expansion Manager.
 
-    python3 producer/tools/make-recipe-kits-keyboard.py            # every kit that fits (see BUDGET)
+    python3 producer/tools/make-recipe-kits-keyboard.py            # every kit, in packs of at most BUDGET
     python3 producer/tools/make-recipe-kits-keyboard.py --size     # only measure, write nothing
 
 Renders every key 13-91 of the kits of docs/producer-samples/recipe-kits.json with the reference renderer
 (kit_dsp.py, from the lossless masters, as make-recipe-kits.py checks them) into 44.1 kHz 16-bit mono WAV
 files with `smpl` (root key) and `inst` (key and velocity range) chunks, one folder per kit, and zips them
-with a README (keys, names, velocity ranges) and the credits:
+in packs with a README (keys, names, velocity ranges) and the credits:
 
-    producer/tools/out/lumora-recipe-kits-for-keyboard.zip
+    producer/tools/out/lumora-recipe-kits-for-keyboard-1.zip, -2.zip ...
 
 Velocity layers: three on the kicks, snares, clap and hi-hats (1-62, 63-102, 103-127), two on the side
 stick, rim shots, soft kick and snare and the toms (1-95, 96-127), one elsewhere (the keyboard scales the
-level by velocity; the layers change the sound). Tails are cut where they fall under -60 dB, with a fade.
+level by velocity; the layers change the sound). Tails are cut where they fall under -60 dB (and at the
+class's longest), with a fade.
 
-The pack has to share the keyboard's expansion memory (about 1 GB on a PSR-SX720) with other packs, so it
-takes at most BUDGET bytes of wave data: every kit when they fit, else every EDM kit and the best of the
-others (one per category first, then the rest in the library's order) until the budget is used.
+A pack has to share the keyboard's expansion memory (about 1 GB on a PSR-SX720) with other packs, so each
+takes at most BUDGET bytes of wave data: the EDM kits first, then the others, whole categories together
+where they fit, in as few packs as hold them all. The keyboard loads one pack at a time.
 """
 
 import importlib.util
@@ -50,7 +51,7 @@ E = _module('make_edm', 'make-edm.py')
 ROOT = M.ROOT
 SR = D.SR
 OUT = os.path.join(ROOT, 'producer', 'tools', 'out')
-ZIP = os.path.join(OUT, 'lumora-recipe-kits-for-keyboard.zip')
+ZIP = os.path.join(OUT, 'lumora-recipe-kits-for-keyboard-{n}.zip')
 WORK = os.path.join(OUT, 'recipe-kits-keyboard')
 CREDITS = os.path.join(HERE, 'RECIPE-KITS-CREDITS.md')
 GM_LICENSE = os.path.join(OUT, 'hq', 'LICENSE.txt')
@@ -65,8 +66,8 @@ V3 = ((40, 1, 62), (85, 63, 102), (120, 103, 127))
 V2 = ((70, 1, 95), (120, 96, 127))
 V1 = ((110, 1, 127),)
 # Longest a wave may be (s): cymbals and effects ring longer
-CAP = {'cymbal': 3.5, 'fx': 4.5}
-CAP_DEFAULT = 1.6
+CAP = {'cymbal': 2.8, 'fx': 2.5, 'kick': 1.4, 'tom': 1.3, 'perc': 0.8}
+CAP_DEFAULT = 1.0
 
 KIT_FILE = json.load(open(M.OUT_JSON))
 
@@ -129,7 +130,7 @@ def job_kit(item):
 README = """Lumora Producer drum kits for the keyboard
 ==========================================
 
-{count} drum kits in the Yamaha drum kit layout, one folder per kit: 44.1 kHz 16-bit mono WAV files, one
+Pack {n} of {packs}: {count} drum kits ({cats}) in the Yamaha drum kit layout, one folder per kit: 44.1 kHz 16-bit mono WAV files, one
 per key and velocity layer, named <MIDI note>-<note>-v<velocity>.wav (middle C, MIDI note 60, is C3 as
 on Yamaha keyboards). Each file carries its key and velocity range in an `inst` chunk and its root in a
 `smpl` chunk; the ranges are also listed below. Every key from C#-1 (13) to G5 (91) has a sound: the
@@ -154,24 +155,28 @@ PRESET = {0: 'Standard Kit 1', 8: 'Room Kit', 16: 'Rock Kit', 24: 'Electro Kit',
           32: 'Jazz Kit', 40: 'Brush Kit', 48: 'Symphony Kit'}
 
 
-def choose(kits, sizes):
-    """Every kit if they fit the budget, else every EDM kit and the best of the others."""
-    if sum(sizes.values()) <= BUDGET:
-        return [k for k in kits]
-    edm = [k for k in kits if k[2] or k[3] == 'edm' or 'edm' in k[4]]
-    rest = [k for k in kits if k not in edm]
-    firsts, others, seen = [], [], set()
-    for k in rest:
-        (others if k[1] in seen else firsts).append(k)
-        seen.add(k[1])
-    out = list(edm)
-    used = sum(sizes[k[0]] for k in out)
-    for k in firsts + others:
-        if used + sizes[k[0]] <= BUDGET:
-            out.append(k)
+def split(kits, sizes):
+    """Packs of at most BUDGET bytes: the EDM kits first, then the others, a category kept in one pack where
+    it fits (a pack is closed when the next category doesn't fit it)."""
+    order = [k for k in kits if k[2] or 'edm' in k[4]] + [k for k in kits if not (k[2] or 'edm' in k[4])]
+    cats = []
+    for k in order:
+        if not cats or cats[-1][0][1] != k[1]:
+            cats.append([])
+        cats[-1].append(k)
+    packs, used = [[]], 0
+    for cat in sorted(cats, key=lambda c: order.index(c[0])):
+        size = sum(sizes[k[0]] for k in cat)
+        if used + size > BUDGET and packs[-1]:
+            packs.append([])
+            used = 0
+        for k in cat:
+            if used + sizes[k[0]] > BUDGET and packs[-1]:
+                packs.append([])
+                used = 0
+            packs[-1].append(k)
             used += sizes[k[0]]
-    order = {k[0]: i for i, k in enumerate(kits)}
-    return sorted(out, key=lambda k: order[k[0]])
+    return packs
 
 
 def main():
@@ -188,26 +193,33 @@ def main():
     sizes = {kid: v[2] for kid, v in done.items()}
     total = sum(sizes.values())
     print(f'all {len(listing)} kits: {total / 1e6:.0f} MB of wave data (budget {BUDGET / 1e6:.0f} MB)')
-    picked = choose(listing, sizes)
-    used = sum(sizes[k[0]] for k in picked)
-    print(f'pack: {len(picked)} kits, {used / 1e6:.0f} MB ({sum(1 for k in picked if k[2] or "edm" in k[4])} EDM)')
+    packs = split(listing, sizes)
+    for n, pack in enumerate(packs, 1):
+        mb = sum(sizes[k[0]] for k in pack) / 1e6
+        print(f'pack {n}: {len(pack)} kits, {mb:.0f} MB ({sum(1 for k in pack if k[2] or "edm" in k[4])} EDM)')
     if measure_only:
         return
-    text = [README.format(count=len(picked), mb=used / 1e6)]
-    with zipfile.ZipFile(ZIP + '.part', 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        z.write(CREDITS, 'RECIPE-KITS-CREDITS.md')
-        if os.path.exists(GM_LICENSE):
-            z.write(GM_LICENSE, 'LICENSE.txt')
-        for kid, cat, edm, how, tags, name, prog in picked:
-            folder, rows, size = done[kid]
-            text.append(f'\n{folder}  ({cat}; based on {PRESET.get(prog, "Standard Kit 1")}, bank MSB 127 LSB 0 program {prog + 1})\n')
-            for fname, key, lo, hi in rows:
-                z.write(os.path.join(WORK, folder, fname), f'{folder}/{fname}')
-                text.append(f'  {fname}  {key_name(key)}  velocity {lo}-{hi}\n')
-        z.writestr('README.txt', ''.join(text))
-    os.replace(ZIP + '.part', ZIP)
+    for old in os.listdir(OUT):
+        if old.startswith('lumora-recipe-kits-for-keyboard'):
+            os.remove(os.path.join(OUT, old))
+    for n, pack in enumerate(packs, 1):
+        cats = ', '.join(dict.fromkeys(k[1] for k in pack))
+        text = [README.format(n=n, packs=len(packs), count=len(pack), cats=cats, mb=sum(sizes[k[0]] for k in pack) / 1e6)]
+        zp = ZIP.format(n=n)
+        with zipfile.ZipFile(zp + '.part', 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+            z.write(CREDITS, 'RECIPE-KITS-CREDITS.md')
+            if os.path.exists(GM_LICENSE):
+                z.write(GM_LICENSE, 'LICENSE.txt')
+            for kid, cat, edm, how, tags, name, prog in pack:
+                folder, rows, size = done[kid]
+                text.append(f'\n{folder}  ({cat}; based on {PRESET.get(prog, "Standard Kit 1")}, bank MSB 127 LSB 0 program {prog + 1})\n')
+                for fname, key, lo, hi in rows:
+                    z.write(os.path.join(WORK, folder, fname), f'{folder}/{fname}')
+                    text.append(f'  {fname}  {key_name(key)}  velocity {lo}-{hi}\n')
+            z.writestr('README.txt', ''.join(text))
+        os.replace(zp + '.part', zp)
+        print(f'wrote {zp} ({os.path.getsize(zp) / 1e6:.0f} MB zipped)')
     shutil.rmtree(WORK, ignore_errors=True)
-    print(f'wrote {ZIP} ({os.path.getsize(ZIP) / 1e6:.0f} MB zipped)')
 
 
 if __name__ == '__main__':

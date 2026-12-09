@@ -11,6 +11,7 @@
 import { clamp, type Voice } from './voice';
 import { isDesktop, pageAddress, samplesFolder } from '../app/platform';
 import { isUserSoundId, loadUserSound, onUserSoundsChange, userKitKeys } from './userBank';
+import { RECIPE_KITS_VERSION, isRecipeKit, loadRecipeKit, onRecipeKitDropped, playRecipeKit, recipeKitFiles, recipeKitKeys } from './kits/recipeKits';
 
 // ---- The manifest (format 1, see producer/tools/make-samples.py) --------------
 
@@ -96,6 +97,13 @@ const entries = new Map<string, Entry>();
 onUserSoundsChange(({ removed }) => {
   for (const id of removed) entries.delete(id);
 });
+// The recipe kits that play their rendered keys (the others play their own pack's samples, see loadSound).
+const recipePlayed = new Set<string>();
+// A recipe kit dropped from memory (only the last few used are kept) renders again on its next use.
+onRecipeKitDropped((id) => {
+  entries.delete(id);
+  recipePlayed.delete(id);
+});
 const buffers = new Map<string, Promise<{ buffer: AudioBuffer; offset: number }>>();
 let manifestPromise: Promise<Manifest> | null = null;
 let source: SampleSource | null = null;
@@ -177,7 +185,7 @@ async function loadManifest(base: string): Promise<Manifest> {
   const byId = new Map<string, ManifestSound>();
   for (const { m } of packs) for (const snd of m.sounds) byId.set(snd.id, { ...snd, pack: m.version });
   const sounds = [...byId.values()];
-  if (store && packs.every((p) => p.fresh)) void dropOldCaches(store, new Set(packs.map((p) => p.m.version)));
+  if (store && packs.every((p) => p.fresh)) void dropOldCaches(store, new Set([...packs.map((p) => p.m.version), RECIPE_KITS_VERSION]));
   return { ...main, sounds };
 }
 
@@ -228,6 +236,7 @@ export function setSampleSource(s: SampleSource | null) {
   source = s;
   manifestPromise = null;
   entries.clear();
+  recipePlayed.clear();
   buffers.clear();
 }
 
@@ -286,6 +295,7 @@ async function loadLayer(l: ManifestLayer, m: Manifest, version: string, ctx?: B
 /** The keys drum kit `id` has a sound on (from the list of samples; undefined when it can't be read or `id` isn't a kit). */
 export async function kitKeys(id: string): Promise<number[] | undefined> {
   if (isUserSoundId(id)) return userKitKeys(id);
+  if (isRecipeKit(id)) return recipeKitKeys();
   try {
     const s = (await manifest()).sounds.find((x) => x.id === id);
     if (!s || s.kind !== 'drums') return undefined;
@@ -300,6 +310,19 @@ export async function kitKeys(id: string): Promise<number[] | undefined> {
 async function loadSound(id: string, ctx?: BaseAudioContext): Promise<Loaded> {
   // Imported sounds: from this device's own store (audio/userBank.ts), never the network.
   if (isUserSoundId(id)) return loadUserSound(id, ctx);
+  // The recipe kits (kits/recipeKits.ts) render their keys from the kit pool and play them themselves. When
+  // the kit file can't be read (offline before the first visit), a kit of a pack plays its own samples, and so
+  // does a kit another sample source (tests) carries itself.
+  const own = source !== null && (await manifest()).sounds.some((x) => x.id === id);
+  if (isRecipeKit(id) && !own) {
+    try {
+      await loadRecipeKit(id, ctx);
+      recipePlayed.add(id);
+      return { drums: true, zones: [] };
+    } catch (e) {
+      if (!(await manifest()).sounds.some((x) => x.id === id)) throw e;
+    }
+  }
   const m = await manifest();
   const s = m.sounds.find((x) => x.id === id);
   if (!s) throw new Error(`no samples for ${id}`);
@@ -367,6 +390,11 @@ async function allFiles(): Promise<FileRef[]> {
   const m = await manifest();
   const base = samplesBase();
   const seen = new Map<string, FileRef>();
+  // The kit pool of the recipe kits (files they share with the packs are listed once).
+  for (const f of await recipeKitFiles().catch(() => [])) {
+    const url = base + f.path;
+    if (!seen.has(url)) seen.set(url, { url, version: f.version, bytes: Math.round(f.frames * BYTES_PER_FRAME) });
+  }
   for (const s of m.sounds)
     for (const z of s.zones)
       for (const l of z.layers) {
@@ -480,6 +508,7 @@ function layerFor(z: Zone, v127: number): Layer | undefined {
  * False when the sound isn't loaded yet or this key has no sample (a drum key the kit lacks).
  */
 export function playSample(v: Voice, id: string, pitch: number, vel: number, release: number): boolean {
+  if (recipePlayed.has(id)) return sampleState(id) === 'ready' && playRecipeKit(v, id, pitch, vel);
   const s = loaded(id);
   if (!s) return false;
   const z = zoneFor(s, pitch);

@@ -3,7 +3,7 @@
 
 import type { RecipeKitInfo } from './recipeKits';
 
-export const RECIPE_KITS_VERSION = 'dc90d8e6b996';
+export const RECIPE_KITS_VERSION = 'c9e80ff4fb21';
 
 /** [id, name, category, keyboard program (bank MSB 127, LSB 0), tags]. */
 export const RECIPE_KIT_LIST: RecipeKitInfo[] = [
