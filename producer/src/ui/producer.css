@@ -2375,6 +2375,9 @@ select.keysize {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.song__tempo {
+  margin-left: 6px;
+}
 .song__tempo span {
   min-width: 72px;
 }

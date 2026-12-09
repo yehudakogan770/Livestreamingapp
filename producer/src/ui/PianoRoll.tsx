@@ -50,6 +50,7 @@ import {
 import { QUANTIZE_SIZES } from '../app/creator';
 
 const KEYS_W = 64;
+const DRUM_KEYS_W = 96;
 
 /** The undo key of a note's drawing and sizing (one undo step together). */
 export const noteMerge = (id: string) => `edit-${id}`;
@@ -98,6 +99,8 @@ export function PianoRoll({ track }: { track: Track }) {
   const vel = useCanvasSize(velRef);
   const pos = usePosition();
   const drums = track.part.startsWith('rhythm');
+  // Drum rows carry the key's name ("Low-mid tom", "Timbale high"): a wider column for it.
+  const keysW = drums ? DRUM_KEYS_W : KEYS_W;
   const sec = style!.sections[ui.section]!;
   const notes = useMemo(() => sec.notes[track.id] ?? [], [sec, track.id]);
   const len = sectionTicks(style!, sec);
@@ -143,15 +146,15 @@ export function PianoRoll({ track }: { track: Track }) {
     return Math.max(0, (108 - mid) * rowH - 120);
   });
 
-  const gridW = Math.max(1, w - KEYS_W);
+  const gridW = Math.max(1, w - keysW);
   // The bars shown: all of them when there is room, otherwise a page at a time.
   const shown = gridW / sec.bars >= 160 ? sec.bars : Math.max(1, Math.min(sec.bars, Math.floor(gridW / 200)));
   const [page, setPage] = useState(0);
   const first = Math.min(page, Math.max(0, sec.bars - shown));
   const from = first * bar;
   const span = shown * bar;
-  const x = (t: number) => KEYS_W + ((t - from) / span) * gridW;
-  const tAt = (px: number) => from + ((px - KEYS_W) / gridW) * span;
+  const x = (t: number) => keysW + ((t - from) / span) * gridW;
+  const tAt = (px: number) => from + ((px - keysW) / gridW) * span;
   const y = (row: number) => row * rowH - scroll;
   const rowAt = (py: number) => Math.floor((py + scroll) / rowH);
   const snap = (t: number) => (ui.grid > 0 ? Math.round(t / ui.grid) * ui.grid : Math.round(t));
@@ -278,17 +281,17 @@ export function PianoRoll({ track }: { track: Track }) {
       const p = rows[r]!;
       const ry = y(r);
       g.fillStyle = !drums && isBlack(p) ? '#1a1a1d' : r % 2 && drums ? '#212126' : '#232328';
-      g.fillRect(KEYS_W, ry, gridW, rowH);
+      g.fillRect(keysW, ry, gridW, rowH);
       g.fillStyle = '#2b2b31';
-      g.fillRect(KEYS_W, ry + rowH - 1, gridW, 1);
+      g.fillRect(keysW, ry + rowH - 1, gridW, 1);
       // Keys / names.
       g.fillStyle = drums ? '#2a2a2f' : isBlack(p) ? '#2a2a2f' : '#d9d9dc';
-      g.fillRect(0, ry, KEYS_W - 1, rowH - 1);
+      g.fillRect(0, ry, keysW - 1, rowH - 1);
       if (drums || p % 12 === 0 || rowH >= 16) {
         g.fillStyle = drums || isBlack(p) ? '#c9c9cf' : '#38383e';
         g.font = '11px "Inter Variable", system-ui';
         g.textBaseline = 'middle';
-        g.fillText(drums ? kitKeyName(track.voice, p) : pitchName(p), 6, ry + rowH / 2, KEYS_W - 10);
+        g.fillText(drums ? kitKeyName(track.voice, p) : pitchName(p), 6, ry + rowH / 2, keysW - 10);
       }
     }
     gridLines(g, h);
@@ -362,21 +365,21 @@ export function PianoRoll({ track }: { track: Track }) {
     g.fillStyle = '#1d1d21';
     g.fillRect(0, 0, vel.w, vel.h);
     g.fillStyle = '#26262b';
-    g.fillRect(0, 0, KEYS_W - 1, vel.h);
+    g.fillRect(0, 0, keysW - 1, vel.h);
     g.fillStyle = '#c9c9cf';
     g.font = '11px "Inter Variable", system-ui';
     g.textBaseline = 'middle';
-    g.fillText('Velocity', 6, 12, KEYS_W - 10);
+    g.fillText('Velocity', 6, 12, keysW - 10);
     if (velShown.current !== null) {
       g.font = '600 13px "Inter Variable", system-ui';
       g.fillStyle = '#ececef';
-      g.fillText(String(velShown.current), 6, 30, KEYS_W - 10);
+      g.fillText(String(velShown.current), 6, 30, keysW - 10);
     }
     gridLines(g, vel.h);
     // Half and full: faint guides.
     g.fillStyle = '#2b2b31';
-    g.fillRect(KEYS_W, Math.round(velY(64)), vel.w - KEYS_W, 1);
-    g.fillRect(KEYS_W, Math.round(velY(127)), vel.w - KEYS_W, 1);
+    g.fillRect(keysW, Math.round(velY(64)), vel.w - keysW, 1);
+    g.fillRect(keysW, Math.round(velY(127)), vel.w - keysW, 1);
     const color = PART_COLOR[track.part];
     const barW = touch ? 6 : 4;
     // Chosen notes last, so they show over the others on the same tick.
@@ -441,7 +444,7 @@ export function PianoRoll({ track }: { track: Track }) {
     ref.current!.setPointerCapture(e.pointerId);
     const finger = e.pointerType !== 'mouse';
     setPop(null);
-    if (px < KEYS_W) {
+    if (px < keysW) {
       if (finger) {
         scrolling.current = { y: py, from: scroll, moved: false };
         return;
@@ -534,7 +537,7 @@ export function PianoRoll({ track }: { track: Track }) {
     tappedEmpty.current = null;
     clearTimeout(hold.current);
     if (!d) {
-      const hit = px > KEYS_W ? hitNote(px, py) : null;
+      const hit = px > keysW ? hitNote(px, py) : null;
       ref.current!.style.cursor = hit?.edge ? 'ew-resize' : hit ? 'grab' : selectMode ? 'crosshair' : 'default';
       return;
     }
@@ -641,7 +644,7 @@ export function PianoRoll({ track }: { track: Track }) {
   const onVelDown = (e: React.PointerEvent) => {
     if (e.button === 2) return;
     const [px, py] = local(e, velRef.current);
-    if (px < KEYS_W) return;
+    if (px < keysW) return;
     velRef.current!.setPointerCapture(e.pointerId);
     setPop(null);
     const v = velAt(py);

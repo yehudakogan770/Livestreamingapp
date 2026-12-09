@@ -5,7 +5,7 @@ import { FakeBuffer, FakeBufferSource, FakeContext } from '../audio/fakeAudio';
 import { fakeSource } from '../audio/fakeSamples';
 import { setSampleSource } from '../audio/sampler';
 import { NEEDS_INTERNET, SoundsMissingError } from '../audio/needed';
-import { blankStyle, renderJob, renderPieces, renderStems, renderWav, sectionNotes, stemsFileName, stemsOf } from './files';
+import { blankStyle, renderJob, renderPieces, renderSongWav, renderStems, renderWav, sectionNotes, songClock, stemsFileName, stemsOf } from './files';
 import { crc32 } from './zip';
 
 const BAR = 4 * PPQ;
@@ -157,6 +157,24 @@ describe('making a sound file', () => {
     });
     await expect(p).rejects.toMatchObject({ name: 'AbortError' });
     expect(renderJob()).toBeNull();
+  });
+
+  it('draws a song part with its own tempo at that tempo (the file is longer)', async () => {
+    setSampleSource(fakeSource());
+    const s = styleWith([{ start: 0, length: BAR }], 1);
+    // 24-bit stereo at 48 kHz: 6 bytes a frame after the 44-byte header; 0.05 s lead and 2.5 s tail.
+    const frames = async () => ((await renderSongWav(s)).size - 44) / 6;
+    s.song = [
+      { id: 'a', section: 'mainA', bars: 2, chords: [] },
+      { id: 'b', section: 'mainA', bars: 2, chords: [] },
+    ];
+    expect(await frames()).toBe(Math.ceil((0.05 + 8 + 2.5) * 48000));
+    s.song[1] = { ...s.song[1]!, tempo: 60 };
+    // Two bars at 120 (4 s), two at 60 (8 s).
+    expect(await frames()).toBe(Math.ceil((0.05 + 12 + 2.5) * 48000));
+    const clock = songClock(s, s.song);
+    expect(clock(2 * BAR)).toBeCloseTo(4);
+    expect(clock(3 * BAR)).toBeCloseTo(8);
   });
 
   it('can be canceled from the job shown on the screen', async () => {

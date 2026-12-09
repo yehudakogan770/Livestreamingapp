@@ -69,6 +69,20 @@ describe('positions and names', () => {
     // A key outside the drum editor's list still gets its General MIDI name.
     expect(drumLabel(81)).not.toMatch(/^Key /);
   });
+  it('names every key 13-91 of a kit, with Yamaha\'s names on the recipe kits', async () => {
+    const { RECIPE_KIT_LIST } = await import('../audio/kits/recipeKits.gen');
+    const recipe = RECIPE_KIT_LIST[0]![0];
+    for (let k = 13; k <= 91; k++) {
+      expect(drumLabel(k, recipe)).not.toMatch(/^Key /);
+      expect(drumLabel(k, 'kit')).not.toMatch(/^Key /);
+    }
+    expect(drumLabel(15, recipe)).toBe('Hi Q');
+    expect(drumLabel(27, recipe)).toBe('High Q');
+    expect(drumLabel(84, recipe)).toBe('Bell tree');
+    expect(drumLabel(91, recipe)).toBe('Applause');
+    expect(fieldText(note(0, 84), 'note', m44, true, recipe)).toBe('Bell tree');
+    expect(drumLabel(84, 'kit')).toBe('Riser');
+  });
 });
 
 describe('the event list', () => {

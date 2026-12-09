@@ -922,7 +922,28 @@ input[type='range'] {
   /* Play live: the Keyboard / Chord buttons tabs in the keys' bar, the keys
      taking most of the height (the section buttons scroll above them). */
   .livegrid--short[data-bigkeys] {
-    grid-template-rows: auto minmax(52px, 1fr) minmax(0, 62%);
+    grid-template-rows: auto minmax(80px, 1fr) minmax(0, 62%);
+  }
+  /* Both rows of section buttons (Intro | Main, Fill | Break and endings) in view at once, a slimmer strip above them. */
+  .livegrid--short[data-bigkeys] .live__strip {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .livegrid--short[data-bigkeys] .live__strip .live__big,
+  .livegrid--short[data-bigkeys] .live__stop,
+  .livegrid--short[data-bigkeys] .live__keys {
+    height: 36px;
+  }
+  .livegrid--short[data-bigkeys] .live--short {
+    padding-top: 6px;
+    row-gap: 6px;
+  }
+  .livegrid--short[data-bigkeys] .live__secs {
+    row-gap: 4px;
+  }
+  .livegrid--short[data-bigkeys] .live--short .live__row .sec {
+    height: 32px;
+    font-size: 14px;
   }
   .live__lower[data-flat] {
     grid-template-rows: minmax(0, 1fr);

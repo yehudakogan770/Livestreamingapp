@@ -241,4 +241,45 @@ describe('wrapEngine', () => {
     e.silence();
     expect(out.sent.map((s) => s.data)).toContainEqual([0xb8, 123, 0]);
   });
+
+  it('play through the keyboard: sends the drum part\'s Drum Setup once after its kit, and again on a new start', () => {
+    const { m, out, advance } = setup({ playThrough: true });
+    const drums = { ...track('rhythm1', 's-kit-standard'), drumLevel: { 38: 100 }, drumSetup: { 38: { coarse: -3 } } } as Track;
+    const tracks = [drums];
+    const { engine } = fakeEngine();
+    const e = m.wrapEngine(engine, (id) => tracks.find((t) => t.id === id));
+    m.started(0);
+    e.play('rhythm1', 's-kit-standard', 38, 110, 0.1, 0.1);
+    e.play('rhythm1', 's-kit-standard', 38, 110, 0.3, 0.1);
+    advance(600);
+    const data = out.sent.map((x) => x.data);
+    // Kit first (bank 127/0, program), then the NRPNs on channel 9 (0-based 8): level 0x1A key 38 = 100, pitch coarse 0x18 key 38 = 64 - 3.
+    const nrpn = data.filter((d) => d[0] === 0xb8 && (d[1] === 99 || d[1] === 98 || d[1] === 6));
+    expect(nrpn).toEqual([
+      [0xb8, 99, 0x1a],
+      [0xb8, 98, 38],
+      [0xb8, 6, 100],
+      [0xb8, 99, 0x18],
+      [0xb8, 98, 38],
+      [0xb8, 6, 61],
+    ]);
+    const firstNrpn = data.findIndex((d) => d[0] === 0xb8 && d[1] === 99);
+    expect(data.findIndex((d) => d[0] === 0xc8)).toBeLessThan(firstNrpn);
+    expect(data.findIndex((d) => d[0] === 0x98)).toBeGreaterThan(firstNrpn);
+    // Played again: sent once more, before its first note.
+    m.started(1);
+    e.play('rhythm1', 's-kit-standard', 38, 110, 1.1, 0.1);
+    advance(600);
+    expect(out.sent.map((x) => x.data).filter((d) => d[0] === 0xb8 && d[1] === 99)).toHaveLength(4);
+  });
+
+  it('sends nothing for a drum part with no Drum Setup, or with no keyboard', () => {
+    const { m, out, advance } = setup({ playThrough: true });
+    const tracks = [track('rhythm1', 's-kit-standard')];
+    const { engine } = fakeEngine();
+    const e = m.wrapEngine(engine, (id) => tracks.find((t) => t.id === id));
+    e.play('rhythm1', 's-kit-standard', 36, 110, 0.1, 0.1);
+    advance(300);
+    expect(out.sent.some((x) => x.data[1] === 99)).toBe(false);
+  });
 });
