@@ -499,3 +499,151 @@ describe('several chords in a bar', () => {
     expect(setPartChords(song, 0, [])).toEqual(song);
   });
 });
+
+describe('the chord shown while the song plays', () => {
+  it('shows both chords of a split bar, each on its beat', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = testStyle();
+      s.song = [part('mainA', 2, ['F G', 'Am'])];
+      const t = new Transport();
+      const engine = { noteOn: () => ({ stop() {} }), play() {}, mix() {}, silence() {}, preload() {}, ready: async () => {} } as unknown as SoundEngine;
+      const ctx = { currentTime: 1, state: 'running', resume: async () => {} };
+      t.ctx = ctx as unknown as AudioContext;
+      t.engine = engine;
+      t.setStyle(s);
+      const run = (to: number) => {
+        while (ctx.currentTime < to) {
+          ctx.currentTime += 0.025;
+          vi.advanceTimersByTime(25);
+        }
+      };
+      await t.playSong();
+      // 120 bpm: a bar is 2 s, from 1.06. F on beat 1, G on beat 3 (1 s in), Am on bar 2.
+      run(1.5);
+      expect(t.chord).toMatchObject({ root: 5, type: 'maj' });
+      run(2.3);
+      expect(t.chord).toMatchObject({ root: 7, type: 'maj' });
+      run(3.3);
+      expect(t.chord).toMatchObject({ root: 9, type: 'min' });
+      t.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a tempo for each part', () => {
+  it('is kept by repairSong (in range), and left out when there is none', () => {
+    const fixed = repairSong([
+      { id: 'a', section: 'mainA', bars: 2, chords: [], tempo: 96 },
+      { id: 'b', section: 'mainA', bars: 2, chords: [], tempo: 900 },
+      { id: 'c', section: 'mainA', bars: 2, chords: [], tempo: 'fast' },
+      { id: 'd', section: 'mainA', bars: 2, chords: [] },
+    ])!;
+    expect(fixed.map((p) => p.tempo)).toEqual([96, 300, undefined, undefined]);
+    expect('tempo' in fixed[3]!).toBe(false);
+  });
+
+  it('setPartTempo sets one part (clamped) and puts it back to the style tempo', async () => {
+    const { setPartTempo } = await import('./song');
+    const song = [part('mainA', 2), part('mainB', 2)];
+    const fast = setPartTempo(song, 1, 140.4);
+    expect(fast[1]!.tempo).toBe(140);
+    expect(fast[0]).toBe(song[0]);
+    expect(setPartTempo(fast, 1, 10)[1]!.tempo).toBe(30);
+    expect('tempo' in setPartTempo(fast, 1, undefined)[1]!).toBe(false);
+  });
+
+  it('makes a tempo map, and turns ticks into seconds and back', async () => {
+    const { songTempoMap, tempoSeconds, tempoTick, songSeconds } = await import('./song');
+    const s = testStyle();
+    // Old songs: one tempo, the style's.
+    expect(songTempoMap(s, [part('mainA', 2)])).toEqual([{ tick: 0, tempo: 120, sec: 0 }]);
+    const song = [part('mainA', 2), { ...part('mainB', 2), tempo: 60 }, part('mainA', 1)];
+    const map = songTempoMap(s, song);
+    expect(map).toEqual([
+      { tick: 0, tempo: 120, sec: 0 },
+      { tick: 2 * BAR, tempo: 60, sec: 4 },
+      { tick: 4 * BAR, tempo: 120, sec: 12 },
+    ]);
+    expect(tempoSeconds(map, 3 * BAR)).toBeCloseTo(8);
+    expect(tempoTick(map, 8)).toBeCloseTo(3 * BAR);
+    expect(tempoTick(map, 13)).toBeCloseTo(4.5 * BAR);
+    expect(songSeconds(s, song)).toBeCloseTo(14);
+    // The same tempo in a row is one entry; a first part with its own tempo starts the map.
+    expect(songTempoMap(s, [{ ...part('mainA', 1), tempo: 90 }, { ...part('mainB', 1), tempo: 90 }])).toEqual([{ tick: 0, tempo: 90, sec: 0 }]);
+  });
+
+  it('plays each part at its tempo', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = testStyle();
+      s.song = [part('fillA', 1), { ...part('fillA', 1, [], 'slow'), tempo: 60 }, part('fillA', 1, [], 'again')];
+      const t = new Transport();
+      const played: number[] = [];
+      const engine = {
+        noteOn: (_t: string, _s: string, _p: number, _v: number, when: number) => {
+          played.push(when);
+          return { stop() {} };
+        },
+        play() {},
+        mix() {},
+        silence() {},
+        preload() {},
+        ready: async () => {},
+      } as unknown as SoundEngine;
+      const ctx = { currentTime: 1, state: 'running', resume: async () => {} };
+      t.ctx = ctx as unknown as AudioContext;
+      t.engine = engine;
+      t.setStyle(s);
+      await t.playSong();
+      while (ctx.currentTime < 10) {
+        ctx.currentTime += 0.025;
+        vi.advanceTimersByTime(25);
+      }
+      // Bar 1 at 120 (2 s), bar 2 at 60 (4 s), bar 3 at 120 again.
+      expect(played.map((w) => Math.round((w - 1.06) * 100) / 100)).toEqual([0, 2, 6]);
+      expect(t.position().state).toBe('stopped');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('writes a tempo event at each part with its own tempo in the MIDI file, and old songs keep one', () => {
+    const s = testStyle();
+    s.song = [part('mainA', 2), { ...part('mainB', 2), tempo: 90 }];
+    const tempos = (f: ReturnType<typeof readMidi>) =>
+      f.tracks[0]!.filter((e) => e.type === 'meta' && e.meta === 0x51).map((e) => [e.tick, e.type === 'meta' ? (e.data[0]! << 16) | (e.data[1]! << 8) | e.data[2]! : 0]);
+    expect(tempos(readMidi(songMidi(s)))).toEqual([
+      [0, 500000],
+      [2 * BAR, 666667],
+    ]);
+    s.song = [part('mainA', 2)];
+    expect(tempos(readMidi(songMidi(s)))).toEqual([[0, 500000]]);
+  });
+
+  it('writes every chord change as an XF chord event (FF 7F 07 43 7B 01 …)', () => {
+    const s = testStyle();
+    s.song = [part('mainA', 2, ['C', 'F G'])];
+    const file = readMidi(songMidi(s));
+    const xf = file.tracks[0]!.filter((e) => e.type === 'meta' && e.meta === 0x7f).map((e) => [e.tick, ...(e.type === 'meta' ? [...e.data] : [])]);
+    // C major on 1, F major on bar 2, G major on beat 3 of bar 2 (0x31 = C natural, 0x34 = F, 0x35 = G; type 0 = major; 7F no bass).
+    expect(xf).toEqual([
+      [0, 0x43, 0x7b, 0x01, 0x31, 0, 0x7f, 0x7f],
+      [BAR, 0x43, 0x7b, 0x01, 0x34, 0, 0x7f, 0x7f],
+      [BAR + 2 * PPQ, 0x43, 0x7b, 0x01, 0x35, 0, 0x7f, 0x7f],
+    ]);
+    // The bytes on disk: delta, FF 7F 07, then the seven data bytes.
+    const bytes = songMidi(s);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ');
+    expect(hex).toContain('ff 7f 07 43 7b 01 35 00 7f 7f');
+  });
+
+  it('a project file keeps the part tempos', () => {
+    const s = testStyle();
+    s.song = [{ ...part('mainA', 2), tempo: 132 }, part('mainB', 2)];
+    const back = readProject(writeProject(s))!;
+    expect(back.song!.map((p) => p.tempo)).toEqual([132, undefined]);
+  });
+});
