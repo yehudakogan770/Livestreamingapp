@@ -22,7 +22,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Note, Track } from '../model';
-import { PART_COLOR, PPQ, newId, sectionTicks, barTicks } from '../model';
+import { PART_COLOR, PPQ, newId, sectionTicks, barTicks, soundAt } from '../model';
 import { getState, setNotes, useApp } from '../store/state';
 import { transport } from '../play/transport';
 import { context, isBlack, pitchName, useCanvasSize, useFrames } from './canvas';
@@ -291,7 +291,9 @@ export function PianoRoll({ track }: { track: Track }) {
         g.fillStyle = drums || isBlack(p) ? '#c9c9cf' : '#38383e';
         g.font = '11px "Inter Variable", system-ui';
         g.textBaseline = 'middle';
-        g.fillText(drums ? kitKeyName(track.voice, p) : pitchName(p), 6, ry + rowH / 2, keysW - 10);
+        // A key set to another kit's sound (an FX from the library, the 808's kick) is named for that sound.
+        const own = drums ? soundAt(track, p) : null;
+        g.fillText(own ? kitKeyName(own.voice, own.pitch) : pitchName(p), 6, ry + rowH / 2, keysW - 10);
       }
     }
     gridLines(g, h);

@@ -17,6 +17,7 @@ import { useCompactParts } from './layout';
 import { isSynthId } from '../audio/synth/presets';
 import { isUserPatchId } from '../audio/synth/userPatches';
 import { OpenSoundDesigner } from './SoundDesignerLazy';
+import { OpenLoopLibrary } from './LoopLibraryLazy';
 import { DEFAULT_FILTER, VoiceFilters, filterVoices, type VoiceFilter } from './VoiceFilters';
 
 // Kept in step with SOUNDS, which grows and shrinks as sounds are imported.
@@ -220,6 +221,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   const [kitCat, setKitCat] = useState('');
   const kitCats = useMemo(() => kitCategoriesOf(tab), [tab]);
   const [onKeyboard, setOnKeyboard] = useState(false);
+  const [loops, setLoops] = useState(false);
   // The Sound Designer: '' for a new sound, else the sound it starts from.
   const [designing, setDesigning] = useState<string | null>(null);
   const editable = !!current && (isSynthId(current.id) || isUserPatchId(current.id));
@@ -296,6 +298,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
           }}
         />
       )}
+      {loops && <OpenLoopLibrary tab={drums ? 'fx' : 'loops'} onClose={() => setLoops(false)} />}
       <div className="voices__head">
         <h2>Voice Selection</h2>
         <span className="voices__now" title="The part's voice">
@@ -329,6 +332,9 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
       <div className="voices__tools">
         <button className="btn voices__kbd" title="Voices you bought for your keyboard, played through it over MIDI" onClick={() => setOnKeyboard(true)}>
           On my keyboard
+        </button>
+        <button className="btn voices__kbd" title="Loops and EDM FX (risers, impacts, vocal chops…) to add to the style" onClick={() => setLoops(true)}>
+          Loops &amp; FX
         </button>
         {!words && kitCats.length > 0 && (
           <select className="input voices__kits" aria-label="Kind of kit" title="Show one kind of kit" value={kitCat} onChange={(e) => setKitCat(e.target.value)}>
