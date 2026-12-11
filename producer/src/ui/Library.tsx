@@ -8,6 +8,7 @@ import { deleteStyle, listBackups, listStyles, loadStyle, restoreStyle, saveStyl
 import { openStyle, toast } from '../store/state';
 import { blankStyle, openFile } from '../app/files';
 import { GENRES, styleFromGenre, type Genre } from '../app/starter';
+import { MatchSong } from './MatchSong';
 
 /** The kinds of music, in groups (Pop & Rock, Latin, …) in the order they first appear. */
 function genreGroups(): [string, Genre[]][] {
@@ -68,6 +69,7 @@ export function Library() {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<Sort>(savedSort);
   const picker = useRef<HTMLInputElement>(null);
+  const [fromSong, setFromSong] = useState(false);
   const refresh = () =>
     listStyles()
       .then(setList)
@@ -133,6 +135,9 @@ export function Library() {
         <button className="btn btn--primary" onClick={() => void start(blankStyle())}>
           <I.Plus />
           New empty style
+        </button>
+        <button className="btn" onClick={() => setFromSong(true)} title="Open a song or loop: a whole style with its tempo, key, chords and groove">
+          Make a beat from a song…
         </button>
         <button className="btn" onClick={() => picker.current?.click()}>
           Open a file…
@@ -284,6 +289,8 @@ export function Library() {
           </div>
         </Dialog>
       )}
+
+      {fromSong && <MatchSong onClose={() => setFromSong(false)} />}
 
       {undo && (
         <div className="toast lib__undo" role="status">
