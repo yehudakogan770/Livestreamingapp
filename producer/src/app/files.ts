@@ -21,6 +21,7 @@ import { adoptUserPatches } from '../audio/synth/userPatches';
 import { withPatches } from '../store/stylePatches';
 import { defaultTracks } from '../store/state';
 import { failedVoices, SoundsMissingError } from '../audio/needed';
+import { delayBusOf, delayRing } from '../audio/mixFx';
 import { sectionName } from '../ui/sectionNames';
 import { audioIds, partsWithAudioSolo } from './audioTracks';
 import { addBuffers, audioStemName, loadSongAudio, renderAudioTracks, type SongAudio } from './audioMix';
@@ -354,6 +355,11 @@ async function soundFile(buf: AudioBuffer, format: SoundFormat, report: (p: Rend
   return new Blob([bytes as BlobPart], { type: 'audio/mpeg' });
 }
 
+/** `style` with only track `id` heard (the others muted, nothing soloed): one part's own file. */
+export function stemStyle(style: Style, id: string): Style {
+  return { ...style, tracks: style.tracks.map((t) => ({ ...t, mute: t.id !== id, solo: false })) };
+}
+
 /** Below this peak a part's file counts as silent and is left out (about −100 dBFS). */
 const SILENT_PEAK = 1e-5;
 
@@ -387,14 +393,20 @@ async function renderStemsZip(
   return asJob(label, opts, async (report, signal) => {
     // The song's audio tracks: added to the full mix, and each its own file after the parts'.
     const audio = song ? await loadSongAudio(style, song) : null;
-    const runs: { name: string; notes: readonly TimedNote[] }[] = [{ name: 'Full mix', notes }, ...stems];
+    // With a part ducking from another, each part is drawn with every note in
+    // place and the other parts muted: muted parts still make it duck (playNotes).
+    const ducking = style.tracks.some((t) => t.fx?.duck?.on);
+    const runs: { name: string; notes: readonly TimedNote[]; style: Style }[] = [
+      { name: 'Full mix', notes, style },
+      ...stems.map((s) => (ducking ? { name: s.name, notes, style: stemStyle(style, s.track) } : { name: s.name, notes: s.notes, style })),
+    ];
     const count = runs.length + (audio?.tracks.length ?? 0);
     const entries: ZipEntry[] = [];
     let frames = 0;
     for (let i = 0; i < runs.length; i++) {
       const run = runs[i]!;
       const buf = await renderBuffer(
-        style,
+        run.style,
         run.notes,
         length,
         {
@@ -456,6 +468,14 @@ const DRUM_RING = 10;
 const RELEASE_RING = 2;
 /** Longest reverb tail (the shared reverb is 2.5 s, a kit's room under 1 s). */
 const REVERB_RING = 3;
+/** Longest the file goes on after the last bar for the delay's echoes. */
+const MAX_ECHO_TAIL = 8;
+
+/** How long the shared delay's echoes ring (0: no track sends to it), and the tracks that send to it. */
+function echoRing(style: Style): { ring: number; tracks: Set<string> } {
+  const tracks = new Set(style.tracks.filter((t) => (t.fx?.delay ?? 0) > 0).map((t) => t.id));
+  return { ring: tracks.size ? delayRing(delayBusOf(style.mixer), style.tempo) : 0, tracks };
+}
 
 /**
  * How a file of `frames` frames is split into `count` pieces drawn at once
@@ -518,7 +538,9 @@ export async function renderBuffer(
   setSynthTempo(style.tempo);
   // Every sound (the drum keys' own sounds too) is loaded first: a sound not in yet plays nothing.
   onProgress?.({ phase: 'loading', done: 0 });
-  const seconds = LEAD + clock(length) + TAIL;
+  // The shared delay's echoes ring on after the notes that send to it.
+  const echo = echoRing(style);
+  const seconds = LEAD + clock(length) + Math.max(TAIL, Math.min(MAX_ECHO_TAIL, echo.ring));
   const frames = Math.ceil(seconds * rate);
   const used = new Set(notes.map((n) => n.track));
   const voices = trackVoices(style.tracks.filter((t) => used.has(t.id) && !t.mute));
@@ -538,15 +560,17 @@ export async function renderBuffer(
     const at = LEAD + clock(n.start);
     const t = tracks.get(n.track);
     const sound = t ? soundAt(t, n.pitch) : null;
-    if (!sound || !soundDef(sound.voice)?.drums) return { at, until: at + dur(n) + RELEASE_RING + REVERB_RING };
+    const echoes = echo.tracks.has(n.track) ? echo.ring : 0;
+    if (!sound || !soundDef(sound.voice)?.drums) return { at, until: at + dur(n) + RELEASE_RING + Math.max(REVERB_RING, echoes) };
     const key = `${sound.voice} ${sound.pitch} ${n.velocity}`;
     let ring = rings.get(key);
     if (ring === undefined) rings.set(key, (ring = Math.min(DRUM_RING, (noteRing(probe, sound.voice, sound.pitch, n.velocity) ?? DRUM_RING) + 0.05)));
     // Drum Setup: a key pitched down rings longer (its echo, the DSP, rings on too: counted with the reverb's tail).
     const tone = t ? keyTone(t, n.pitch) : undefined;
-    return { at, until: at + toneRing(tone, ring) + REVERB_RING + (tone?.variation ? 2 : 0) };
+    return { at, until: at + toneRing(tone, ring) + Math.max(REVERB_RING, echoes) + (tone?.variation ? 2 : 0) };
   });
-  const pieces = typeof OfflineAudioContext.prototype.suspend === 'function' ? renderPieces(frames, rate, spans, pieceCount(seconds)) : [{ from: 0, keep: 0, to: frames }];
+  const pieces =
+    typeof OfflineAudioContext.prototype.suspend === 'function' ? renderPieces(frames, rate, spans, pieceCount(seconds)) : [{ from: 0, keep: 0, to: frames }];
   const done = pieces.map(() => 0);
   const report = () => onProgress?.({ phase: 'rendering', done: done.reduce((s, d, i) => s + d * (pieces[i]!.to - pieces[i]!.keep), 0) / frames });
   const bufs = await Promise.all(
@@ -650,10 +674,22 @@ async function renderPiece(
 export function playNotes(engine: SoundEngine, style: Style, notes: readonly TimedNote[], lead: number, mix = true, clock: TickClock = styleClock(style)) {
   const solo = style.tracks.some((t) => t.solo);
   const tracks = new Map(style.tracks.map((t) => [t.id, t]));
-  if (mix) for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo) });
+  if (mix) {
+    for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo), fx: t.fx });
+    engine.bus?.(style.mixer);
+  }
+  const ducking = !!engine.cue && style.tracks.some((t) => t.fx?.duck?.on);
   for (const n of notes) {
     const t = tracks.get(n.track);
-    if (!t || t.mute || (solo && !t.solo)) continue;
+    if (!t) continue;
+    if (t.mute || (solo && !t.solo)) {
+      // Not heard, but the parts ducking from it still duck (as when playing).
+      if (ducking) {
+        const sound = soundAt(t, n.pitch);
+        engine.cue!(t.id, sound.voice, sound.pitch, lead + clock(n.start));
+      }
+      continue;
+    }
     const sound = soundAt(t, n.pitch);
     const at = clock(n.start);
     engine.play(t.id, sound.voice, sound.pitch, n.velocity, lead + at, Math.max(0.02, clock(n.start + n.length) - at), keyTone(t, n.pitch));

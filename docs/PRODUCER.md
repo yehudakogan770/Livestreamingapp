@@ -50,6 +50,18 @@ screen" look (`ui/Creator.tsx`, edits in `app/creator.ts`). Sign-in and sync
 of the library through the Lumora account (`store/cloud.ts`, `store/sync.ts`,
 `supabase/update-13-producer.sql` — the owner runs it once).
 
+**Mixer effects (Dec 11).** Each part's strip on the Mix page has insert
+effects (3-band EQ with low and high cut, drive, compressor) and a send to
+one shared tempo delay (1/4, dotted 1/8, 1/8, 1/16; feedback, filter,
+ping-pong); the sidechain pump ducks any part from the kick of the drum
+parts (or from any chosen part) with amount, attack, hold, release or a
+length synced to the beat, and four curves; the master has an EQ, a glue
+compressor and a level meter before the limiter. Presets: EDM pump, Punchy
+drums, Wide pad, Tight bass, Gritty lead, Vocal clean; Club master, Gentle
+glue. Playing, WAV and stems use the same chain (`audio/channelFx.ts`, data
+and math in `audio/mixFx.ts`, page `ui/Mixer.tsx`); project files keep it,
+the .sty leaves it out.
+
 **Stage 2 — account and sharing.** Done: sign-in (the Lumora account), library
 synced across devices. Still to do: owner/admin view of
 everything made (the notes ask that sounds people make go to the admin
