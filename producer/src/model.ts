@@ -313,6 +313,13 @@ export interface Style {
    * defaultLivePanel().
    */
   live?: LiveSetup;
+  /**
+   * Song mode's recorded audio (vocals, guitar, any sound file), each track
+   * a row of clips under the song's parts. Optional: styles made before it
+   * have none. The audio itself stays on the device (store/audioStore.ts);
+   * clips name it by id.
+   */
+  audioTracks?: AudioTrack[];
 }
 
 // ---- Play live: the keyboard's own voices and memories ---------------------------
@@ -455,4 +462,48 @@ let counter = 0;
 export function newId(prefix = ''): string {
   counter = (counter + 1) % 1e6;
   return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}${counter.toString(36)}`;
+}
+
+// ---- Song mode: audio tracks -------------------------------------------------------
+
+/**
+ * A stretch of recorded or imported audio on an audio track. It is anchored
+ * to a bar of the song: it starts `offset` seconds after bar `bar` begins
+ * (whatever the parts' tempos before it), and plays at its own speed (never
+ * stretched), so changing a tempo moves it with its bar.
+ */
+export interface AudioClip {
+  id: string;
+  name: string;
+  /** The take heard: an id in the device's audio store. */
+  audio: string;
+  /** Every take recorded at this place (ids in the audio store), the heard one among them. */
+  takes?: string[];
+  /** The song bar it starts in (0-based). */
+  bar: number;
+  /** Seconds from the start of `bar` (0 or more). */
+  offset: number;
+  /** Seconds into the audio where the clip begins (its trimmed-off start). */
+  in: number;
+  /** Seconds it plays. */
+  length: number;
+  /** Gain in dB (−48 … +12). */
+  gain: number;
+  /** Seconds of fade-in and fade-out. */
+  fadeIn: number;
+  fadeOut: number;
+  mute: boolean;
+}
+
+/** A row of audio clips with its own volume, pan, mute and solo. */
+export interface AudioTrack {
+  id: string;
+  name: string;
+  /** 0–1 (the same fader law as the parts). */
+  volume: number;
+  /** −1 (left) … 1 (right). */
+  pan: number;
+  mute: boolean;
+  solo: boolean;
+  clips: AudioClip[];
 }

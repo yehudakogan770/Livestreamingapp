@@ -71,7 +71,11 @@ Yamaha expansion pack (.ppf through Yamaha Expansion Manager — the pack
 format must be checked on the owner's PSR-SX720).
 
 **Stage 4 — songs and arranging.** Song mode (sections and chords on a
-timeline), audio tracks, splitting a recording into its instruments (stem
+timeline), audio tracks (done: record from the microphone or open WAV/MP3/
+OGG/FLAC files onto rows under the parts; clips move, trim, split, fade and
+snap to bar or beat, with takes, gain, volume, pan, mute and solo; kept on
+the device and carried inside the .lumbeat project file; in the song's WAV,
+MP3 and parts exports), MP3 export (192 or 320 kbps), splitting a recording into its instruments (stem
 separation), writing out sheet music for a band, Korg and other keyboards'
 formats, importing projects from other apps.
 
