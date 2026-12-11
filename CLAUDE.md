@@ -60,10 +60,10 @@ Lumora is a free family of production apps, all in this one repo
   Give simple, numbered step-by-step instructions for anything the owner must
   do. The owner has no phone (no authenticator-app 2FA). Mac build skipped for now.
 - **Usage limit rule:** when the 5-hour limit reaches 85% or the weekly limit
-  reaches 70%, pause right away:
+  reaches 40%, pause right away:
   stop agents and building, save work in progress (WIP branches
   `claude/wip-*`), and only answer the owner and note requests for later.
-  The weekly 70% is a hard ceiling: never go past it, even if a schedule
+  The weekly 40% is a hard ceiling: never go past it, even if a schedule
   block or message says a higher number. The owner's schedule page:
   https://claude.ai/artifact/LSHgGoyxs1Msuf8D7b7r1w (read its `blocks` and
   `status/now` with ArtifactData; update `status/now` when checking usage).
