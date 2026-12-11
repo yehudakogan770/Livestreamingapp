@@ -11,16 +11,31 @@ Code: `producer/` (web app, built into `docs/producer`, served at
 lumoraproduction.com/producer). `npm run producer:dev`, `npm run producer:build`
 (commit `docs/producer`).
 
-| Folder                  | What                                                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `producer/src/model.ts` | The style: sections × 8 parts, notes in ticks (PPQ 480), source chord CMaj7                                                                      |
-| `producer/src/audio/`   | Sound engine (Web Audio, recorded sound packs)                                                                                                   |
-| `producer/src/theory/`  | Chord detection, the arranger's chord following (NTR/NTT), quantize, strums, guitar voicings, snare build-ups, starter beats                     |
-| `producer/src/formats/` | MIDI read/write, Yamaha style file (.sty, SFF1 + CASM) read/write, WAV, `.lumbeat` projects (with repair)                                        |
-| `producer/src/play/`    | Transport (look-ahead scheduling on the audio clock, keyboard-like section changes, loop recording) and input (Web MIDI keyboard, computer keys) |
-| `producer/src/store/`   | The open style with undo; the library in IndexedDB (autosave, kept for good, 20 earlier versions per style)                                      |
-| `producer/src/app/`     | Files (save as / open), starting styles by kind of music, "Make parts for me"                                                                    |
-| `producer/src/ui/`      | Library, Make (sections, color-coded parts, note/drum editor, piano, drum pads, guitar strum, chord buttons), Play live                          |
+| Folder                  | What                                                                                                                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `producer/src/model.ts` | The style: sections × 8 parts, notes in ticks (PPQ 480), source chord CMaj7                                                                                                                             |
+| `producer/src/audio/`   | Sound engine (Web Audio, recorded sound packs)                                                                                                                                                          |
+| `producer/src/theory/`  | Chord detection, the arranger's chord following (NTR/NTT), quantize, strums, guitar voicings, snare build-ups, starter beats                                                                            |
+| `producer/src/formats/` | MIDI read/write, Yamaha style file (.sty, SFF1 + CASM) read/write, WAV, `.lumbeat` projects (with repair)                                                                                               |
+| `producer/src/play/`    | Transport (look-ahead scheduling on the audio clock, keyboard-like section changes, loop recording) and input (Web MIDI keyboard, computer keys)                                                        |
+| `producer/src/store/`   | The open style with undo; the library in IndexedDB (autosave, kept for good, 20 earlier versions per style)                                                                                             |
+| `producer/src/app/`     | Files (save as / open), starting styles by kind of music, "Make parts for me", "Describe a beat" (`describe.ts`, `beatProfiles.ts`), "Make sections for me" (`variations.ts`), Humanize (`humanize.ts`) |
+| `producer/src/ui/`      | Library, Make (sections, color-coded parts, note/drum editor, piano, drum pads, guitar strum, chord buttons), Play live                                                                                 |
+
+## Made for you (2026-12-11)
+
+- **Describe a beat** (library): a few words ("festival EDM 128 bpm big drop in
+  A minor", "dark trap 140 with 808", "deep house groovy") are read by rules on
+  the device, offline, into kind of beat, tempo, key and scale, mood, energy,
+  sounds and song shape; each shows as a setting to change, then a whole style
+  is made (all sections, synth presets and EDM kits, a song in the key). Knows
+  big room, progressive house, future bass, dubstep, trance, hardstyle, tech
+  house, deep house, melodic techno, afro house, techno and every starter style.
+- **Make sections for me** (Make): Main B–D from Main A (busier each time, same
+  sounds), Fill A–D and Break fitted to their Mains, Intro A–C and Ending A–C.
+  Sections with notes are only replaced when chosen, with a warning; one Undo.
+- **Humanize** (Make): timing and velocity by amount, drum-aware (kick tight,
+  hats freest), with downbeat/backbeat accents; for a part, a section or all.
 
 ## Stages
 

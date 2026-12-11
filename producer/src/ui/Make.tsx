@@ -14,6 +14,8 @@ import { KeysPanel, PadsPanel, GuitarPanel, ChordsPanel } from './PlayPanels';
 import { SoundPicker, useSoundName } from './SoundPicker';
 import { Mixer } from './Mixer';
 import { Generate } from './Generate';
+import { Humanize, MakeSections } from './MakeSections';
+import { MADE_FROM, hasNotes } from '../app/variations';
 import * as I from './icons';
 import { useCompactParts, usePhone } from './layout';
 import { SECTION_GROUPS, sectionKey, sectionName, sectionShort } from './sectionNames';
@@ -80,6 +82,10 @@ function Sections({ style, current }: { style: Style; current: SectionId }) {
 function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts: ReactNode }) {
   const sec = style.sections[id];
   const [gen, setGen] = useState(false);
+  const [sections, setSections] = useState(false);
+  const [human, setHuman] = useState(false);
+  const { ui } = useApp();
+  const makeOwn = sections && <MakeSections style={style} initial={id} onClose={() => setSections(false)} />;
   if (!sec) {
     const others = SECTIONS.filter((s) => style.sections[s]);
     return (
@@ -100,6 +106,12 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
             ))}
           </select>
         )}
+        {MADE_FROM[id] && hasNotes(style, 'mainA') && (
+          <button className="btn btn--small" onClick={() => setSections(true)}>
+            Make it from Main A…
+          </button>
+        )}
+        {makeOwn}
       </div>
     );
   }
@@ -118,6 +130,12 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
         <button className="btn btn--small" onClick={() => setGen(true)}>
           {parts ? 'Make parts…' : 'Make parts for me…'}
         </button>
+        <button className="btn btn--small" onClick={() => setSections(true)} title="Main B to D, fills, break, intros and endings made from Main A">
+          {parts ? 'Sections…' : 'Make sections…'}
+        </button>
+        <button className="btn btn--small" onClick={() => setHuman(true)}>
+          Humanize…
+        </button>
         <span className="bar__grow" />
         <button
           className={parts ? 'btn btn--ghost btn--icon' : 'btn btn--small btn--ghost'}
@@ -135,6 +153,8 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
       </span>
       {parts}
       {gen && <Generate section={id} onClose={() => setGen(false)} />}
+      {makeOwn}
+      {human && <Humanize style={style} section={id} trackId={ui.track} onClose={() => setHuman(false)} />}
     </div>
   );
 }

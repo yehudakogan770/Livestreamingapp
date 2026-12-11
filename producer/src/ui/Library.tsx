@@ -24,6 +24,7 @@ import { AccountButton } from './Account';
 import { onLibraryChanged } from '../store/cloud';
 import { MidiFormatError } from '../formats/midi';
 import { Dialog } from './Dialog';
+import { Describe } from './Describe';
 
 function when(t: number): string {
   const d = new Date(t);
@@ -66,6 +67,7 @@ export function Library() {
   const [undo, setUndo] = useState<DeletedStyle | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [q, setQ] = useState('');
+  const [describing, setDescribing] = useState(false);
   const [sort, setSort] = useState<Sort>(savedSort);
   const picker = useRef<HTMLInputElement>(null);
   const refresh = () =>
@@ -133,6 +135,9 @@ export function Library() {
         <button className="btn btn--primary" onClick={() => void start(blankStyle())}>
           <I.Plus />
           New empty style
+        </button>
+        <button className="btn" onClick={() => setDescribing(true)}>
+          Describe a beat…
         </button>
         <button className="btn" onClick={() => picker.current?.click()}>
           Open a file…
@@ -268,6 +273,16 @@ export function Library() {
           </div>
         </section>
       ))}
+
+      {describing && (
+        <Describe
+          onClose={() => setDescribing(false)}
+          onMake={(s) => {
+            setDescribing(false);
+            void start(s);
+          }}
+        />
+      )}
 
       {asking && (
         <Dialog label={`Delete ${asking.name || 'Untitled'}`} onClose={() => setAsking(null)}>
