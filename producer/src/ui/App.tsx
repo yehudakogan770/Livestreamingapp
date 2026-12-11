@@ -17,6 +17,10 @@ import { TopBar } from './TopBar';
 import { updateInstaller } from '../app/platform';
 // The keyboard display's look for every screen (after every other style sheet).
 import './psr.css';
+import { startFxSync } from '../library/fxSync';
+
+// The EDM FX library's sounds follow the open style's tempo.
+startFxSync();
 
 export function App() {
   const { style, ui } = useApp();
