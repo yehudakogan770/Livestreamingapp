@@ -139,7 +139,14 @@ describe('slicing math', () => {
 
   it('tidies markers: sorted, inside, apart, limited', () => {
     expect(tidyMarkers([500, 100, 100, 5000, 990], 0, 1000, 50)).toEqual([100, 500]);
-    expect(tidyMarkers(Array.from({ length: 200 }, (_, i) => (i + 1) * 100), 0, 100000, 10)).toHaveLength(MAX_SLICES - 1);
+    expect(
+      tidyMarkers(
+        Array.from({ length: 200 }, (_, i) => (i + 1) * 100),
+        0,
+        100000,
+        10,
+      ),
+    ).toHaveLength(MAX_SLICES - 1);
   });
 });
 
@@ -281,7 +288,11 @@ describe('making a sound', () => {
   });
 
   it('repairs a damaged doc', () => {
-    const d = repairDoc({ mode: 'kit', edit: { start: -5, end: 1e9, gainDb: 'loud' }, markers: [5, 'x', 5, 2e9, 3], play: { a: -1, filter: 'weird' }, keys: [999] }, 1000, RATE);
+    const d = repairDoc(
+      { mode: 'kit', edit: { start: -5, end: 1e9, gainDb: 'loud' }, markers: [5, 'x', 5, 2e9, 3], play: { a: -1, filter: 'weird' }, keys: [999] },
+      1000,
+      RATE,
+    );
     expect(d.mode).toBe('kit');
     expect(d.edit.start).toBe(0);
     expect(d.edit.end).toBe(1000);

@@ -144,7 +144,10 @@ export function repairDoc(x: unknown, frames: number, rate: number): SamplerDoc 
   const len = end - start;
   const s = (o.slice ?? {}) as Partial<SliceSettings>;
   const markers = Array.isArray(o.markers)
-    ? [...new Set(o.markers.filter((m): m is number => typeof m === 'number' && Number.isFinite(m)).map(Math.round))].filter((m) => m > 0 && m < frames).sort((a, b) => a - b).slice(0, MAX_SLICES - 1)
+    ? [...new Set(o.markers.filter((m): m is number => typeof m === 'number' && Number.isFinite(m)).map(Math.round))]
+        .filter((m) => m > 0 && m < frames)
+        .sort((a, b) => a - b)
+        .slice(0, MAX_SLICES - 1)
     : [];
   const loopStart = int(o.loopStart, 0, frames - 1, d.loopStart);
   return {

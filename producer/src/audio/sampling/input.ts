@@ -61,7 +61,8 @@ export function canRecord(): boolean {
 /** Why recording could not start, in words. */
 export function recordError(e: unknown): string {
   const name = (e as { name?: string } | null)?.name ?? '';
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Lumora Producer is not allowed to use the microphone. Allow it in the browser’s site settings (or Windows privacy settings) and try again.';
+  if (name === 'NotAllowedError' || name === 'SecurityError')
+    return 'Lumora Producer is not allowed to use the microphone. Allow it in the browser’s site settings (or Windows privacy settings) and try again.';
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No microphone or line input was found.';
   if (name === 'NotReadableError') return 'The input is in use by another app.';
   return e instanceof Error ? e.message : 'Recording could not start.';

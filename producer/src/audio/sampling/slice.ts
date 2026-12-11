@@ -197,4 +197,3 @@ export function markersIn(markers: readonly number[], start: number, end: number
 export function clipMinGap(c: Clip): number {
   return Math.round(MIN_SLICE_SECONDS * c.rate);
 }
-

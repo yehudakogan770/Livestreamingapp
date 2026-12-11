@@ -191,45 +191,42 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
   };
 
   /** A new recording in the editor (the slices and loop made fresh for it). */
-  const load = useCallback(
-    (clip: Clip, name: string, trim: boolean) => {
-      const prev = stRef.current.doc;
-      const d = defaultDoc(clipFrames(clip), clip.rate, name);
-      d.mode = prev.mode;
-      d.category = prev.mode === 'kit' ? 'Perc & Drum' : prev.category;
-      d.play = { ...prev.play };
-      d.slice = { ...prev.slice };
-      if (trim) {
-        const [a, b] = soundBounds(clip);
-        if (b - a > clip.rate * 0.02) {
-          d.edit.start = a;
-          d.edit.end = b;
-        }
+  const load = useCallback((clip: Clip, name: string, trim: boolean) => {
+    const prev = stRef.current.doc;
+    const d = defaultDoc(clipFrames(clip), clip.rate, name);
+    d.mode = prev.mode;
+    d.category = prev.mode === 'kit' ? 'Perc & Drum' : prev.category;
+    d.play = { ...prev.play };
+    d.slice = { ...prev.slice };
+    if (trim) {
+      const [a, b] = soundBounds(clip);
+      if (b - a > clip.rate * 0.02) {
+        d.edit.start = a;
+        d.edit.end = b;
       }
-      const len = d.edit.end - d.edit.start;
-      d.loopStart = d.edit.start + Math.round(len * 0.4);
-      d.loopEnd = d.edit.start + Math.round(len * 0.9);
-      const p = detectPitch(clip, d.edit.start, d.edit.end);
-      if (p && p.clarity > 0.8) {
-        d.root = p.key;
-        d.fine = p.cents;
-      }
-      // A new sound starts a new undo list.
-      const next = { src: clip, doc: d.mode === 'kit' ? reslice(clip, d) : d };
-      pending.current = false;
-      stRef.current = next;
-      setSt(next);
-      setPast([]);
-      setFuture([]);
-      setView({ from: 0, to: clipFrames(clip) });
-      setChosen(0);
-      setSavedAs(undefined);
-      setSavedDoc('');
-      setError(null);
-      setFound(p && p.clarity > 0.8 ? `Root key found: ${keyLabel(p.key)}${p.cents ? ` ${p.cents > 0 ? '+' : ''}${p.cents} ct` : ''}` : null);
-    },
-    [],
-  );
+    }
+    const len = d.edit.end - d.edit.start;
+    d.loopStart = d.edit.start + Math.round(len * 0.4);
+    d.loopEnd = d.edit.start + Math.round(len * 0.9);
+    const p = detectPitch(clip, d.edit.start, d.edit.end);
+    if (p && p.clarity > 0.8) {
+      d.root = p.key;
+      d.fine = p.cents;
+    }
+    // A new sound starts a new undo list.
+    const next = { src: clip, doc: d.mode === 'kit' ? reslice(clip, d) : d };
+    pending.current = false;
+    stRef.current = next;
+    setSt(next);
+    setPast([]);
+    setFuture([]);
+    setView({ from: 0, to: clipFrames(clip) });
+    setChosen(0);
+    setSavedAs(undefined);
+    setSavedDoc('');
+    setError(null);
+    setFound(p && p.clarity > 0.8 ? `Root key found: ${keyLabel(p.key)}${p.cents ? ` ${p.cents > 0 ? '+' : ''}${p.cents} ct` : ''}` : null);
+  }, []);
 
   // Open a sound of My sounds.
   useEffect(() => {
@@ -350,7 +347,9 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
   useEffect(() => () => closeRec(), [closeRec]);
 
   // ---- Playing ---------------------------------------------------------------------------------------
-  const instKey = src ? `${doc.edit.start}|${doc.edit.end}|${doc.edit.fadeIn}|${doc.edit.fadeOut}|${doc.edit.fadeShape}|${doc.edit.gainDb}|${doc.edit.normalize}` : '';
+  const instKey = src
+    ? `${doc.edit.start}|${doc.edit.end}|${doc.edit.fadeIn}|${doc.edit.fadeOut}|${doc.edit.fadeShape}|${doc.edit.gainDb}|${doc.edit.normalize}`
+    : '';
   const instBuf = useMemo(() => {
     const a = audioOut();
     if (!src || !a) return null;
@@ -395,10 +394,13 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
   const markPlaying = (seconds: number) => {
     setPlaying(true);
     window.clearTimeout(playTimer.current);
-    playTimer.current = window.setTimeout(() => {
-      head.current = null;
-      setPlaying(false);
-    }, seconds * 1000 + 60);
+    playTimer.current = window.setTimeout(
+      () => {
+        head.current = null;
+        setPlaying(false);
+      },
+      seconds * 1000 + 60,
+    );
   };
   const stopAudition = () => {
     try {
@@ -494,7 +496,13 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
     shapeSamplerNote(v, node, d.play, vel / 127);
     v.onDone(() => g.disconnect());
     held.current.set(pitch, v);
-    head.current = { t0: t, from: d.edit.start, to: ib.loop ? Infinity : d.edit.end, rate: s.rate * rate, ...(ib.loop ? { loop: [d.edit.start + ib.loop[0] * s.rate, d.edit.start + ib.loop[1] * s.rate] as [number, number] } : {}) };
+    head.current = {
+      t0: t,
+      from: d.edit.start,
+      to: ib.loop ? Infinity : d.edit.end,
+      rate: s.rate * rate,
+      ...(ib.loop ? { loop: [d.edit.start + ib.loop[0] * s.rate, d.edit.start + ib.loop[1] * s.rate] as [number, number] } : {}),
+    };
     setPlaying(true);
     setLit((x) => new Set(x).add(pitch));
   }, []);
@@ -644,17 +652,40 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
 
   const top = (
     <header className="sd-top sp-top">
-      <input className="input sd-top__name" aria-label="Sound name" value={doc.name} maxLength={60} onChange={(ev) => setDoc({ ...doc, name: ev.target.value })} />
+      <input
+        className="input sd-top__name"
+        aria-label="Sound name"
+        value={doc.name}
+        maxLength={60}
+        onChange={(ev) => setDoc({ ...doc, name: ev.target.value })}
+      />
       <div className="sp-mode" role="tablist" aria-label="What to make">
-        <button role="tab" aria-selected={!kit} className="sd-tab" title="One sample played across the keyboard" onClick={() => kit && setDoc({ ...doc, mode: 'instrument', category: doc.category === 'Perc & Drum' ? 'Synth' : doc.category })}>
+        <button
+          role="tab"
+          aria-selected={!kit}
+          className="sd-tab"
+          title="One sample played across the keyboard"
+          onClick={() => kit && setDoc({ ...doc, mode: 'instrument', category: doc.category === 'Perc & Drum' ? 'Synth' : doc.category })}
+        >
           Instrument
         </button>
-        <button role="tab" aria-selected={kit} className="sd-tab" title="Slices on drum keys and pads" onClick={() => !kit && setDocSliced({ ...doc, mode: 'kit' })}>
+        <button
+          role="tab"
+          aria-selected={kit}
+          className="sd-tab"
+          title="Slices on drum keys and pads"
+          onClick={() => !kit && setDocSliced({ ...doc, mode: 'kit' })}
+        >
           Kit (slices)
         </button>
       </div>
       {!kit && (
-        <select className="input sd-top__group" aria-label="Category" value={doc.category} onChange={(ev) => setDoc({ ...doc, category: ev.target.value as PsrCategory })}>
+        <select
+          className="input sd-top__group"
+          aria-label="Category"
+          value={doc.category}
+          onChange={(ev) => setDoc({ ...doc, category: ev.target.value as PsrCategory })}
+        >
           {PSR_CATEGORIES.filter((c) => c !== 'Perc & Drum').map((c) => (
             <option key={c} value={c}>
               {c}
@@ -662,7 +693,12 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
           ))}
         </select>
       )}
-      <button className="btn btn--primary" disabled={!src || busy} onClick={() => void save(false)} title={savedAs ? 'Save the changes to this sound' : 'Save to My sounds'}>
+      <button
+        className="btn btn--primary"
+        disabled={!src || busy}
+        onClick={() => void save(false)}
+        title={savedAs ? 'Save the changes to this sound' : 'Save to My sounds'}
+      >
         Save
       </button>
       {savedAs && (
@@ -677,10 +713,20 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
         <I.Redo />
       </button>
       <span className="sd-top__grow" />
-      <button className="btn" disabled={!src} title="WAV files with root key, loop and key range for Yamaha Expansion Manager, in a .zip" onClick={() => src && download(makeSamplerPack(src, doc), `${fileName} - keyboard samples.zip`, 'application/zip')}>
+      <button
+        className="btn"
+        disabled={!src}
+        title="WAV files with root key, loop and key range for Yamaha Expansion Manager, in a .zip"
+        onClick={() => src && download(makeSamplerPack(src, doc), `${fileName} - keyboard samples.zip`, 'application/zip')}
+      >
         Keyboard sample pack
       </button>
-      <button className="btn sp-top__wav" disabled={!src} title="The edited sample as a WAV file" onClick={() => src && download(editedWav(src, doc), `${fileName}.wav`, 'audio/wav')}>
+      <button
+        className="btn sp-top__wav"
+        disabled={!src}
+        title="The edited sample as a WAV file"
+        onClick={() => src && download(editedWav(src, doc), `${fileName}.wav`, 'audio/wav')}
+      >
         WAV
       </button>
       <button className="btn btn--ghost btn--icon" aria-label="Close the Sampler" title="Close" onClick={close}>
@@ -698,7 +744,12 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
       title="Sound in"
       tools={
         <>
-          <button className="btn btn--small" disabled={busy || recording} onClick={() => fileInput.current?.click()} title="Open a WAV, AIFF, MP3, Ogg or FLAC file (or drop one here)">
+          <button
+            className="btn btn--small"
+            disabled={busy || recording}
+            onClick={() => fileInput.current?.click()}
+            title="Open a WAV, AIFF, MP3, Ogg or FLAC file (or drop one here)"
+          >
             Open file
           </button>
           {canRecord() && rec.state === 'off' && (
@@ -709,18 +760,30 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
         </>
       }
     >
-      <input ref={fileInput} type="file" accept={AUDIO_ACCEPT} hidden onChange={(ev) => {
-        const f = ev.target.files?.[0];
-        ev.target.value = '';
-        if (f) void openFile(f);
-      }} />
+      <input
+        ref={fileInput}
+        type="file"
+        accept={AUDIO_ACCEPT}
+        hidden
+        onChange={(ev) => {
+          const f = ev.target.files?.[0];
+          ev.target.value = '';
+          if (f) void openFile(f);
+        }}
+      />
       {rec.state !== 'off' ? (
         <div className="sp-rec">
           <div className="sp-rec__row">
-            <select className="input sp-rec__device" aria-label="Input" value={device} disabled={recording} onChange={(ev) => {
-              setDevice(ev.target.value);
-              void openRec(ev.target.value);
-            }}>
+            <select
+              className="input sp-rec__device"
+              aria-label="Input"
+              value={device}
+              disabled={recording}
+              onChange={(ev) => {
+                setDevice(ev.target.value);
+                void openRec(ev.target.value);
+              }}
+            >
               <option value="">Default input</option>
               {devices.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -729,7 +792,14 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
               ))}
             </select>
           </div>
-          <div className="sp-meter" role="meter" aria-label="Input level" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Number.isFinite(meterDb) ? Math.round(meterDb) : -60}>
+          <div
+            className="sp-meter"
+            role="meter"
+            aria-label="Input level"
+            aria-valuemin={-60}
+            aria-valuemax={0}
+            aria-valuenow={Number.isFinite(meterDb) ? Math.round(meterDb) : -60}
+          >
             <div className="sp-meter__fill" style={{ width: meterPos(level.now) }} />
             <div className="sp-meter__hold" style={{ left: meterPos(level.hold) }} />
             <span className="sp-meter__clip" data-on={level.clip || undefined} title="Clipped: turn the input down">
@@ -741,7 +811,15 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
             <Switch label="Count-in" on={countInOn} onChange={setCountInOn} title="One bar of clicks before recording starts" />
             <label className="sp-field sp-field--num" title="The count-in's tempo">
               <span>BPM</span>
-              <input className="input" type="number" min={30} max={300} value={recBpm} disabled={recording} onChange={(ev) => setRecBpm(Math.max(30, Math.min(300, Number(ev.target.value) || 120)))} />
+              <input
+                className="input"
+                type="number"
+                min={30}
+                max={300}
+                value={recBpm}
+                disabled={recording}
+                onChange={(ev) => setRecBpm(Math.max(30, Math.min(300, Number(ev.target.value) || 120)))}
+              />
             </label>
           </div>
           <div className="sp-rec__row">
@@ -786,26 +864,34 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
       title="Sample"
       tools={
         <>
-          <button className="btn btn--small" title="Play it backward" onClick={() => {
-            const r = reverseClip(src);
-            const n = frames;
-            // The kept part, fades, loop and markers flip with it.
-            const flip = (f: number) => n - f;
-            const d: SamplerDoc = {
-              ...doc,
-              edit: { ...e, start: flip(e.end), end: flip(e.start), fadeIn: e.fadeOut, fadeOut: e.fadeIn },
-              loopStart: flip(doc.loopEnd),
-              loopEnd: flip(doc.loopStart),
-              markers: doc.markers.map(flip).sort((a, b) => a - b),
-            };
-            set({ src: r, doc: d });
-          }}>
+          <button
+            className="btn btn--small"
+            title="Play it backward"
+            onClick={() => {
+              const r = reverseClip(src);
+              const n = frames;
+              // The kept part, fades, loop and markers flip with it.
+              const flip = (f: number) => n - f;
+              const d: SamplerDoc = {
+                ...doc,
+                edit: { ...e, start: flip(e.end), end: flip(e.start), fadeIn: e.fadeOut, fadeOut: e.fadeIn },
+                loopStart: flip(doc.loopEnd),
+                loopEnd: flip(doc.loopStart),
+                markers: doc.markers.map(flip).sort((a, b) => a - b),
+              };
+              set({ src: r, doc: d });
+            }}
+          >
             Reverse
           </button>
-          <button className="btn btn--small" title="Keep only the part with sound" onClick={() => {
-            const [a, b] = soundBounds(src);
-            setDocSliced({ ...doc, edit: { ...e, start: a, end: b, fadeIn: Math.min(e.fadeIn, b - a), fadeOut: Math.min(e.fadeOut, b - a) } });
-          }}>
+          <button
+            className="btn btn--small"
+            title="Keep only the part with sound"
+            onClick={() => {
+              const [a, b] = soundBounds(src);
+              setDocSliced({ ...doc, edit: { ...e, start: a, end: b, fadeIn: Math.min(e.fadeIn, b - a), fadeOut: Math.min(e.fadeOut, b - a) } });
+            }}
+          >
             Trim silence
           </button>
           <button className="btn btn--small" title="Keep all of the recording" onClick={() => setDocSliced({ ...doc, edit: { ...e, start: 0, end: frames } })}>
@@ -817,11 +903,27 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
       <div className="sd-knobs">
         {knobMs('Fade in', e.fadeIn, editLen, (f, final) => setDoc({ ...doc, edit: { ...e, fadeIn: Math.min(f, editLen - e.fadeOut) } }, final))}
         {knobMs('Fade out', e.fadeOut, editLen, (f, final) => setDoc({ ...doc, edit: { ...e, fadeOut: Math.min(f, editLen - e.fadeIn) } }, final))}
-        <Knob label="Gain" value={e.gainDb} range={{ min: -24, max: 24, default: 0, unit: 'dB' }} onChange={(v, final) => setDoc({ ...doc, edit: { ...e, gainDb: v } }, final)} />
+        <Knob
+          label="Gain"
+          value={e.gainDb}
+          range={{ min: -24, max: 24, default: 0, unit: 'dB' }}
+          onChange={(v, final) => setDoc({ ...doc, edit: { ...e, gainDb: v } }, final)}
+        />
       </div>
       <div className="sd-row">
-        <Choice label="Fade shape" value={e.fadeShape} options={['linear', 'smooth', 'exp'] as const} names={FADE_NAMES} onChange={(v) => setDoc({ ...doc, edit: { ...e, fadeShape: v } })} />
-        <Switch label="Normalize" on={e.normalize} title="Bring the loudest point of the kept part to -0.3 dB" onChange={(on) => setDoc({ ...doc, edit: { ...e, normalize: on } })} />
+        <Choice
+          label="Fade shape"
+          value={e.fadeShape}
+          options={['linear', 'smooth', 'exp'] as const}
+          names={FADE_NAMES}
+          onChange={(v) => setDoc({ ...doc, edit: { ...e, fadeShape: v } })}
+        />
+        <Switch
+          label="Normalize"
+          on={e.normalize}
+          title="Bring the loudest point of the kept part to -0.3 dB"
+          onChange={(on) => setDoc({ ...doc, edit: { ...e, normalize: on } })}
+        />
       </div>
     </Panel>
   );
@@ -832,12 +934,16 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
       className="sp-pitch"
       title="Pitch and keys"
       tools={
-        <button className="btn btn--small" title="Find the root key by its pitch" onClick={() => {
-          const p = detectPitch(src, e.start, e.end);
-          if (!p) return setFound('No clear pitch in this sound: set its root key by ear.');
-          setDoc({ ...doc, root: p.key, fine: p.cents });
-          setFound(`Root key found: ${keyLabel(p.key)}${p.cents ? ` ${p.cents > 0 ? '+' : ''}${p.cents} ct` : ''} (${p.hz.toFixed(1)} Hz)`);
-        }}>
+        <button
+          className="btn btn--small"
+          title="Find the root key by its pitch"
+          onClick={() => {
+            const p = detectPitch(src, e.start, e.end);
+            if (!p) return setFound('No clear pitch in this sound: set its root key by ear.');
+            setDoc({ ...doc, root: p.key, fine: p.cents });
+            setFound(`Root key found: ${keyLabel(p.key)}${p.cents ? ` ${p.cents > 0 ? '+' : ''}${p.cents} ct` : ''} (${p.hz.toFixed(1)} Hz)`);
+          }}
+        >
           Detect
         </button>
       }
@@ -853,7 +959,14 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
             ))}
           </select>
         </label>
-        <Knob label="Fine" size="small" value={doc.fine} range={{ min: -50, max: 50, default: 0, unit: 'cents' }} onChange={(v, final) => setDoc({ ...doc, fine: Math.round(v) }, final)} title="How far the sample is from its root key" />
+        <Knob
+          label="Fine"
+          size="small"
+          value={doc.fine}
+          range={{ min: -50, max: 50, default: 0, unit: 'cents' }}
+          onChange={(v, final) => setDoc({ ...doc, fine: Math.round(v) }, final)}
+          title="How far the sample is from its root key"
+        />
         <label className="sp-field">
           <span>Lowest key</span>
           <select className="input" value={doc.lo} onChange={(ev) => setDoc({ ...doc, lo: Number(ev.target.value) })}>
@@ -886,23 +999,43 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
       title="Loop"
       tools={
         <>
-          <Switch label="Loop" on={doc.loop} title="Hold notes by looping the sample" onChange={(on) => {
-            const inside = doc.loopStart >= e.start && doc.loopEnd <= e.end && doc.loopEnd > doc.loopStart;
-            setDoc({ ...doc, loop: on, ...(inside ? {} : { loopStart: e.start + Math.round(editLen * 0.4), loopEnd: e.start + Math.round(editLen * 0.9) }) });
-          }} />
-          <button className="btn btn--small" disabled={!doc.loop} title="Move the loop points to where the loop is smoothest" onClick={() => {
-            const [a, b] = findLoop(src, doc.loopStart, doc.loopEnd);
-            setDoc({ ...doc, loopStart: Math.max(e.start, a), loopEnd: Math.min(e.end, b) });
-          }}>
+          <Switch
+            label="Loop"
+            on={doc.loop}
+            title="Hold notes by looping the sample"
+            onChange={(on) => {
+              const inside = doc.loopStart >= e.start && doc.loopEnd <= e.end && doc.loopEnd > doc.loopStart;
+              setDoc({ ...doc, loop: on, ...(inside ? {} : { loopStart: e.start + Math.round(editLen * 0.4), loopEnd: e.start + Math.round(editLen * 0.9) }) });
+            }}
+          />
+          <button
+            className="btn btn--small"
+            disabled={!doc.loop}
+            title="Move the loop points to where the loop is smoothest"
+            onClick={() => {
+              const [a, b] = findLoop(src, doc.loopStart, doc.loopEnd);
+              setDoc({ ...doc, loopStart: Math.max(e.start, a), loopEnd: Math.min(e.end, b) });
+            }}
+          >
             Find loop
           </button>
         </>
       }
     >
       <div className="sd-knobs">
-        {knobMs('Crossfade', doc.crossfade, Math.max(1, Math.min(loopLen, doc.loopStart)), (f, final) => setDoc({ ...doc, crossfade: f }, final), 'Blends the loop’s end into its start')}
+        {knobMs(
+          'Crossfade',
+          doc.crossfade,
+          Math.max(1, Math.min(loopLen, doc.loopStart)),
+          (f, final) => setDoc({ ...doc, crossfade: f }, final),
+          'Blends the loop’s end into its start',
+        )}
       </div>
-      <p className="sp-hint">{doc.loop ? `${time(doc.loopStart - e.start, rate)} to ${time(doc.loopEnd - e.start, rate)} (${time(loopLen, rate)}). Drag the L markers.` : 'Off: notes play the sample once.'}</p>
+      <p className="sp-hint">
+        {doc.loop
+          ? `${time(doc.loopStart - e.start, rate)} to ${time(doc.loopEnd - e.start, rate)} (${time(loopLen, rate)}). Drag the L markers.`
+          : 'Off: notes play the sample once.'}
+      </p>
     </Panel>
   );
 
@@ -922,16 +1055,44 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
   const filterPanel = src && !kit && (
     <Panel className="sp-filter" title="Filter">
       <FilterView
-          filter={{ type: pl.filter === 'lowpass' ? 'lp' : pl.filter === 'highpass' ? 'hp' : pl.filter === 'bandpass' ? 'bp' : 'off', slope: 12, cutoff: pl.cutoff, res: pl.res, drive: 0, keytrack: 0, env: 0, vel: 0 }}
-          onDrag={(cutoff, res, f) => pl.filter !== 'off' && setPlay({ cutoff, res }, f)}
-        />
+        filter={{
+          type: pl.filter === 'lowpass' ? 'lp' : pl.filter === 'highpass' ? 'hp' : pl.filter === 'bandpass' ? 'bp' : 'off',
+          slope: 12,
+          cutoff: pl.cutoff,
+          res: pl.res,
+          drive: 0,
+          keytrack: 0,
+          env: 0,
+          vel: 0,
+        }}
+        onDrag={(cutoff, res, f) => pl.filter !== 'off' && setPlay({ cutoff, res }, f)}
+      />
       <div className="sd-row">
         <Choice label="Type" value={pl.filter} options={SAMPLER_FILTERS} names={FILTER_NAMES} onChange={(v) => setPlay({ filter: v }, true)} />
       </div>
       <div className="sd-knobs">
-        <Knob label="Cutoff" value={pl.cutoff} disabled={pl.filter === 'off'} range={{ min: 20, max: 20000, default: 18000, unit: 'Hz', log: true }} onChange={(v, f) => setPlay({ cutoff: v }, f)} />
-        <Knob label="Resonance" value={pl.res} disabled={pl.filter === 'off'} range={{ min: 0, max: 1, default: 0.1, unit: '%' }} onChange={(v, f) => setPlay({ res: v }, f)} />
-        <Knob label="Velocity" value={pl.velFilter} disabled={pl.filter === 'off'} range={{ min: 0, max: 1, default: 0, unit: '%' }} onChange={(v, f) => setPlay({ velFilter: v }, f)} title="Soft notes darker" />
+        <Knob
+          label="Cutoff"
+          value={pl.cutoff}
+          disabled={pl.filter === 'off'}
+          range={{ min: 20, max: 20000, default: 18000, unit: 'Hz', log: true }}
+          onChange={(v, f) => setPlay({ cutoff: v }, f)}
+        />
+        <Knob
+          label="Resonance"
+          value={pl.res}
+          disabled={pl.filter === 'off'}
+          range={{ min: 0, max: 1, default: 0.1, unit: '%' }}
+          onChange={(v, f) => setPlay({ res: v }, f)}
+        />
+        <Knob
+          label="Velocity"
+          value={pl.velFilter}
+          disabled={pl.filter === 'off'}
+          range={{ min: 0, max: 1, default: 0, unit: '%' }}
+          onChange={(v, f) => setPlay({ velFilter: v }, f)}
+          title="Soft notes darker"
+        />
       </div>
     </Panel>
   );
@@ -941,28 +1102,68 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
   const setSlice = (p: Partial<SamplerDoc['slice']>, final = true) => setDocSliced({ ...doc, slice: { ...sl, ...p } }, final);
   const stepIndex = Math.max(0, STEP_BEATS.indexOf(sl.step));
   const slicePanel = src && kit && (
-    <Panel className="sp-slice" title={`Slices (${slices.length})`} tools={
-      <Tabs label="How to slice" value={sl.method} items={(['transients', 'equal', 'grid', 'manual'] as const).map((m) => ({ id: m, label: METHOD_NAMES[m] }))} onChange={(m) => setSlice({ method: m })} />
-    }>
+    <Panel
+      className="sp-slice"
+      title={`Slices (${slices.length})`}
+      tools={
+        <Tabs
+          label="How to slice"
+          value={sl.method}
+          items={(['transients', 'equal', 'grid', 'manual'] as const).map((m) => ({ id: m, label: METHOD_NAMES[m] }))}
+          onChange={(m) => setSlice({ method: m })}
+        />
+      }
+    >
       <div className="sd-row sp-slice__set">
-        {sl.method === 'transients' && <Knob label="Sensitivity" value={sl.sensitivity} range={{ min: 0, max: 1, default: 0.5, unit: '%' }} onChange={(v, f) => setSlice({ sensitivity: v }, f)} />}
-        {sl.method === 'equal' && <Knob label="Slices" value={sl.divisions} range={{ min: 2, max: 32, default: 8, unit: '', type: 'int' }} onChange={(v, f) => setSlice({ divisions: Math.round(v) }, f)} />}
+        {sl.method === 'transients' && (
+          <Knob
+            label="Sensitivity"
+            value={sl.sensitivity}
+            range={{ min: 0, max: 1, default: 0.5, unit: '%' }}
+            onChange={(v, f) => setSlice({ sensitivity: v }, f)}
+          />
+        )}
+        {sl.method === 'equal' && (
+          <Knob
+            label="Slices"
+            value={sl.divisions}
+            range={{ min: 2, max: 32, default: 8, unit: '', type: 'int' }}
+            onChange={(v, f) => setSlice({ divisions: Math.round(v) }, f)}
+          />
+        )}
         {sl.method === 'grid' && (
           <>
             <label className="sp-field sp-field--num">
               <span>BPM</span>
-              <input className="input" type="number" min={30} max={300} step={0.1} value={sl.bpm} onChange={(ev) => {
-                const v = Number(ev.target.value);
-                if (v >= 30 && v <= 300) setSlice({ bpm: v });
-              }} />
+              <input
+                className="input"
+                type="number"
+                min={30}
+                max={300}
+                step={0.1}
+                value={sl.bpm}
+                onChange={(ev) => {
+                  const v = Number(ev.target.value);
+                  if (v >= 30 && v <= 300) setSlice({ bpm: v });
+                }}
+              />
             </label>
-            <Knob label="Every" value={stepIndex} range={{ min: 0, max: STEP_NAMES.length - 1, default: 3, unit: '', type: 'int', names: STEP_NAMES }} onChange={(v, f) => setSlice({ step: STEP_BEATS[Math.round(v)] ?? 1 }, f)} />
-            <button className="btn btn--small" title="The tempo that makes the kept part a whole number of bars" onClick={() => {
-              const secs = editLen / rate;
-              let bars = 1;
-              while ((bars * 4 * 60) / secs < 70 && bars < 64) bars *= 2;
-              setSlice({ bpm: Math.round(((bars * 4 * 60) / secs) * 10) / 10 });
-            }}>
+            <Knob
+              label="Every"
+              value={stepIndex}
+              range={{ min: 0, max: STEP_NAMES.length - 1, default: 3, unit: '', type: 'int', names: STEP_NAMES }}
+              onChange={(v, f) => setSlice({ step: STEP_BEATS[Math.round(v)] ?? 1 }, f)}
+            />
+            <button
+              className="btn btn--small"
+              title="The tempo that makes the kept part a whole number of bars"
+              onClick={() => {
+                const secs = editLen / rate;
+                let bars = 1;
+                while ((bars * 4 * 60) / secs < 70 && bars < 64) bars *= 2;
+                setSlice({ bpm: Math.round(((bars * 4 * 60) / secs) * 10) / 10 });
+              }}
+            >
               Fit tempo
             </button>
           </>
@@ -971,10 +1172,14 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
         <span className="bar__grow" />
         <label className="sp-field">
           <span>Keys</span>
-          <select className="input" value="" onChange={(ev) => {
-            const v = ev.target.value as KeyLayout;
-            if (v) setDoc({ ...doc, keys: layoutKeys(slices.length, v) });
-          }}>
+          <select
+            className="input"
+            value=""
+            onChange={(ev) => {
+              const v = ev.target.value as KeyLayout;
+              if (v) setDoc({ ...doc, keys: layoutKeys(slices.length, v) });
+            }}
+          >
             <option value="">Lay out…</option>
             <option value="pads">One after another from C1</option>
             <option value="drums">Drum keys (kick, snare, hats…)</option>
@@ -984,28 +1189,44 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
       <div className="sp-slices" role="list">
         {slices.map((s, i) => (
           <div key={`${i}-${s.start}`} className="sp-slices__row" role="listitem" aria-current={i === chosen || undefined}>
-            <button className="sp-slices__play" aria-label={`Play slice ${i + 1}`} onClick={() => {
-              setChosen(i);
-              playSlice(i);
-            }}>
+            <button
+              className="sp-slices__play"
+              aria-label={`Play slice ${i + 1}`}
+              onClick={() => {
+                setChosen(i);
+                playSlice(i);
+              }}
+            >
               <I.Play />
               {i + 1}
             </button>
-            <input className="input sp-slices__name" aria-label={`Name of slice ${i + 1}`} placeholder={sliceName({ names: [] }, i)} value={doc.names[i] ?? ''} maxLength={40} onChange={(ev) => {
-              const names = [...doc.names];
-              while (names.length < i) names.push('');
-              names[i] = ev.target.value;
-              setDoc({ ...doc, names });
-            }} />
-            <select className="input sp-slices__key" aria-label={`Key of slice ${i + 1}`} value={keys[i]} onChange={(ev) => {
-              const k = sliceKeys(doc, slices.length);
-              const nk = Number(ev.target.value);
-              // A key already in use moves to this slice's old key.
-              const other = k.indexOf(nk);
-              if (other >= 0) k[other] = k[i]!;
-              k[i] = nk;
-              setDoc({ ...doc, keys: k });
-            }}>
+            <input
+              className="input sp-slices__name"
+              aria-label={`Name of slice ${i + 1}`}
+              placeholder={sliceName({ names: [] }, i)}
+              value={doc.names[i] ?? ''}
+              maxLength={40}
+              onChange={(ev) => {
+                const names = [...doc.names];
+                while (names.length < i) names.push('');
+                names[i] = ev.target.value;
+                setDoc({ ...doc, names });
+              }}
+            />
+            <select
+              className="input sp-slices__key"
+              aria-label={`Key of slice ${i + 1}`}
+              value={keys[i]}
+              onChange={(ev) => {
+                const k = sliceKeys(doc, slices.length);
+                const nk = Number(ev.target.value);
+                // A key already in use moves to this slice's old key.
+                const other = k.indexOf(nk);
+                if (other >= 0) k[other] = k[i]!;
+                k[i] = nk;
+                setDoc({ ...doc, keys: k });
+              }}
+            >
               {Array.from({ length: 96 }, (_, n) => n + 13).map((k) => (
                 <option key={k} value={k}>
                   {keyLabel(k)} {drumKeyLabel(k)}
@@ -1013,14 +1234,33 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
               ))}
             </select>
             <span className="sp-slices__len">{time(s.end - s.start, rate)}</span>
-            <button className="btn btn--small" title="Make an instrument from this slice" onClick={() => setDoc({ ...doc, mode: 'instrument', category: 'Synth', edit: { ...e, start: s.start, end: s.end, fadeIn: 0, fadeOut: Math.min(e.fadeOut, s.end - s.start) }, loopStart: s.start + Math.round((s.end - s.start) * 0.4), loopEnd: s.start + Math.round((s.end - s.start) * 0.9) })}>
+            <button
+              className="btn btn--small"
+              title="Make an instrument from this slice"
+              onClick={() =>
+                setDoc({
+                  ...doc,
+                  mode: 'instrument',
+                  category: 'Synth',
+                  edit: { ...e, start: s.start, end: s.end, fadeIn: 0, fadeOut: Math.min(e.fadeOut, s.end - s.start) },
+                  loopStart: s.start + Math.round((s.end - s.start) * 0.4),
+                  loopEnd: s.start + Math.round((s.end - s.start) * 0.9),
+                })
+              }
+            >
               Instrument
             </button>
-            <button className="btn btn--small" aria-label={`Join slice ${i + 1} to the one before`} title="Join to the slice before" disabled={i === 0} onClick={() => {
-              const ms = markersIn(doc.markers, e.start, e.end);
-              const at = doc.markers.indexOf(ms[i - 1]!);
-              if (at >= 0) setDoc({ ...doc, markers: removeMarker(doc.markers, at), slice: { ...sl, method: 'manual' } });
-            }}>
+            <button
+              className="btn btn--small"
+              aria-label={`Join slice ${i + 1} to the one before`}
+              title="Join to the slice before"
+              disabled={i === 0}
+              onClick={() => {
+                const ms = markersIn(doc.markers, e.start, e.end);
+                const at = doc.markers.indexOf(ms[i - 1]!);
+                if (at >= 0) setDoc({ ...doc, markers: removeMarker(doc.markers, at), slice: { ...sl, method: 'manual' } });
+              }}
+            >
               Join
             </button>
           </div>
@@ -1032,17 +1272,21 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
 
   const banks = Math.max(1, Math.min(4, Math.ceil(slices.length / 16)));
   const padsPanel = src && kit && (
-    <Panel className="sp-pads" title="Pads" tools={
-      banks > 1 ? (
-        <div className="sd-tabs" role="tablist" aria-label="Pad bank">
-          {BANKS.slice(0, banks).map((b, i) => (
-            <button key={b} role="tab" className="sd-tab" aria-selected={i === bank} onClick={() => setBank(i)}>
-              {b}
-            </button>
-          ))}
-        </div>
-      ) : undefined
-    }>
+    <Panel
+      className="sp-pads"
+      title="Pads"
+      tools={
+        banks > 1 ? (
+          <div className="sd-tabs" role="tablist" aria-label="Pad bank">
+            {BANKS.slice(0, banks).map((b, i) => (
+              <button key={b} role="tab" className="sd-tab" aria-selected={i === bank} onClick={() => setBank(i)}>
+                {b}
+              </button>
+            ))}
+          </div>
+        ) : undefined
+      }
+    >
       <div className="sp-pads__grid">
         {[12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3].map((n) => {
           const i = Math.min(bank, banks - 1) * 16 + n;
@@ -1176,7 +1420,11 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
           <button className="btn btn--small" aria-label="Zoom in" title="Zoom in (or the mouse wheel)" onClick={() => zoom(0.5)}>
             +
           </button>
-          <button className="btn btn--small" title="Show the kept part" onClick={() => setView(clampView({ from: e.start - editLen * 0.02, to: e.end + editLen * 0.02 }, frames, rate))}>
+          <button
+            className="btn btn--small"
+            title="Show the kept part"
+            onClick={() => setView(clampView({ from: e.start - editLen * 0.02, to: e.end + editLen * 0.02 }, frames, rate))}
+          >
             Fit
           </button>
           <button className="btn btn--small" title="Show the whole recording" onClick={() => setView({ from: 0, to: frames })}>
@@ -1201,8 +1449,12 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
       <div className="sp-wave__foot">
         <span>Start {time(e.start, rate)}</span>
         <span>End {time(e.end, rate)}</span>
-        <span>Fades {Math.round(msOf(e.fadeIn, rate))} / {Math.round(msOf(e.fadeOut, rate))} ms</span>
-        <span className="sp-hint">Drag S and E to trim, the small squares to fade{kit ? ', the numbered markers to move slices' : doc.loop ? ', L to loop' : ''}. Wheel to zoom.</span>
+        <span>
+          Fades {Math.round(msOf(e.fadeIn, rate))} / {Math.round(msOf(e.fadeOut, rate))} ms
+        </span>
+        <span className="sp-hint">
+          Drag S and E to trim, the small squares to fade{kit ? ', the numbered markers to move slices' : doc.loop ? ', L to loop' : ''}. Wheel to zoom.
+        </span>
       </div>
     </section>
   ) : (
@@ -1230,7 +1482,13 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
   );
 
   let body: ReactNode;
-  if (!src) body = <div className="sp-body sp-body--start">{source}{wave}</div>;
+  if (!src)
+    body = (
+      <div className="sp-body sp-body--start">
+        {source}
+        {wave}
+      </div>
+    );
   else
     body = (
       <div className="sp-body" data-kit={kit || undefined}>
@@ -1289,10 +1547,13 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
           <button className="btn btn--primary btn--small" onClick={() => void save(false).then((ok) => ok && onClose())}>
             Save and close
           </button>
-          <button className="btn btn--small" onClick={() => {
-            closeRec();
-            onClose();
-          }}>
+          <button
+            className="btn btn--small"
+            onClick={() => {
+              closeRec();
+              onClose();
+            }}
+          >
             Close without saving
           </button>
           <button className="btn btn--small btn--ghost" onClick={() => setClosing(false)}>
@@ -1308,7 +1569,11 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
           </button>
         </div>
       )}
-      {busy && <div className="sp-busy" aria-live="polite">Working…</div>}
+      {busy && (
+        <div className="sp-busy" aria-live="polite">
+          Working…
+        </div>
+      )}
       {body}
       {keyboard}
       {dropping && src && <div className="sp-drop">Drop the file to open it</div>}

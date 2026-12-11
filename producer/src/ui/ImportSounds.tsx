@@ -790,7 +790,11 @@ function MineRow({ m, open, onOpen, onError }: { m: UserSoundMeta; open: boolean
           {sampling && <OpenSampler start={m.id} kit={m.drums} onClose={() => setSampling(false)} />}
           <div className="isd__danger">
             {m.regions.some((r) => r.sample >= 0) && (
-              <button className="isd__btn" title={m.sampler ? 'Change this sound in the Sampler' : 'Make a new sound from this one in the Sampler'} onClick={() => setSampling(true)}>
+              <button
+                className="isd__btn"
+                title={m.sampler ? 'Change this sound in the Sampler' : 'Make a new sound from this one in the Sampler'}
+                onClick={() => setSampling(true)}
+              >
                 {m.sampler ? 'Edit in Sampler' : 'Open in Sampler'}
               </button>
             )}

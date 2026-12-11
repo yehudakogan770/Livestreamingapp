@@ -215,7 +215,9 @@ export function SamplerWave({ clip, doc, view, onView, onChange, snap, chosen, o
       g.fillStyle = C.field;
       g.fillText(label, Math.round(x) + 4, y + 7);
     };
-    const is = (k: Handle['kind'], i?: number) => (hover?.kind === k && (i === undefined || (hover.kind === 'marker' && hover.index === i))) || (drag.current?.handle.kind === k && (i === undefined || (drag.current.handle.kind === 'marker' && drag.current.handle.index === i)));
+    const is = (k: Handle['kind'], i?: number) =>
+      (hover?.kind === k && (i === undefined || (hover.kind === 'marker' && hover.index === i))) ||
+      (drag.current?.handle.kind === k && (i === undefined || (drag.current.handle.kind === 'marker' && drag.current.handle.index === i)));
     if (kit)
       markers.forEach((m, i) => {
         const x = xOf(m);
