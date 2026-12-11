@@ -95,8 +95,33 @@ export function makeBuildUp(style: Style, o: BuildUpOptions): Style {
   // High-pass sweep, slow at first and fast at the end, and the reverb wash.
   for (const id of o.sweep) {
     if (!tracks.has(id)) continue;
-    setLaneHere(id, 'highpass', putRange(lane(id, 'highpass'), [{ tick: start, value: 0, curve: 0.5 }, { tick: end, value: freqValue(o.sweepTo) }], start, end));
-    if (o.wash) setLaneHere(id, 'reverb', putRange(lane(id, 'reverb'), [{ tick: start, value: 0, curve: 0.4 }, { tick: end, value: 0.45 }], start, end));
+    setLaneHere(
+      id,
+      'highpass',
+      putRange(
+        lane(id, 'highpass'),
+        [
+          { tick: start, value: 0, curve: 0.5 },
+          { tick: end, value: freqValue(o.sweepTo) },
+        ],
+        start,
+        end,
+      ),
+    );
+    if (o.wash)
+      setLaneHere(
+        id,
+        'reverb',
+        putRange(
+          lane(id, 'reverb'),
+          [
+            { tick: start, value: 0, curve: 0.4 },
+            { tick: end, value: 0.45 },
+          ],
+          start,
+          end,
+        ),
+      );
   }
 
   // The snare roll: quarters, eighths, 16ths, 32nds, louder all the way.
@@ -112,8 +137,34 @@ export function makeBuildUp(style: Style, o: BuildUpOptions): Style {
     }));
     const others = (sec.notes[roll.track] ?? []).filter((n) => !roll.replace || n.start < start || n.start >= end);
     sec.notes[roll.track] = [...others, ...notes].sort((a, b) => a.start - b.start || a.pitch - b.pitch);
-    if (o.pitchRise) setLaneHere(roll.track, 'pitch', putRange(lane(roll.track, 'pitch'), [{ tick: start, value: pitchValue(0), curve: 0.35 }, { tick: cutAt, value: pitchValue(o.pitchRise) }], start, end));
-    if (o.swell) setLaneHere(roll.track, 'volume', putRange(lane(roll.track, 'volume'), [{ tick: start, value: 0.55, curve: -0.3 }, { tick: cutAt, value: 1 }], start, end));
+    if (o.pitchRise)
+      setLaneHere(
+        roll.track,
+        'pitch',
+        putRange(
+          lane(roll.track, 'pitch'),
+          [
+            { tick: start, value: pitchValue(0), curve: 0.35 },
+            { tick: cutAt, value: pitchValue(o.pitchRise) },
+          ],
+          start,
+          end,
+        ),
+      );
+    if (o.swell)
+      setLaneHere(
+        roll.track,
+        'volume',
+        putRange(
+          lane(roll.track, 'volume'),
+          [
+            { tick: start, value: 0.55, curve: -0.3 },
+            { tick: cutAt, value: 1 },
+          ],
+          start,
+          end,
+        ),
+      );
   }
 
   // The riser, from the start of the build-up to the drop.
@@ -131,7 +182,12 @@ export function makeBuildUp(style: Style, o: BuildUpOptions): Style {
     for (const t of style.tracks) {
       const pts = lane(t.id, 'volume');
       const at = valueAt(pts, cutAt, neutralOf(t, 'volume'));
-      setLaneHere(t.id, 'volume', [...(pts ?? []).filter((p) => p.tick < cutAt), { tick: cutAt, value: at }, { tick: cutAt, value: 0 }, { tick: end, value: 0 }]);
+      setLaneHere(t.id, 'volume', [
+        ...(pts ?? []).filter((p) => p.tick < cutAt),
+        { tick: cutAt, value: at },
+        { tick: cutAt, value: 0 },
+        { tick: end, value: 0 },
+      ]);
     }
   }
 

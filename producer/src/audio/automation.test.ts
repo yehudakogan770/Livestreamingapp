@@ -1,5 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AUTO_DEFS, bend, eventValueAt, eventsFrom, freqOf, freqValue, laneEvents, pitchCents, pitchValue, valueAt, CURVE_STEPS, applyEvents } from './automation';
+import {
+  AUTO_DEFS,
+  bend,
+  eventValueAt,
+  eventsFrom,
+  freqOf,
+  freqValue,
+  laneEvents,
+  pitchCents,
+  pitchValue,
+  valueAt,
+  CURVE_STEPS,
+  applyEvents,
+} from './automation';
 import { createEngine } from './engine';
 import { FakeBiquad, FakeBufferSource, FakeContext, FakeGain, FakePanner, asContext } from './fakeAudio';
 import { fakeSource } from './fakeSamples';

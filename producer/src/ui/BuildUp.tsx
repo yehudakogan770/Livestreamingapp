@@ -107,7 +107,9 @@ export function BuildUp({ section, onClose }: { section: SectionId; onClose: () 
                 <select
                   className="input"
                   value={o.roll?.track ?? ''}
-                  onChange={(e) => set({ roll: e.target.value ? { track: e.target.value, key: o.roll?.key ?? SNARE_KEY, replace: o.roll?.replace ?? true } : null })}
+                  onChange={(e) =>
+                    set({ roll: e.target.value ? { track: e.target.value, key: o.roll?.key ?? SNARE_KEY, replace: o.roll?.replace ?? true } : null })
+                  }
                 >
                   <option value="">No roll</option>
                   {drums.map((t) => (
@@ -119,7 +121,12 @@ export function BuildUp({ section, onClose }: { section: SectionId; onClose: () 
               </label>
               <label className="field">
                 <span>Sound</span>
-                <select className="input" disabled={!o.roll} value={o.roll?.key ?? SNARE_KEY} onChange={(e) => o.roll && set({ roll: { ...o.roll, key: Number(e.target.value) } })}>
+                <select
+                  className="input"
+                  disabled={!o.roll}
+                  value={o.roll?.key ?? SNARE_KEY}
+                  onChange={(e) => o.roll && set({ roll: { ...o.roll, key: Number(e.target.value) } })}
+                >
                   {ROLL_KEYS.map((k) => (
                     <option key={k.key} value={k.key}>
                       {k.name}

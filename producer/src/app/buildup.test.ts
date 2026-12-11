@@ -11,7 +11,15 @@ function style(): Style {
   const s = blankStyle('Build');
   const kick = s.tracks.find((t) => t.part === 'rhythm2')!;
   s.sections = {
-    mainB: { bars: 8, notes: { [kick.id]: [{ id: 'k', pitch: 36, start: 0, length: 60, velocity: 100 }, { id: 'k2', pitch: 42, start: 6 * BAR, length: 60, velocity: 90 }] } },
+    mainB: {
+      bars: 8,
+      notes: {
+        [kick.id]: [
+          { id: 'k', pitch: 36, start: 0, length: 60, velocity: 100 },
+          { id: 'k2', pitch: 42, start: 6 * BAR, length: 60, velocity: 90 },
+        ],
+      },
+    },
     mainC: { bars: 4, notes: {} },
   };
   return s;
@@ -94,13 +102,20 @@ describe('make a build-up', () => {
     expect(riser.start + riser.length).toBe(8 * BAR - PPQ);
     expect(out.tracks.find((t) => t.id === id(s, 'rhythm2'))!.keySounds![RISER_KEY]).toEqual({ voice: 'y-white-noise-riser', pitch: 60 });
     const drop = out.sections.mainC!.notes[drum]!;
-    expect(drop.filter((n) => n.start === 0).map((n) => n.pitch).sort()).toEqual([CRASH_KEY, IMPACT_KEY].sort());
+    expect(
+      drop
+        .filter((n) => n.start === 0)
+        .map((n) => n.pitch)
+        .sort(),
+    ).toEqual([CRASH_KEY, IMPACT_KEY].sort());
     // Again: no doubled hits.
     const twice = makeBuildUp(out, { ...defaultBuildUp(out, 'mainB'), impact: { section: 'mainC', track: drum } });
     expect(twice.sections.mainC!.notes[drum]).toHaveLength(2);
     // The kit's riser leaves the track's sounds alone; none at all writes no riser.
     expect(makeBuildUp(s, defaultBuildUp(s, 'mainB')).tracks).toEqual(s.tracks);
-    expect(makeBuildUp(s, { ...defaultBuildUp(s, 'mainB'), riser: 'off' }).sections.mainB!.notes[id(s, 'rhythm2')]!.some((n) => n.pitch === RISER_KEY)).toBe(false);
+    expect(makeBuildUp(s, { ...defaultBuildUp(s, 'mainB'), riser: 'off' }).sections.mainB!.notes[id(s, 'rhythm2')]!.some((n) => n.pitch === RISER_KEY)).toBe(
+      false,
+    );
   });
 
   it('fits a short section and leaves the style alone for a missing one', () => {

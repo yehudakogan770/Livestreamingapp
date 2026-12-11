@@ -83,7 +83,14 @@ describe('editing lanes', () => {
   });
 
   it('repeats lanes when a section gets longer and cuts them when shorter', () => {
-    const lanes = { t: { highpass: [{ tick: 0, value: 0 }, { tick: BAR, value: 1 }] } };
+    const lanes = {
+      t: {
+        highpass: [
+          { tick: 0, value: 0 },
+          { tick: BAR, value: 1 },
+        ],
+      },
+    };
     const longer = resizeAutomation(lanes, 1, 2, BAR)!;
     expect(longer.t!.highpass!.map((p) => [p.tick, p.value])).toEqual([
       [0, 0],
@@ -91,7 +98,19 @@ describe('editing lanes', () => {
       [BAR, 0],
       [2 * BAR, 1],
     ]);
-    const shorter = resizeAutomation({ t: { highpass: [{ tick: 0, value: 0 }, { tick: 2 * BAR, value: 1 }] } }, 2, 1, BAR)!;
+    const shorter = resizeAutomation(
+      {
+        t: {
+          highpass: [
+            { tick: 0, value: 0 },
+            { tick: 2 * BAR, value: 1 },
+          ],
+        },
+      },
+      2,
+      1,
+      BAR,
+    )!;
     expect(shorter.t!.highpass).toEqual([
       { tick: 0, value: 0 },
       { tick: BAR, value: 0.5 },
@@ -138,7 +157,10 @@ describe('lanes laid out in time', () => {
   it('plays a song part by part, each part looping its section with its lanes', () => {
     let s = styleWith();
     const id = s.tracks[2]!.id;
-    s = setLane(s, 'mainB', id, 'volume', [{ tick: 0, value: 0 }, { tick: BAR, value: 1 }]);
+    s = setLane(s, 'mainB', id, 'volume', [
+      { tick: 0, value: 0 },
+      { tick: BAR, value: 1 },
+    ]);
     const song = [
       { id: 'a', section: 'mainA' as const, bars: 2, chords: [] },
       { id: 'b', section: 'mainB' as const, bars: 3, chords: [] },

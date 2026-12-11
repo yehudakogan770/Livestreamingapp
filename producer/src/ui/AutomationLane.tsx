@@ -247,7 +247,11 @@ export function AutomationLane({ track, keysW, from, span }: { track: Track; key
     e.preventDefault();
     const [px, py] = local(e);
     const hit = hitPoint(px, py);
-    if (hit >= 0) write(points.filter((_, i) => i !== hit), `auto-${newId()}`);
+    if (hit >= 0)
+      write(
+        points.filter((_, i) => i !== hit),
+        `auto-${newId()}`,
+      );
   };
 
   const toolBtn = (id: Tool, name: string, hint: string, icon: React.ReactNode) => (
@@ -270,7 +274,12 @@ export function AutomationLane({ track, keysW, from, span }: { track: Track; key
         {toolBtn('line', 'Line', 'drag for a straight line', <E.Line />)}
         {toolBtn('curve', 'Curve', 'drag between two points to bend the line', <E.Curve />)}
         <span className="bar__grow" />
-        <button className="btn btn--ghost btn--small" disabled={!points.length} onClick={() => write([], `auto-${newId()}`)} title={`Remove the ${label} lane in this section`}>
+        <button
+          className="btn btn--ghost btn--small"
+          disabled={!points.length}
+          onClick={() => write([], `auto-${newId()}`)}
+          title={`Remove the ${label} lane in this section`}
+        >
           Clear
         </button>
       </div>

@@ -94,7 +94,16 @@ export function setLane(style: Style, id: SectionId, track: string, param: AutoP
  * every step, as the pencil leaves them; 0: just the two ends).
  */
 export function drawLine(points: readonly AutoPoint[], t0: number, v0: number, t1: number, v1: number, step = 0): AutoPoint[] {
-  const [a, b] = t0 <= t1 ? [{ t: t0, v: v0 }, { t: t1, v: v1 }] : [{ t: t1, v: v1 }, { t: t0, v: v0 }];
+  const [a, b] =
+    t0 <= t1
+      ? [
+          { t: t0, v: v0 },
+          { t: t1, v: v1 },
+        ]
+      : [
+          { t: t1, v: v1 },
+          { t: t0, v: v0 },
+        ];
   const kept = points.filter((p) => p.tick < a.t || p.tick > b.t);
   const made: AutoPoint[] = [];
   if (step > 0 && b.t > a.t) {
@@ -119,7 +128,9 @@ export function resizeAutomation(automation: Section['automation'], from: number
       const pts = lanes[p];
       if (!pts?.length) continue;
       let list = pts.filter((x) => x.tick <= Math.min(oldEnd, newEnd));
-      if (to > from) for (let off = oldEnd; off < newEnd; off += oldEnd) list = list.concat(pts.filter((x) => x.tick + off <= newEnd).map((x) => ({ ...x, tick: x.tick + off })));
+      if (to > from)
+        for (let off = oldEnd; off < newEnd; off += oldEnd)
+          list = list.concat(pts.filter((x) => x.tick + off <= newEnd).map((x) => ({ ...x, tick: x.tick + off })));
       if (to < from && pts.some((x) => x.tick > newEnd)) list.push({ tick: newEnd, value: valueAt(pts, newEnd, 0) });
       if (list.length) own[p] = tidyLane(list, newEnd);
     }
@@ -222,7 +233,9 @@ export function scheduleAutomation(engine: SoundEngine, style: Style, timeline: 
     for (const param of AUTO_PARAMS) {
       const line = lanes?.get(param);
       const def = AUTO_DEFS[param];
-      const events: AutoEvent[] = line ? eventsFrom(laneEvents(line, def, clock), t0) : [{ kind: 'set', time: t0, value: def.toUnits(neutralOf(track, param)) }];
+      const events: AutoEvent[] = line
+        ? eventsFrom(laneEvents(line, def, clock), t0)
+        : [{ kind: 'set', time: t0, value: def.toUnits(neutralOf(track, param)) }];
       if (param === 'pitch') {
         nodes.pitch = line ? events : null;
         continue;
