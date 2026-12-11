@@ -88,3 +88,30 @@ needs an API key kept on a server, never in the app).
   documentation; the CASM chord rules are the part most likely to need a fix).
 - Web MIDI with the PSR-SX720 over USB (standard USB-MIDI; should work in
   Chrome and Edge).
+
+## Queued by the owner (Dec 11, paused for usage limits)
+
+In progress, saved on `claude/wip-agent-*` branches: mixer effects with
+sidechain, sampler/slicer, audio tracks + MP3, build-ups/automation,
+arpeggiator/scale lock/chord progressions/groove, variations/fills/humanize
++ "Describe a beat" (first), loop and FX library, Lumora's own on-device AI
+(learns words, reads sounds, learns beats; "Make a beat from a song" is its
+headline feature).
+
+Then, all approved:
+1. Pattern chain / clip view (playlist of patterns).
+2. Drum roll / note repeat on pads (1/8–1/32, tempo-synced).
+3. 808 glide (slide between notes).
+4. Resample any part or the whole beat into a new sound.
+5. Layered drum keys (2–3 sounds per key).
+6. One-click mastering (streaming, YouTube, club presets).
+7. Reference track compare at matched loudness.
+8. Arrangement templates (EDM song layout from your sections).
+9. Live jam recorder (record playing with the style, fix afterwards).
+10. Yamaha registration and playlist export.
+11. Yamaha Multi Pad maker (.pad).
+12. Templates and favorites.
+13. Shortcuts sheet and quick command search.
+14. Version history for every beat.
+15. Practice/learn mode (chords and fingering as the style plays).
+Skipped by the owner: Yamaha Expansion pack export via Expansion Manager.
