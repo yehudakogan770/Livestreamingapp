@@ -133,7 +133,6 @@ interface Frames {
   /** How noise-like the mids are (spectral flatness of 1–4 kHz, 0 tonal … 1 noise). */
   flatMid: Float32Array;
   rms: Float32Array;
-  centroid: Float32Array;
 }
 
 function bandRange(lo: number, hi: number, n: number, rate: number): [number, number] {
@@ -166,22 +165,16 @@ async function frameFeatures(x: Float32Array, progress: Progress, from: number, 
     eBody: new Float32Array(count),
     flatMid: new Float32Array(count),
     rms: new Float32Array(count),
-    centroid: new Float32Array(count),
   };
   const prevMel = new Float64Array(40);
   for (let t = 0; t < count; t++) {
     const mag = sp.read(x, t * HOP - N / 2);
     let total = 0;
-    let weighted = 0;
-    let sum = 0;
     for (let k = 0; k < sp.bins; k++) {
       const m = mag[k]!;
       total += m * m;
-      weighted += m * k;
-      sum += m;
     }
     f.rms[t] = Math.sqrt(total / N);
-    f.centroid[t] = sum > 1e-9 ? binHz(weighted / sum, N, ANALYSIS_RATE) : 0;
     let on = 0;
     for (let b = 0; b < mel.length; b++) {
       const { bin, w } = mel[b]!;
@@ -414,10 +407,31 @@ function alignBeats(beats: number[], f: Frames): number[] {
     on += at(b);
     off += at(b + period / 2);
   }
-  if (off <= on * 1.15) return beats;
-  const moved = beats.map((b) => b + period / 2);
-  if (moved[0]! - period >= 0) moved.unshift(moved[0]! - period);
-  return moved;
+  let out = beats;
+  if (off > on * 1.15) {
+    out = beats.map((b) => b + period / 2);
+    if (out[0]! - period >= 0) out.unshift(out[0]! - period);
+  }
+  // Then onto the drums' own attacks: the band curves the drums are read
+  // from peak a little later than the curve the beats were found on.
+  const th = hitLevel(f.fHigh);
+  const shifts: number[] = [];
+  for (const b of out) {
+    const a = Math.max(0, Math.floor((b - 0.06) * f.rate));
+    const z = Math.min(f.count - 1, Math.ceil((b + 0.06) * f.rate));
+    let best = 0;
+    let at = -1;
+    for (let i = a; i <= z; i++) {
+      const v = f.fLow[i]! / levels[0]! + f.fMid[i]! / levels[2]! + f.fHigh[i]! / th;
+      if (v > best) {
+        best = v;
+        at = i;
+      }
+    }
+    if (best > 2) shifts.push(at / f.rate - b);
+  }
+  const shift = shifts.length >= 4 ? median(shifts) : 0;
+  return shift ? out.map((b) => b + shift) : out;
 }
 
 // ---- Pitch: key and chords ------------------------------------------------
@@ -449,21 +463,51 @@ function correlate(a: ArrayLike<number>, b: ArrayLike<number>, shift: number): n
 }
 
 /** The key whose profile matches `chroma` best. */
-export function estimateKey(chroma: ArrayLike<number>): SongAnalysis['key'] {
+export function estimateKey(chroma: ArrayLike<number>, minorBias = false): SongAnalysis['key'] {
   const scores: { root: number; scale: 'major' | 'minor'; r: number }[] = [];
   for (let root = 0; root < 12; root++) {
     scores.push({ root, scale: 'major', r: correlate(chroma, MAJOR, root) });
     scores.push({ root, scale: 'minor', r: correlate(chroma, MINOR, root) });
   }
   scores.sort((a, b) => b.r - a.r);
-  const top = scores[0]!;
+  let top = scores[0]!;
   const second = scores[1]!;
+  // A major key and its relative minor share every note; when they are this
+  // close, the minor is the likelier reading for dance music.
+  if (top.scale === 'major' && second.scale === 'minor' && second.root === (top.root + 9) % 12 && top.r - second.r < (minorBias ? 0.08 : 0)) top = second;
   return {
     root: top.root,
     scale: top.scale,
     name: `${NOTE[top.root]} ${top.scale}`,
     confidence: Math.max(0, Math.min(1, (top.r - second.r) * 4 + top.r * 0.5)),
   };
+}
+
+/**
+ * A major key or its relative minor (C major or A minor: the same notes)?
+ * The chord that starts the song's phrases decides: the tonic is where
+ * phrases begin. Kept as it is when the pitch alone was clear.
+ */
+export function relativeKey(key: SongAnalysis['key'], chroma: ArrayLike<number>, chords: BarChord[], sections: Pick<SongSection, 'start' | 'bars'>[]): SongAnalysis['key'] {
+  const major = key.scale === 'major' ? key.root : (key.root + 3) % 12;
+  const minor = (major + 9) % 12;
+  const rMajor = correlate(chroma, MAJOR, major);
+  const rMinor = correlate(chroma, MINOR, minor);
+  if (Math.abs(rMajor - rMinor) > 0.15) return key;
+  let votesMajor = 0;
+  let votesMinor = 0;
+  const starts = sections.length ? sections.flatMap((s) => Array.from({ length: Math.ceil(s.bars / 4) }, (_, k) => s.start + k * 4)) : [0];
+  for (const b of starts) {
+    const c = chords[b];
+    if (!c || !c.name) continue;
+    if (c.root === major && (c.quality === 'maj' || c.quality === 'maj7')) votesMajor++;
+    if (c.root === minor && (c.quality === 'min' || c.quality === 'min7')) votesMinor++;
+  }
+  if (votesMajor === votesMinor) return key;
+  const root = votesMinor > votesMajor ? minor : major;
+  const scale = votesMinor > votesMajor ? 'minor' : 'major';
+  if (root === key.root && scale === key.scale) return key;
+  return { root, scale, name: `${NOTE[root]} ${scale}`, confidence: Math.min(key.confidence, 0.6) };
 }
 
 interface PitchFrames {
@@ -632,7 +676,11 @@ function noiseAt(f: Frames, at: number): number {
   const mids = Math.max(0, Math.min(1, (after / (high / 3 + 1e-12) - 0.25) / 0.5));
   // Noise, not notes: a chord or a lead's stab rings on too, but in tones.
   const noisy = Math.max(0, Math.min(1, (flat - 0.15) / 0.3));
-  return Math.max(0, Math.min(1, Math.log2(Math.max(1, ratio)) / 2)) * noisy * lasts * mids;
+  // And then it dies away, as a drum does (a chord held on keeps its level).
+  let tail = 0;
+  for (let k = 12; k <= 14; k++) tail += f.eMid[at + k] ?? 0;
+  const dies = Math.max(0, Math.min(1, (0.75 - tail / 3 / (after + 1e-12)) / 0.4));
+  return Math.max(0, Math.min(1, Math.log2(Math.max(1, ratio)) / 2)) * noisy * lasts * mids * dies;
 }
 
 interface StepHits {
@@ -653,17 +701,22 @@ function stepHits(f: Frames, grid: number[]): StepHits {
   const step = grid.length > 1 ? grid[1]! - grid[0]! : 0.1;
   const win = Math.min(0.035, step * 0.4);
   let lastKick = { at: -1e9, v: 0 };
+  const highs: ({ v: number; at: number } | undefined)[] = new Array(grid.length);
+  const vel = (v: number, t: number) => Math.max(40, Math.min(127, Math.round(60 + 40 * Math.min(1.7, v / t - 1))));
+  const onsetLevel = hitLevel(f.onset) * 1.5;
   for (let i = 0; i < grid.length; i++) {
     const s = grid[i]!;
     const low = peakNear(f.fLow, r, s, win, win);
     const body = peakNear(f.fBody, r, s, win, win);
     const mid = peakNear(f.fMid, r, s, win, win);
     const high = peakNear(f.fHigh, r, s, win, win);
-    const vel = (v: number, t: number) => Math.max(40, Math.min(127, Math.round(60 + 40 * Math.min(1.7, v / t - 1))));
     // A kick: a jump in the lows, and not just the tail of the kick before
     // (a falling-pitch kick swells in the lowest band as it drops).
     const tail = low.at - lastKick.at < r * 0.16 && low.v < lastKick.v * 0.75;
-    if (low.v > tl * 1.15 && !tail) {
+    // A bass note starting is a jump in the lows too, but with nothing above
+    // it; a kick hits the drum's body (150–400 Hz) at the same moment.
+    const struck = body.v > tb * 1.5 && Math.abs(body.at - low.at) <= 3;
+    if (low.v > tl * 1.15 && !tail && struck) {
       hits.kick[i] = vel(low.v, tl);
       lastKick = { at: low.at, v: low.v };
     }
@@ -678,29 +731,34 @@ function stepHits(f: Frames, grid: number[]): StepHits {
       if (!hits.kick[i] && bodyRatio > 0.75) hits.snare[i] = vel(mid.v, tm);
       else hits.clap[i] = vel(mid.v, tm);
     }
-    if (high.v > th * 0.7 && !midHit && !(mid.v > tm * 1.1 && noise > 0.15)) {
-      // Open hat: the highs still ring a 16th later.
-      const at = high.at;
-      const later = Math.min(f.eHigh.length - 1, at + Math.round(r * 0.1));
-      const ring = f.eHigh[later]! / Math.max(1e-12, f.eHigh[at]!);
-      if (ring > 0.08) hits.openHat[i] = vel(high.v, th) - 8;
-      else hits.hat[i] = vel(high.v, th);
-    }
+    if (!midHit && !(mid.v > tm * 1.1 && noise > 0.15)) highs[i] = high;
     // Swing: where the attack near an off-beat 16th lands between the attacks around it.
     if (i % 2 === 1 && i + 1 < grid.length) {
       const a0 = grid[i - 1]!;
       const b0 = grid[i + 1]!;
-      const near = (t: number, x: Float32Array, lim: number) => peakNear(x, r, t, (b0 - a0) * 0.12, (b0 - a0) * 0.12).v > lim;
-      const curve = near((a0 + b0) / 2, f.fHigh, th) ? f.fHigh : f.onset;
+      const curve = peakNear(f.fHigh, r, (a0 + b0) / 2, (b0 - a0) * 0.12, (b0 - a0) * 0.12).v > th ? f.fHigh : f.onset;
       const p = peakNear(curve, r, (a0 + b0) / 2, (b0 - a0) * 0.18, (b0 - a0) * 0.3);
       const pa = peakNear(curve, r, a0, (b0 - a0) * 0.12, (b0 - a0) * 0.12);
       const pb = peakNear(curve, r, b0, (b0 - a0) * 0.12, (b0 - a0) * 0.12);
       // Measured from the attacks on either side when they are there (they carry the same delay as this one).
-      const a = pa.v > 0 && near(a0, curve, 0) ? pa.at / r : a0;
-      const b = pb.v > 0 && near(b0, curve, 0) ? pb.at / r : b0;
-      if (p.v > 0 && b > a) offsets.push((p.at / r - a) / (b - a));
+      const a = pa.v > p.v * 0.5 ? pa.at / r : a0;
+      const b = pb.v > p.v * 0.5 ? pb.at / r : b0;
+      // Only real attacks on the off-beat 16th count (most grooves have none there).
+      if (p.v > (curve === f.fHigh ? th : onsetLevel) && b > a) offsets.push((p.at / r - a) / (b - a));
     }
   }
+  // Hats: a kick's attack reaches the highs too, so on a kick a hat must be
+  // about as strong as the hats between the kicks.
+  const alone = highs.filter((h, i) => h && !hits.kick[i] && h.v > th * 0.7).map((h) => h!.v);
+  const usual = alone.length ? median(alone) : th;
+  highs.forEach((h, i) => {
+    if (!h || h.v <= (hits.kick[i] ? Math.max(th * 0.7, usual * 0.6) : th * 0.7)) return;
+    // Open hat: the highs still ring a 16th later.
+    const later = Math.min(f.eHigh.length - 1, h.at + Math.round(r * 0.1));
+    const ring = f.eHigh[later]! / Math.max(1e-12, f.eHigh[h.at]!);
+    if (ring > 0.08) hits.openHat[i] = Math.max(1, vel(h.v, th) - 8);
+    else hits.hat[i] = vel(h.v, th);
+  });
   return { hits, offsets };
 }
 
@@ -753,6 +811,7 @@ export function findSections(barEnergy: number[], barKick: number[]): SongSectio
   const feat = barEnergy.map((e, i) => [e, barKick[i]!]);
   const cuts = [0];
   const novelty = (i: number) => {
+    if (i <= 0 || i >= n) return 0;
     const a = Math.max(0, i - 4);
     const b = Math.min(n, i + 4);
     let d = 0;
@@ -771,10 +830,12 @@ export function findSections(barEnergy: number[], barKick: number[]): SongSectio
     }
     return d;
   };
-  for (let i = 4; i < n - 2; i += 4) {
-    const v = novelty(i);
-    if (v > 0.16 && i - cuts[cuts.length - 1]! >= 4) cuts.push(i);
-  }
+  // Boundaries where the energy or the drums change most, at least four bars apart.
+  const scored = Array.from({ length: n }, (_, i) => ({ i, v: i >= 2 && i <= n - 2 ? novelty(i) : 0 }))
+    .filter(({ i, v }) => v > 0.16 && v >= novelty(i - 1) && v >= novelty(i + 1))
+    .sort((a, b) => b.v - a.v);
+  for (const { i } of scored) if (cuts.every((c) => Math.abs(c - i) >= 4) && n - i >= 2) cuts.push(i);
+  cuts.sort((a, b) => a - b);
   cuts.push(n);
   const max = Math.max(1e-9, ...barEnergy);
   const raw = cuts.slice(0, -1).map((start, i) => {
@@ -790,9 +851,9 @@ export function findSections(barEnergy: number[], barKick: number[]): SongSectio
   return raw.map((s, i): SongSection => {
     let kind: SectionKind = 'verse';
     const next = raw[i + 1];
-    if (s.energy >= loud * 0.88 && s.drums) kind = 'drop';
-    else if (i === 0 && s.energy < loud * 0.8) kind = 'intro';
-    else if (i === raw.length - 1 && s.energy < loud * 0.8) kind = 'outro';
+    if (i === 0 && raw.length > 1 && (!s.drums || s.energy < loud * 0.8)) kind = 'intro';
+    else if (i === raw.length - 1 && raw.length > 1 && (!s.drums || s.energy < loud * 0.8)) kind = 'outro';
+    else if (s.energy >= loud * 0.88 && s.drums) kind = 'drop';
     else if (next && next.energy >= loud * 0.88 && next.drums && next.energy > s.energy + 0.08) kind = 'build';
     else if (!s.drums || s.energy < loud * 0.6) kind = 'breakdown';
     return { kind, ...s };
@@ -845,7 +906,7 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   // Key from the whole song's pitch, then a chord a bar.
   const total = new Float64Array(12);
   for (let t = 0; t < p.count; t++) for (let k = 0; k < 12; k++) total[k]! += p.chroma[t * 12 + k]! + 0.5 * p.bass[t * 12 + k]!;
-  const key = estimateKey(total);
+  let key = estimateKey(total, true);
   const barTime = (b: number) => beatTimes[barStarts[b]!]!;
   const barEnd = (b: number) => beatTimes[barStarts[b]! + 4] ?? barTime(b) + (4 * 60) / tempo.bpm;
   const chords = barStarts.map((_, b) => {
@@ -881,6 +942,7 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
     return Math.min(1, n / 3);
   });
   const sections = findSections(barEnergy, barKick);
+  key = relativeKey(key, total, chords, sections);
   const barsOf = (s: SongSection) => Array.from({ length: s.bars }, (_, i) => s.start + i).filter((b) => (b + 1) * 16 <= grid.length);
   const sectionDrums = sections.map((s) => groove(hits, barsOf(s), offsets));
   // The groove of the song: the loudest section with drums (the drop).
@@ -991,7 +1053,8 @@ function characterOf(f: Frames, grid: number[], bars: number[], drums: DrumGroov
       if (t === undefined) continue;
       const a = Math.round(t * r);
       const peak = Math.max(f.eLow[a] ?? 0, f.eLow[a + 1] ?? 0, f.eLow[a + 2] ?? 0);
-      const later = f.eLow[a + Math.round(r * 0.25)] ?? 0;
+      // 80 ms on: an 808 still rings at full strength, a punchy kick has mostly gone.
+      const later = f.eLow[a + Math.round(r * 0.08)] ?? 0;
       if (peak > 0) rings.push(later / peak);
     }
     // Low end: the sub (30–120 Hz) against the whole bass band (40–250 Hz).
@@ -1009,7 +1072,7 @@ function characterOf(f: Frames, grid: number[], bars: number[], drums: DrumGroov
       if (all > 0) subs.push(lo / all);
     }
   }
-  // Above the bass: brightness, and how fast the mids fall between hits.
+  // Above the bass: brightness (the share of 1–11 kHz against 150 Hz up), and how fast the mids fall between hits.
   let cen = 0;
   let cn = 0;
   const decays: number[] = [];
@@ -1022,8 +1085,8 @@ function characterOf(f: Frames, grid: number[], bars: number[], drums: DrumGroov
     const a = Math.round(t0 * r);
     const z = Math.round(t1 * r);
     for (let k = a; k < z; k++) {
-      cen += f.centroid[k] ?? 0;
-      cn++;
+      cen += (f.eMid[k] ?? 0) + (f.eHigh[k] ?? 0);
+      cn += (f.eBody[k] ?? 0) + (f.eMid[k] ?? 0) + (f.eHigh[k] ?? 0);
       midFlux += f.fMid[k] ?? 0;
       midE += Math.sqrt(f.eMid[k] ?? 0);
     }
@@ -1041,9 +1104,9 @@ function characterOf(f: Frames, grid: number[], bars: number[], drums: DrumGroov
   const sub = median(subs);
   const decay = median(decays);
   return {
-    kickBoom: clamp((ring - 0.15) / 0.5),
+    kickBoom: clamp((ring - 0.35) / 0.4),
     subBass: clamp((sub - 0.35) / 0.5),
-    brightness: clamp(((cn ? cen / cn : 0) - 1200) / 2800),
+    brightness: clamp(((cn ? cen / cn : 0) - 0.05) / 0.4),
     plucky: clamp((0.9 - decay) / 0.6),
     density: clamp(midE > 0 ? 1 - (midFlux / midE) * 6 : 0),
   };
