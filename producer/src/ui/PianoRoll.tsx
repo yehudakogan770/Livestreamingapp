@@ -9,6 +9,8 @@
 // mode a plain drag does). With notes chosen, a click on an empty spot only
 // lets them go. Keys: Ctrl/Cmd + C, X, V, D, A; Delete; arrows up and down
 // transpose (Shift: an octave), left and right nudge; Q quantizes; Esc lets go.
+// The tool bar also arpeggiates the chosen notes, sets Scale lock (scale rows
+// shaded, notes drawn or moved snapped to it) and the groove (ui/Helpers.tsx).
 //
 // Fingers: tap to add, tap a note to remove it, drag a note to move it, drag
 // the names or keys on the left to scroll. Press and hold a note (or turn on

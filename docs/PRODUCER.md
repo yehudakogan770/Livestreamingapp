@@ -75,6 +75,22 @@ timeline), audio tracks, splitting a recording into its instruments (stem
 separation), writing out sheet music for a band, Korg and other keyboards'
 formats, importing projects from other apps.
 
+**Musical helpers (2026-12-11).** Arpeggiator per part (up, down, up and
+down, random, as played, chord; 1/4–1/32 with dotted and triplet steps,
+1–4 octaves, gate, swing, latch), played live on the keys and while
+recording (locked to the beat while the style plays), on Play live's right
+hand, and "Arpeggiate" in the note editor, which writes real notes
+(`theory/arp.ts`, `play/liveArp.ts`). Scale lock: a key and one of 17 scales
+shades the editor's rows, can snap notes drawn or moved, and can fold the
+piano to the scale's notes (`theory/scales.ts`). Chord progressions by mood
+(EDM anthem vi–IV–I–V, trance, future bass, dark, deep house, reggaeton…)
+in any key fill a song part's chords or are written as chord and bass notes
+into a section (`theory/progressions.ts`). Groove and swing per part or for
+the whole style (swing 50–75% on 8ths or 16ths, MPC 54–66%, shuffles, laid
+back, push, dembow), heard while playing and in sound files; "Apply to
+notes" writes it into the notes for .sty and MIDI files (`theory/groove.ts`).
+All of it is Lumora's own data in the style (`.lumbeat`, library, sync).
+
 **Stage 5 — apps.** Tablet and Windows apps from the same code (Tauri, like
 Photo/Titler), with an update button, no automatic updates, and an undo for
 updates (the owner's rule for all apps).
