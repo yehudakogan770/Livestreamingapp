@@ -50,7 +50,9 @@ export interface SoundInsert {
 function def(s: SampledSound | UserSoundInfo): SoundDef {
   const { id, name, category, drums, match, tags, release, level } = s;
   const fx = 'fx' in s ? s.fx : undefined;
-  return { id, name, category, drums, match, tags, release, level, ...(fx ? { fx } : {}), samples: [id], build: (v, pitch, vel) => playSample(v, id, pitch, vel, release) };
+  // A sound made in the Sampler shapes its notes with its own envelope and filter.
+  const play = 'play' in s ? s.play : undefined;
+  return { id, name, category, drums, match, tags, release, level, ...(fx ? { fx } : {}), samples: [id], build: (v, pitch, vel) => playSample(v, id, pitch, vel, release, play) };
 }
 
 /** A synth preset's recorded layer: the sampler's note into the synth's voice. */

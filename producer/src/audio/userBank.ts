@@ -30,6 +30,7 @@ import {
 import { categoryForProgram, DEFAULT_PROGRAM } from '../formats/sounds/categories';
 import { pcmChannels } from '../formats/sounds/pcm';
 import type { Instrument, PsrCategory, Region, SampleData } from '../formats/sounds/types';
+import type { SamplerPlay } from '../formats/sounds/samplerDoc';
 import type { SoundInfo } from './types';
 
 export { isUserSoundId };
@@ -42,6 +43,8 @@ export interface UserSoundInfo extends SoundInfo {
   psr: PsrCategory;
   favorite: boolean;
   bytes: number;
+  /** Made in the Sampler: how its notes are shaped (envelope, filter). */
+  play?: SamplerPlay;
 }
 
 // ---- The list --------------------------------------------------------------------
@@ -80,6 +83,7 @@ function info(m: UserSoundMeta): UserSoundInfo {
     psr: m.category,
     favorite: m.favorite,
     bytes: m.bytes,
+    ...(m.play && !m.drums ? { play: m.play } : {}),
   };
 }
 
@@ -214,6 +218,45 @@ export async function updateUserSound(
   // Playing changes with drums or not: load it again next time.
   if (patch.drums !== undefined && patch.drums !== m.drums) decoded.delete(id);
   publish({ removed: patch.drums !== undefined && patch.drums !== m.drums ? [id] : [], changed: [id] });
+}
+
+/**
+ * Put a changed sound in place of sound `id` (the Sampler saving a sound it
+ * opened again): the same id, so every style and part using it plays the new
+ * one; its name mark, favorite and keyboard voice stay unless the kind (kit or
+ * not) changed. Throws StorageFullError when there is no room.
+ */
+export async function replaceUserSound(id: string, inst: Instrument): Promise<UserSoundMeta> {
+  await loadUserSounds();
+  const old = metas.find((m) => m.id === id) ?? (await db().get(id));
+  if (!old) throw new Error('That sound is not on this device any more.');
+  if (old.drums !== inst.drums) throw new Error('A kit cannot take the place of an instrument (or the other way).');
+  const { sounds, samples } = toStored([inst], [id]);
+  const meta: UserSoundMeta = { ...sounds[0]!, favorite: old.favorite, created: old.created };
+  if (old.category === meta.category) {
+    meta.program = old.program;
+    meta.msb = old.msb;
+    meta.lsb = old.lsb;
+  }
+  await db().replace(meta, samples);
+  metas = [...metas.filter((m) => m.id !== id), meta];
+  decoded.delete(id);
+  publish({ removed: [id], changed: [id] });
+  return meta;
+}
+
+/** A sound's record and all its samples (the Sampler opening a sound it made). */
+export async function userSoundData(id: string): Promise<{ meta: UserSoundMeta; samples: SampleData[] }> {
+  await loadUserSounds();
+  const meta = metas.find((m) => m.id === id) ?? (await db().get(id));
+  if (!meta) throw new Error('That sound is not on this device any more.');
+  return { meta, samples: await db().samples(meta.sampleKeys) };
+}
+
+/** The name of key `pitch` of a kit made in the Sampler (its slice's name), else undefined. */
+export function userKeyName(id: string, pitch: number): string | undefined {
+  if (!isUserSoundId(id)) return undefined;
+  return metas.find((m) => m.id === id)?.keyNames?.[pitch];
 }
 
 export async function deleteUserSound(id: string): Promise<void> {

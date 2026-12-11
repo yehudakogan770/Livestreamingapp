@@ -1,0 +1,476 @@
+/* ==== The Sampler (Sampler.tsx) =================================================
+   Full screen, on the Sound Designer's panels (soundDesigner.css): the sound's
+   source, sample edit, pitch and loop down the left; the waveform across the
+   top right with the envelope and filter (an instrument) or the slices and
+   pads (a kit) under it; the keys at the bottom. On a phone the panels stack. */
+
+.sp-top .sp-mode {
+  display: inline-flex;
+  gap: 2px;
+}
+.sp-top .sp-mode .sd-tab {
+  height: 28px;
+  font-size: 12px;
+}
+
+.sp-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
+  gap: 6px;
+  min-height: 0;
+}
+.sp-body--start {
+  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
+}
+.sp-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+}
+.sp-side > .sd-panel {
+  flex: none;
+}
+.sp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+.sp-lower {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  min-height: 150px;
+}
+.sp-body[data-kit] .sp-lower {
+  flex: 1.15 1 0;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
+}
+
+.sp-hint {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.sp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink-3);
+  font-size: 10px;
+}
+.sp-field .input {
+  height: 26px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.sp-field--num .input {
+  width: 72px;
+}
+
+.sp-info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+.sp-info dt {
+  color: var(--ink-3);
+}
+.sp-info dd {
+  margin: 0;
+  color: var(--psr-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-error,
+.sp-busy {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--rec);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.sp-error span {
+  flex: 1;
+}
+.sp-busy {
+  border-color: var(--line-2);
+  color: var(--ink-2);
+}
+
+/* ---- Recording ------------------------------------------------------------------- */
+
+.sp-rec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sp-rec__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+.sp-rec__device {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+}
+.sp-rec__db {
+  min-width: 64px;
+  color: var(--psr-green);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  align-self: center;
+}
+.sp-rec__go {
+  flex: 1;
+}
+.sp-rec__go[data-on='true'] {
+  border-color: var(--rec);
+  color: #fff;
+  background: #5a1f1b;
+}
+.sp-rec__go svg {
+  color: var(--rec);
+}
+.sp-meter {
+  position: relative;
+  height: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--psr-field);
+}
+.sp-meter__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--psr-green);
+}
+.sp-meter__hold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #e9ebe6;
+}
+.sp-meter__clip {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: #3b3d3d;
+  color: var(--ink-3);
+  font-size: 10px;
+  line-height: 12px;
+}
+.sp-meter__clip[data-on] {
+  background: var(--rec);
+  color: #fff;
+}
+
+/* ---- The waveform ---------------------------------------------------------------- */
+
+.sp-wavepanel {
+  flex: 1.3 1 0;
+  min-height: 190px;
+}
+.sp-wave {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  padding: 4px 6px 0;
+}
+.sp-wave__over {
+  position: relative;
+  flex: none;
+  height: 28px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+  touch-action: none;
+}
+.sp-wave__main {
+  position: relative;
+  flex: 1;
+  min-height: 110px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  touch-action: none;
+}
+.sp-wave canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sp-wave__foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 4px 8px 6px;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.sp-wave__foot .sp-hint {
+  margin-left: auto;
+}
+.sp-play {
+  min-width: 34px;
+}
+.sp-play[aria-pressed='true'] {
+  border-color: #4f8f52;
+  background: var(--psr-tab);
+}
+
+/* ---- Nothing in yet ------------------------------------------------------------------ */
+
+.sp-empty {
+  align-items: center;
+  justify-content: center;
+}
+.sp-empty[data-drop] {
+  border-color: var(--psr-green);
+}
+.sp-empty__box {
+  max-width: 440px;
+  padding: 24px;
+  text-align: center;
+}
+.sp-empty__box h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.sp-empty__box p {
+  margin: 0 0 14px;
+  color: var(--ink-2);
+}
+.sp-empty__btns {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.sp-drop {
+  position: absolute;
+  inset: 6px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--psr-green);
+  border-radius: var(--radius);
+  background: rgba(14, 15, 14, 0.82);
+  color: var(--ink);
+  font-size: 16px;
+  pointer-events: none;
+}
+
+/* ---- Slices and pads ------------------------------------------------------------------ */
+
+.sp-slice__set {
+  min-height: 62px;
+}
+.sp-slices {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow: auto;
+}
+.sp-slices__row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.sp-slices__row[aria-current='true'] {
+  border-color: #4f8f52;
+}
+.sp-slices__play {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 46px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.sp-slices__play svg {
+  width: 12px;
+  height: 12px;
+}
+.sp-slices__name {
+  flex: 1;
+  min-width: 70px;
+  height: 26px;
+}
+.sp-slices__key {
+  width: 150px;
+  height: 26px;
+}
+.sp-slices__len {
+  width: 62px;
+  color: var(--psr-green);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sp-pads__grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(38px, 1fr));
+  gap: 4px;
+  min-height: 0;
+}
+.sp-pad {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 4px 6px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: #2d2e31;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.sp-pad:disabled {
+  background: var(--panel);
+  cursor: default;
+}
+.sp-pad[data-chosen] {
+  border-color: #4f8f52;
+}
+.sp-pad[aria-pressed='true'] {
+  background: var(--psr-tab);
+}
+.sp-pad__name {
+  overflow: hidden;
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sp-pad__key,
+.sp-pad__num {
+  position: absolute;
+  top: 3px;
+  color: var(--ink-3);
+  font-size: 10px;
+}
+.sp-pad__key {
+  right: 6px;
+}
+.sp-pad__num {
+  left: 6px;
+}
+
+/* The keys: the root key marked, keys outside the range dimmed. */
+.sp .sd-key[data-root]:not([aria-pressed='true']) {
+  box-shadow: inset 0 -6px 0 #4f8f52;
+}
+.sp .sd-key[data-out]:not(.sd-key--black) {
+  background: #9fa29c;
+}
+
+/* ---- Smaller screens --------------------------------------------------------------------- */
+
+@media (max-width: 1180px) {
+  .sp-body {
+    grid-template-columns: minmax(230px, 250px) minmax(0, 1fr);
+  }
+  .sp-lower,
+  .sp-body[data-kit] .sp-lower {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(150px, auto);
+    overflow: auto;
+  }
+  .sp-top__wav {
+    display: none;
+  }
+}
+
+/* A phone (or a narrow window): the panels stack and the screen scrolls. */
+@media (max-width: 900px) {
+  .sp {
+    overflow: auto;
+  }
+  .sp-body,
+  .sp-body--start {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+  }
+  .sp-side,
+  .sp-main,
+  .sp-lower {
+    overflow: visible;
+  }
+  .sp-wavepanel {
+    flex: none;
+    height: 280px;
+  }
+  .sp-empty {
+    flex: none;
+    min-height: 260px;
+  }
+  .sp-lower,
+  .sp-body[data-kit] .sp-lower {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+  }
+  .sp-lower > .sd-panel {
+    flex: none;
+  }
+  .sp-pads__grid {
+    grid-template-rows: repeat(4, 64px);
+  }
+  .sp-slices {
+    max-height: 300px;
+  }
+  .sp-slices__key {
+    width: 110px;
+  }
+  .sp-wave__foot .sp-hint {
+    display: none;
+  }
+}

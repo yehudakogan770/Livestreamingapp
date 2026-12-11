@@ -7,6 +7,7 @@ import { ImportSounds } from './ImportSounds';
 import { MidiOutSettings } from './MidiOutSettings';
 import { KeyboardVoicesDialog } from './KeyboardVoices';
 import { OpenSoundDesigner } from './SoundDesignerLazy';
+import { OpenSampler } from './SamplerLazy';
 import { isDesktop, updateChecker } from '../app/platform';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
@@ -364,6 +365,7 @@ export function TopBar() {
   const [importing, setImporting] = useState(false);
   const [voices, setVoices] = useState(false);
   const [designer, setDesigner] = useState(false);
+  const [sampler, setSampler] = useState(false);
   const exportBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const width = useWidth(bar);
@@ -501,6 +503,16 @@ export function TopBar() {
       >
         Sound Designer
       </button>
+      <button
+        className="btn"
+        title="Record or open a sound, slice it, and play it as an instrument or a kit"
+        onClick={() => {
+          setMore(false);
+          setSampler(true);
+        }}
+      >
+        Sampler
+      </button>
       <button className="btn btn--ghost" onClick={() => setMore(false)}>
         Done
       </button>
@@ -512,6 +524,7 @@ export function TopBar() {
       {importing && <ImportSounds onClose={() => setImporting(false)} />}
       {voices && <KeyboardVoicesDialog onClose={() => setVoices(false)} />}
       {designer && <OpenSoundDesigner onClose={() => setDesigner(false)} />}
+      {sampler && <OpenSampler onClose={() => setSampler(false)} />}
     </>
   );
 
@@ -558,6 +571,11 @@ export function TopBar() {
       {!folded && (
         <button className="btn btn--ghost" title="Make your own synth sounds" onClick={() => setDesigner(true)}>
           Sound Designer
+        </button>
+      )}
+      {!folded && (
+        <button className="btn btn--ghost" title="Sample your own sounds and slice recordings" onClick={() => setSampler(true)}>
+          Sampler
         </button>
       )}
       {saveAs}

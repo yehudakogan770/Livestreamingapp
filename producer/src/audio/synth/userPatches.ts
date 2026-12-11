@@ -12,6 +12,7 @@ import type { SoundCategory } from '../types';
 import type { Group } from './archetypes';
 import { parsePatch, serializePatch } from './params';
 import type { Patch } from './patch';
+import { makeSoundStores, SOUNDS_DB, SOUNDS_DB_VERSION } from '../../store/userSounds';
 
 export interface UserPatch {
   id: string;
@@ -61,7 +62,7 @@ export const GROUP_VOICE: Record<Group, { program: number; category: SoundCatego
 
 // ---- The store ---------------------------------------------------------------------
 
-const DB = 'lumora-producer-sounds';
+const DB = SOUNDS_DB;
 const STORE = 'patches';
 
 function idbStore(): PatchStore {
@@ -69,10 +70,9 @@ function idbStore(): PatchStore {
   const open = () =>
     (opening ??= new Promise<IDBDatabase>((resolve, reject) => {
       if (typeof indexedDB === 'undefined') return reject(new Error('This browser cannot keep sounds.'));
-      const req = indexedDB.open(DB, 1);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: 'id' });
-      };
+      // Shared with the imported sounds (store/userSounds.ts), which make every store of it.
+      const req = indexedDB.open(DB, SOUNDS_DB_VERSION);
+      req.onupgradeneeded = () => makeSoundStores(req.result);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error ?? new Error('Your sounds could not be opened.'));
     }));

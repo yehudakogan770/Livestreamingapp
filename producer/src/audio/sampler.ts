@@ -11,6 +11,8 @@
 import { clamp, type Voice } from './voice';
 import { isDesktop, pageAddress, samplesFolder } from '../app/platform';
 import { isUserSoundId, loadUserSound, onUserSoundsChange, userKitKeys } from './userBank';
+import { shapeSamplerNote } from './sampling/shape';
+import type { SamplerPlay } from '../formats/sounds/samplerDoc';
 import { RECIPE_KITS_VERSION, isRecipeKit, loadRecipeKit, onRecipeKitDropped, playRecipeKit, recipeKitFiles, recipeKitKeys } from './kits/recipeKits';
 
 // ---- The manifest (format 1, see producer/tools/make-samples.py) --------------
@@ -507,7 +509,7 @@ function layerFor(z: Zone, v127: number): Layer | undefined {
  * Add one note of sampled sound `id` to `v` (`vel` 0–1, `release` seconds).
  * False when the sound isn't loaded yet or this key has no sample (a drum key the kit lacks).
  */
-export function playSample(v: Voice, id: string, pitch: number, vel: number, release: number): boolean {
+export function playSample(v: Voice, id: string, pitch: number, vel: number, release: number, play?: SamplerPlay): boolean {
   if (recipePlayed.has(id)) return sampleState(id) === 'ready' && playRecipeKit(v, id, pitch, vel);
   const s = loaded(id);
   if (!s) return false;
@@ -522,6 +524,13 @@ export function playSample(v: Voice, id: string, pitch: number, vel: number, rel
     src.loopStart = l.loop[0];
     src.loopEnd = l.loop[1];
   }
+  const length = (l.buffer.duration - l.offset) / rate;
+  // A sound made in the Sampler: its own filter and envelope (`play`).
+  if (play && !s.drums) {
+    shapeSamplerNote(v, src, play, vel);
+    if (!l.loop) v.naturalEnd = Math.min(v.naturalEnd ?? Infinity, v.t + length);
+    return true;
+  }
   // A sound recorded at one strength only: soft notes are darker as well as quieter.
   let head: AudioNode = src;
   if (z.layers.length === 1 && vel < 0.8) {
@@ -529,7 +538,6 @@ export function playSample(v: Voice, id: string, pitch: number, vel: number, rel
     src.connect(f);
     head = f;
   }
-  const length = (l.buffer.duration - l.offset) / rate;
   if (s.drums) {
     head.connect(v.out);
     v.oneShotEnd = v.t + length;

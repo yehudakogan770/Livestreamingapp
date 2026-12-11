@@ -6,8 +6,12 @@ import { drumKeyName } from '../drums';
 import { migrateVoice } from '../bank';
 import { isRecipeKit } from './recipeKits';
 import { yamahaKeyName } from './yamahaMap';
+import { userKeyName } from '../userBank';
 
 /** The name of key `pitch` of kit `kit` ("Key 101" for a key with no name). */
 export function kitKeyName(kit: string, pitch: number): string {
+  // A kit made in the Sampler: its slices' names.
+  const own = userKeyName(kit, pitch);
+  if (own) return own;
   return isRecipeKit(migrateVoice(kit)) ? yamahaKeyName(pitch) : drumKeyName(pitch);
 }

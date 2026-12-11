@@ -2,6 +2,8 @@
 // SFZ instruments): what the readers in this folder make of them, before they
 // are kept on the device (store/userSounds.ts) and played (audio/userBank.ts).
 //
+import type { SamplerDoc, SamplerPlay } from './samplerDoc';
+
 // An instrument is a list of regions, as samplers have them: a sample played
 // on a range of keys and of velocities, from its root key, looped or not.
 
@@ -86,6 +88,12 @@ export interface Instrument {
   naming?: 'yamaha' | 'scientific';
   /** Only when its keys came from note names in file names: the same set read the other way (C4 = middle C). */
   flipped?: () => Instrument;
+  /** Made in the Sampler: how its notes are shaped (envelope, filter). */
+  play?: SamplerPlay;
+  /** A kit made in the Sampler: the names of its keys (its slices). */
+  keyNames?: Record<number, string>;
+  /** Made in the Sampler: the whole edit, to open it there again (its last sample is the original recording). */
+  sampler?: SamplerDoc;
 }
 
 /** A file to read: its path inside the chosen folder (or just its name) and how to get its bytes. */

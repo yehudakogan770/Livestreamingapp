@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { SOUNDS, migrateVoice, onUserSoundsChange, soundDef } from '../audio/bank';
 import type { SoundCategory, SoundInfo } from '../audio/types';
 import { transport } from '../play/transport';
-import { isMissingUserSound } from '../audio/userBank';
+import { isMissingUserSound, userSoundMetas } from '../audio/userBank';
 import { RECIPE_KIT_GROUPS, recipeKitCategory } from '../audio/kits/recipeKits';
 import { Dialog } from './Dialog';
 import { KeyboardVoicesDialog } from './KeyboardVoices';
@@ -17,6 +17,7 @@ import { useCompactParts } from './layout';
 import { isSynthId } from '../audio/synth/presets';
 import { isUserPatchId } from '../audio/synth/userPatches';
 import { OpenSoundDesigner } from './SoundDesignerLazy';
+import { OpenSampler } from './SamplerLazy';
 import { DEFAULT_FILTER, VoiceFilters, filterVoices, type VoiceFilter } from './VoiceFilters';
 
 // Kept in step with SOUNDS, which grows and shrinks as sounds are imported.
@@ -223,6 +224,9 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   // The Sound Designer: '' for a new sound, else the sound it starts from.
   const [designing, setDesigning] = useState<string | null>(null);
   const editable = !!current && (isSynthId(current.id) || isUserPatchId(current.id));
+  // The Sampler: '' for a new sound, else the sound of My sounds it opens.
+  const [sampling, setSampling] = useState<string | null>(null);
+  const sampled = !!current && userSoundMetas().some((m) => m.id === current.id && !!m.sampler);
   // A phone, or any screen held on its side: pages of voices, turned with ◄ ►.
   const paged = useCompactParts();
   const grid = useRef<HTMLDivElement>(null);
@@ -296,6 +300,20 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
           }}
         />
       )}
+      {sampling !== null && (
+        <OpenSampler
+          start={sampling || undefined}
+          kit={drums}
+          onClose={() => setSampling(null)}
+          onSaved={(id) => {
+            onPick(id);
+            const s = BY_ID.get(id);
+            if (s) setTab(voiceTab(s));
+            setFilter(DEFAULT_FILTER);
+            setQ('');
+          }}
+        />
+      )}
       <div className="voices__head">
         <h2>Voice Selection</h2>
         <span className="voices__now" title="The part's voice">
@@ -355,6 +373,14 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
               </button>
             )}
           </>
+        )}
+        <button className="btn voices__design" title={drums ? 'Record or open a sound and slice it into a kit' : 'Record or open a sound and play it as an instrument'} onClick={() => setSampling('')}>
+          Sample a sound
+        </button>
+        {sampled && (
+          <button className="btn voices__design" title="Change this sound in the Sampler" onClick={() => setSampling(current.id)}>
+            Edit in Sampler
+          </button>
         )}
         <input className="input voices__search" type="search" placeholder="Search voices" aria-label="Search voices" value={q} onChange={(e) => setQ(e.target.value)} />
         {paged && (

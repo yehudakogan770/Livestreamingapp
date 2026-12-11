@@ -13,6 +13,7 @@
 
 import { rmsOf } from '../formats/sounds/pcm';
 import { APP_CATEGORY, DEFAULT_RELEASE } from '../formats/sounds/categories';
+import { repairPlay, type SamplerDoc, type SamplerPlay } from '../formats/sounds/samplerDoc';
 import {
   instrumentBytes,
   keyRange,
@@ -51,6 +52,12 @@ export interface UserSoundMeta {
   regions: Region[];
   /** Region.sample indexes into this list of sample keys. */
   sampleKeys: string[];
+  /** Made in the Sampler: how its notes are shaped. */
+  play?: SamplerPlay;
+  /** A kit made in the Sampler: the names of its keys. */
+  keyNames?: Record<number, string>;
+  /** Made in the Sampler: its edit (the last sample key is the original recording). */
+  sampler?: SamplerDoc;
 }
 
 export interface StoredSample {
@@ -66,6 +73,8 @@ export interface SoundStore {
   /** Keep instruments and their samples in one go (all or nothing). */
   put(sounds: UserSoundMeta[], samples: StoredSample[]): Promise<void>;
   update(meta: UserSoundMeta): Promise<void>;
+  /** Put a sound in place of the one with its id (all or nothing): its old samples no sound uses any more go. */
+  replace(meta: UserSoundMeta, samples: StoredSample[]): Promise<void>;
   /** Delete an instrument, and the samples no other instrument uses. */
   remove(id: string): Promise<void>;
 }
@@ -180,6 +189,9 @@ export function toStored(list: Instrument[], ids?: string[]): { sounds: UserSoun
       source: inst.source,
       regions: inst.regions,
       sampleKeys,
+      ...(inst.play ? { play: repairPlay(inst.play) } : {}),
+      ...(inst.keyNames ? { keyNames: { ...inst.keyNames } } : {}),
+      ...(inst.sampler ? { sampler: inst.sampler } : {}),
     };
     return meta;
   });
@@ -236,6 +248,14 @@ export function memoryStore(): SoundStore & { sampleCount(): number } {
       if (!sounds.has(meta.id)) throw new Error('That sound is not on this device any more.');
       sounds.set(meta.id, clone(meta));
     },
+    async replace(meta, ss) {
+      const old = sounds.get(meta.id);
+      for (const s of ss) samples.set(s.key, s.data);
+      sounds.set(meta.id, clone(meta));
+      if (!old) return;
+      const still = new Set([...sounds.values()].flatMap((x) => x.sampleKeys));
+      for (const k of old.sampleKeys) if (!still.has(k)) samples.delete(k);
+    },
     async remove(id) {
       const m = sounds.get(id);
       sounds.delete(id);
@@ -252,6 +272,20 @@ export function memoryStore(): SoundStore & { sampleCount(): number } {
 const DB = 'lumora-producer-sounds';
 const SOUNDS = 'sounds';
 const SAMPLES = 'samples';
+
+/**
+ * The database of this device's sounds is shared with the Sound Designer's
+ * patches (audio/synth/userPatches.ts). Version 2 makes every store whichever
+ * of the two opens it first (version 1 made only its own, so the other's
+ * store could be missing).
+ */
+export const SOUNDS_DB = DB;
+export const SOUNDS_DB_VERSION = 2;
+export function makeSoundStores(db: IDBDatabase) {
+  if (!db.objectStoreNames.contains(SOUNDS)) db.createObjectStore(SOUNDS, { keyPath: 'id' });
+  if (!db.objectStoreNames.contains(SAMPLES)) db.createObjectStore(SAMPLES, { keyPath: 'key' });
+  if (!db.objectStoreNames.contains('patches')) db.createObjectStore('patches', { keyPath: 'id' });
+}
 
 function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -278,12 +312,8 @@ export function indexedDbStore(factory: IDBFactory | undefined = typeof indexedD
         reject(new Error('This browser cannot keep sounds.'));
         return;
       }
-      const r = factory.open(DB, 1);
-      r.onupgradeneeded = () => {
-        const db = r.result;
-        if (!db.objectStoreNames.contains(SOUNDS)) db.createObjectStore(SOUNDS, { keyPath: 'id' });
-        if (!db.objectStoreNames.contains(SAMPLES)) db.createObjectStore(SAMPLES, { keyPath: 'key' });
-      };
+      const r = factory.open(DB, SOUNDS_DB_VERSION);
+      r.onupgradeneeded = () => makeSoundStores(r.result);
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error ?? new Error('Your sounds could not be opened.'));
     });
@@ -331,6 +361,31 @@ export function indexedDbStore(factory: IDBFactory | undefined = typeof indexedD
       const tx = db.transaction(SOUNDS, 'readwrite');
       tx.objectStore(SOUNDS).put(meta);
       await done(tx);
+    },
+    async replace(meta, ss) {
+      const db = await open();
+      const tx = db.transaction([SOUNDS, SAMPLES], 'readwrite');
+      const finished = done(tx);
+      try {
+        const sounds = tx.objectStore(SOUNDS);
+        const all = ((await req(sounds.getAll())) as unknown[]).filter(validMeta);
+        const old = all.find((m) => m.id === meta.id);
+        for (const s of ss) tx.objectStore(SAMPLES).put(s);
+        sounds.put(meta);
+        if (old) {
+          const still = new Set([...all.filter((m) => m.id !== meta.id), meta].flatMap((m) => m.sampleKeys));
+          for (const k of old.sampleKeys) if (!still.has(k)) tx.objectStore(SAMPLES).delete(k);
+        }
+      } catch (e) {
+        try {
+          tx.abort();
+        } catch {
+          // Ended already.
+        }
+        await finished.catch(() => undefined);
+        throw isQuota(e) ? new StorageFullError() : e;
+      }
+      await finished;
     },
     async remove(id) {
       const db = await open();

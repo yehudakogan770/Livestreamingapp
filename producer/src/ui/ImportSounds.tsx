@@ -42,6 +42,7 @@ import {
 } from '../formats/sounds/types';
 import { formatBytes, StorageFullError, type SpaceInfo, type UserSoundMeta } from '../store/userSounds';
 import { useDialog } from './Dialog';
+import { OpenSampler } from './SamplerLazy';
 import { Close, Play, Star, Trash } from './icons';
 import './importSounds.css';
 
@@ -727,6 +728,7 @@ function MinePage({ list }: { list: readonly UserSoundMeta[] }) {
 function MineRow({ m, open, onOpen, onError }: { m: UserSoundMeta; open: boolean; onOpen: () => void; onError: (e: string | null) => void }) {
   const [name, setName] = useState(m.name);
   const [confirm, setConfirm] = useState(false);
+  const [sampling, setSampling] = useState(false);
   useEffect(() => setName(m.name), [m.name]);
   const kit = useMemo(() => kitKeysOf(m), [m]);
   const change = (patch: Parameters<typeof updateUserSound>[1]) =>
@@ -785,7 +787,13 @@ function MineRow({ m, open, onOpen, onError }: { m: UserSoundMeta; open: boolean
             {m.layers > 1 ? ` · ${m.layers} layers` : ''}
           </div>
           <KeyStrip lo={m.keyLo} hi={m.keyHi} drums={m.drums} kitKeys={kit} naming="yamaha" onKey={(k) => void playKeys(loaded(), [[k, 0, 0.9]], release)} />
+          {sampling && <OpenSampler start={m.id} kit={m.drums} onClose={() => setSampling(false)} />}
           <div className="isd__danger">
+            {m.regions.some((r) => r.sample >= 0) && (
+              <button className="isd__btn" title={m.sampler ? 'Change this sound in the Sampler' : 'Make a new sound from this one in the Sampler'} onClick={() => setSampling(true)}>
+                {m.sampler ? 'Edit in Sampler' : 'Open in Sampler'}
+              </button>
+            )}
             {confirm ? (
               <>
                 <span>Delete {m.name} from this device?</span>
