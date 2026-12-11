@@ -199,6 +199,7 @@ export class Transport {
     if (this.engine) this.engine.preload(trackVoices(style.tracks));
     else preloadVoices(trackVoices(style.tracks));
     if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
+    this.engine?.bus?.(style.mixer);
     const old = this.sectionTickSec;
     this.sectionTickSec = tickSeconds(style.tempo);
     // Synth presets' tempo delays and synced LFOs follow the style.
@@ -254,7 +255,24 @@ export class Transport {
 
   private mixOf(t: Track, s: Style) {
     const solo = s.tracks.some((x) => x.solo);
-    return { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo) };
+    return { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo), fx: t.fx };
+  }
+
+  /**
+   * A note of a part not heard (muted, or another part soloed): told to the
+   * engine all the same, so the parts ducking from it keep pumping.
+   */
+  private cue(engine: SoundEngine, track: Track, pitch: number, when: number) {
+    if (!engine.cue || !this.style?.tracks.some((t) => t.fx?.duck?.on)) return;
+    const sound = soundAt(track, pitch);
+    this.cues.push({ handle: engine.cue(track.id, sound.voice, sound.pitch, when), at: when });
+    if (this.cues.length > 64) this.cues = this.cues.filter((c) => c.at > (this.ctx?.currentTime ?? 0));
+  }
+  private cues: { handle: NoteHandle; at: number }[] = [];
+
+  /** The output's level now (null before the sound has started). */
+  meter() {
+    return this.engine?.meter?.() ?? null;
   }
 
   position(): Position {
@@ -322,6 +340,7 @@ export class Transport {
     if (!engine) return;
     if (!this.style) return;
     for (const t of style.tracks) engine.mix(t.id, this.mixOf(t, style));
+    engine.bus?.(style.mixer);
     this.stopSounding(this.ctx!.currentTime);
     this.mode = 'song';
     this.recTrack = null;
@@ -369,7 +388,11 @@ export class Transport {
           if (n.start >= toTick) break;
           if (n.start < this.songTo) continue;
           const track = tracks.get(n.track);
-          if (!track || track.mute || (solo && !track.solo)) continue;
+          if (!track) continue;
+          if (track.mute || (solo && !track.solo)) {
+            this.cue(engine, track, n.pitch, this.songStart + tempoSeconds(map, n.start));
+            continue;
+          }
           const when = this.songStart + tempoSeconds(map, n.start);
           const dur = Math.max(0.02, tempoSeconds(map, n.start + n.length) - (when - this.songStart));
           const sound = soundAt(track, n.pitch);
@@ -429,6 +452,7 @@ export class Transport {
     if (!engine) return;
     if (!this.style?.sections[section]) return;
     for (const t of this.style.tracks) engine.mix(t.id, this.mixOf(t, this.style));
+    engine.bus?.(this.style.mixer);
     this.stopSounding(this.ctx!.currentTime);
     this.sectionTickSec = tickSeconds(this.style.tempo);
     this.section = section;
@@ -660,7 +684,16 @@ export class Transport {
     const len = sectionTicks(style, sec);
     const solo = style.tracks.some((t) => t.solo);
     for (const track of style.tracks) {
-      if (track.mute || (solo && !track.solo)) continue;
+      if (track.mute || (solo && !track.solo)) {
+        // Not heard, but the parts ducking from it still duck.
+        if (engine.cue && style.tracks.some((t) => t.fx?.duck?.on))
+          for (const n of sec.notes[track.id] ?? []) {
+            if (n.start < from || n.start >= to) continue;
+            const pitch = this.fit(n.pitch, track);
+            if (pitch !== null && noteVelocity(track, n.pitch, n.velocity) > 0) this.cue(engine, track, pitch, this.passStart + n.start * tickSec);
+          }
+        continue;
+      }
       // The part being recorded is heard as it is played, not played back as well (unless overdubbing it).
       const notes = sec.notes[track.id];
       if (!notes) continue;
@@ -695,6 +728,8 @@ export class Transport {
   private stopSounding(at: number) {
     for (const s of this.sounding) if (s.end > at) s.handle.stop(at);
     this.sounding = [];
+    for (const c of this.cues) if (c.at > at) c.handle.stop(at);
+    this.cues = [];
   }
 
   // ---- Fade In / Fade Out (the master volume) --------------------------------

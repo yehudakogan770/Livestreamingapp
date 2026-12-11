@@ -24,6 +24,7 @@ import {
 import { repairSong } from '../app/song';
 import { migrateVoice, soundDef } from '../audio/bank';
 import { repairDrumSetup } from '../audio/drumParams';
+import { renameDuckSource, repairMixer, repairTrackFx } from '../audio/mixFx';
 import type {
   Chord,
   ChordType,
@@ -180,7 +181,14 @@ function repairTrack(x: unknown, used: Set<string>): Track | null {
     solo: bool(x.solo),
     ...repairSff(x),
     ...repairKeySounds(x.keySounds, part),
+    ...repairFx(x.fx),
   };
+}
+
+/** The mixer's effects of a track (left out when it has none). */
+function repairFx(x: unknown): Partial<Track> {
+  const fx = repairTrackFx(x);
+  return fx ? { fx } : {};
 }
 
 /**
@@ -263,6 +271,7 @@ export function repairStyle(x: unknown): Style | null {
   const tracks: Track[] = [];
   // Each kept track's key in the file's notes (none for a track whose id had to be replaced).
   const noteKey = new Map<string, string>();
+  const renamed = new Map<string, string>();
   if (Array.isArray(x.tracks)) {
     for (const t of x.tracks) {
       if (tracks.length >= MAX_TRACKS) break;
@@ -270,8 +279,12 @@ export function repairStyle(x: unknown): Style | null {
       if (!r) continue;
       tracks.push(r);
       if (isObject(t) && typeof t.id === 'string' && t.id.trim() === r.id) noteKey.set(r.id, t.id);
+      else if (isObject(t) && typeof t.id === 'string') renamed.set(t.id.trim(), r.id);
     }
   }
+  // A sidechain naming a track whose id had to change follows it (unless another track kept that id).
+  for (const t of tracks) renamed.delete(t.id);
+  if (renamed.size) for (let i = 0; i < tracks.length; i++) if (tracks[i]!.fx) tracks[i] = { ...tracks[i]!, fx: renameDuckSource(tracks[i]!.fx, renamed) };
 
   const sections: Partial<Record<SectionId, Section>> = {};
   if (isObject(x.sections)) {
@@ -299,6 +312,8 @@ export function repairStyle(x: unknown): Style | null {
   const song = repairSong(x.song);
   // Play live's panel is optional too.
   const live = repairLive(x.live);
+  // The mixer's shared delay and master section are optional too.
+  const mixer = repairMixer(x.mixer);
   return {
     v: 1,
     id: safeId(x.id, new Set(), 's'),
@@ -315,6 +330,7 @@ export function repairStyle(x: unknown): Style | null {
     updated: num(x.updated, created, 0, 8.64e15, true),
     ...(song ? { song } : {}),
     ...(live ? { live } : {}),
+    ...(mixer ? { mixer } : {}),
   };
 }
 
