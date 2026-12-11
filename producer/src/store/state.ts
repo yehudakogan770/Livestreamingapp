@@ -4,7 +4,8 @@
 
 import { useSyncExternalStore } from 'react';
 import type { KeySound, LivePanel, LiveSetup, Note, PartId, SectionId, Style, Track } from '../model';
-import { PARTS, PART_NAMES, liveSetupOf, newId } from '../model';
+import { PARTS, PART_NAMES, barTicks, liveSetupOf, newId } from '../model';
+import { resizeSection } from '../app/sectionLength';
 import { saveStyle } from './library';
 import { migrateVoice } from '../audio/bank';
 import { NEEDS_INTERNET } from '../audio/needed';
@@ -289,7 +290,7 @@ export function setBars(id: SectionId, bars: number) {
   change((s) => {
     const sec = s.sections[id];
     if (!sec) return s;
-    return { ...s, sections: { ...s.sections, [id]: { ...sec, bars } } };
+    return { ...s, sections: { ...s.sections, [id]: resizeSection(sec, bars, barTicks(s)) } };
   });
 }
 

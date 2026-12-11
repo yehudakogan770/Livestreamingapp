@@ -335,7 +335,6 @@ function StyleButtons({ style, keys }: { style: Style; keys?: { shown: boolean; 
               Keys
             </button>
           )}
-
         </div>
       </div>
     </div>
@@ -833,7 +832,9 @@ function BasicPage({ style }: { style: Style }) {
       min: 1,
       max: 255,
       enter: 'Execute',
-      note: sec ? 'Notes past the new end are kept, unheard, until you lengthen it again.' : 'Makes this section, empty.',
+      note: sec
+        ? 'Longer: the bars you have repeat to fill the new ones. Shorter: bars past the new end are removed (Undo brings them back).'
+        : 'Makes this section, empty.',
       onEnter: (v) => (sec ? setBars(ui.section, v) : addSection(ui.section, v)),
     });
   return (
