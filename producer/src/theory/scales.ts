@@ -86,7 +86,7 @@ export interface ScaleLock {
   fold: boolean;
 }
 
-export const DEFAULT_SCALE_LOCK: ScaleLock = { root: 0, scale: 'minor', snap: false, fold: false };
+export const DEFAULT_SCALE_LOCK: ScaleLock = { root: 9, scale: 'minor', snap: false, fold: false };
 
 /** The style's Scale lock, or null when it has none (the editor shows every row alike). */
 export function scaleLockOf(style: Pick<Style, 'scale'> | null | undefined): ScaleLock | null {

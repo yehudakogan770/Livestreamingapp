@@ -1,0 +1,156 @@
+/* The musical helpers: arpeggiator, Scale lock, groove, progressions, the piano folded to a scale. */
+
+.help__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.help__check input {
+  margin: 0;
+  flex: none;
+}
+.help__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.help__seg {
+  align-self: flex-start;
+}
+.help__seg .seg__btn {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The keys' Arp switch and its settings. */
+.help__arp {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.help__more {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.help__arpdialog {
+  width: min(360px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.help__arpdialog h2 {
+  margin: 0 0 4px;
+}
+.help__on {
+  margin-right: auto;
+}
+
+/* Progressions. */
+.help__progtools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.help__progs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.help__prog {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.help__prog:hover {
+  border-color: var(--ink-3);
+}
+.help__prog[aria-selected='true'] {
+  border-color: var(--accent-2);
+  background: #2f2a30;
+}
+.help__progname {
+  font-weight: 600;
+}
+.help__prognum {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.help__progchords {
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.help__dialog {
+  width: min(720px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.help__dialog h2 {
+  margin: 0;
+}
+.help__write {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 700px) {
+  .help__write {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .help__progs {
+    max-height: 200px;
+  }
+}
+
+/* The piano folded to a scale: one key a scale note, all alike, the root marked. */
+.fold {
+  display: flex;
+  gap: 0;
+}
+.fold__key {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #111;
+  border-radius: 0 0 4px 4px;
+  background: #f2f2f0;
+}
+.fold__key[data-root='true'] {
+  background: #e3dde4;
+}
+.fold__key[data-down='true'] {
+  background: var(--accent-2);
+}
+.fold__label {
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 10px;
+  color: #6b6b72;
+  pointer-events: none;
+}
+.fold__key[data-root='true'] .fold__label {
+  color: #38383e;
+  font-weight: 600;
+}
