@@ -20,7 +20,7 @@ describe('project files and "My sounds"', () => {
     const other = await saveUserPatch(sound('Not used'));
     const s = blankStyle('With my sound');
     s.tracks[3]!.voice = used.id;
-    const bytes = projectBytes(s);
+    const bytes = await projectBytes(s);
     const read = readProjectFile(bytes)!;
     expect(read.style.tracks[3]!.voice).toBe(used.id);
     expect((read.synths as UserPatch[]).map((p) => p.id)).toEqual([used.id]);
@@ -36,7 +36,7 @@ describe('project files and "My sounds"', () => {
 
   it('leaves the file as before when no made sound is used, and reads older files', async () => {
     const s = blankStyle('Plain');
-    const text = new TextDecoder().decode(projectBytes(s));
+    const text = new TextDecoder().decode(await projectBytes(s));
     expect(text).not.toContain('"synths"');
     expect(readProjectFile(text)!.synths).toEqual([]);
     // A style as the account keeps it (the sounds inside the style).

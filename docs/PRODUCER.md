@@ -50,6 +50,18 @@ screen" look (`ui/Creator.tsx`, edits in `app/creator.ts`). Sign-in and sync
 of the library through the Lumora account (`store/cloud.ts`, `store/sync.ts`,
 `supabase/update-13-producer.sql` — the owner runs it once).
 
+**Mixer effects (Dec 11).** Each part's strip on the Mix page has insert
+effects (3-band EQ with low and high cut, drive, compressor) and a send to
+one shared tempo delay (1/4, dotted 1/8, 1/8, 1/16; feedback, filter,
+ping-pong); the sidechain pump ducks any part from the kick of the drum
+parts (or from any chosen part) with amount, attack, hold, release or a
+length synced to the beat, and four curves; the master has an EQ, a glue
+compressor and a level meter before the limiter. Presets: EDM pump, Punchy
+drums, Wide pad, Tight bass, Gritty lead, Vocal clean; Club master, Gentle
+glue. Playing, WAV and stems use the same chain (`audio/channelFx.ts`, data
+and math in `audio/mixFx.ts`, page `ui/Mixer.tsx`); project files keep it,
+the .sty leaves it out.
+
 **Stage 2 — account and sharing.** Done: sign-in (the Lumora account), library
 synced across devices. Still to do: owner/admin view of
 everything made (the notes ask that sounds people make go to the admin
@@ -71,7 +83,11 @@ Yamaha expansion pack (.ppf through Yamaha Expansion Manager — the pack
 format must be checked on the owner's PSR-SX720).
 
 **Stage 4 — songs and arranging.** Song mode (sections and chords on a
-timeline), audio tracks, splitting a recording into its instruments (stem
+timeline), audio tracks (done: record from the microphone or open WAV/MP3/
+OGG/FLAC files onto rows under the parts; clips move, trim, split, fade and
+snap to bar or beat, with takes, gain, volume, pan, mute and solo; kept on
+the device and carried inside the .lumbeat project file; in the song's WAV,
+MP3 and parts exports), MP3 export (192 or 320 kbps), splitting a recording into its instruments (stem
 separation), writing out sheet music for a band, Korg and other keyboards'
 formats, importing projects from other apps.
 
@@ -104,3 +120,30 @@ velocity, pitch and volume, a riser (the kit's, or any sound by
   documentation; the CASM chord rules are the part most likely to need a fix).
 - Web MIDI with the PSR-SX720 over USB (standard USB-MIDI; should work in
   Chrome and Edge).
+
+## Queued by the owner (Dec 11, paused for usage limits)
+
+In progress, saved on `claude/wip-agent-*` branches: mixer effects with
+sidechain, sampler/slicer, audio tracks + MP3, build-ups/automation,
+arpeggiator/scale lock/chord progressions/groove, variations/fills/humanize
++ "Describe a beat" (first), loop and FX library, Lumora's own on-device AI
+(learns words, reads sounds, learns beats; "Make a beat from a song" is its
+headline feature).
+
+Then, all approved:
+1. Pattern chain / clip view (playlist of patterns).
+2. Drum roll / note repeat on pads (1/8–1/32, tempo-synced).
+3. 808 glide (slide between notes).
+4. Resample any part or the whole beat into a new sound.
+5. Layered drum keys (2–3 sounds per key).
+6. One-click mastering (streaming, YouTube, club presets).
+7. Reference track compare at matched loudness.
+8. Arrangement templates (EDM song layout from your sections).
+9. Live jam recorder (record playing with the style, fix afterwards).
+10. Yamaha registration and playlist export.
+11. Yamaha Multi Pad maker (.pad).
+12. Templates and favorites.
+13. Shortcuts sheet and quick command search.
+14. Version history for every beat.
+15. Practice/learn mode (chords and fingering as the style plays).
+Skipped by the owner: Yamaha Expansion pack export via Expansion Manager.

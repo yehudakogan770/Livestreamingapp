@@ -1,6 +1,8 @@
 // Lumora Producer's sound engine: plays the bank's recorded sounds through a
-// channel strip per track (built-in effect, volume, pan, reverb send) into one
-// shared reverb and a soft-knee master limiter. Works the same in an
+// channel strip per track (built-in effect, the mixer's inserts and sidechain
+// duck, volume, pan, reverb and delay sends) into one shared reverb, one
+// shared tempo delay, the master EQ and glue compressor, and a soft-knee
+// master limiter. Works the same in an
 // AudioContext (playing live) and an OfflineAudioContext (rendering a WAV file).
 //
 // A sound's samples load on first use; until they are in, its notes are
@@ -18,7 +20,14 @@ import { synthFxInput } from './synth/fx';
 import type { SynthFx } from './synth/patch';
 import type { NoteHandle, SoundEngine, SoundInfo, TrackMix } from './types';
 import { Voice, clamp, impulseBuffer } from './voice';
+<<<<<<< HEAD
 import { createAutoNodes, pitchCents, type AutoNodes } from './automation';
+=======
+import { DelayBus, FxChain, Meter } from './channelFx';
+import { delayBusOf, duckShape, KICK_KEYS, KICK_SOURCE } from './mixFx';
+import { onSynthTempo, synthTempo } from './synth/patch';
+import type { DelayBusFx, MixerFx, TrackFx } from '../model';
+>>>>>>> claude/lumora-live-updates
 
 /** Most notes sounding at once; the oldest is faded out to make room. */
 export const MAX_VOICES = 96;
@@ -65,6 +74,8 @@ interface Strip {
   input: GainNode;
   fader: GainNode;
   pan: StereoPannerNode | null;
+  /** After the fader and pan: what the sends take from. */
+  post: AudioNode;
   send: GainNode;
   /** After the fader and pan: where the track leaves for the master and the reverb. */
   post: AudioNode;
@@ -72,6 +83,13 @@ interface Strip {
   auto?: AutoNodes;
   /** The built-in effects used on this track so far (made on first use). */
   fx: Map<SoundFx | SynthFx | string, AudioNode>;
+  /** The mixer's inserts, between the input and the fader. */
+  chain: FxChain;
+  /** The mixer's effects as last set. */
+  settings: TrackFx | undefined;
+  muted: boolean;
+  /** The send to the shared delay (made on first use). */
+  delaySend: GainNode | null;
 }
 
 interface Live {
@@ -84,6 +102,8 @@ interface Live {
   /** When it is silent (Infinity while a key is held). */
   end: number;
   oneShot: boolean;
+  /** The ducks this note started on the tracks ducking from it. */
+  ducks: AudioBufferSourceNode[];
   exclusive: number | undefined;
   /** When the engine has faded it out (stolen, choked, silenced). */
   fadedAt: number;
@@ -151,9 +171,28 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
   limiter.release.value = MASTER_LIMITER.release;
   const trim = ctx.createGain();
   trim.gain.value = MASTER_TRIM;
-  masterGain.connect(limiter);
+  // The master EQ and glue compressor sit between the volume and the limiter (a plain wire while off).
+  const masterChain = new FxChain(ctx, masterGain, limiter, setParam);
   limiter.connect(trim);
   trim.connect(dest);
+  let meter: Meter | null = null;
+
+  // The shared tempo delay (made when a track first sends to it).
+  let delayBus: DelayBus | null = null;
+  let delaySettings: DelayBusFx = delayBusOf(undefined);
+  function delayInput(): AudioNode {
+    if (!delayBus) {
+      delayBus = new DelayBus(ctx, masterGain, setParam);
+      delayBus.set(delaySettings, synthTempo(), true);
+      // Only a live context follows tempo changes (a file is drawn at one tempo).
+      if ('baseLatency' in ctx) onSynthTempo((bpm) => delayBus?.retime(bpm));
+    }
+    return delayBus.input;
+  }
+  /** True while a track has a compressor: the others are delayed to line up with it. */
+  let aligned = false;
+  /** Ducks scheduled, for silence() (kept a couple of seconds). */
+  let ducksAhead: { at: number; src: AudioBufferSourceNode }[] = [];
 
   // One reverb shared by every track: the lows are kept out so it stays clear.
   const reverbIn = ctx.createGain();
@@ -188,6 +227,59 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     setParam(s.fader.gain, m.mute ? 0 : faderGain(m.volume), fresh);
     if (s.pan) setParam(s.pan.pan, clamp(m.pan, -1, 1), fresh);
     setParam(s.send.gain, clamp(m.reverb, 0, 1), fresh);
+    applyFx(s, m.fx, m.mute, fresh);
+  }
+
+  /** A track's mixer effects: its inserts, and its send to the shared delay. */
+  function applyFx(s: Strip, fx: TrackFx | undefined, mute: boolean, fresh: boolean) {
+    s.settings = fx;
+    s.muted = mute;
+    const align = [...strips.values()].some((x) => x.settings?.comp?.on) || !!fx?.comp?.on;
+    if (align !== aligned) {
+      // A compressor came or went: every channel lines up again.
+      aligned = align;
+      for (const x of strips.values()) if (x !== s) x.chain.set(x.settings, align, false);
+    }
+    s.chain.set(fx, align, fresh);
+    const delay = clamp(fx?.delay ?? 0, 0, 1);
+    if (delay > 0 && !s.delaySend) {
+      s.delaySend = ctx.createGain();
+      s.delaySend.gain.value = 0;
+      s.post.connect(s.delaySend);
+      s.delaySend.connect(delayInput());
+    }
+    if (s.delaySend) setParam(s.delaySend.gain, delay, fresh);
+  }
+
+  /**
+   * Start the ducks of the tracks that duck from a note of `track` at `t`
+   * (`kick`: the note is a drum kit's kick). Each ducking track's envelope
+   * starts when the note reaches it (after any compressor's look-ahead).
+   */
+  function duckFrom(track: string, kick: boolean, t: number): AudioBufferSourceNode[] {
+    const out: AudioBufferSourceNode[] = [];
+    for (const s of strips.values()) {
+      const d = s.chain.duck;
+      if (!d || s.muted) continue;
+      if (d.source === KICK_SOURCE ? !kick : d.source !== track) continue;
+      const at = t + s.chain.latency;
+      const src = s.chain.trigger(at, duckShape(d, synthTempo()));
+      if (!src) continue;
+      out.push(src);
+      ducksAhead.push({ at, src });
+    }
+    if (out.length && ducksAhead.length > 256) ducksAhead = ducksAhead.filter((x) => x.at > ctx.currentTime - 2);
+    return out;
+  }
+
+  /** Take back ducks that have not started by `at`. */
+  function cancelDucks(ducks: readonly AudioBufferSourceNode[], from: number, at: number) {
+    if (at >= from) return;
+    for (const src of ducks) src.stop(Math.max(at, ctx.currentTime));
+  }
+
+  function isKick(d: SoundDef | undefined, key: number): boolean {
+    return !!d?.drums && KICK_KEYS.has(key);
   }
 
   function strip(track: string, m?: TrackMix): Strip {
@@ -200,13 +292,17 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     const fader = ctx.createGain();
     const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
     const send = ctx.createGain();
-    input.connect(fader);
+    const chain = new FxChain(ctx, input, fader, setParam);
     const post: AudioNode = pan ?? fader;
     if (pan) fader.connect(pan);
     post.connect(masterGain);
     post.connect(send);
     send.connect(reverbIn);
+<<<<<<< HEAD
     s = { input, fader, pan, send, post, fx: new Map() };
+=======
+    s = { input, fader, pan, post, send, fx: new Map(), chain, settings: undefined, muted: false, delaySend: null };
+>>>>>>> claude/lumora-live-updates
     strips.set(track, s);
     applyMix(s, m ?? DEFAULT_MIX, true);
     return s;
@@ -362,7 +458,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     const ins = d.insert?.();
     const into = ins ? insertInput(s, ins) : d.fx ? fxInput(s, d.fx) : s.input;
     // A drum key's Drum Setup (pitch, filter, envelope, pan, sends, alternate group) shapes the hit.
-    const shaped = tone ? shapeHit(voice, gain, tone, { into, fader: s.fader, pan: s.pan, master: masterGain, reverbIn, track, origin }) : null;
+    // With the mixer's effects on the track, the whole hit goes through them (and its share past the reverb is not split off).
+    const shaped = tone ? shapeHit(voice, gain, tone, { into, fader: s.fader, pan: s.pan, master: masterGain, reverbIn, track, origin, whole: s.chain.active }) : null;
     if (!shaped) gain.connect(into);
 
     // Alternate groups: the Yamaha layout's for the recipe kits (surdo too), the drum map's for the others.
@@ -375,6 +472,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       start: t,
       end: Infinity,
       oneShot: voice.oneShotEnd !== undefined,
+      ducks: duckFrom(track, isKick(d, key), t),
       exclusive,
       fadedAt: Infinity,
       released: Infinity,
@@ -414,6 +512,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
           shaped?.keyOff(Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime));
           return;
         }
+        // Stopped before it starts (the transport jumping): its ducks are taken back too.
+        cancelDucks(l.ducks, t, Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime));
         const rt = Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime, voice.minRelease);
         if (rt >= l.released || rt >= l.end) return;
         l.released = rt;
@@ -446,9 +546,33 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     master(volume) {
       setParam(masterGain.gain, faderGain(volume), false);
     },
+    bus(mixer: MixerFx | undefined) {
+      masterChain.set({ eq: mixer?.master?.eq, comp: mixer?.master?.glue }, false, false);
+      delaySettings = delayBusOf(mixer);
+      delayBus?.set(delaySettings, synthTempo(), false);
+    },
+    cue(track, sound, pitch, when) {
+      const d = soundDef(sound) ?? soundDef(FALLBACK);
+      const key = Math.round(clamp(Number.isFinite(pitch) ? pitch : 60, 0, 127));
+      const t = Math.max(Number.isFinite(when) ? when : 0, ctx.currentTime);
+      const ducks = duckFrom(track, isKick(d, key), t);
+      return {
+        stop(at: number) {
+          cancelDucks(ducks, t, Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime));
+        },
+      };
+    },
+    meter() {
+      if (typeof ctx.createAnalyser !== 'function') return null;
+      meter ??= new Meter(ctx, trim);
+      return meter.read();
+    },
     silence() {
       const now = ctx.currentTime;
       for (const l of live) fade(l, now, SILENCE_FADE);
+      // Ducks not started yet are taken back (those under way finish by themselves).
+      for (const d of ducksAhead) if (d.at > now) d.src.stop(now);
+      ducksAhead = [];
     },
     preload(ids) {
       for (const id of ids) for (const s of soundDef(id)?.samples ?? []) void requestSound(s, ctx);

@@ -12,6 +12,7 @@ import { usePosition, stopAll } from './TopBar';
 import { PianoRoll } from './PianoRoll';
 import { KeysPanel, PadsPanel, GuitarPanel, ChordsPanel } from './PlayPanels';
 import { SoundPicker, useSoundName } from './SoundPicker';
+import { Mixer } from './Mixer';
 import { Generate } from './Generate';
 import { BuildUp } from './BuildUp';
 import * as I from './icons';
@@ -396,68 +397,5 @@ function Lower() {
         )}
       </div>
     </section>
-  );
-}
-
-/** Every part side by side: its sound, mute and solo, volume, left-right and reverb. */
-function Mixer({ style }: { style: Style }) {
-  const [picking, setPicking] = useState<Track | null>(null);
-  return (
-    <div className="mixer" role="group" aria-label="Mix">
-      {style.tracks.map((t) => (
-        <MixStrip key={t.id} track={t} onPick={() => setPicking(t)} />
-      ))}
-      {picking && (
-        <SoundPicker
-          value={picking.voice}
-          drums={picking.part.startsWith('rhythm')}
-          onPick={(id) => change((s) => ({ ...s, tracks: s.tracks.map((t) => (t.id === picking.id ? { ...t, voice: id } : t)) }))}
-          onClose={() => setPicking(null)}
-        />
-      )}
-    </div>
-  );
-}
-
-function MixStrip({ track, onPick }: { track: Track; onPick: () => void }) {
-  const sound = useSoundName(track.voice);
-  const slider = (label: string, key: 'volume' | 'pan' | 'reverb', min: number, max: number, shown: string) => (
-    <label className="mix__row">
-      <span>{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={0.01}
-        value={track[key]}
-        aria-label={`${track.name} ${label.toLowerCase()}`}
-        onChange={(e) => setTrack(track.id, { [key]: Number(e.target.value) }, `${key}-${track.id}`)}
-        onDoubleClick={() => key === 'pan' && setTrack(track.id, { pan: 0 })}
-      />
-      <output>{shown}</output>
-    </label>
-  );
-  const pan = Math.round(track.pan * 50);
-  return (
-    <div className="mix" data-muted={track.mute}>
-      <span className="mix__color" style={{ background: PART_COLOR[track.part] }} />
-      <div className="mix__head">
-        <strong>{track.name}</strong>
-        <button className="btn btn--ghost btn--small mix__sound" title={`${sound}: choose the sound`} onClick={onPick}>
-          <span>{sound}</span> ▾
-        </button>
-        <span className="trk__btns">
-          <button className="ms" data-kind="m" aria-pressed={track.mute} title="Mute" onClick={() => setTrack(track.id, { mute: !track.mute })}>
-            M
-          </button>
-          <button className="ms" data-kind="s" aria-pressed={track.solo} title="Solo" onClick={() => setTrack(track.id, { solo: !track.solo })}>
-            S
-          </button>
-        </span>
-      </div>
-      {slider('Volume', 'volume', 0, 1, `${Math.round(track.volume * 100)}`)}
-      {slider('Left–right', 'pan', -1, 1, pan === 0 ? 'C' : pan < 0 ? `L${-pan}` : `R${pan}`)}
-      {slider('Reverb', 'reverb', 0, 1, `${Math.round(track.reverb * 100)}`)}
-    </div>
   );
 }
