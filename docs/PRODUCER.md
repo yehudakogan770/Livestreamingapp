@@ -82,6 +82,24 @@ updates (the owner's rule for all apps).
 **Stage 6 — AI beat helper** for the owner only (tell it the beat you want;
 needs an API key kept on a server, never in the app).
 
+**Sampler (2026-12-11).** Sample your own sounds and slice recordings, like an
+MPC, Simpler or Slicex (`ui/Sampler.tsx`, `audio/sampling/`,
+`app/samplerSounds.ts`; in the top bar, the More sheet, Voice Selection's
+"Sample a sound" and My sounds' "Open in Sampler"). Record from a microphone
+or line input (level meter, clip lamp, count-in) or open/drop a WAV, AIFF,
+MP3, Ogg or FLAC file; waveform editor with zoom, trim, fades (three shapes),
+gain, normalize, reverse, trim silence, zero-crossing snap and root key
+detection (YIN). Slice by transients (sensitivity), equal parts (2-32), a beat
+grid (BPM, step, "Fit tempo") or markers by hand; audition each slice, pads
+(4 banks of 16, computer keys 1-4/Q-R/A-F/Z-V, USB keyboard). Keep it as an
+Instrument (root key, key range, loop with baked crossfade and "Find loop",
+ADSR, low/high/band pass filter with velocity) or a Kit (each slice on a drum
+key, named; usable per key through KeySound). Both are "My sounds" kept in
+IndexedDB with the original recording and the whole edit, so they open again
+in the Sampler; never uploaded. They play in parts, songs, WAV/stem renders
+and keyboard packs like imported sounds; the Sampler also writes its own
+keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
