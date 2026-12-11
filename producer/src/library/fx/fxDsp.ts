@@ -93,10 +93,34 @@ function polyBlep(t: number, dt: number): number {
 
 export type Wave = 'sine' | 'saw' | 'square' | 'triangle';
 
-/** An oscillator of `n` samples whose frequency (Hz) follows `hz`, band-limited (PolyBLEP). */
-export function osc(n: number, hz: Curve | number, wave: Wave = 'saw', phase = 0, pw = 0.5): Float32Array {
+/**
+ * `c` worked out once every `step` samples into an array (straight lines between): a curve that is
+ * costly to work out (a pitch from a note, a vibrato) read many times, by every voice of a supersaw.
+ */
+export function table(c: Curve, n: number, step = 32): Float32Array {
   const out = new Float32Array(n);
-  const f = typeof hz === 'number' ? () => hz : hz;
+  let a = c(0);
+  for (let i = 0; i < n; i += step) {
+    const j = Math.min(n - 1, i + step);
+    const b = c(j);
+    const len = j - i || 1;
+    for (let k = i; k < Math.min(n, i + step); k++) out[k] = a + ((b - a) * (k - i)) / len;
+    a = b;
+  }
+  return out;
+}
+
+type Hz = Curve | number | Float32Array;
+function hzOf(hz: Hz): Curve {
+  if (typeof hz === 'number') return () => hz;
+  if (hz instanceof Float32Array) return (i) => hz[i]!;
+  return hz;
+}
+
+/** An oscillator of `n` samples whose frequency (Hz) follows `hz`, band-limited (PolyBLEP). */
+export function osc(n: number, hz: Hz, wave: Wave = 'saw', phase = 0, pw = 0.5): Float32Array {
+  const out = new Float32Array(n);
+  const f = hzOf(hz);
   let p = phase - Math.floor(phase);
   let tri = 0;
   for (let i = 0; i < n; i++) {
@@ -123,16 +147,21 @@ export function osc(n: number, hz: Curve | number, wave: Wave = 'saw', phase = 0
 }
 
 /** A supersaw: `voices` saws spread over ±`cents`, random phases, the middle one louder. */
-export function supersaw(n: number, hz: Curve | number, seed: number, voices = 7, cents = 22): Float32Array {
+export function supersaw(n: number, hz: Hz, seed: number, voices = 7, cents = 22): Float32Array {
   const r = rand(seed);
   const out = new Float32Array(n);
-  const f = typeof hz === 'number' ? () => hz : hz;
+  const base = typeof hz === 'number' ? null : hz instanceof Float32Array ? hz : table(hz, n);
+  const scaled = new Float32Array(n);
   for (let v = 0; v < voices; v++) {
     const spread = voices === 1 ? 0 : (v / (voices - 1)) * 2 - 1;
     // Wider at the edges, as the classic one is.
     const ratio = Math.pow(2, (Math.sign(spread) * Math.pow(Math.abs(spread), 1.4) * cents) / 1200);
     const gain = v === (voices - 1) / 2 ? 1 : 0.62;
-    const o = osc(n, (i) => f(i) * ratio, 'saw', r());
+    let o: Float32Array;
+    if (base) {
+      for (let i = 0; i < n; i++) scaled[i] = base[i]! * ratio;
+      o = osc(n, scaled, 'saw', r());
+    } else o = osc(n, (hz as number) * ratio, 'saw', r());
     for (let i = 0; i < n; i++) out[i]! += o[i]! * gain;
   }
   const norm = 1 / Math.sqrt(voices);
@@ -141,9 +170,9 @@ export function supersaw(n: number, hz: Curve | number, seed: number, voices = 7
 }
 
 /** Two-operator FM: a sine carrier at `hz` modulated by a sine at `ratio`·hz with index `index`(i). */
-export function fm(n: number, hz: Curve | number, ratio: number, index: Curve | number): Float32Array {
+export function fm(n: number, hz: Hz, ratio: number, index: Curve | number): Float32Array {
   const out = new Float32Array(n);
-  const f = typeof hz === 'number' ? () => hz : hz;
+  const f = hzOf(hz);
   const ix = typeof index === 'number' ? () => index : index;
   let pc = 0;
   let pm = 0;
@@ -546,12 +575,12 @@ export function sing(n: number, o: VoiceOptions): Float32Array {
   let jitter = 0;
   const src = osc(
     n,
-    (i) => {
+    table((i) => {
       if ((i & 255) === 0) jitter = (r() - 0.5) * 0.06;
       // Vibrato comes in after the first 150 ms, as a singer's does.
       const v = vib * Math.min(1, i / (0.15 * SR)) * Math.sin((2 * Math.PI * vibHz * i) / SR);
       return midiHz(o.pitch(i) + v + jitter);
-    },
+    }, n),
     'saw',
     r(),
   );

@@ -40,6 +40,7 @@ import {
   snare,
   stereoMix,
   supersaw,
+  table,
   varispeed,
   wide,
   type NoiseColor,
@@ -188,10 +189,11 @@ function synthRiser(o: SynthRiser) {
         if (o.vibHz) m += (o.vibDepth ?? 0.3) * Math.sin(2 * Math.PI * expLerp(1, o.vibHz, tt) * (i / SR) * (1 + tt));
         return midiHz(m);
       };
+      const hzT = table(hz, n);
       let x: Float32Array;
-      if (o.wave === 'supersaw') x = supersaw(n, hz, seed, 7, 18 + 30 * 0.5);
-      else if (o.wave === 'fm') x = fm(n, hz, 2.01, (i) => 0.5 + 6 * ramp(t(i), 2));
-      else x = osc(n, hz, o.wave, (seed % 97) / 97);
+      if (o.wave === 'supersaw') x = supersaw(n, hzT, seed, 7, 33);
+      else if (o.wave === 'fm') x = fm(n, hzT, 2.01, (i) => 0.5 + 6 * ramp(t(i), 2));
+      else x = osc(n, hzT, o.wave, (seed % 97) / 97);
       return stereoMix(out, pan(x, p), 1 / Math.sqrt(o.notes.length));
     };
     if (o.shepard) {
@@ -200,10 +202,10 @@ function synthRiser(o: SynthRiser) {
       for (let k = 0; k < 5; k++) {
         const x = osc(
           n,
-          (i) => {
+          table((i) => {
             const pos = (k + t(i) * 1.5) % 5;
             return midiHz(base - 12 + pos * 12);
-          },
+          }, n),
           'saw',
           k * 0.13,
         );
@@ -858,13 +860,13 @@ const KIND_PEAK: Record<FxKind, number> = {
   build: -2,
   downlifter: -3,
   impact: -1,
-  subdrop: -1.5,
+  subdrop: -5,
   reverse: -3,
   sweep: -4,
-  vocal: -3,
-  zap: -4,
-  laser: -4,
-  tapestop: -2,
+  vocal: -5,
+  zap: -6,
+  laser: -5,
+  tapestop: -4,
 };
 
 /** Make FX `d` at `tempo`: stereo at 44.1 kHz, its exact length (with its tail), leveled. */
