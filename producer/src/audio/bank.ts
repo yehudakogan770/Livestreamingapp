@@ -21,6 +21,7 @@ import { GROUP_VOICE, isUserPatchId, loadUserPatches, onUserPatchesChange, playa
 import type { SoundInfo } from './types';
 import { isUserSoundId, onUserSoundsChange as onImportedChange, userSoundFallback, userSoundInfos, type UserSoundInfo } from './userBank';
 import type { Voice } from './voice';
+import { FX_SOUND_DEFS } from '../library/fx/fxSounds';
 
 /** How a sound is played. */
 export interface SoundDef extends SoundInfo {
@@ -130,6 +131,8 @@ const DEFS: SoundDef[] = [
 ];
 const BUILT_IN: SoundInfo[] = DEFS.map(info);
 const BY_ID = new Map(DEFS.map((d) => [d.id, d]));
+// The EDM FX library's kits play everywhere a sound can, but are chosen from the Loops & FX library, not the voice browser.
+for (const d of FX_SOUND_DEFS) BY_ID.set(d.id, d);
 
 /**
  * Every sound in the bank, for the sound browser and the engine: the built-in
