@@ -9,7 +9,8 @@
 import type { Chord, Track } from '../model';
 import { detectChord } from '../theory/chords';
 import { transport } from './transport';
-import { Hands } from './live';
+import { HAND_CHANNEL, Hands, handOf } from './live';
+import { LiveArp } from './liveArp';
 
 /** Play live's hands, playing through the transport. */
 export const hands = new Hands({
@@ -28,10 +29,58 @@ export function onSyncStart(f: (() => void) | null) {
   syncStarter = f;
 }
 
+// ---- The arpeggiator (play/liveArp.ts) -----------------------------------------
+
+/** The part's arpeggiator when it is on (never on drums). */
+function trackArpOn(t: Track | null | undefined) {
+  return t && !t.part.startsWith('rhythm') && t.arp?.on ? t.arp : null;
+}
+
+/** The part being played's arpeggiator: its steps sound on that part (and record into it). */
+export const trackArp = new LiveArp({
+  now: () => transport.ctx?.currentTime ?? null,
+  settings: () => trackArpOn(routing?.track()),
+  clock: () => transport.arpClock(),
+  tickSec: () => transport.styleTickSec(),
+  play: (pitch, velocity, when, dur) => {
+    const t = routing?.track();
+    if (t) void transport.arpNote(t, pitch, velocity, when, dur);
+  },
+});
+
+/** Play live's right-hand arpeggiator: its steps sound on Right 1 and Right 2. */
+export const handsArp = new LiveArp({
+  now: () => transport.ctx?.currentTime ?? null,
+  settings: () => (hands.panel.arp?.on ? hands.panel.arp : null),
+  clock: () => transport.arpClock(),
+  tickSec: () => transport.styleTickSec(),
+  play: (pitch, velocity, when, dur) => {
+    for (const part of ['right1', 'right2'] as const) {
+      const v = hands.panel[part];
+      if (v.on) void transport.handNoteAt(HAND_CHANNEL[part], v.voice, pitch + 12 * v.octave, velocity, when, dur);
+    }
+  },
+});
+
+/** Keys that went to an arpeggiator, so their key-up goes there too. */
+const toTrackArp = new Set<number>();
+const toHandsArp = new Set<number>();
+
+/** Settings changed on screen: Latch turned off lets go of what isn't held; the arpeggiator turned off stops. */
+export function arpSettingsChanged() {
+  if (!trackArpOn(routing?.track())) trackArp.allOff();
+  else if (!routing?.track()?.arp?.latch) trackArp.unlatch();
+  if (!hands.panel.arp?.on) handsArp.allOff();
+  else if (!hands.panel.arp.latch) handsArp.unlatch();
+}
+
 /** Keys go to Play live's hands (while Play live is shown and nothing records). */
 let handsOn = false;
 export function setHandsOn(on: boolean) {
-  if (!on && handsOn) hands.allOff();
+  if (!on && handsOn) {
+    hands.allOff();
+    handsArp.allOff();
+  }
   handsOn = on;
 }
 const toHands = () => handsOn && transport.recTrack === null;
@@ -136,7 +185,10 @@ export function noteDown(pitch: number, velocity: number) {
     return;
   }
   if (toHands()) {
-    hands.down(pitch, velocity);
+    if (hands.panel.arp?.on && handOf(pitch, hands.panel) === 'right') {
+      toHandsArp.add(pitch);
+      void transport.start().then(() => handsArp.down(pitch, velocity));
+    } else hands.down(pitch, velocity);
     emit();
     return;
   }
@@ -148,7 +200,10 @@ export function noteDown(pitch: number, velocity: number) {
     return;
   }
   const t = r.track();
-  if (t) void transport.keyDown(t, pitch, velocity);
+  if (t && trackArpOn(t)) {
+    toTrackArp.add(pitch);
+    void transport.start().then(() => trackArp.down(pitch, velocity));
+  } else if (t) void transport.keyDown(t, pitch, velocity);
   emit();
 }
 
@@ -161,6 +216,16 @@ export function noteUp(pitch: number) {
   }
   const r = routing;
   down.delete(pitch);
+  if (toHandsArp.delete(pitch)) {
+    void transport.start().then(() => handsArp.up(pitch));
+    emit();
+    return;
+  }
+  if (toTrackArp.delete(pitch)) {
+    void transport.start().then(() => trackArp.up(pitch));
+    emit();
+    return;
+  }
   if (tapped.delete(pitch)) {
     const t = r?.track();
     if (t) transport.keyUp(t, pitch);

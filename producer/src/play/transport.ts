@@ -22,6 +22,7 @@ import { rootInOctave, trackFit } from '../theory/transpose';
 import { fitExact } from '../theory/follow';
 import { changeAt, partAt, songBars, songChordChanges, songNotes, songOf, songTempoMap, tempoAt, tempoSeconds, tempoTick, type SongNote, type TempoChange } from '../app/song';
 import { FADE_SECONDS, fadeLevel, type FadeState } from './fade';
+import { grooveFor, grooveNote, grooveTimed } from '../theory/groove';
 
 /** How far ahead notes are scheduled (seconds) and how often (ms). */
 const AHEAD = 0.12;
@@ -234,7 +235,8 @@ export class Transport {
   /** Load the style's song into song mode's lists. */
   private loadSong(style: Style) {
     this.song = songOf(style);
-    this.songList = songNotes(style, this.song);
+    // Each part's groove (swing, feel) is heard, not written: applied here.
+    this.songList = grooveTimed(style, songNotes(style, this.song));
     this.songChanges = songChordChanges(style, this.song);
     this.songTempos = songTempoMap(style, this.song);
     this.songLen = songBars(this.song) * barTicks(style);
@@ -659,12 +661,16 @@ export class Transport {
     const sec = style.sections[section]!;
     const len = sectionTicks(style, sec);
     const solo = style.tracks.some((t) => t.solo);
+    const bar = barTicks(style);
     for (const track of style.tracks) {
       if (track.mute || (solo && !track.solo)) continue;
       // The part being recorded is heard as it is played, not played back as well (unless overdubbing it).
       const notes = sec.notes[track.id];
       if (!notes) continue;
-      for (const n of notes) {
+      // The part's groove moves each note as it is heard (the notes stay as written).
+      const groove = grooveFor(style, track);
+      for (const written of notes) {
+        const n = groove ? grooveNote(written, groove, bar) : written;
         if (n.start < from || n.start >= to) continue;
         const pitch = this.fit(n.pitch, track);
         const velocity = noteVelocity(track, n.pitch, n.velocity);
@@ -824,14 +830,55 @@ export class Transport {
     this.recordNote(track, { pitch, velocity, at, handle: { stop() {} } }, at + 0.05);
   }
 
-  private recordNote(track: Track, h: Held, upAt: number) {
+  // ---- The arpeggiator (play/liveArp.ts) --------------------------------------
+
+  /** An arpeggiator step on `track`: sounds at `when` (audio clock) for `dur` seconds; recorded while recording. */
+  async arpNote(track: Track, pitch: number, velocity: number, when: number, dur: number) {
+    const engine = await this.start();
+    const sound = soundAt(track, pitch);
+    const handle = engine.noteOn(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), when, keyTone(track, pitch));
+    handle.stop(when + dur);
+    // Heard exactly when scheduled: recorded there (no allowance for a player's lag).
+    this.recordNote(track, { pitch, velocity, at: when, handle }, when + dur, false);
+  }
+
+  /** An arpeggiator step of a hand voice (Play live) at `when` for `dur` seconds. */
+  async handNoteAt(channel: string, voice: string, pitch: number, velocity: number, when: number, dur: number) {
+    const engine = await this.start();
+    if (this.handMixesOn !== engine) {
+      this.handMixesOn = engine;
+      for (const [ch, m] of this.handMixes) engine.mix(ch, m);
+    }
+    const p = Math.max(0, Math.min(127, pitch));
+    engine.noteOn(channel, voice, p, Math.max(1, Math.min(127, velocity)), when).stop(when + dur);
+  }
+
+  /** The beat the arpeggiator locks to while the style plays: when tick 0 is heard and a tick's length; null when stopped. */
+  arpClock(): { origin: number; tickSec: number } | null {
+    const style = this.style;
+    if (!style || !this.ctx || this.state === 'stopped') return null;
+    if (this.mode === 'song') {
+      const now = this.ctx.currentTime;
+      const heard = tempoTick(this.songTempos, now - this.songStart);
+      const tickSec = tickSeconds(tempoAt(this.songTempos, Math.max(0, heard)));
+      return { origin: now - heard * tickSec, tickSec };
+    }
+    return { origin: this.passStart, tickSec: tickSeconds(style.tempo) };
+  }
+
+  /** Seconds a tick lasts at the style's tempo. */
+  styleTickSec(): number {
+    return tickSeconds(this.style?.tempo ?? 120);
+  }
+
+  private recordNote(track: Track, h: Held, upAt: number, compensate = true) {
     const style = this.style;
     const ctx = this.ctx;
     if (!style || !ctx || this.mode === 'song' || this.recTrack !== track.id || this.state !== 'playing' || !this.section) return;
     const sec = style.sections[this.section];
     if (!sec) return;
     // What was heard was late by the output's latency: the player played to that.
-    const late = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+    const late = compensate ? (ctx.outputLatency || 0) + (ctx.baseLatency || 0) : 0;
     const tickSec = tickSeconds(style.tempo);
     const len = sectionTicks(style, sec);
     const wrap = (t: number) => ((t % len) + len) % len;

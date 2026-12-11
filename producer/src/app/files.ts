@@ -22,6 +22,7 @@ import { withPatches } from '../store/stylePatches';
 import { defaultTracks } from '../store/state';
 import { failedVoices, SoundsMissingError } from '../audio/needed';
 import { sectionName } from '../ui/sectionNames';
+import { grooveTimed } from '../theory/groove';
 
 /** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
 export const soundMatch = (id: string): SoundMatch | undefined => {
@@ -110,12 +111,13 @@ export interface RenderOptions {
  */
 export async function renderWav(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
   const { notes, length } = sectionNotes(style, sections, times);
-  return renderNotes(style, notes, length, opts, 'Sound file');
+  // The sound file is what is heard: with each part's groove.
+  return renderNotes(style, grooveTimed(style, notes), length, opts, 'Sound file');
 }
 
 /** The whole song (Song mode), every bar in its chord, as a WAV file (48 kHz, 24-bit). */
 export async function renderSongWav(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
-  return renderNotes(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound file', songClock(style, song));
+  return renderNotes(style, grooveTimed(style, songNotes(style, song)), songTicks(style, song), opts, 'Song sound file', songClock(style, song));
 }
 
 /**
@@ -144,12 +146,12 @@ export function songClock(style: Style, song: readonly SongPart[]): TickClock {
  */
 export async function renderStems(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
   const { notes, length } = sectionNotes(style, sections, times);
-  return renderStemsZip(style, notes, length, opts, 'Sound files');
+  return renderStemsZip(style, grooveTimed(style, notes), length, opts, 'Sound files');
 }
 
 /** Each part of the whole song as its own WAV file, plus the full mix, in one .zip (see renderStems). */
 export async function renderSongStems(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
-  return renderStemsZip(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound files', songClock(style, song));
+  return renderStemsZip(style, grooveTimed(style, songNotes(style, song)), songTicks(style, song), opts, 'Song sound files', songClock(style, song));
 }
 
 /** The file name for the parts' .zip of `style` (song: the whole song's). */

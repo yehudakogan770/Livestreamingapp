@@ -5,6 +5,10 @@
 // Times are in ticks, PPQ to a quarter note (as in the MIDI file the style is
 // saved to). Pitches are MIDI note numbers (60 = middle C).
 
+import type { ArpSettings } from './theory/arp';
+import type { Groove } from './theory/groove';
+import type { ScaleLock } from './theory/scales';
+
 /** Ticks a quarter note (Yamaha styles use 1920; 480 converts exactly to it). */
 export const PPQ = 480;
 
@@ -205,6 +209,10 @@ export interface Track {
    * audio/drumParams.ts); the level stays in `drumLevel`.
    */
   drumSetup?: Record<string, DrumKeySetup>;
+  /** The part's arpeggiator (Lumora's own; theory/arp.ts). None: off. */
+  arp?: ArpSettings;
+  /** The part's own groove, over the style's (theory/groove.ts). None: the style's. */
+  groove?: Groove;
 }
 
 /**
@@ -313,6 +321,10 @@ export interface Style {
    * defaultLivePanel().
    */
   live?: LiveSetup;
+  /** The groove every part plays with unless it has its own (theory/groove.ts). None: straight. */
+  groove?: Groove;
+  /** Scale lock: the key and scale the editor and keys keep to (theory/scales.ts). None: off. */
+  scale?: ScaleLock;
 }
 
 // ---- Play live: the keyboard's own voices and memories ---------------------------
@@ -363,6 +375,8 @@ export interface LivePanel {
   fingering: Fingering;
   /** Choosing Main A–D recalls One Touch Setting 1–4. */
   otsLink: boolean;
+  /** The right hand's arpeggiator (Lumora's own; theory/arp.ts). None: off. */
+  arp?: ArpSettings;
 }
 
 /** A One Touch Setting: the three hand voices. */
