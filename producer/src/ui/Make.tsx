@@ -12,7 +12,10 @@ import { usePosition, stopAll } from './TopBar';
 import { PianoRoll } from './PianoRoll';
 import { KeysPanel, PadsPanel, GuitarPanel, ChordsPanel } from './PlayPanels';
 import { SoundPicker, useSoundName } from './SoundPicker';
+import { Mixer } from './Mixer';
 import { Generate } from './Generate';
+import { Humanize, MakeSections } from './MakeSections';
+import { MADE_FROM, hasNotes } from '../app/variations';
 import { BuildUp } from './BuildUp';
 import * as I from './icons';
 import { useCompactParts, usePhone } from './layout';
@@ -80,6 +83,10 @@ function Sections({ style, current }: { style: Style; current: SectionId }) {
 function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts: ReactNode }) {
   const sec = style.sections[id];
   const [gen, setGen] = useState(false);
+  const [sections, setSections] = useState(false);
+  const [human, setHuman] = useState(false);
+  const { ui } = useApp();
+  const makeOwn = sections && <MakeSections style={style} initial={id} onClose={() => setSections(false)} />;
   const [build, setBuild] = useState(false);
   if (!sec) {
     const others = SECTIONS.filter((s) => style.sections[s]);
@@ -101,6 +108,12 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
             ))}
           </select>
         )}
+        {MADE_FROM[id] && hasNotes(style, 'mainA') && (
+          <button className="btn btn--small" onClick={() => setSections(true)}>
+            Make it from Main A…
+          </button>
+        )}
+        {makeOwn}
       </div>
     );
   }
@@ -118,6 +131,12 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
         </label>
         <button className="btn btn--small" onClick={() => setGen(true)}>
           {parts ? 'Make parts…' : 'Make parts for me…'}
+        </button>
+        <button className="btn btn--small" onClick={() => setSections(true)} title="Main B to D, fills, break, intros and endings made from Main A">
+          {parts ? 'Sections…' : 'Make sections…'}
+        </button>
+        <button className="btn btn--small" onClick={() => setHuman(true)}>
+          Humanize…
         </button>
         <button className="btn btn--small" title="A build-up into the drop: filter sweep, snare roll, riser, silence and impact" onClick={() => setBuild(true)}>
           Build-up…
@@ -139,6 +158,8 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
       </span>
       {parts}
       {gen && <Generate section={id} onClose={() => setGen(false)} />}
+      {makeOwn}
+      {human && <Humanize style={style} section={id} trackId={ui.track} onClose={() => setHuman(false)} />}
       {build && <BuildUp section={id} onClose={() => setBuild(false)} />}
     </div>
   );
@@ -396,68 +417,5 @@ function Lower() {
         )}
       </div>
     </section>
-  );
-}
-
-/** Every part side by side: its sound, mute and solo, volume, left-right and reverb. */
-function Mixer({ style }: { style: Style }) {
-  const [picking, setPicking] = useState<Track | null>(null);
-  return (
-    <div className="mixer" role="group" aria-label="Mix">
-      {style.tracks.map((t) => (
-        <MixStrip key={t.id} track={t} onPick={() => setPicking(t)} />
-      ))}
-      {picking && (
-        <SoundPicker
-          value={picking.voice}
-          drums={picking.part.startsWith('rhythm')}
-          onPick={(id) => change((s) => ({ ...s, tracks: s.tracks.map((t) => (t.id === picking.id ? { ...t, voice: id } : t)) }))}
-          onClose={() => setPicking(null)}
-        />
-      )}
-    </div>
-  );
-}
-
-function MixStrip({ track, onPick }: { track: Track; onPick: () => void }) {
-  const sound = useSoundName(track.voice);
-  const slider = (label: string, key: 'volume' | 'pan' | 'reverb', min: number, max: number, shown: string) => (
-    <label className="mix__row">
-      <span>{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={0.01}
-        value={track[key]}
-        aria-label={`${track.name} ${label.toLowerCase()}`}
-        onChange={(e) => setTrack(track.id, { [key]: Number(e.target.value) }, `${key}-${track.id}`)}
-        onDoubleClick={() => key === 'pan' && setTrack(track.id, { pan: 0 })}
-      />
-      <output>{shown}</output>
-    </label>
-  );
-  const pan = Math.round(track.pan * 50);
-  return (
-    <div className="mix" data-muted={track.mute}>
-      <span className="mix__color" style={{ background: PART_COLOR[track.part] }} />
-      <div className="mix__head">
-        <strong>{track.name}</strong>
-        <button className="btn btn--ghost btn--small mix__sound" title={`${sound}: choose the sound`} onClick={onPick}>
-          <span>{sound}</span> ▾
-        </button>
-        <span className="trk__btns">
-          <button className="ms" data-kind="m" aria-pressed={track.mute} title="Mute" onClick={() => setTrack(track.id, { mute: !track.mute })}>
-            M
-          </button>
-          <button className="ms" data-kind="s" aria-pressed={track.solo} title="Solo" onClick={() => setTrack(track.id, { solo: !track.solo })}>
-            S
-          </button>
-        </span>
-      </div>
-      {slider('Volume', 'volume', 0, 1, `${Math.round(track.volume * 100)}`)}
-      {slider('Left–right', 'pan', -1, 1, pan === 0 ? 'C' : pan < 0 ? `L${-pan}` : `R${pan}`)}
-      {slider('Reverb', 'reverb', 0, 1, `${Math.round(track.reverb * 100)}`)}
-    </div>
   );
 }

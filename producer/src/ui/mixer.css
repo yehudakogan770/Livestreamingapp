@@ -1,0 +1,466 @@
+/* The Mix page: channel strips (the .mix card of producer.css, with insert
+   slots), the master strip with its meter, and the effect editor beside them. */
+
+.mxr {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.mxr[data-open='true'] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(720px, 62%));
+}
+.mxr__strips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  align-content: start;
+  gap: 8px;
+  padding: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.mxr-strip[data-selected='true'] {
+  border-color: var(--ink-3);
+  background: #303036;
+}
+
+/* ---- Insert slots ---------------------------------------------------------------------- */
+
+.mxr-slots {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  margin: 2px 0;
+}
+.mxr-strip--master .mxr-slots {
+  grid-template-columns: repeat(2, 1fr);
+}
+.mxr-slot {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  height: 22px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: #1f1f23;
+  overflow: hidden;
+}
+.mxr-slot__lamp {
+  flex: none;
+  width: 16px;
+  padding: 0;
+  border: none;
+  border-right: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.mxr-slot__lamp::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4a4a52;
+}
+.mxr-slot__lamp[aria-pressed='true']::after {
+  background: var(--ok);
+}
+.mxr-slot__name {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.mxr-slot[data-on='true'] .mxr-slot__name {
+  color: var(--ink);
+}
+.mxr-slot__name:hover,
+.mxr-slot__lamp:hover {
+  background: #2c2c32;
+}
+
+/* ---- The master strip ------------------------------------------------------------------ */
+
+.mxr-strip__master-color {
+  background: #9a9aa3;
+}
+.mxr-strip__delay {
+  justify-content: flex-start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.mxr-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mxr-meter__row {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: 10px;
+}
+.mxr-meter__bar {
+  position: relative;
+  height: 8px;
+  border-radius: 2px;
+  background: #18181b;
+  overflow: hidden;
+}
+.mxr-meter__peak,
+.mxr-meter__rms {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+.mxr-meter__peak {
+  background: var(--ok);
+  opacity: 0.45;
+}
+.mxr-meter__peak[data-level='warm'] {
+  background: var(--warn);
+}
+.mxr-meter__peak[data-level='hot'] {
+  background: var(--rec);
+  opacity: 0.8;
+}
+.mxr-meter__rms {
+  background: var(--ok);
+}
+.mxr-meter__scale {
+  display: grid;
+  grid-template-columns: 14px repeat(4, 1fr) auto auto;
+  padding-left: 0;
+  color: var(--ink-3);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.mxr-meter__scale span:first-child {
+  grid-column: 2;
+}
+.mxr-meter__scale output {
+  margin-left: 6px;
+  min-width: 30px;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+/* ---- The editor ------------------------------------------------------------------------ */
+
+.mxr__edit {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line-2);
+  background: var(--panel-2);
+}
+.mxr-ed__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.mxr-ed__swatch {
+  flex: none;
+  width: 4px;
+  height: 20px;
+  border-radius: 2px;
+}
+.mxr-ed__title {
+  max-width: 140px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mxr-ed__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mxr-ed__lamp {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4a4a52;
+}
+.mxr-ed__tab[data-on='true'] .mxr-ed__lamp {
+  background: var(--ok);
+}
+.mxr-ed__tab:not([data-on]) .mxr-ed__lamp {
+  display: none;
+}
+.mxr-ed__preset {
+  height: 26px;
+  max-width: 150px;
+}
+.mxr-ed__close {
+  flex: none;
+  width: 28px;
+  padding: 0;
+}
+.mxr-ed__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.mxr-fx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 14px;
+  padding: 10px 12px;
+}
+.mxr-fx[data-on='false'] .mxr-knobs,
+.mxr-fx[data-on='false'] .mxr-pump__row {
+  opacity: 0.55;
+}
+.mxr-fx__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 128px;
+}
+.mxr-fx__about {
+  flex: 1 1 200px;
+  max-width: 340px;
+  margin: 2px 0 0;
+  line-height: 1.45;
+}
+.mxr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.mxr-field select.input {
+  height: 26px;
+  max-width: 200px;
+  font-size: 12px;
+}
+
+.mxr-power {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: #1f1f23;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.mxr-power__lamp {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4a4a52;
+}
+.mxr-power[aria-pressed='true'] {
+  color: var(--ink);
+}
+.mxr-power[aria-pressed='true'] .mxr-power__lamp {
+  background: var(--ok);
+}
+
+/* ---- Graphs ---------------------------------------------------------------------------- */
+
+.mxr-graph {
+  flex: 1 1 220px;
+  max-width: 340px;
+  height: 96px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #18181b;
+}
+.mxr-graph--square {
+  flex: none;
+  width: 96px;
+}
+.mxr-graph--pump {
+  flex: none;
+  width: 100%;
+  max-width: none;
+  height: 72px;
+}
+.mxr-graph__grid {
+  stroke: #2c2c31;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.mxr-graph__zero {
+  stroke: #3d3d44;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.mxr-graph__line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.mxr-graph__fill {
+  opacity: 0.16;
+}
+.mxr-graph__label {
+  fill: var(--ink-3);
+  font-size: 8px;
+}
+.mxr-pump {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 420px;
+}
+.mxr-pump__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mxr-pump__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mxr-pump__presets .btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+/* ---- Knobs ----------------------------------------------------------------------------- */
+
+.mxr-knobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  flex-basis: 100%;
+}
+.mxr-knobs__group {
+  display: flex;
+  gap: 2px;
+  padding: 4px 6px 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #242429;
+}
+.mxr-knob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 64px;
+  user-select: none;
+}
+.mxr-knob[data-disabled] {
+  opacity: 0.6;
+}
+.mxr-knob__dial {
+  border-radius: 50%;
+  line-height: 0;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.mxr-knob[data-disabled] .mxr-knob__dial {
+  cursor: default;
+}
+.mxr-knob__track {
+  fill: none;
+  stroke: #3a3a40;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.mxr-knob__value {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.mxr-knob__pointer {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.mxr-knob__value-text {
+  color: var(--ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mxr-knob__label {
+  color: var(--ink-3);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* Tablets and narrow windows: the editor takes the page while open. */
+@media (max-width: 1000px) {
+  .mxr[data-open='true'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mxr[data-open='true'] .mxr__strips {
+    display: none;
+  }
+  .mxr__edit {
+    border-left: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .mxr__strips {
+    grid-template-columns: 1fr;
+  }
+  .mxr-ed__head {
+    flex-wrap: wrap;
+  }
+  .mxr-ed__preset {
+    max-width: 120px;
+  }
+  .mxr-fx__side {
+    min-width: 0;
+  }
+  .mxr-knob {
+    width: 58px;
+  }
+}
+
+@media (pointer: coarse) {
+  .mxr-slot {
+    height: 30px;
+  }
+  .mxr-slot__lamp {
+    width: 22px;
+  }
+  .mxr-slot__lamp::after {
+    left: 8px;
+    top: 11px;
+  }
+}

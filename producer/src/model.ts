@@ -205,6 +205,110 @@ export interface Track {
    * audio/drumParams.ts); the level stays in `drumLevel`.
    */
   drumSetup?: Record<string, DrumKeySetup>;
+  /**
+   * The mixer's effects on this part (Lumora only: a style saved for the
+   * keyboard leaves them out). Optional: tracks made before the mixer
+   * effects have none and play as they always did (audio/mixFx.ts).
+   */
+  fx?: TrackFx;
+}
+
+// ---- The mixer's effects (Lumora only) ---------------------------------------------
+
+/**
+ * A 3-band EQ with low-cut and high-cut filters. Frequencies in Hz, gains
+ * in dB. A low cut at 20 Hz or less and a high cut at 20 kHz or more are off.
+ */
+export interface EqFx {
+  on: boolean;
+  lowCut: number;
+  highCut: number;
+  /** Low shelf. */
+  lowGain: number;
+  lowFreq: number;
+  /** Bell in the middle, its width as Q. */
+  midGain: number;
+  midFreq: number;
+  midQ: number;
+  /** High shelf. */
+  highGain: number;
+  highFreq: number;
+}
+
+/** A compressor: threshold and makeup in dB, ratio as n:1, attack and release in ms. */
+export interface CompFx {
+  on: boolean;
+  threshold: number;
+  ratio: number;
+  attack: number;
+  release: number;
+  makeup: number;
+}
+
+/** Saturation: how hard it drives (0–1) and how much of it is mixed in (0–1). */
+export interface DriveFx {
+  on: boolean;
+  amount: number;
+  mix: number;
+}
+
+/** How the ducked sound comes back up after the hold. */
+export type DuckCurve = 'smooth' | 'linear' | 'swell' | 'snap';
+/** A duck lasting a note value at the tempo, or 'off' for the release in ms. */
+export type DuckSync = 'off' | '1/2' | '1/4' | '1/8';
+
+/**
+ * Sidechain ducking ("pump"): the part dips each time the kick (of any drum
+ * part) or the notes of another track sound, then comes back. Amount 0–1
+ * (1: down to silence); attack, hold and release in ms.
+ */
+export interface DuckFx {
+  on: boolean;
+  /** 'kick': the kick keys of every drum part; otherwise a track's id (every note of it). */
+  source: string;
+  amount: number;
+  attack: number;
+  hold: number;
+  release: number;
+  curve: DuckCurve;
+  sync: DuckSync;
+}
+
+/** A track's insert effects (in this order: EQ, drive, compressor, ducking) and its delay send. */
+export interface TrackFx {
+  eq?: EqFx;
+  drive?: DriveFx;
+  comp?: CompFx;
+  duck?: DuckFx;
+  /** 0–1: how much goes to the shared tempo delay. */
+  delay?: number;
+}
+
+/** The shared delay's note values (1/8d: a dotted eighth). */
+export type DelayTime = '1/4' | '1/8d' | '1/8' | '1/16';
+
+/** The shared tempo delay every track can send to. */
+export interface DelayBusFx {
+  time: DelayTime;
+  /** 0–0.85: how much of each echo comes back. */
+  feedback: number;
+  /** The echoes' filter: low cut and high cut in Hz. */
+  lowCut: number;
+  highCut: number;
+  /** Echoes alternate left and right. */
+  pingPong: boolean;
+}
+
+/** The master section: EQ and a glue compressor, in front of the limiter. */
+export interface MasterFx {
+  eq?: EqFx;
+  glue?: CompFx;
+}
+
+/** The style's mixer settings beyond the tracks (Lumora only). */
+export interface MixerFx {
+  delay?: DelayBusFx;
+  master?: MasterFx;
 }
 
 /**
@@ -343,6 +447,18 @@ export interface Style {
    * defaultLivePanel().
    */
   live?: LiveSetup;
+  /**
+   * Song mode's recorded audio (vocals, guitar, any sound file), each track
+   * a row of clips under the song's parts. Optional: styles made before it
+   * have none. The audio itself stays on the device (store/audioStore.ts);
+   * clips name it by id.
+   */
+  audioTracks?: AudioTrack[];
+  /**
+   * The mixer's shared delay and master section (Lumora only). Optional:
+   * styles made before them have none (audio/mixFx.ts).
+   */
+  mixer?: MixerFx;
 }
 
 // ---- Play live: the keyboard's own voices and memories ---------------------------
@@ -485,4 +601,48 @@ let counter = 0;
 export function newId(prefix = ''): string {
   counter = (counter + 1) % 1e6;
   return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}${counter.toString(36)}`;
+}
+
+// ---- Song mode: audio tracks -------------------------------------------------------
+
+/**
+ * A stretch of recorded or imported audio on an audio track. It is anchored
+ * to a bar of the song: it starts `offset` seconds after bar `bar` begins
+ * (whatever the parts' tempos before it), and plays at its own speed (never
+ * stretched), so changing a tempo moves it with its bar.
+ */
+export interface AudioClip {
+  id: string;
+  name: string;
+  /** The take heard: an id in the device's audio store. */
+  audio: string;
+  /** Every take recorded at this place (ids in the audio store), the heard one among them. */
+  takes?: string[];
+  /** The song bar it starts in (0-based). */
+  bar: number;
+  /** Seconds from the start of `bar` (0 or more). */
+  offset: number;
+  /** Seconds into the audio where the clip begins (its trimmed-off start). */
+  in: number;
+  /** Seconds it plays. */
+  length: number;
+  /** Gain in dB (−48 … +12). */
+  gain: number;
+  /** Seconds of fade-in and fade-out. */
+  fadeIn: number;
+  fadeOut: number;
+  mute: boolean;
+}
+
+/** A row of audio clips with its own volume, pan, mute and solo. */
+export interface AudioTrack {
+  id: string;
+  name: string;
+  /** 0–1 (the same fader law as the parts). */
+  volume: number;
+  /** −1 (left) … 1 (right). */
+  pan: number;
+  mute: boolean;
+  solo: boolean;
+  clips: AudioClip[];
 }

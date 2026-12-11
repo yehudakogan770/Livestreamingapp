@@ -210,6 +210,8 @@ export interface AutoNodes {
   send: GainNode;
   /** The Pitch lane's events (cents), read as each drum hit starts; null: none. */
   pitch: AutoEvent[] | null;
+  /** Seconds the track's sound is delayed before these nodes (the mixer's alignment); the events move by it. */
+  latency?: () => number;
 }
 
 /**

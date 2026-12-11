@@ -233,8 +233,13 @@ export function scheduleAutomation(engine: SoundEngine, style: Style, timeline: 
     for (const param of AUTO_PARAMS) {
       const line = lanes?.get(param);
       const def = AUTO_DEFS[param];
+      // Pitch is read as a hit starts; the rest moves with the delay before the nodes (the mixer's alignment).
+      const late = param === 'pitch' ? 0 : (nodes.latency?.() ?? 0);
       const events: AutoEvent[] = line
-        ? eventsFrom(laneEvents(line, def, clock), t0)
+        ? eventsFrom(
+            laneEvents(line, def, (tick) => clock(tick) + late),
+            t0,
+          )
         : [{ kind: 'set', time: t0, value: def.toUnits(neutralOf(track, param)) }];
       if (param === 'pitch') {
         nodes.pitch = line ? events : null;

@@ -27,8 +27,12 @@ import {
   songNotes,
   songOf,
   songSeconds,
+  tempoSeconds,
 } from '../app/song';
-import { download, fileName, renderSongStems, renderSongWav, saveSongMidi, stemsFileName } from '../app/files';
+import { download, fileName, renderSongMp3, renderSongStems, renderSongWav, saveSongMidi, stemsFileName } from '../app/files';
+import { secondsToBars, songTime, type Snap } from '../app/audioTracks';
+import { startAudioPlayback } from '../play/audioPlayback';
+import { AudioLanes, AudioPanel, useAudioBars, type AudioSel } from './AudioTracks';
 import { exactName, parseChart } from '../theory/chordSpec';
 import { ChordPicker, ownChord } from './ChordPicker';
 import { usePosition, stopAll } from './TopBar';
@@ -66,6 +70,13 @@ function SongView({ style }: { style: Style }) {
   const [loop, setLoop] = useState(transport.loopSong);
   const [menu, setMenu] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
+  // The audio tracks: what is chosen on them, what clips snap to, and the spot tapped on a row (song seconds).
+  const time = useMemo(() => songTime(style, song), [style.tempo, style.beatsPerBar, style.beatUnit, song]);
+  const [audioSel, setAudioSel] = useState<AudioSel>(null);
+  const [snap, setSnap] = useState<Snap>('beat');
+  const [cursor, setCursor] = useState<number | null>(null);
+  const laneBars = useAudioBars(style, time, total);
+  useEffect(() => startAudioPlayback(), []);
 
   const index = Math.min(sel, Math.max(0, song.length - 1));
   const part = song[index];
@@ -126,7 +137,7 @@ function SongView({ style }: { style: Style }) {
             {existing.length ? 'Add a part below to start the song.' : 'Make a section first (under Make), then build the song from it.'}
           </p>
         ) : (
-          <div className="song__lane" style={{ width: total * BAR_W }}>
+          <div className="song__lane" style={{ width: laneBars * BAR_W }}>
             <div className="song__ruler" aria-hidden="true">
               {Array.from({ length: total }, (_, b) => (
                 <span key={b} style={{ width: BAR_W }}>
@@ -150,6 +161,7 @@ function SongView({ style }: { style: Style }) {
                     onClick={() => {
                       setSel(i);
                       setBar(null);
+                      setAudioSel(null);
                     }}
                   >
                     <span>{short(p.section)}</span>
@@ -190,6 +202,25 @@ function SongView({ style }: { style: Style }) {
               })}
             </div>
             <Arrangement style={style} song={song} bars={total} />
+            <AudioLanes
+              style={style}
+              song={song}
+              time={time}
+              barW={BAR_W}
+              width={laneBars * BAR_W}
+              sel={audioSel}
+              snap={snap}
+              cursor={cursor}
+              onSelect={(s) => {
+                setAudioSel(s);
+                if (s) {
+                  setBar(null);
+                  setChart(false);
+                }
+              }}
+              onCursor={setCursor}
+              onSnap={setSnap}
+            />
             {headX !== null && <div className="song__head" style={{ transform: `translateX(${headX}px)` }} aria-hidden="true" />}
           </div>
         )}
@@ -199,6 +230,16 @@ function SongView({ style }: { style: Style }) {
         <ChordPicker key={bar} bar={bar} style={style} song={song} own={ownChord(song, starts, bar)} onClose={() => setBar(null)} />
       ) : chart && part ? (
         <ChartImport part={part} index={index} onClose={() => setChart(false)} />
+      ) : audioSel && style.audioTracks?.some((t) => t.id === audioSel.track) ? (
+        <AudioPanel
+          style={style}
+          song={song}
+          time={time}
+          sel={audioSel}
+          splitAt={playingSong && pos.songTick !== undefined ? tempoSeconds(time.map, pos.songTick) : cursor}
+          fromBar={cursor !== null ? Math.min(Math.max(0, total - 1), Math.floor(secondsToBars(time, cursor) + 1e-9)) : fromHere}
+          onSelect={setAudioSel}
+        />
       ) : (
         <div className="song__edit">
           {part && (
@@ -438,6 +479,20 @@ function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; 
         Sound file (.wav)
         <span>The whole song with every chord, in high quality (48 kHz, 24-bit).</span>
       </button>
+      {([320, 192] as const).map((kbps) => (
+        <button
+          key={kbps}
+          role="menuitem"
+          disabled={busy}
+          onClick={run(async () => {
+            const blob = await renderSongMp3(style, song, kbps);
+            download(blob, fileName(style, ' (song).mp3'), 'audio/mpeg');
+          })}
+        >
+          MP3 file, {kbps} kbps (.mp3)
+          <span>{kbps === 320 ? 'The whole song at the best MP3 quality, for sharing and playing anywhere.' : 'The whole song in a smaller file, quick to send.'}</span>
+        </button>
+      ))}
       <button
         role="menuitem"
         disabled={busy}
@@ -446,7 +501,7 @@ function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; 
         })}
       >
         Each part as its own file (.zip)
-        <span>The full mix plus one sound file a part, lined up, for mixing in other music apps.</span>
+        <span>The full mix plus one sound file a part and an audio track, lined up, for mixing in other music apps.</span>
       </button>
       <button role="menuitem" disabled={busy} onClick={run(() => saveSongMidi(style, song))}>
         MIDI file (.mid)
