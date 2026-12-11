@@ -119,7 +119,7 @@ export function resizeAutomation(automation: Section['automation'], from: number
       const pts = lanes[p];
       if (!pts?.length) continue;
       let list = pts.filter((x) => x.tick <= Math.min(oldEnd, newEnd));
-      if (to > from) for (let off = oldEnd; off < newEnd; off += oldEnd) list = list.concat(pts.filter((x) => x.tick + off <= newEnd && x.tick < oldEnd).map((x) => ({ ...x, tick: x.tick + off })));
+      if (to > from) for (let off = oldEnd; off < newEnd; off += oldEnd) list = list.concat(pts.filter((x) => x.tick + off <= newEnd).map((x) => ({ ...x, tick: x.tick + off })));
       if (to < from && pts.some((x) => x.tick > newEnd)) list.push({ tick: newEnd, value: valueAt(pts, newEnd, 0) });
       if (list.length) own[p] = tidyLane(list, newEnd);
     }

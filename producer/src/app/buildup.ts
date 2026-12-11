@@ -102,13 +102,16 @@ export function makeBuildUp(style: Style, o: BuildUpOptions): Style {
   // The snare roll: quarters, eighths, 16ths, 32nds, louder all the way.
   const roll = o.roll && tracks.has(o.roll.track) ? o.roll : null;
   if (roll) {
-    const hits = snareBuildUp({ bars, beatsPerBar: style.beatsPerBar, beatUnit: style.beatUnit, pitch: roll.key, startVelocity: 56, endVelocity: 127 }).notes;
-    const notes: Note[] = hits
-      .map((n) => ({ ...n, start: n.start + start }))
-      .filter((n) => n.start < cutAt)
-      .map((n) => ({ ...n, length: Math.max(1, Math.min(n.length, cutAt - n.start)) }));
-    const kept = (sec.notes[roll.track] ?? []).filter((n) => !roll.replace || n.start < start || n.start >= end);
-    sec.notes[roll.track] = [...kept, ...notes].sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+    const hits = snareBuildUp({ bars, beatsPerBar: style.beatsPerBar, beatUnit: style.beatUnit, pitch: roll.key }).notes;
+    const kept = hits.map((n) => ({ ...n, start: n.start + start })).filter((n) => n.start < cutAt);
+    // Louder all the way to the last hit kept (soft at first, full at the drop).
+    const notes: Note[] = kept.map((n, i) => ({
+      ...n,
+      length: Math.max(1, Math.min(n.length, cutAt - n.start)),
+      velocity: Math.round(56 + ((127 - 56) * i) / Math.max(1, kept.length - 1)),
+    }));
+    const others = (sec.notes[roll.track] ?? []).filter((n) => !roll.replace || n.start < start || n.start >= end);
+    sec.notes[roll.track] = [...others, ...notes].sort((a, b) => a.start - b.start || a.pitch - b.pitch);
     if (o.pitchRise) setLaneHere(roll.track, 'pitch', putRange(lane(roll.track, 'pitch'), [{ tick: start, value: pitchValue(0), curve: 0.35 }, { tick: cutAt, value: pitchValue(o.pitchRise) }], start, end));
     if (o.swell) setLaneHere(roll.track, 'volume', putRange(lane(roll.track, 'volume'), [{ tick: start, value: 0.55, curve: -0.3 }, { tick: cutAt, value: 1 }], start, end));
   }
