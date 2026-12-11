@@ -658,6 +658,7 @@ export class MidiOut {
       },
       preload: (ids) => engine.preload(ids),
       ready: (ids) => engine.ready(ids),
+      automation: (track, create) => engine.automation?.(track, create),
     };
   }
 }

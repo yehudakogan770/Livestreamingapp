@@ -276,7 +276,37 @@ export interface Section {
   bars: number;
   /** Notes by track id. */
   notes: Record<string, Note[]>;
+  /**
+   * Automation by track id (optional: sections made before it have none).
+   * Only Lumora plays it; a style saved for the keyboard leaves it out, and
+   * a MIDI file writes the Volume lane as Expression (CC11).
+   */
+  automation?: Record<string, TrackAutomation>;
 }
+
+// ---- Automation ------------------------------------------------------------------
+
+/**
+ * What a lane moves on a track: its volume (on top of the fader, as
+ * Expression is on the keyboard), pan, a low-pass and a high-pass filter and
+ * their resonance, an extra reverb send, the pitch of drum hits (each hit
+ * at the pitch the lane has where it starts), and a Sound Designer sound's
+ * four macros.
+ */
+export const AUTO_PARAMS = ['volume', 'pan', 'lowpass', 'highpass', 'resonance', 'reverb', 'pitch', 'macro1', 'macro2', 'macro3', 'macro4'] as const;
+export type AutoParam = (typeof AUTO_PARAMS)[number];
+
+/** A point of a lane: where (ticks from the section's start) and the value there (0–1). */
+export interface AutoPoint {
+  tick: number;
+  /** 0–1 across the parameter's range (audio/automation.ts turns it into Hz, gain, cents…). */
+  value: number;
+  /** −1 … 1: how the line to the next point bends (0 or none: straight; above 0 starts slow and speeds up). */
+  curve?: number;
+}
+
+/** A track's lanes in one section; each lane's points are sorted by tick (two on one tick make a jump). */
+export type TrackAutomation = Partial<Record<AutoParam, AutoPoint[]>>;
 
 /** A style: what is saved, synced and exported. */
 export interface Style {

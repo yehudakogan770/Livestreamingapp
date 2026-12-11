@@ -22,6 +22,7 @@ import { rootInOctave, trackFit } from '../theory/transpose';
 import { fitExact } from '../theory/follow';
 import { changeAt, partAt, songBars, songChordChanges, songNotes, songOf, songTempoMap, tempoAt, tempoSeconds, tempoTick, type SongNote, type TempoChange } from '../app/song';
 import { FADE_SECONDS, fadeLevel, type FadeState } from './fade';
+import { automationTimeline, resetAutomation, scheduleAutomation, songSpans } from '../app/automation';
 
 /** How far ahead notes are scheduled (seconds) and how often (ms). */
 const AHEAD = 0.12;
@@ -227,6 +228,31 @@ export class Transport {
       this.songCursor = this.firstNoteFrom(this.songTo);
       this.songShown = -1;
     }
+    // Automation follows edits (and a new tempo) from now on.
+    if (this.state !== 'stopped') this.automate();
+  }
+
+  /**
+   * Put the automation of what plays on the audio clock, from `at` (or now)
+   * on: the section's pass being played, or the whole song.
+   */
+  private automate(at?: number) {
+    const { engine, style, ctx } = this;
+    if (!engine || !style || !ctx || this.state === 'stopped') return;
+    // Never before the start of what is scheduled (the next pass can be queued a moment early).
+    const from = Math.max(ctx.currentTime, at ?? 0, this.mode === 'song' ? this.songStart : this.passStart);
+    if (this.mode === 'song') {
+      const map = this.songTempos;
+      const start = this.songStart;
+      scheduleAutomation(engine, style, automationTimeline(style, songSpans(style, this.song)), (tick) => start + tempoSeconds(map, tick), from);
+      return;
+    }
+    const sec = this.section ? style.sections[this.section] : undefined;
+    if (!sec || !this.section) return;
+    const tickSec = tickSeconds(style.tempo);
+    const start = this.passStart;
+    const timeline = automationTimeline(style, [{ section: this.section, start: 0, length: sectionTicks(style, sec) }]);
+    scheduleAutomation(engine, style, timeline, (tick) => start + tick * tickSec, from);
   }
   /** Seconds a tick lasts at the style's tempo as last seen (to follow a tempo change while playing). */
   private sectionTickSec = 0;
@@ -342,6 +368,7 @@ export class Transport {
     const at = partAt(this.song, from);
     this.section = at ? this.song[at.index]!.section : null;
     this.state = 'playing';
+    this.automate(this.songStart + tempoSeconds(this.songTempos, this.songTo));
     clearInterval(this.timer);
     this.timer = setInterval(() => this.pump(), TICK_MS);
     this.pump();
@@ -383,6 +410,7 @@ export class Transport {
       if (!this.loopSong) {
         // Everything is scheduled: stop once the last bar has been heard (the notes ring on).
         if (now >= this.songStart + lenSec) {
+          resetAutomation(engine, style, now);
           clearInterval(this.timer);
           this.timer = undefined;
           if (this.songTempo) setSynthTempo(style.tempo);
@@ -395,6 +423,7 @@ export class Transport {
       this.songStart += lenSec;
       this.songTo = 0;
       this.songCursor = 0;
+      this.automate(this.songStart);
     }
     // The chord shown follows the chord being heard (a bar with two chords shows each on its beat).
     let heard = tempoTick(map, now - this.songStart);
@@ -443,6 +472,7 @@ export class Transport {
     this.clickedTo = countIn > 0 ? -countIn * this.beatsPerBar() - 1 : -1;
     this.state = countIn > 0 ? 'counting' : 'playing';
     if (countIn > 0) this.scheduleCountIn(t0, countIn);
+    this.automate(this.passStart);
     clearInterval(this.timer);
     this.timer = setInterval(() => this.pump(), TICK_MS);
     this.pump();
@@ -457,6 +487,7 @@ export class Transport {
     clearInterval(this.timer);
     this.timer = undefined;
     if (this.ctx) this.stopSounding(this.ctx.currentTime);
+    if (this.ctx && this.engine && this.style) resetAutomation(this.engine, this.style, this.ctx.currentTime);
     this.state = 'stopped';
     this.next = null;
     // A song part's own tempo is over: the synths follow the style's again.
@@ -643,6 +674,7 @@ export class Transport {
       nxt = cur;
     }
     if (!nxt || !style.sections[nxt]) {
+      if (this.engine) resetAutomation(this.engine, style, this.passStart);
       this.state = 'stopped';
       clearInterval(this.timer);
       this.section = cur;
@@ -651,6 +683,7 @@ export class Transport {
     }
     this.section = nxt;
     if (isMain(nxt)) this.main = nxt;
+    this.automate(this.passStart);
     this.emit();
   }
 

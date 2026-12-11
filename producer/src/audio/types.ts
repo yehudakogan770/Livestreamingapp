@@ -2,6 +2,7 @@
 // audio/sampler.ts) and the rest of Lumora Producer.
 
 import type { KeyTone } from './drumParams';
+import type { AutoNodes } from './automation';
 
 export type SoundCategory =
   | 'Drum kits'
@@ -75,4 +76,6 @@ export interface SoundEngine {
   preload(ids: readonly string[]): void;
   /** Resolves once the sounds' samples are in, or could not be loaded (it never rejects). */
   ready(ids: readonly string[]): Promise<void>;
+  /** A track's automation nodes (audio/automation.ts), made on first use unless `create` is false. */
+  automation?(track: string, create?: boolean): AutoNodes | undefined;
 }

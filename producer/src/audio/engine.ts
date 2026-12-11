@@ -18,6 +18,7 @@ import { synthFxInput } from './synth/fx';
 import type { SynthFx } from './synth/patch';
 import type { NoteHandle, SoundEngine, SoundInfo, TrackMix } from './types';
 import { Voice, clamp, impulseBuffer } from './voice';
+import { createAutoNodes, pitchCents, type AutoNodes } from './automation';
 
 /** Most notes sounding at once; the oldest is faded out to make room. */
 export const MAX_VOICES = 96;
@@ -56,6 +57,8 @@ export interface LumoraEngine extends SoundEngine {
   voiceCount(at?: number): number;
   /** Notes the engine still keeps track of (sounding, scheduled, or not yet cleaned up). */
   heldCount(): number;
+  /** A track's automation nodes (audio/automation.ts), made on first use unless `create` is false. */
+  automation(track: string, create?: boolean): AutoNodes | undefined;
 }
 
 interface Strip {
@@ -63,6 +66,10 @@ interface Strip {
   fader: GainNode;
   pan: StereoPannerNode | null;
   send: GainNode;
+  /** After the fader and pan: where the track leaves for the master and the reverb. */
+  post: AudioNode;
+  /** Automation's filters, gain, pan and send (made for a track that has automation). */
+  auto?: AutoNodes;
   /** The built-in effects used on this track so far (made on first use). */
   fx: Map<SoundFx | SynthFx | string, AudioNode>;
 }
@@ -199,7 +206,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     post.connect(masterGain);
     post.connect(send);
     send.connect(reverbIn);
-    s = { input, fader, pan, send, fx: new Map() };
+    s = { input, fader, pan, send, post, fx: new Map() };
     strips.set(track, s);
     applyMix(s, m ?? DEFAULT_MIX, true);
     return s;
@@ -341,6 +348,17 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       voice.dispose();
       return SILENT;
     }
+    // The track's Pitch lane (automation): the hit plays at the pitch the lane has where it starts.
+    const cents = pitchCents(s.auto, t);
+    if (cents) {
+      for (const src of voice.sources) {
+        const det = 'buffer' in src ? (src as AudioBufferSourceNode).detune : undefined;
+        if (det) det.value += cents;
+      }
+      const rate = 2 ** (cents / 1200);
+      if (voice.oneShotEnd !== undefined) voice.oneShotEnd = t + (voice.oneShotEnd - t) / rate;
+      if (voice.naturalEnd !== undefined) voice.naturalEnd = t + (voice.naturalEnd - t) / rate;
+    }
     const ins = d.insert?.();
     const into = ins ? insertInput(s, ins) : d.fx ? fxInput(s, d.fx) : s.input;
     // A drum key's Drum Setup (pitch, filter, envelope, pan, sends, alternate group) shapes the hit.
@@ -448,6 +466,11 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     },
     heldCount() {
       return live.length;
+    },
+    automation(track: string, create = true) {
+      const s = create ? strip(track) : strips.get(track);
+      if (s && !s.auto && create) s.auto = createAutoNodes(ctx, s.input, s.fader, s.post, reverbIn);
+      return s?.auto;
     },
   };
 }

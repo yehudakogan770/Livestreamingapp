@@ -22,6 +22,8 @@ import { withPatches } from '../store/stylePatches';
 import { defaultTracks } from '../store/state';
 import { failedVoices, SoundsMissingError } from '../audio/needed';
 import { sectionName } from '../ui/sectionNames';
+import { automationTimeline, expressionEvents, scheduleAutomation, sectionSpans, songSpans, type AutoTimeline } from './automation';
+import { layoutSections } from '../formats/midi';
 
 /** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
 export const soundMatch = (id: string): SoundMatch | undefined => {
@@ -53,7 +55,14 @@ export function saveSty(style: Style) {
 }
 
 export function saveMidi(style: Style, sections: readonly SectionId[] | 'all') {
-  download(styleToMidi(style, sections, lookup, { channels: 'gm' }), fileName(style, '.mid'), 'audio/midi');
+  download(sectionsMidi(style, sections), fileName(style, '.mid'), 'audio/midi');
+}
+
+/** Sections as a MIDI file (General MIDI channels), each part's Volume lanes as Expression (CC11). */
+export function sectionsMidi(style: Style, sections: readonly SectionId[] | 'all'): Uint8Array {
+  const spans = layoutSections(style, sections).map((s) => ({ section: s.id, start: s.start, length: s.length }));
+  const timeline = automationTimeline(style, spans);
+  return styleToMidi(style, sections, lookup, { channels: 'gm', extra: (t, ch) => expressionEvents(timeline, t.id, ch, 1) });
 }
 
 /** The project file (.lumbeat): the style, with a copy of each Sound Designer sound it uses. */
@@ -110,12 +119,12 @@ export interface RenderOptions {
  */
 export async function renderWav(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
   const { notes, length } = sectionNotes(style, sections, times);
-  return renderNotes(style, notes, length, opts, 'Sound file');
+  return renderNotes(style, notes, length, opts, 'Sound file', styleClock(style), automationTimeline(style, sectionSpans(style, sections, times)));
 }
 
 /** The whole song (Song mode), every bar in its chord, as a WAV file (48 kHz, 24-bit). */
 export async function renderSongWav(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
-  return renderNotes(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound file', songClock(style, song));
+  return renderNotes(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound file', songClock(style, song), automationTimeline(style, songSpans(style, song)));
 }
 
 /**
@@ -144,12 +153,12 @@ export function songClock(style: Style, song: readonly SongPart[]): TickClock {
  */
 export async function renderStems(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
   const { notes, length } = sectionNotes(style, sections, times);
-  return renderStemsZip(style, notes, length, opts, 'Sound files');
+  return renderStemsZip(style, notes, length, opts, 'Sound files', styleClock(style), automationTimeline(style, sectionSpans(style, sections, times)));
 }
 
 /** Each part of the whole song as its own WAV file, plus the full mix, in one .zip (see renderStems). */
 export async function renderSongStems(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
-  return renderStemsZip(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound files', songClock(style, song));
+  return renderStemsZip(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound files', songClock(style, song), automationTimeline(style, songSpans(style, song)));
 }
 
 /** The file name for the parts' .zip of `style` (song: the whole song's). */
@@ -232,8 +241,10 @@ function abortError(): Error {
  */
 export function songMidi(style: Style, song: readonly SongPart[] = songOf(style)): Uint8Array {
   const markers = songMarkers(style, song).map((m) => ({ tick: m.tick, text: sectionName(m.section) }));
+  const timeline = automationTimeline(style, songSpans(style, song));
   return notesToMidi(style, songNotes(style, song), markers, songTicks(style, song), lookup, {
     channels: 'gm',
+    extra: (t, ch) => expressionEvents(timeline, t.id, ch, 1),
     tempos: songTempoMap(style, song).map((t) => ({ tick: t.tick, tempo: t.tempo })),
     chords: songChordChanges(style, song),
   });
@@ -276,8 +287,16 @@ function wavOf(buf: AudioBuffer): Uint8Array {
  * unsoloed tracks left out), plus a short tail for the reverb, as a WAV file
  * (48 kHz, 24-bit). `length` is in ticks.
  */
-async function renderNotes(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string, clock = styleClock(style)): Promise<Blob> {
-  const buf = await asJob(label, opts, (onProgress, signal) => renderBuffer(style, notes, length, { onProgress, signal }, clock));
+async function renderNotes(
+  style: Style,
+  notes: readonly TimedNote[],
+  length: number,
+  opts: RenderOptions,
+  label: string,
+  clock = styleClock(style),
+  timeline: AutoTimeline = new Map(),
+): Promise<Blob> {
+  const buf = await asJob(label, opts, (onProgress, signal) => renderBuffer(style, notes, length, { onProgress, signal }, clock, timeline));
   return new Blob([wavOf(buf) as BlobPart], { type: 'audio/wav' });
 }
 
@@ -301,7 +320,15 @@ function peakOf(buf: AudioBuffer): number {
  * drawn on its own through the same mix (its volume, pan, effects and its
  * share of the reverb, then the master chain), over the same length.
  */
-async function renderStemsZip(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string, clock = styleClock(style)): Promise<Blob> {
+async function renderStemsZip(
+  style: Style,
+  notes: readonly TimedNote[],
+  length: number,
+  opts: RenderOptions,
+  label: string,
+  clock = styleClock(style),
+  timeline: AutoTimeline = new Map(),
+): Promise<Blob> {
   const stems = stemsOf(style, notes);
   return asJob(label, opts, async (report, signal) => {
     const runs: { name: string; notes: readonly TimedNote[] }[] = [{ name: 'Full mix', notes }, ...stems];
@@ -318,6 +345,7 @@ async function renderStemsZip(style: Style, notes: readonly TimedNote[], length:
           onProgress: (p) => report(p.phase === 'loading' && i === 0 ? p : { phase: 'rendering', done: (i + (p.phase === 'loading' ? 0 : p.done)) / runs.length }),
         },
         clock,
+        timeline,
       );
       if (i > 0 && peakOf(buf) < SILENT_PEAK) continue;
       entries.push(zipEntry(`${run.name}.wav`, wavOf(buf)));
@@ -411,6 +439,7 @@ export async function renderBuffer(
   length: number,
   opts: RenderOptions = {},
   clock: TickClock = styleClock(style),
+  timeline: AutoTimeline = new Map(),
 ): Promise<AudioBuffer> {
   const { onProgress, signal } = opts;
   const rate = RENDER_RATE;
@@ -465,6 +494,7 @@ export async function renderBuffer(
           report();
         },
         clock,
+        timeline,
       );
     }),
   );
@@ -489,6 +519,7 @@ async function renderPiece(
   signal: AbortSignal | undefined,
   onDone: (d: number) => void,
   clock: TickClock,
+  timeline: AutoTimeline,
 ): Promise<AudioBuffer> {
   const rate = RENDER_RATE;
   const offset = piece.from / rate;
@@ -496,6 +527,8 @@ async function renderPiece(
   const seconds = (piece.to - piece.from) / rate;
   const ctx = new OfflineAudioContext(2, piece.to - piece.from, rate);
   const engine = createEngine(ctx, undefined, { origin: offset });
+  // Automation from the piece's first frame on (what came before it sets where each lane starts).
+  if (timeline.size) scheduleAutomation(engine, style, timeline, (tick) => lead + clock(tick), 0);
   if (typeof ctx.suspend !== 'function') {
     playNotes(engine, style, notes, lead, true, clock);
     return ctx.startRendering();

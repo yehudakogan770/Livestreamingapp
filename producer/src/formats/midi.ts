@@ -255,6 +255,7 @@ export const CC = {
   bankMsb: 0,
   volume: 7,
   pan: 10,
+  expression: 11,
   bankLsb: 32,
   reverb: 91,
 } as const;
@@ -625,6 +626,8 @@ export interface StyleToMidiOptions {
   tempos?: readonly { tick: number; tempo: number }[];
   /** Chord changes (model ticks), written as XF chord events in the conductor track. */
   chords?: readonly { tick: number; chord: Chord }[];
+  /** More events for a part (file ticks): Lumora's automation written as controllers. */
+  extra?: (track: Track, channel: number) => MidiEvent[];
 }
 
 /** Each track's MIDI channel (0-based) for `styleToMidi`. */
@@ -745,7 +748,7 @@ function writeStyleMidi(
 
   const partTracks = style.tracks.map((t) => {
     const ch = channels.get(t.id) ?? 0;
-    return { track: t, events: [...trackSetupEvents(t, ch, lookup), ...noteEvents(t, ch)] };
+    return { track: t, events: [...trackSetupEvents(t, ch, lookup), ...(options.extra?.(t, ch) ?? []), ...noteEvents(t, ch)] };
   });
 
   if (format === 0) {

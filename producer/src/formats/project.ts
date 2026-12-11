@@ -12,6 +12,7 @@ import {
   FINGERINGS,
   KEYBOARDS,
   OTS_COUNT,
+  AUTO_PARAMS,
   PARTS,
   PART_NAMES,
   REGISTRATION_COUNT,
@@ -25,6 +26,7 @@ import { repairSong } from '../app/song';
 import { migrateVoice, soundDef } from '../audio/bank';
 import { repairDrumSetup } from '../audio/drumParams';
 import type {
+  AutoPoint,
   Chord,
   ChordType,
   Fingering,
@@ -43,6 +45,7 @@ import type {
   SectionId,
   Style,
   Track,
+  TrackAutomation,
 } from '../model';
 
 export const PROJECT_APP = 'lumora-producer';
@@ -248,6 +251,38 @@ function repairNotes(x: unknown, sectionLength: number): Note[] {
   return out.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
 }
 
+/** Most points kept in one lane. */
+const MAX_POINTS = 4096;
+
+/** A section's automation lanes (optional: none, or nothing usable, gives undefined). */
+function repairAutomation(x: unknown, noteKey: Map<string, string>, tracks: readonly Track[], length: number): Record<string, TrackAutomation> | undefined {
+  if (!isObject(x)) return undefined;
+  const out: Record<string, TrackAutomation> = {};
+  for (const t of tracks) {
+    const key = noteKey.get(t.id);
+    const lanes = key !== undefined && Object.prototype.hasOwnProperty.call(x, key) ? x[key] : undefined;
+    if (!isObject(lanes)) continue;
+    const own: TrackAutomation = {};
+    for (const param of AUTO_PARAMS) {
+      const list = lanes[param];
+      if (!Array.isArray(list)) continue;
+      const points: AutoPoint[] = [];
+      for (const p of list.slice(0, MAX_POINTS)) {
+        if (!isObject(p)) continue;
+        const tick = num(p.tick, NaN, 0, length, true);
+        const value = num(p.value, NaN, 0, 1);
+        if (!Number.isFinite(tick) || !Number.isFinite(value)) continue;
+        const curve = num(p.curve, 0, -1, 1);
+        points.push(curve ? { tick, value, curve } : { tick, value });
+      }
+      points.sort((a, b) => a.tick - b.tick);
+      if (points.length) own[param] = points;
+    }
+    if (Object.keys(own).length) out[t.id] = own;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /**
  * A clean, valid style from anything (a parsed file, a stored record). Null
  * only when `x` isn't an object at all.
@@ -288,7 +323,8 @@ export function repairStyle(x: unknown): Style | null {
         const own = key !== undefined && Object.prototype.hasOwnProperty.call(notesIn, key) ? notesIn[key] : undefined;
         notes[t.id] = repairNotes(own, length);
       }
-      sections[id] = { bars, notes };
+      const automation = repairAutomation(s.automation, noteKey, tracks, length);
+      sections[id] = automation ? { bars, notes, automation } : { bars, notes };
     }
   }
 
