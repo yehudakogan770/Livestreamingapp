@@ -140,3 +140,22 @@
 .dchip--toggle[aria-pressed='true'][data-heard='true'] {
   border-color: var(--accent-2);
 }
+
+/* Make sections for me, Humanize */
+.describe__row--wide {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+.describe__row--wide .describe__label {
+  padding-top: 0;
+}
+.describe__warn {
+  color: var(--warn) !important;
+}
+.dialog .bar__group input[type='range'] {
+  flex: 1;
+}
+.dialog .bar__group .describe__label {
+  width: 64px;
+  padding-top: 0;
+}
