@@ -22,6 +22,8 @@ import {
   sectionTicks,
 } from '../model';
 import { repairSong } from '../app/song';
+import { repairAudioTracks } from '../app/audioTracks';
+import { readProjectAudio, type ProjectAudio } from '../store/audioStore';
 import { migrateVoice, soundDef } from '../audio/bank';
 import { repairDrumSetup } from '../audio/drumParams';
 import type {
@@ -54,15 +56,21 @@ export const PROJECT_MIME = 'application/json';
  * The project file's bytes. `synths`: copies of the Sound Designer sounds
  * ("My sounds") the style uses, so it plays the same on another device
  * (store/stylePatches.ts); imported recordings stay on the device.
+ * `audio`: the song's audio tracks' recordings and sound files
+ * (store/audioStore.ts), so the song plays whole on another device.
  */
-export function writeProject(style: Style, synths: readonly unknown[] = []): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify({ app: PROJECT_APP, v: PROJECT_VERSION, style, ...(synths.length ? { synths } : {}) }));
+export function writeProject(style: Style, synths: readonly unknown[] = [], audio: readonly ProjectAudio[] = []): Uint8Array {
+  return new TextEncoder().encode(
+    JSON.stringify({ app: PROJECT_APP, v: PROJECT_VERSION, style, ...(synths.length ? { synths } : {}), ...(audio.length ? { audio } : {}) }),
+  );
 }
 
 /** A project file read: the style, and the made sounds it carries (unchecked: userPatches.ts repairs each when kept). */
 export interface ProjectFile {
   style: Style;
   synths: unknown[];
+  /** The audio tracks' audio it carries (checked for shape; the bytes are base64). */
+  audio: ProjectAudio[];
 }
 
 /**
@@ -95,12 +103,12 @@ export function readProjectFile(input: Uint8Array | string): ProjectFile | null 
   if ('style' in parsed && isObject(parsed.style)) {
     const style = repairStyle(parsed.style);
     const synths = synthsOf(parsed);
-    return style && { style, synths: synths.length ? synths : synthsOf(parsed.style) };
+    return style && { style, synths: synths.length ? synths : synthsOf(parsed.style), audio: readProjectAudio(parsed.audio) };
   }
   // A bare style: only when it has something of a style in it.
   if ('tracks' in parsed || 'sections' in parsed) {
     const style = repairStyle(parsed);
-    return style && { style, synths: synthsOf(parsed) };
+    return style && { style, synths: synthsOf(parsed), audio: [] };
   }
   return null;
 }
@@ -299,6 +307,8 @@ export function repairStyle(x: unknown): Style | null {
   const song = repairSong(x.song);
   // Play live's panel is optional too.
   const live = repairLive(x.live);
+  // Song mode's audio tracks are optional too (the audio itself travels beside the style: see writeProject).
+  const audioTracks = repairAudioTracks(x.audioTracks);
   return {
     v: 1,
     id: safeId(x.id, new Set(), 's'),
@@ -315,6 +325,7 @@ export function repairStyle(x: unknown): Style | null {
     updated: num(x.updated, created, 0, 8.64e15, true),
     ...(song ? { song } : {}),
     ...(live ? { live } : {}),
+    ...(audioTracks?.length ? { audioTracks } : {}),
   };
 }
 
