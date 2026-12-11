@@ -64,6 +64,8 @@ export class FxChain {
   private align: DelayNode | null = null;
   private duckUnit: { gain: GainNode; shaper: WaveShaperNode; amount: GainNode } | null = null;
   private wiring = '';
+  /** The pieces in the path now (their outputs are let go of when it is rewired). */
+  private segs: Segment[] = [];
   /** The duck in use (null: off). */
   duck: DuckFx | null = null;
   /** Seconds this chain delays the sound by (a compressor's look-ahead, or the delay matching one). */
@@ -143,7 +145,9 @@ export class FxChain {
     const wiring = segs.map((s) => s.id).join(' ');
     if (wiring === this.wiring) return;
     this.wiring = wiring;
-    // Rewire: the input, then each piece's output, to what follows it.
+    // Rewire: the pieces taken out let go of what they fed; the input, then each piece's output, to what follows it.
+    for (const s of this.segs) s.output.disconnect();
+    this.segs = segs;
     let last: AudioNode = this.input;
     last.disconnect();
     for (const s of segs) {

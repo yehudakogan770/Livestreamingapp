@@ -66,7 +66,7 @@ describe('engine: mixer effects', () => {
     const input = made[0] as FakeGain;
     const fader = made[1] as FakeGain;
     const kinds = path(input, fader).map((n) => (n instanceof FakeBiquad ? n.type : n.constructor.name));
-    expect(kinds).toEqual(['FakeGain', 'highpass', 'highpass', 'lowshelf', 'peaking', 'highshelf', 'lowpass', 'lowpass', 'FakeGain', 'FakeGain', 'FakeCompressor', 'FakeGain', 'FakeGain']);
+    expect(kinds).toEqual(['FakeGain', 'highpass', 'highpass', 'lowshelf', 'peaking', 'highshelf', 'lowpass', 'lowpass', 'FakeGain', 'FakeShaper', 'FakeGain', 'FakeGain', 'FakeCompressor', 'FakeGain', 'FakeGain']);
     const comp = made.find((n): n is FakeCompressor => n instanceof FakeCompressor)!;
     expect(comp.threshold.value).toBe(-20);
     expect(comp.attack.value).toBeCloseTo(DEFAULT_COMP.attack / 1000);
@@ -179,7 +179,9 @@ describe('engine: mixer effects', () => {
     for (const d of delays) expect(d.delayTime.value).toBeCloseTo(0.375, 9);
     e.bus!({ delay: { time: '1/4', feedback: 0.5, lowCut: 300, highCut: 5000, pingPong: false } });
     for (const d of delays) expect(d.delayTime.value).toBeCloseTo(0.5, 9);
-    const sends = ctx.created.filter((n): n is FakeGain => n instanceof FakeGain && n.gain.value > 0 && n.outputs.length === 1 && [0.3, 0.5].includes(n.gain.value));
+    // Each track's send feeds the one delay's input.
+    const input = ctx.created.filter((n): n is FakeGain => n instanceof FakeGain && n.gain.value === 0.3)[0]!.outputs[0]!;
+    const sends = ctx.created.filter((n): n is FakeGain => n instanceof FakeGain && n.outputs.includes(input));
     expect(sends.map((s) => s.gain.value).sort()).toEqual([0.3, 0.5]);
   });
 
