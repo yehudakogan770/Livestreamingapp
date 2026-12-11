@@ -59,7 +59,8 @@ Lumora is a free family of production apps, all in this one repo
   questions unless it's a big decision — otherwise decide and keep building.
   Give simple, numbered step-by-step instructions for anything the owner must
   do. The owner has no phone (no authenticator-app 2FA). Mac build skipped for now.
-- **Usage limit rule:** when any usage limit reaches 85%, pause right away:
+- **Usage limit rule:** when the 5-hour limit reaches 85% or the weekly limit
+  reaches 70%, pause right away:
   stop agents and building, save work in progress (WIP branches
   `claude/wip-*`), and only answer the owner and note requests for later.
 - Text on screens always fades on and off; timers going into Next don't start
