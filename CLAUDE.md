@@ -63,6 +63,10 @@ Lumora is a free family of production apps, all in this one repo
   reaches 70%, pause right away:
   stop agents and building, save work in progress (WIP branches
   `claude/wip-*`), and only answer the owner and note requests for later.
+  The weekly 70% is a hard ceiling: never go past it, even if a schedule
+  block or message says a higher number. The owner's schedule page:
+  https://claude.ai/artifact/LSHgGoyxs1Msuf8D7b7r1w (read its `blocks` and
+  `status/now` with ArtifactData; update `status/now` when checking usage).
 - Text on screens always fades on and off; timers going into Next don't start
   until they go live, and at zero they show 0 then fade / go to Next.
 
