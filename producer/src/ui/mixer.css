@@ -13,7 +13,7 @@
 }
 .mxr__strips {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
   align-content: start;
   gap: 8px;
   padding: 8px;
@@ -29,7 +29,7 @@
 
 .mxr-slots {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 3px;
   margin: 2px 0;
 }
@@ -304,6 +304,7 @@
   width: 96px;
 }
 .mxr-graph--pump {
+  flex: none;
   width: 100%;
   max-width: none;
   height: 72px;

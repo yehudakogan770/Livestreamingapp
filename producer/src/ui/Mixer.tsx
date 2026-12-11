@@ -181,7 +181,7 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
       <div className="mxr-slots" role="group" aria-label={`${track.name} effects`}>
         <Slot label="EQ" title="EQ" on={!!fx.eq?.on} used={eqActive(fx.eq)} onToggle={() => toggle('eq', FLAT_EQ)} onOpen={() => onOpen('eq')} />
         <Slot label="Drive" title="Drive" on={!!fx.drive?.on} used={!!fx.drive?.on} onToggle={() => toggle('drive', driveOf(undefined))} onOpen={() => onOpen('drive')} />
-        <Slot label="Comp" title="Compressor" on={!!fx.comp?.on} used={!!fx.comp?.on} onToggle={() => toggle('comp', compOf(undefined))} onOpen={() => onOpen('comp')} />
+        <Slot label="Compressor" title="Compressor" on={!!fx.comp?.on} used={!!fx.comp?.on} onToggle={() => toggle('comp', compOf(undefined))} onOpen={() => onOpen('comp')} />
         <Slot label="Pump" title="Sidechain pump" on={!!fx.duck?.on} used={!!fx.duck?.on} onToggle={() => toggle('duck', DEFAULT_DUCK)} onOpen={() => onOpen('duck')} />
       </div>
       <Row
@@ -246,7 +246,7 @@ function MasterStrip({ style, selected, onOpen }: { style: Style; selected: bool
         <Slot label="Glue" title="Glue compressor" on={!!master.glue?.on} used={!!master.glue?.on} onToggle={() => toggle('glue')} onOpen={() => onOpen('glue')} />
       </div>
       <button className="btn btn--small mxr-strip__delay" title="The delay every part can send to" onClick={() => onOpen('delay')}>
-        Delay: {DELAY_TIME_NAMES[bus.time]}, {fmtPct(bus.feedback)} feedback
+        Delay {DELAY_TIME_NAMES[bus.time]} · {fmtPct(bus.feedback)}
       </button>
     </div>
   );
