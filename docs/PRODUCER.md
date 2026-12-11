@@ -82,6 +82,22 @@ updates (the owner's rule for all apps).
 **Stage 6 — AI beat helper** for the owner only (tell it the beat you want;
 needs an API key kept on a server, never in the app).
 
+**Automation and build-ups (Dec 11).** An automation lane under the note
+and drum editor (button next to the velocity lane): volume (on top of the
+fader, written to MIDI files as Expression, CC11), pan, low-pass, high-pass,
+resonance, an extra reverb send, a drum part's pitch, and a Sound Designer
+sound's macros. Pencil, line and curve tools, points on the grid; lanes are
+per section like notes, and Song mode plays each part's. The same events go
+on the audio clock when playing and when making WAV files and parts
+(`audio/automation.ts`, `app/automation.ts`; the engine only adds the
+filters, gain, pan and send in front of a track's fader when it has
+automation). A `.sty` file leaves automation out. "Build-up…" in the section
+bar writes an EDM build-up (`app/buildup.ts`): high-pass sweep and reverb
+wash on chosen parts, a snare roll from quarters to 32nds with rising
+velocity, pitch and volume, a riser (the kit's, or any sound by
+`riserSoundId`), silence on the last beat and an impact with a crash on the
+1 of the drop section.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1

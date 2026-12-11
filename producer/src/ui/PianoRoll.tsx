@@ -19,6 +19,8 @@
 // The velocity lane: a bar for each note; drag to set how hard it plays.
 // Sweep across to draw over several; with notes chosen, only they change,
 // and dragging one of several scales them all (their accents stay).
+//
+// The automation lane (AutomationLane.tsx) sits under it, over the same bars.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Note, Track } from '../model';
@@ -48,6 +50,7 @@ import {
   transposeNotes,
 } from '../app/selection';
 import { QUANTIZE_SIZES } from '../app/creator';
+import { AutomationLane } from './AutomationLane';
 
 const KEYS_W = 64;
 const DRUM_KEYS_W = 96;
@@ -120,6 +123,11 @@ export function PianoRoll({ track }: { track: Track }) {
   const setVelOpen = (on: boolean) => {
     setVelOpenState(on);
     writeFlag('producer.velocityLane', on);
+  };
+  const [autoOpen, setAutoOpenState] = useState(() => readFlag('producer.automationLane', false));
+  const setAutoOpen = (on: boolean) => {
+    setAutoOpenState(on);
+    writeFlag('producer.automationLane', on);
   };
   const [hasClip, setHasClip] = useState(!!clipboard);
   const [pop, setPop] = useState<'quantize' | 'humanize' | 'more' | null>(null);
@@ -801,6 +809,15 @@ export function PianoRoll({ track }: { track: Track }) {
             >
               <E.Velocity />
             </button>
+            <button
+              className="btn rbar__btn"
+              aria-pressed={autoOpen}
+              aria-label="Automation lane"
+              title={autoOpen ? 'Hide the automation lane' : 'Show the automation lane (volume, pan, filters, reverb, macros)'}
+              onClick={() => setAutoOpen(!autoOpen)}
+            >
+              <E.Automation />
+            </button>
           </>
         )}
         {pop === 'more' && (
@@ -863,6 +880,15 @@ export function PianoRoll({ track }: { track: Track }) {
             >
               {velOpen ? 'Hide velocity' : 'Show velocity'}
             </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setPop(null);
+                setAutoOpen(!autoOpen);
+              }}
+            >
+              {autoOpen ? 'Hide automation' : 'Show automation'}
+            </button>
           </div>
         )}
         {(pop === 'quantize' || pop === 'humanize') && (
@@ -903,6 +929,7 @@ export function PianoRoll({ track }: { track: Track }) {
           onContextMenu={(e) => e.preventDefault()}
         />
       </div>
+      {autoOpen && <AutomationLane track={track} keysW={keysW} from={from} span={span} />}
     </div>
   );
 }
