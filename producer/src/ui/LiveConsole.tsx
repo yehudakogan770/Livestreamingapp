@@ -20,6 +20,9 @@ import { FINGERING_HINTS } from '../theory/fingering';
 import { SoundPicker, soundName } from './SoundPicker';
 import { Dialog } from './Dialog';
 import { tap } from './tempo';
+import { ArpSwitch } from './Helpers';
+import { DEFAULT_ARP } from '../theory/arp';
+import { arpSettingsChanged } from '../play/input';
 
 type Tab = 'play' | 'voices' | 'memory' | 'setup';
 const TABS: [Tab, string][] = [
@@ -470,6 +473,17 @@ function SetupTab({ style, onOffline }: { style: Style; onOffline: () => void })
           ))}
         </select>
       </label>
+      <div className="lc__checkrow">
+        <span className="lc__check">Right hand</span>
+        <ArpSwitch
+          arp={panel.arp ?? DEFAULT_ARP}
+          onChange={(p) => {
+            setLivePanel({ arp: { ...(panel.arp ?? DEFAULT_ARP), ...p } }, `live-arp-${Object.keys(p).join()}`);
+            queueMicrotask(arpSettingsChanged);
+          }}
+          label="Arpeggio"
+        />
+      </div>
       <p className="hint lc__hint">
         {panel.fullKeyboard && panel.fingering !== 'ai-full-keyboard'
           ? 'Every key plays the right-hand voices; the chord comes from the chord buttons.'

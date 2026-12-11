@@ -122,7 +122,9 @@ export function ArpPanel({ track, count, onApply, onClose }: { track: Track; cou
   return (
     <div className="rbar__panel" role="dialog" aria-label="Arpeggiate">
       <ArpFields arp={arp} onChange={(p) => setTrackArp(track, p)} />
-      <p className="hint help__note">The chosen notes are played as the arpeggio and replaced by its notes. The part plays these settings live when Arp is on.</p>
+      <p className="hint help__note">
+        The chosen notes are played as the arpeggio and replaced by its notes. The part plays these settings live when Arp is on.
+      </p>
       <div className="rbar__actions">
         <span className="hint">
           {count} {count === 1 ? 'note' : 'notes'}
@@ -146,7 +148,13 @@ export function ArpSwitch({ arp, onChange, label = 'Arp' }: { arp: ArpSettings; 
       <button className="btn btn--small" aria-pressed={arp.on} title="Arpeggiator: held keys play one after another" onClick={() => onChange({ on: !arp.on })}>
         {label}
       </button>
-      <button className="btn btn--small help__more" aria-expanded={open} aria-label="Arpeggiator settings" title="Arpeggiator settings" onClick={() => setOpen(!open)}>
+      <button
+        className="btn btn--small help__more"
+        aria-expanded={open}
+        aria-label="Arpeggiator settings"
+        title="Arpeggiator settings"
+        onClick={() => setOpen(!open)}
+      >
         {ARP_MODE_NAMES[arp.mode]} · {arp.rate}
       </button>
       {open && (

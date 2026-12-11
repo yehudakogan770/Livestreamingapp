@@ -18,6 +18,9 @@ import { KeyBed, KeySizeChoice, OctaveShift, TurnSideways, keysFrom, useKeyWidth
 import { DrumKit } from './DrumKit';
 import { KeySoundPicker, keySoundLabel } from './KeySoundPicker';
 import { soundName } from './SoundPicker';
+import { ArpSwitch, ScaleKeyBed, setScaleLock, setTrackArp } from './Helpers';
+import { arpOf } from '../theory/arp';
+import { scaleNotes, scaleTitle } from '../theory/scales';
 
 let keysVersion = 0;
 const keysSub = (l: () => void) =>
@@ -57,7 +60,10 @@ export function KeysPanel({ track, live = false }: { track: Track; live?: boolea
 }
 
 function KeysPanelKeys({ track, live }: { track: Track; live: boolean }) {
-  const { ui } = useApp();
+  const { ui, style } = useApp();
+  // Scale lock's fold: only the scale's notes, as many keys as white keys would fit.
+  const lock = style?.scale ?? null;
+  const fold = !!lock?.fold;
   const held = useKeysDown();
   const phone = usePhone();
   const sideways = usePhoneSideways();
@@ -70,7 +76,8 @@ function KeysPanelKeys({ track, live }: { track: Track; live: boolean }) {
   // octave and a half on a phone held sideways.
   const whites = whitesThatFit(w, keyWidth, 5, 22);
   const keys = keysFrom(low, whites);
-  const top = keys[keys.length - 1] ?? low;
+  const folded = fold && lock ? scaleNotes(lock.root, lock.scale, low, 127).slice(0, whites) : null;
+  const top = (folded ?? keys)[(folded ?? keys).length - 1] ?? low;
   const leftHand = ui.arranger && ui.rec === 'off';
   return (
     <>
@@ -94,19 +101,34 @@ function KeysPanelKeys({ track, live }: { track: Track; live: boolean }) {
           </span>
         )}
         <span className="bar__grow" />
+        {!live && !track.part.startsWith('rhythm') && <ArpSwitch arp={arpOf(track)} onChange={(p) => setTrackArp(track, p)} />}
+        {lock && (
+          <button
+            className="btn btn--small"
+            aria-pressed={fold}
+            title={`Show only the notes of ${scaleTitle(lock.root, lock.scale)}`}
+            onClick={() => setScaleLock({ ...lock, fold: !fold })}
+          >
+            {phone ? 'Scale' : `${scaleTitle(lock.root, lock.scale)} keys`}
+          </button>
+        )}
         <KeySizeChoice compact={phone} />
         {!phone && !sideways && <MidiButton />}
       </div>
-      <KeyBed
-        boxRef={box}
-        className="keys"
-        keys={keys}
-        name={sciName}
-        isDown={(p) => held.has(p)}
-        isLeft={(p) => leftHand && p < ui.split}
-        onDown={noteDown}
-        onUp={noteUp}
-      />
+      {folded && lock ? (
+        <ScaleKeyBed boxRef={box} notes={folded} root={lock.root} name={sciName} isDown={(p) => held.has(p)} onDown={noteDown} onUp={noteUp} />
+      ) : (
+        <KeyBed
+          boxRef={box}
+          className="keys"
+          keys={keys}
+          name={sciName}
+          isDown={(p) => held.has(p)}
+          isLeft={(p) => leftHand && p < ui.split}
+          onDown={noteDown}
+          onUp={noteUp}
+        />
+      )}
     </>
   );
 }

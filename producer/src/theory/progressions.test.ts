@@ -80,7 +80,12 @@ describe('chord progressions', () => {
     expect(bass.map((n) => n.pitch)).toEqual([45, 41, 36, 43, 45, 41, 36, 43]);
     expect(bass.map((n) => n.start)).toEqual([0, 1920, 3840, 5760, 7680, 9600, 11520, 13440]);
     expect(bass.every((n) => n.length === 1920)).toBe(true);
-    expect(chords.filter((n) => n.start === 0).map((n) => n.pitch % 12).sort()).toEqual([0, 4, 9]);
+    expect(
+      chords
+        .filter((n) => n.start === 0)
+        .map((n) => n.pitch % 12)
+        .sort(),
+    ).toEqual([0, 4, 9]);
     expect(chords.every((n) => n.start + n.length <= 8 * 1920)).toBe(true);
     expect(bassPitch({ root: 9, type: 'min', bass: 4 })).toBe(40);
   });

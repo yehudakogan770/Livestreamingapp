@@ -18,6 +18,7 @@ import { useCompactParts, usePhone } from './layout';
 import { SECTION_GROUPS, sectionKey, sectionName, sectionShort } from './sectionNames';
 import { RecordOptions } from './RecordOptions';
 import { StepEdit, onStepEditRequest, takeStepEditRequest } from './StepEdit';
+import { SectionProgression } from './Helpers';
 
 const DEFAULT_BARS: Partial<Record<SectionId, number>> = { fillA: 1, fillB: 1, fillC: 1, fillD: 1, break: 1 };
 
@@ -79,6 +80,7 @@ function Sections({ style, current }: { style: Style; current: SectionId }) {
 function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts: ReactNode }) {
   const sec = style.sections[id];
   const [gen, setGen] = useState(false);
+  const [chords, setChords] = useState(false);
   if (!sec) {
     const others = SECTIONS.filter((s) => style.sections[s]);
     return (
@@ -117,6 +119,9 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
         <button className="btn btn--small" onClick={() => setGen(true)}>
           {parts ? 'Make parts…' : 'Make parts for me…'}
         </button>
+        <button className="btn btn--small" title="Write a chord progression into this section's chord and bass parts" onClick={() => setChords(true)}>
+          {parts ? 'Chords…' : 'Chord progression…'}
+        </button>
         <span className="bar__grow" />
         <button
           className={parts ? 'btn btn--ghost btn--icon' : 'btn btn--small btn--ghost'}
@@ -134,6 +139,7 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
       </span>
       {parts}
       {gen && <Generate section={id} onClose={() => setGen(false)} />}
+      {chords && <SectionProgression style={style} section={id} onClose={() => setChords(false)} />}
     </div>
   );
 }

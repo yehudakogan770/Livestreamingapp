@@ -48,6 +48,10 @@ import {
   transposeNotes,
 } from '../app/selection';
 import { QUANTIZE_SIZES } from '../app/creator';
+import { arpOf, arpeggiate } from '../theory/arp';
+import { grooveFor } from '../theory/groove';
+import { inScale, snapToScale } from '../theory/scales';
+import { ArpIcon, ArpPanel, GrooveIcon, GroovePanel, ScaleIcon, ScalePanel } from './Helpers';
 
 const KEYS_W = 64;
 const DRUM_KEYS_W = 96;
@@ -122,7 +126,17 @@ export function PianoRoll({ track }: { track: Track }) {
     writeFlag('producer.velocityLane', on);
   };
   const [hasClip, setHasClip] = useState(!!clipboard);
-  const [pop, setPop] = useState<'quantize' | 'humanize' | 'more' | null>(null);
+  const [pop, setPop] = useState<'quantize' | 'humanize' | 'more' | 'arp' | 'scale' | 'groove' | null>(null);
+  // Scale lock (not on drums): its rows shaded, and notes drawn or moved snapped to it.
+  const lock = drums ? null : (style!.scale ?? null);
+  const snapping = !!lock?.snap;
+  const toScale = (p: number, prefer: 'down' | 'up' = 'down') => (lock && snapping ? snapToScale(p, lock.root, lock.scale, prefer) : p);
+  /** The next scale note above (or below) `p`. */
+  const scaleStep = (p: number, dir: 1 | -1) => {
+    if (!lock) return p + dir;
+    for (let q = p + dir; q >= 0 && q <= 127; q += dir) if (inScale(q, lock.root, lock.scale)) return q;
+    return p;
+  };
   // The chosen notes that still exist (an undo can take some away).
   const chosen = useMemo(() => new Set(notes.filter((n) => sel.has(n.id)).map((n) => n.id)), [notes, sel]);
   const count = chosen.size;
@@ -210,7 +224,28 @@ export function PianoRoll({ track }: { track: Track }) {
     transpose(by: number) {
       if (!count) return;
       if (drums) write((ns) => moveRows(ns, chosen, -Math.sign(by), rows));
+      // Scale lock with snap: a step goes to the next note of the scale.
+      else if (snapping && Math.abs(by) === 1) write((ns) => ns.map((n) => (chosen.has(n.id) ? { ...n, pitch: scaleStep(n.pitch, by > 0 ? 1 : -1) } : n)));
       else write((ns) => transposeNotes(ns, chosen, by));
+    },
+    arpeggiate() {
+      if (!count) return;
+      const arp = arpOf(track);
+      let ids = new Set<string>();
+      write((ns) => {
+        const made = arpeggiate(
+          ns.filter((n) => chosen.has(n.id)),
+          arp,
+          { end: len, seed: Date.now() % 100000 },
+        );
+        ids = new Set(made.map((n) => n.id));
+        return [...ns.filter((n) => !chosen.has(n.id)), ...made];
+      });
+      setSel(ids);
+    },
+    fitScale() {
+      if (!count || !lock) return;
+      write((ns) => ns.map((n) => (chosen.has(n.id) ? { ...n, pitch: snapToScale(n.pitch, lock.root, lock.scale) } : n)));
     },
     nudge(by: number) {
       if (count) write((ns) => moveNotes(ns, chosen, by, 0, len));
@@ -281,6 +316,8 @@ export function PianoRoll({ track }: { track: Track }) {
       const p = rows[r]!;
       const ry = y(r);
       g.fillStyle = !drums && isBlack(p) ? '#1a1a1d' : r % 2 && drums ? '#212126' : '#232328';
+      // Scale lock: the scale's rows lighter, the others darker, the key's root a shade warmer.
+      if (lock) g.fillStyle = inScale(p, lock.root, lock.scale) ? ((p - lock.root) % 12 === 0 ? '#2e2a31' : '#27272d') : '#18181b';
       g.fillRect(keysW, ry, gridW, rowH);
       g.fillStyle = '#2b2b31';
       g.fillRect(keysW, ry + rowH - 1, gridW, 1);
@@ -509,8 +546,9 @@ export function PianoRoll({ track }: { track: Track }) {
       setSel(new Set());
       return;
     }
-    const pitch = rows[rowAt(py)];
-    if (pitch === undefined) return;
+    const row = rows[rowAt(py)];
+    if (row === undefined) return;
+    const pitch = drums ? row : toScale(row);
     const start = snapDown(Math.max(0, Math.min(len - 1, tAt(px))));
     // Never two drum hits on the same spot.
     if (drums && notes.some((n) => n.pitch === pitch && n.start === start)) return;
@@ -575,7 +613,9 @@ export function PianoRoll({ track }: { track: Track }) {
     write((ns) => {
       const base = ns.map((n) => orig.get(n.id) ?? n);
       const moved = moveNotes(base, d.ids, dt, drums ? 0 : -dr, len);
-      return drums ? moveRows(moved, d.ids, dr, rows) : moved;
+      if (drums) return moveRows(moved, d.ids, dr, rows);
+      // Scale lock with snap: moved notes land on the scale (up or down the way they went).
+      return snapping && dr !== 0 ? moved.map((n) => (d.ids.has(n.id) ? { ...n, pitch: toScale(n.pitch, dr < 0 ? 'up' : 'down') } : n)) : moved;
     }, d.key);
   };
 
@@ -788,6 +828,28 @@ export function PianoRoll({ track }: { track: Track }) {
                 <span className="rbar__sep" />
                 {tool('Quantize', <E.Quantize />, () => setPop(pop === 'quantize' ? null : 'quantize'), count > 0, 'Q applies the last settings')}
                 {tool('Humanize', <E.Humanize />, () => setPop(pop === 'humanize' ? null : 'humanize'), count > 0)}
+                <span className="rbar__sep" />
+                {!drums && tool('Arpeggiate', <ArpIcon />, () => setPop(pop === 'arp' ? null : 'arp'), count > 0)}
+                {!drums && (
+                  <button
+                    className="btn rbar__btn"
+                    aria-pressed={!!lock}
+                    aria-label="Scale lock"
+                    title={lock ? 'Scale lock is on: key and scale' : 'Scale lock: a key and scale for the editor and the piano'}
+                    onClick={() => setPop(pop === 'scale' ? null : 'scale')}
+                  >
+                    <ScaleIcon />
+                  </button>
+                )}
+                <button
+                  className="btn rbar__btn"
+                  aria-pressed={grooveFor(style!, track) !== null}
+                  aria-label="Groove"
+                  title="Groove and swing"
+                  onClick={() => setPop(pop === 'groove' ? null : 'groove')}
+                >
+                  <GrooveIcon />
+                </button>
                 {count > 0 && <span className="rbar__count">{count} chosen</span>}
               </>
             )}
@@ -845,6 +907,19 @@ export function PianoRoll({ track }: { track: Track }) {
             <button role="menuitem" disabled={!count} onClick={() => setPop('humanize')}>
               Humanize…
             </button>
+            {!drums && (
+              <button role="menuitem" disabled={!count} onClick={() => setPop('arp')}>
+                Arpeggiate…
+              </button>
+            )}
+            {!drums && (
+              <button role="menuitem" onClick={() => setPop('scale')}>
+                Scale lock…
+              </button>
+            )}
+            <button role="menuitem" onClick={() => setPop('groove')}>
+              Groove…
+            </button>
             <button
               role="menuitem"
               onClick={() => {
@@ -865,6 +940,19 @@ export function PianoRoll({ track }: { track: Track }) {
             </button>
           </div>
         )}
+        {pop === 'arp' && !drums && (
+          <ArpPanel
+            track={track}
+            count={count}
+            onClose={() => setPop(null)}
+            onApply={() => {
+              act.arpeggiate();
+              setPop(null);
+            }}
+          />
+        )}
+        {pop === 'scale' && !drums && <ScalePanel style={style!} count={count} onFit={act.fitScale} onClose={() => setPop(null)} />}
+        {pop === 'groove' && <GroovePanel style={style!} track={track} onClose={() => setPop(null)} />}
         {(pop === 'quantize' || pop === 'humanize') && (
           <ToolPanel
             kind={pop}

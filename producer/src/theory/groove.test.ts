@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { Note, Style } from '../model';
 import { blankStyle } from '../app/files';
-import { GROOVE_PRESETS, STRAIGHT_GROOVE, applyGroove, grooveFor, grooveNote, grooveTick, grooveTimed, grooveVelocity, isStraight, presetOf, repairGroove, type Groove } from './groove';
+import {
+  GROOVE_PRESETS,
+  STRAIGHT_GROOVE,
+  applyGroove,
+  grooveFor,
+  grooveNote,
+  grooveTick,
+  grooveTimed,
+  grooveVelocity,
+  isStraight,
+  presetOf,
+  repairGroove,
+  type Groove,
+} from './groove';
 
 const BAR = 1920;
 const g = (swing: number, grid: 8 | 16 = 16, feel: Groove['feel'] = 'none'): Groove => ({ swing, grid, feel });
