@@ -22,6 +22,10 @@ import { withPatches } from '../store/stylePatches';
 import { defaultTracks } from '../store/state';
 import { failedVoices, SoundsMissingError } from '../audio/needed';
 import { sectionName } from '../ui/sectionNames';
+import { audioIds, partsWithAudioSolo } from './audioTracks';
+import { addBuffers, audioStemName, loadSongAudio, renderAudioTracks, type SongAudio } from './audioMix';
+import { encodeMp3, type Mp3Bitrate } from './mp3';
+import { adoptAudio, packAudio } from '../store/audioStore';
 
 /** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
 export const soundMatch = (id: string): SoundMatch | undefined => {
@@ -56,13 +60,17 @@ export function saveMidi(style: Style, sections: readonly SectionId[] | 'all') {
   download(styleToMidi(style, sections, lookup, { channels: 'gm' }), fileName(style, '.mid'), 'audio/midi');
 }
 
-/** The project file (.lumbeat): the style, with a copy of each Sound Designer sound it uses. */
-export function projectBytes(style: Style): Uint8Array {
-  return writeProject(style, withPatches(style).synths ?? []);
+/**
+ * The project file (.lumbeat): the style, with a copy of each Sound Designer
+ * sound it uses and the audio of its song's audio tracks (what is on this
+ * device), so it opens whole on another device.
+ */
+export async function projectBytes(style: Style): Promise<Uint8Array> {
+  return writeProject(style, withPatches(style).synths ?? [], await packAudio(audioIds(style)));
 }
 
-export function saveProject(style: Style) {
-  download(projectBytes(style), fileName(style, PROJECT_EXTENSION), 'application/json');
+export async function saveProject(style: Style) {
+  download(await projectBytes(style), fileName(style, PROJECT_EXTENSION), 'application/json');
 }
 
 /**
@@ -94,8 +102,17 @@ export function sectionNotes(style: Style, sections: readonly SectionId[], times
 
 /** Where making a sound file stands: loading the sounds, then drawing it (`done` 0–1). */
 export interface RenderProgress {
-  phase: 'loading' | 'rendering';
+  phase: 'loading' | 'rendering' | 'encoding';
   done: number;
+}
+
+/** What a sound file is saved as: WAV (48 kHz, 24-bit) or MP3 (192 or 320 kbps). */
+export type SoundFormat = { kind: 'wav' } | { kind: 'mp3'; kbps: Mp3Bitrate };
+const WAV: SoundFormat = { kind: 'wav' };
+
+/** The file ending and media type of `format`. */
+export function formatFile(format: SoundFormat): { ext: string; type: string } {
+  return format.kind === 'mp3' ? { ext: '.mp3', type: 'audio/mpeg' } : { ext: '.wav', type: 'audio/wav' };
 }
 
 export interface RenderOptions {
@@ -113,9 +130,26 @@ export async function renderWav(style: Style, sections: readonly SectionId[], ti
   return renderNotes(style, notes, length, opts, 'Sound file');
 }
 
-/** The whole song (Song mode), every bar in its chord, as a WAV file (48 kHz, 24-bit). */
+/** The sound of `sections` (as renderWav) as an MP3 file. */
+export async function renderMp3(style: Style, sections: readonly SectionId[], times = 1, kbps: Mp3Bitrate = 320, opts: RenderOptions = {}): Promise<Blob> {
+  const { notes, length } = sectionNotes(style, sections, times);
+  return renderNotes(style, notes, length, opts, 'Sound file', styleClock(style), { kind: 'mp3', kbps });
+}
+
+/** The whole song (Song mode), every bar in its chord, with its audio tracks, as a WAV file (48 kHz, 24-bit). */
 export async function renderSongWav(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
-  return renderNotes(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound file', songClock(style, song));
+  return renderSongFile(style, song, WAV, opts);
+}
+
+/** The whole song (as renderSongWav) as an MP3 file. */
+export async function renderSongMp3(style: Style, song: readonly SongPart[] = songOf(style), kbps: Mp3Bitrate = 320, opts: RenderOptions = {}): Promise<Blob> {
+  return renderSongFile(style, song, { kind: 'mp3', kbps }, opts);
+}
+
+async function renderSongFile(style0: Style, song: readonly SongPart[], format: SoundFormat, opts: RenderOptions): Promise<Blob> {
+  // A soloed audio track silences the parts not soloed, as when the song plays.
+  const style = partsWithAudioSolo(style0);
+  return renderNotes(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound file', songClock(style, song), format, song);
 }
 
 /**
@@ -148,8 +182,9 @@ export async function renderStems(style: Style, sections: readonly SectionId[], 
 }
 
 /** Each part of the whole song as its own WAV file, plus the full mix, in one .zip (see renderStems). */
-export async function renderSongStems(style: Style, song: readonly SongPart[] = songOf(style), opts: RenderOptions = {}): Promise<Blob> {
-  return renderStemsZip(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound files', songClock(style, song));
+export async function renderSongStems(style0: Style, song: readonly SongPart[] = songOf(style0), opts: RenderOptions = {}): Promise<Blob> {
+  const style = partsWithAudioSolo(style0);
+  return renderStemsZip(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound files', songClock(style, song), song);
 }
 
 /** The file name for the parts' .zip of `style` (song: the whole song's). */
@@ -276,9 +311,47 @@ function wavOf(buf: AudioBuffer): Uint8Array {
  * unsoloed tracks left out), plus a short tail for the reverb, as a WAV file
  * (48 kHz, 24-bit). `length` is in ticks.
  */
-async function renderNotes(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string, clock = styleClock(style)): Promise<Blob> {
-  const buf = await asJob(label, opts, (onProgress, signal) => renderBuffer(style, notes, length, { onProgress, signal }, clock));
-  return new Blob([wavOf(buf) as BlobPart], { type: 'audio/wav' });
+async function renderNotes(
+  style: Style,
+  notes: readonly TimedNote[],
+  length: number,
+  opts: RenderOptions,
+  label: string,
+  clock = styleClock(style),
+  format: SoundFormat = WAV,
+  song?: readonly SongPart[],
+): Promise<Blob> {
+  return asJob(label, opts, async (onProgress, signal) => {
+    // The song's audio tracks load first: a clip whose audio isn't here stops it before the long part.
+    const audio = song ? await loadSongAudio(style, song) : null;
+    let buf = await renderBuffer(style, notes, length, { onProgress, signal }, clock);
+    if (audio) buf = await withAudio(style, buf, audio);
+    if (signal.aborted) throw abortError();
+    return soundFile(buf, format, onProgress, signal);
+  });
+}
+
+/** Frames a file must have to hold the parts' sound (`frames`) and every audio clip to its end. */
+function framesWith(frames: number, audio: SongAudio | null): number {
+  return audio ? Math.max(frames, Math.ceil((LEAD + audio.end + 0.05) * RENDER_RATE)) : frames;
+}
+
+/** The parts' sound with the song's audio tracks added (longer, when a clip goes on past the song). */
+async function withAudio(style: Style, buf: AudioBuffer, audio: SongAudio): Promise<AudioBuffer> {
+  const frames = framesWith(buf.length, audio);
+  const tracks = await renderAudioTracks(style, audio, frames, RENDER_RATE, LEAD);
+  return addBuffers(buf, tracks, frames, true);
+}
+
+/** The rendered sound as a file: WAV, or MP3 (encoded on its own thread, with its progress). */
+async function soundFile(buf: AudioBuffer, format: SoundFormat, report: (p: RenderProgress) => void, signal: AbortSignal): Promise<Blob> {
+  if (format.kind === 'wav') return new Blob([wavOf(buf) as BlobPart], { type: 'audio/wav' });
+  report({ phase: 'encoding', done: 0 });
+  const bytes = await encodeMp3([buf.getChannelData(0), buf.getChannelData(1)], buf.sampleRate, format.kbps, {
+    signal,
+    onProgress: (done) => report({ phase: 'encoding', done }),
+  });
+  return new Blob([bytes as BlobPart], { type: 'audio/mpeg' });
 }
 
 /** Below this peak a part's file counts as silent and is left out (about −100 dBFS). */
@@ -301,11 +374,23 @@ function peakOf(buf: AudioBuffer): number {
  * drawn on its own through the same mix (its volume, pan, effects and its
  * share of the reverb, then the master chain), over the same length.
  */
-async function renderStemsZip(style: Style, notes: readonly TimedNote[], length: number, opts: RenderOptions, label: string, clock = styleClock(style)): Promise<Blob> {
+async function renderStemsZip(
+  style: Style,
+  notes: readonly TimedNote[],
+  length: number,
+  opts: RenderOptions,
+  label: string,
+  clock = styleClock(style),
+  song?: readonly SongPart[],
+): Promise<Blob> {
   const stems = stemsOf(style, notes);
   return asJob(label, opts, async (report, signal) => {
+    // The song's audio tracks: added to the full mix, and each its own file after the parts'.
+    const audio = song ? await loadSongAudio(style, song) : null;
     const runs: { name: string; notes: readonly TimedNote[] }[] = [{ name: 'Full mix', notes }, ...stems];
+    const count = runs.length + (audio?.tracks.length ?? 0);
     const entries: ZipEntry[] = [];
+    let frames = 0;
     for (let i = 0; i < runs.length; i++) {
       const run = runs[i]!;
       const buf = await renderBuffer(
@@ -315,12 +400,26 @@ async function renderStemsZip(style: Style, notes: readonly TimedNote[], length:
         {
           signal,
           // Loading (only the first time: the sounds are in after that), then the share of each file.
-          onProgress: (p) => report(p.phase === 'loading' && i === 0 ? p : { phase: 'rendering', done: (i + (p.phase === 'loading' ? 0 : p.done)) / runs.length }),
+          onProgress: (p) => report(p.phase === 'loading' && i === 0 ? p : { phase: 'rendering', done: (i + (p.phase === 'loading' ? 0 : p.done)) / count }),
         },
         clock,
       );
       if (i > 0 && peakOf(buf) < SILENT_PEAK) continue;
-      entries.push(zipEntry(`${run.name}.wav`, wavOf(buf)));
+      // Every file as long as the longest (an audio clip may go on past the song's end).
+      frames ||= framesWith(buf.length, audio);
+      const out = i === 0 && audio ? await withAudio(style, buf, audio) : frames > buf.length ? addBuffers(buf, null, frames, false) : buf;
+      entries.push(zipEntry(`${run.name}.wav`, wavOf(out)));
+    }
+    if (audio) {
+      const taken = new Set(runs.map((r) => r.name));
+      for (let k = 0; k < audio.tracks.length; k++) {
+        if (signal.aborted) throw abortError();
+        const track = audio.tracks[k]!;
+        const buf = await renderAudioTracks(style, audio, frames, RENDER_RATE, LEAD, [track.id]);
+        report({ phase: 'rendering', done: (runs.length + k + 1) / count });
+        if (peakOf(buf) < SILENT_PEAK) continue;
+        entries.push(zipEntry(`${audioStemName(track, k, taken)}.wav`, wavOf(buf)));
+      }
     }
     if (signal.aborted) throw abortError();
     report({ phase: 'rendering', done: 1 });
@@ -589,6 +688,8 @@ export async function openFile(file: File): Promise<Opened> {
     const { style } = read;
     // The Sound Designer sounds it brought join "My sounds" on this device (a newer copy here wins).
     if (read.synths.length) await adoptUserPatches(read.synths).catch(() => 0);
+    // The song's audio tracks' recordings and files are kept on this device.
+    if (read.audio.length) await adoptAudio(read.audio);
     // A copy: opening the same file twice never overwrites the first.
     return { style: { ...style, id: newId('s'), updated: Date.now() }, notes: [] };
   }
