@@ -82,3 +82,28 @@ export const Close = () => (
     <path {...p} d="M4 4l8 8M12 4l-8 8" />
   </svg>
 );
+/** Automation lanes: a line through points. */
+export const Automation = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M1.5 12.5 5 9l3.5 1.5 6-7" />
+    <rect {...p} x="3.8" y="7.8" width="2.4" height="2.4" strokeWidth={1.2} />
+    <rect {...p} x="7.3" y="9.3" width="2.4" height="2.4" strokeWidth={1.2} />
+  </svg>
+);
+export const Pencil = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M10.5 2.5l3 3-8 8H2.5v-3z M9 4l3 3" />
+  </svg>
+);
+export const Line = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M3 13 13 3" />
+    <circle {...p} cx="3" cy="13" r="1.3" />
+    <circle {...p} cx="13" cy="3" r="1.3" />
+  </svg>
+);
+export const Curve = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M2 13.5C8 13.5 11 9 14 2.5" />
+  </svg>
+);

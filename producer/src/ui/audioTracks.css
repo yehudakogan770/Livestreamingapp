@@ -1,0 +1,325 @@
+/* Song mode's audio tracks (AudioTracks.tsx): rows of clips under the parts,
+   and the panel for a track, its clips and recording. */
+
+.alanes {
+  position: relative;
+  flex: none;
+}
+.alanes__rows {
+  position: relative;
+}
+.alanes__rows[data-dragging='true'] {
+  cursor: grabbing;
+  user-select: none;
+}
+.alane {
+  position: relative;
+  border: 1px solid var(--line);
+  border-top: none;
+  background: #1f1f23;
+  /* Clips are cut at the row's edge; the row's name still sticks to the left while scrolling. */
+  overflow: clip;
+}
+.alane:first-child {
+  border-top: 1px solid var(--line);
+  border-radius: 4px 4px 0 0;
+}
+.alane:nth-child(even) {
+  background: #222226;
+}
+.alane[data-selected='true'] {
+  background: #26262c;
+}
+.alane[data-drop='true'],
+.alanes__add[data-drop='true'] {
+  outline: 1px dashed var(--accent-2);
+  outline-offset: -2px;
+}
+.alane__name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: inline-block;
+  max-width: 180px;
+  padding: 1px 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: rgb(25 25 28 / 0.75);
+  pointer-events: none;
+}
+.alane[data-muted='true'] .aclip {
+  opacity: 0.4;
+}
+
+.aclip {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: 0;
+  border: 1px solid #4d5f6d;
+  border-radius: 4px;
+  background: #2b3540;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.aclip[aria-pressed='true'] {
+  outline: 2px solid var(--accent-2);
+  outline-offset: -2px;
+  z-index: 1;
+}
+.aclip[data-muted='true'] {
+  opacity: 0.45;
+}
+.aclip[data-missing='true'] {
+  border-style: dashed;
+  background: var(--panel-2);
+}
+.aclip__wave {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.aclip__name {
+  position: relative;
+  display: block;
+  /* Room for the fade squares at the corners. */
+  padding: 1px 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--ink);
+  pointer-events: none;
+}
+.aclip__name small {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.aclip__fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgb(0 0 0 / 0.28);
+  pointer-events: none;
+}
+.aclip__fade--in {
+  left: 0;
+  clip-path: polygon(0 0, 0 100%, 100% 0);
+}
+.aclip__fade--out {
+  right: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+.aclip__edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 2;
+}
+.aclip__edge--l {
+  left: 0;
+}
+.aclip__edge--r {
+  right: 0;
+}
+.aclip__edge:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+.aclip__fh {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #1b1b1e;
+  background: var(--ink);
+  cursor: ew-resize;
+  z-index: 3;
+}
+.alanes__cursor,
+.alanes__end {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  pointer-events: none;
+}
+.alanes__cursor {
+  bottom: 0;
+  background: var(--accent-2);
+  z-index: 4;
+}
+.alanes__end {
+  bottom: 0;
+  border-left: 1px dashed var(--line-2);
+}
+
+.alanes__add {
+  margin-top: 4px;
+  border: 1px dashed var(--line-2);
+  border-radius: 4px;
+}
+.alanes__addin {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  max-width: calc(100vw - 32px);
+}
+.alanes__addin .btn {
+  height: 32px;
+  min-width: 0;
+}
+.alanes__snap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+}
+.alanes__snap > span {
+  margin-right: 4px;
+  color: var(--ink-2);
+}
+.alanes__snap .btn {
+  padding: 0 10px;
+}
+.alanes__snap .btn[aria-pressed='true'] {
+  background: #3a3a42;
+  border-color: var(--ink-3);
+}
+.alanes__hint {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* The panel under the song. */
+.apanel {
+  flex-direction: column;
+  align-items: stretch;
+}
+.apanel .song__group {
+  flex-wrap: wrap;
+}
+.apanel__name {
+  width: 160px;
+  height: 40px;
+}
+.apanel .ms {
+  width: 36px;
+  height: 36px;
+}
+.apanel__fader,
+.apanel__num {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.apanel__fader input[type='range'] {
+  width: 120px;
+}
+.apanel__pan input[type='range'] {
+  width: 90px;
+}
+.apanel__num .input {
+  height: 40px;
+}
+.apanel__rec svg,
+.arec__go svg {
+  color: var(--rec);
+}
+.apanel__close {
+  margin-left: auto;
+}
+
+.arec__go {
+  min-width: 112px;
+}
+.arec__go[data-on='true'] {
+  background: var(--rec);
+  border-color: var(--rec);
+  color: #fff;
+}
+.arec__go[data-on='true'] svg {
+  color: #fff;
+}
+.arec__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.arec__input {
+  max-width: 240px;
+  height: 40px;
+}
+.arec__meter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 200px;
+  height: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: #151518;
+  overflow: hidden;
+}
+.arec__meter span {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: var(--ok);
+}
+.arec__meter span[data-hot='true'] {
+  background: var(--warn);
+}
+.arec__meter em {
+  position: absolute;
+  right: 4px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.arec__meter em[data-on='true'] {
+  color: #fff;
+  background: var(--rec);
+  padding: 0 3px;
+  border-radius: 2px;
+}
+.arec__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.arec__warn {
+  color: var(--warn);
+}
+.arec__error {
+  color: var(--ink);
+}
+
+@media (max-width: 700px) {
+  .apanel__name {
+    width: 120px;
+  }
+  .apanel__fader input[type='range'] {
+    width: 90px;
+  }
+  .arec__meter {
+    width: 140px;
+  }
+  .alanes__hint {
+    display: none;
+  }
+}

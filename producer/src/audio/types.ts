@@ -2,6 +2,9 @@
 // audio/sampler.ts) and the rest of Lumora Producer.
 
 import type { KeyTone } from './drumParams';
+import type { AutoNodes } from './automation';
+import type { MixerFx, TrackFx } from '../model';
+import type { MeterReading } from './channelFx';
 
 export type SoundCategory =
   | 'Drum kits'
@@ -47,6 +50,8 @@ export interface TrackMix {
   pan: number;
   reverb: number;
   mute: boolean;
+  /** The mixer's effects (inserts, sidechain duck, delay send); none: a plain channel. */
+  fx?: TrackFx;
 }
 
 export interface SoundEngine {
@@ -66,6 +71,16 @@ export interface SoundEngine {
   mix(track: string, m: TrackMix): void;
   /** Main volume 0–1. */
   master(volume: number): void;
+  /** The shared delay and the master section's EQ and glue compressor (none: off). */
+  bus?(mixer: MixerFx | undefined): void;
+  /**
+   * A note of a track that is not heard (muted, or another track soloed),
+   * told to the engine only so the tracks ducking from it still duck. Stop
+   * it before `when` to take it back.
+   */
+  cue?(track: string, sound: string, pitch: number, when: number): NoteHandle;
+  /** The output's level now (null: not measured on this context). */
+  meter?(): MeterReading | null;
   /** Stop everything at once (panic). */
   silence(): void;
   /**
@@ -75,4 +90,6 @@ export interface SoundEngine {
   preload(ids: readonly string[]): void;
   /** Resolves once the sounds' samples are in, or could not be loaded (it never rejects). */
   ready(ids: readonly string[]): Promise<void>;
+  /** A track's automation nodes (audio/automation.ts), made on first use unless `create` is false. */
+  automation?(track: string, create?: boolean): AutoNodes | undefined;
 }
