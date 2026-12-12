@@ -21,6 +21,7 @@ lumoraproduction.com/producer). `npm run producer:dev`, `npm run producer:build`
 | `producer/src/store/`   | The open style with undo; the library in IndexedDB (autosave, kept for good, 20 earlier versions per style)                                                                                             |
 | `producer/src/app/`     | Files (save as / open), starting styles by kind of music, "Make parts for me", "Describe a beat" (`describe.ts`, `beatProfiles.ts`), "Make sections for me" (`variations.ts`), Humanize (`humanize.ts`) |
 | `producer/src/ui/`      | Library, Make (sections, color-coded parts, note/drum editor, piano, drum pads, guitar strum, chord buttons), Play live                                                                                 |
+| `producer/src/brain/`   | Make a beat from a song: reads tempo, key, chords, drum groove, bass, energy and parts on the device (`sounds/songAnalysis.ts`, in a Worker) and builds a whole style (`fromSong.ts`). Check a file with `producer/tools/brain/read-song.ts` |
 
 ## Made for you (2026-12-11)
 
