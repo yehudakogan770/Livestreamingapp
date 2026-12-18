@@ -16,6 +16,7 @@ node --experimental-transform-types --no-warnings \
 |---|---|
 | `read-song.ts <file>` | Prints what "Make a beat from a song" hears in a song: tempo, key, chords, sections and the drum rows. It needs ffmpeg. |
 | `train-words.ts` | Trains the word model behind "Describe a beat" and writes `producer/src/brain/weights/words.bin`. Takes about 90 s. |
+| `stems/*.py` | Train and measure the stem splitter (Python with NumPy and SciPy; see below). |
 
 ## The word model (`brain/words`)
 
@@ -166,3 +167,88 @@ A lone hit only becomes a drum at 80% sure, and only for a clear drum: never "pe
 | Sound like my beats | Writes each bar again from the person's own beats: the likeliest of 12 tries, about as busy as the bar was. |
 
 Notes that sit off the grid (triplets, swing) are always left as they were. Every change is one undo step.
+
+## The stem splitter (`brain/stems`)
+
+"Split stems" splits a song into drums, bass and everything else, on the
+device. The training tools are Python (NumPy, SciPy and ffmpeg), because the
+model learns from hours of made-up mixes; the app runs the same steps in
+TypeScript (`splitStems.ts`), and the two give the same result to the third
+decimal (checked on test mixes).
+
+### How it splits
+
+1. The song's spectrum: 2048-point frames every 512 samples at 44.1 kHz,
+   left and right.
+2. For each frame, the level of the mid (left plus right) in 96 bands (mel
+   spaced, each at least one bin wide), at 9 moments around it (−8 to +8
+   frames), how much of each band is in the sides, and the average level
+   over ±32 frames (about ±0.4 s). Levels are against the whole song's
+   average, so loudness doesn't matter.
+3. The network: 1,056 numbers → 384 → 256 → 4 × 96: for each band, how
+   much of it is drums, bass, vocals and other (adding up to 1).
+4. Each bin gets its share from the two nearest bands; each stem is the
+   song's own sound times its share, turned back into sound. So the stems
+   add back up to the song exactly.
+
+The file (`weights/stems.bin`) is 620 KB (8-bit weights). The app splits a
+3-minute song in about 25 s on a busy 4-core cloud machine, in a Worker.
+
+### Learned from
+
+Made-up songs, played with the app's own recorded sounds
+(`docs/producer-samples`, decoded by `decode_samples.py`) by
+`make_mixes.py`:
+
+- 12 kinds of beat (house, techno, trance, trap, drum & bass, dubstep, pop,
+  rock, hip hop, dembow, garage, ballad) at their tempos, with fills and
+  random percussion; kit hits sometimes swapped for one-shots from the pool.
+- Bass lines (roots, off-beats, eighths, long 808 notes, walking,
+  syncopated) on the app's basses, sometimes driven for grit.
+- One to three other parts: pads, stabs, piano comping, arpeggios, leads,
+  low strings or brass, sometimes rain or crowd noise, with reverb.
+- Vocals: a sung-voice synth (vowels, vibrato, slides, consonants) or the
+  app's choir and voice sounds, with reverb.
+- Random levels, EQ, panning and kick sidechain ducking; sometimes a stem is
+  left out.
+
+About 12,000 mixes (2,000 of 8 s and 10,000 of 4 s), 3.4 million frames.
+Training (`train_stems.py`): Adam, dropout 0.2, and random EQ on the input
+(the same EQ on every instrument leaves their shares the same).
+
+One sound or kit in six is kept out of training; the 60 test mixes
+(`eval_stems.py`) use only those.
+
+### Measured (held out)
+
+Median SDR (dB) over the 60 test mixes; the file keeps these numbers
+(`meta.sdr`). The masks are sharpened a little in the app (each share to the
+power 1.5, then adding up to 1 again), which measured best for drums and bass.
+
+| | Drums | Bass | Vocals | Other | Vocals and other together |
+|---|---|---|---|---|---|
+| The model (8-bit, as shipped) | 5.0 | 5.6 | 7.4 | 4.7 | 10.8 |
+| Plain DSP: harmonic/percussive split, low band for bass | 0.7 | 2.8 | – | 0.1 | 7.8 |
+| The ideal 96-band masks (from the true stems) | 8.6 | 9.8 | 12.1 | 9.9 | 14.3 |
+
+The app offers Drums, Bass and Everything else. Vocals stay hidden: the
+model learned voices only from the sung-voice synth and the choir sounds.
+
+`make_groove_songs.py` and `groove-eval.ts` score "Make a beat from a
+song" on 24 test songs with known grooves. With the drums stem, kick F1
+went from 0.64 to 0.75 and hi-hats from 0.68 to 0.77; the bass read from the
+bass stem was worse (0.47 to 0.37), so only the drums stem is used.
+
+### Run it
+
+```bash
+python3 producer/tools/brain/stems/decode_samples.py <cache>             # ~4 min, 2.2 GB
+CLIP_S=8 python3 producer/tools/brain/stems/make_mixes.py <cache> <data> 2000 60
+CLIP_S=4 SEED=100000 TRAIN_NAME=train2 python3 producer/tools/brain/stems/make_mixes.py <cache> <data> 5000 0
+H1=384 H2=256 python3 producer/tools/brain/stems/train_stems.py <data> 10
+# then on more mixes (SEED=300000, TRAIN_NAME=train3), going on from it:
+H1=384 H2=256 INIT=<data>/model.npz LR=5e-4 TRAIN_FILES=train2,train3 python3 producer/tools/brain/stems/train_stems.py <data> 6
+ALPHA=1.5 ALPHAS=1.0,1.5 python3 producer/tools/brain/stems/eval_stems.py <data> --write
+```
+
+The made-up mixes take about 8 GB; delete them when done.

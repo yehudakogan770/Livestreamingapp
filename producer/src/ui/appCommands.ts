@@ -903,6 +903,13 @@ export function appCommands(): Command[] {
     { id: 'new-empty', title: 'New empty style', group: 'Library', words: 'new blank start', run: () => void start(blankStyle()) },
     { id: 'describe', title: 'Describe a beat…', group: 'Library', words: 'words make beat ai', run: () => openDialog({ kind: 'describe' }) },
     { id: 'from-song', title: 'Make a beat from a song…', group: 'Library', words: 'song audio analyze match', run: () => openDialog({ kind: 'from-song' }) },
+    {
+      id: 'split-stems',
+      title: 'Split stems…',
+      group: 'Library',
+      words: 'stem splitter separate drums bass remix sample song audio',
+      run: () => openDialog({ kind: 'stems' }),
+    },
     { id: 'open-file', title: 'Open a file…', group: 'Library', words: 'open import sty midi lumbeat', run: pickFile },
     {
       id: 'midi-song',

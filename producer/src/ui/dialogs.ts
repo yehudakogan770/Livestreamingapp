@@ -19,6 +19,7 @@ export type AppDialog =
   | { kind: 'offline' }
   | { kind: 'voices' }
   | { kind: 'from-song' }
+  | { kind: 'stems'; from?: 'tracks' | 'sampler' }
   | { kind: 'describe' }
   | { kind: 'resample'; track: string | null; section?: SectionId | 'song' }
   | { kind: 'capture' }

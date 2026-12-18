@@ -43,6 +43,7 @@ import { EnvView, FilterView } from './sdViews';
 import { clampView, SamplerWave, type Playhead, type View } from './SamplerWave';
 import './soundDesigner.css';
 import './sampler.css';
+import { SplitStems } from './SplitStems';
 
 export interface SamplerProps {
   onClose: () => void;
@@ -155,6 +156,7 @@ export function Sampler({ onClose, start, kit: startKit, onSaved, recording: han
   const [found, setFound] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [stemsOpen, setStemsOpen] = useState(false);
   const [dropping, setDropping] = useState(false);
   /** Fit to bars: open, its bar count, tempo and mode, and whether it is stretching. */
   const [fit, setFit] = useState<{ bars: number; bpm: number; mode: WarpMode; working: boolean } | null>(null);
@@ -772,6 +774,15 @@ export function Sampler({ onClose, start, kit: startKit, onSaved, recording: han
             title="Open a WAV, AIFF, MP3, Ogg or FLAC file (or drop one here)"
           >
             Open file
+          </button>
+          <button
+            className="btn btn--small"
+            disabled={busy}
+            onClick={() => setStemsOpen(true)}
+            aria-label="Split stems…"
+            title="Split a song into drums, bass and everything else, and sample one"
+          >
+            Stems…
           </button>
           {canRecord() && rec.state === 'off' && (
             <button className="btn btn--small" onClick={() => void openRec()} title="Record from a microphone or line input">
@@ -1661,6 +1672,16 @@ export function Sampler({ onClose, start, kit: startKit, onSaved, recording: han
       }}
     >
       {top}
+      {stemsOpen && (
+        <SplitStems
+          from="sampler"
+          onClose={() => setStemsOpen(false)}
+          onPick={(clip, name) => {
+            setStemsOpen(false);
+            load(clip, name, false);
+          }}
+        />
+      )}
       {closing && (
         <div className="sd-confirm" role="alertdialog" aria-label="Unsaved changes">
           <span>This sound has changes that are not saved.</span>

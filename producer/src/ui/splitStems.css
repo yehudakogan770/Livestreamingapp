@@ -1,0 +1,102 @@
+/* Split stems (SplitStems.tsx). */
+
+.stems {
+  width: min(620px, calc(100vw - 32px));
+}
+.stems__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.stems__drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 190px;
+  padding: 18px;
+  border: 1px dashed var(--line-2);
+  border-radius: 8px;
+  background: var(--panel-2);
+  text-align: center;
+}
+.stems__drop[data-over='true'] {
+  border-color: var(--accent-2);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel-2));
+}
+.stems__drop p {
+  max-width: 440px;
+}
+.stems__busy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(360px, 100%);
+}
+.stems__busy progress {
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border: none;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.stems__busy progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.stems__busy progress::-webkit-progress-value {
+  background: var(--accent-2);
+  transition: width 0.2s;
+}
+.stems__busy progress::-moz-progress-bar {
+  background: var(--accent-2);
+}
+.stems__error {
+  color: var(--warn) !important;
+}
+.stems__result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stems__result > .hint {
+  margin: 0;
+}
+.stems__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.stems__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.stems__row + .stems__row {
+  border-top: 1px solid var(--line);
+}
+.stems__play {
+  min-width: 64px;
+}
+.stems__name {
+  font-weight: 600;
+}
+.stems__row a.btn,
+.stems__row a.btn:visited {
+  color: inherit;
+  text-decoration: none;
+}
+.stems__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

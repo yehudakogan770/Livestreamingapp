@@ -11,6 +11,7 @@ import { ImportSounds } from './ImportSounds';
 import { OfflineSoundsDialog } from './OfflineSounds';
 import { KeyboardVoicesDialog } from './KeyboardVoices';
 import { MatchSong } from './MatchSong';
+import { SplitStems } from './SplitStems';
 import { Describe } from './Describe';
 import { Resample } from './Resample';
 import { MultiPads } from './MultiPads';
@@ -54,6 +55,8 @@ export function DialogHost() {
       return <KeyboardVoicesDialog onClose={close} />;
     case 'from-song':
       return <MatchSong onClose={close} />;
+    case 'stems':
+      return <SplitStems from={d.from} onClose={close} />;
     case 'resample':
       return <Resample track={d.track} section={d.section} onClose={close} />;
     case 'capture':
