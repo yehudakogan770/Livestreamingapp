@@ -2,6 +2,7 @@
 // and playing live.
 
 import { RenderProgress } from './RenderProgress';
+import { JamDone } from './Jam';
 import { useEffect, useState } from 'react';
 import './producer.css';
 import { useApp, getState, setUi, setNotes, undo, redo } from '../store/state';
@@ -170,6 +171,7 @@ export function App() {
         )}
       </main>
       <RenderProgress />
+      <JamDone />
       {ui.toast && (
         <div className="toast" role="status">
           {ui.toast}

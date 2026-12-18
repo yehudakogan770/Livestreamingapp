@@ -1,0 +1,694 @@
+/* The Song page's Clips view (Clips.tsx), the song template window
+   (ArrangeTemplate.tsx) and the Jam (Jam.tsx). */
+
+.song__mode .btn {
+  min-width: 0;
+  padding: 0 12px;
+}
+.song .song__mode .btn {
+  height: 40px;
+}
+.song__mode .btn[aria-checked='true'] {
+  background: #45283a;
+  border-color: var(--accent);
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- The bar of patterns and the chain ------------------------------------------- */
+
+.clips__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.clips__patterns {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.clips__pattern {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px 0 4px;
+  border: 1px solid rgb(0 0 0 / 0.35);
+  border-radius: var(--radius);
+  background: var(--kind, var(--panel-2));
+  color: #fff;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.clips__pattern b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.28);
+  font-size: 12px;
+}
+.clips__pattern span {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.clips__chain {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.clips__chain .input {
+  width: 220px;
+  height: 34px;
+}
+.clips .clips__chain .btn {
+  height: 34px;
+}
+
+.clips__pattern[data-kind='intro'],
+.clips__block[data-kind='intro'],
+.clips__float[data-kind='intro'] {
+  --kind: #3f6c99;
+}
+.clips__pattern[data-kind='main'],
+.clips__block[data-kind='main'],
+.clips__float[data-kind='main'] {
+  --kind: #4a7f48;
+}
+.clips__pattern[data-kind='fill'],
+.clips__block[data-kind='fill'],
+.clips__float[data-kind='fill'] {
+  --kind: #9a7134;
+}
+.clips__pattern[data-kind='break'],
+.clips__block[data-kind='break'],
+.clips__float[data-kind='break'] {
+  --kind: #6c5aa6;
+}
+.clips__pattern[data-kind='ending'],
+.clips__block[data-kind='ending'],
+.clips__float[data-kind='ending'] {
+  --kind: #8e4762;
+}
+
+.clips__zoom {
+  display: inline-flex;
+}
+.clips__zoom .btn:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.clips__zoom .btn:last-child {
+  margin-left: -1px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+/* ---- The grid -------------------------------------------------------------------- */
+
+.clips__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--bg);
+}
+.clips__grid {
+  position: relative;
+  min-height: 100%;
+  padding-bottom: 8px;
+}
+.clips__grid[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+}
+.clips__row {
+  display: flex;
+}
+.clips__head {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  width: var(--head);
+  padding: 0 6px 0 10px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.clips__row--ruler {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: 22px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.clips__row--ruler .clips__head {
+  z-index: 5;
+}
+.clips__ruler {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+.clips__ruler span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 4px 0 0 4px;
+  border-left: 1px solid var(--line-2);
+  color: var(--ink-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.clips__cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid var(--warn);
+  pointer-events: none;
+}
+
+/* The song row: one block a part. */
+.clips__row--song {
+  height: 52px;
+  border-bottom: 1px solid var(--line);
+}
+.clips__blocks {
+  position: relative;
+  flex: none;
+}
+.clips__empty {
+  position: absolute;
+  left: 12px;
+  top: 14px;
+  margin: 0;
+  white-space: nowrap;
+}
+.clips__block {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 10px 0 6px;
+  border: 1px solid rgb(0 0 0 / 0.4);
+  border-radius: 4px;
+  background: var(--kind, var(--panel-2));
+  color: #fff;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.clips__block span,
+.clips__block small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.clips__block span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.clips__block small {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.clips__block[aria-selected='true'] {
+  outline: 2px solid var(--accent-2);
+  outline-offset: -2px;
+}
+.clips__block[data-missing] {
+  border: 1px dashed var(--line-2);
+  background: var(--panel-2);
+  color: var(--ink-3);
+}
+.clips__block[data-lifted] {
+  opacity: 0.4;
+}
+.clips__resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.clips__resize::after {
+  content: '';
+  position: absolute;
+  top: 30%;
+  bottom: 30%;
+  right: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.45);
+}
+.clips__ghost {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 2px dashed var(--accent-2);
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 12px;
+  pointer-events: none;
+}
+.clips__drop {
+  position: absolute;
+  top: 22px;
+  bottom: 0;
+  z-index: 6;
+  width: 0;
+  margin-left: -1px;
+  border-left: 3px solid var(--accent-2);
+  pointer-events: none;
+}
+.clips__float {
+  position: fixed;
+  z-index: 50;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: var(--kind, var(--panel-2));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  transform: translate(-50%, -120%);
+  pointer-events: none;
+}
+
+/* Chords */
+.clips__row--chords {
+  height: 26px;
+  border-bottom: 1px solid var(--line);
+}
+.clips__chords {
+  position: relative;
+  flex: none;
+}
+.clips__chord {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0 0 0 4px;
+  border: none;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.clips__chord[data-own='true'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.clips__chord[aria-pressed='true'] {
+  background: #45283a;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The parts' lanes */
+.clips__lanes {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.clips__lanehead {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: none;
+}
+.clips__head--lane {
+  position: static;
+  border-bottom: 1px solid #26262b;
+  color: var(--ink);
+}
+.clips__head--lane > i {
+  flex: none;
+  width: 4px;
+  height: 60%;
+  border-radius: 2px;
+}
+.clips__head--played > i {
+  background: #c9c9d2;
+}
+.clips__head--lane > span,
+.clips__headname {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.clips__headname {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.clips__headname:hover {
+  text-decoration: underline;
+}
+.clips__ms {
+  flex: none;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.clips__ms[aria-pressed='true'] {
+  border-color: var(--warn);
+  background: var(--warn);
+  color: #1a1a1a;
+}
+.clips__laneclips {
+  position: relative;
+  flex: none;
+}
+.clips__laneback {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 1px solid #26262b;
+}
+.clips__laneback:nth-child(even) {
+  background: #1c1c20;
+}
+.clips__notes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.clips__clip {
+  position: absolute;
+  z-index: 0;
+  display: flex;
+  align-items: flex-start;
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--c, #888) 70%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c, #888) 22%, transparent);
+  color: var(--ink);
+  font-size: 10px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.clips__clip > span {
+  position: relative;
+  z-index: 2;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgb(25 25 28 / 0.7);
+  white-space: nowrap;
+}
+.clips__clip[data-empty] {
+  border-style: dashed;
+  background: transparent;
+}
+.clips__clip[data-own] {
+  border-width: 1px 1px 1px 3px;
+}
+.clips__clip[data-off] {
+  padding: 0;
+  border: 1px dashed var(--line-2);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, rgb(255 255 255 / 0.04) 6px 7px);
+}
+.clips__clip--played {
+  padding: 0;
+  border-color: #8e8e98;
+  background: rgb(201 201 210 / 0.1);
+}
+.clips__clip[aria-pressed='true'] {
+  z-index: 2;
+  outline: 2px solid var(--accent-2);
+  outline-offset: -2px;
+}
+.clips__edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.clips__edge[data-edge='from'] {
+  left: 0;
+}
+.clips__edge[data-edge='to'] {
+  right: 0;
+}
+
+/* Audio: the audio tracks' own rows (AudioTracks.tsx) */
+.clips__row--audio {
+  min-height: 40px;
+}
+.clips__row--audio .clips__head {
+  align-items: flex-start;
+  padding-top: 8px;
+}
+.clips__row--audio .alanes {
+  flex: none;
+}
+
+.clips__head-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  width: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+/* ---- What is chosen ------------------------------------------------------------- */
+
+.clips__panel {
+  min-height: 57px;
+}
+.clips__panel .hint {
+  margin: 0;
+}
+.clips__what {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+  font-size: 13px;
+}
+.clips__what i {
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+}
+.clips__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.song .clips__field select.input {
+  height: 40px;
+}
+.clips__label {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+/* ---- Phones and small windows ---------------------------------------------------- */
+
+@media (max-width: 700px) {
+  .clips__bar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 6px 8px;
+  }
+  .clips__patterns {
+    flex-basis: 100%;
+  }
+  .clips__pattern span {
+    display: none;
+  }
+  .clips__pattern {
+    padding: 0 4px;
+  }
+  .clips__chain {
+    flex: 1 1 auto;
+  }
+  .clips__chain .input {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+  .clips__ms {
+    display: none;
+  }
+  .clips__head {
+    padding-left: 6px;
+  }
+}
+@media (max-height: 520px) {
+  .song .clips__tools,
+  .song .clips__bar {
+    flex: none;
+    flex-wrap: nowrap;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .song .clips__tools .song__len {
+    display: none;
+  }
+  .song .clips__tools .song__play {
+    min-width: 0;
+  }
+  .song .clips__tools .btn {
+    height: 36px;
+  }
+  .clips__row--song {
+    height: 44px;
+  }
+  .clips__ms {
+    display: none;
+  }
+  .clips__panel {
+    min-height: 0;
+  }
+}
+
+/* ---- Song template -------------------------------------------------------------- */
+
+.tpl {
+  width: min(640px, calc(100vw - 32px));
+}
+.tpl__genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tpl__map {
+  display: flex;
+  gap: 2px;
+  height: 46px;
+}
+.tpl__role {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 12px;
+  overflow: hidden;
+}
+.tpl__role span {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tpl__role small {
+  opacity: 0.8;
+}
+.tpl__role[data-role='intro'],
+.tpl__role[data-role='outro'] {
+  background: #3f6c99;
+}
+.tpl__role[data-role='build'] {
+  background: #9a7134;
+}
+.tpl__role[data-role='drop'] {
+  background: #4a7f48;
+}
+.tpl__role[data-role='break'] {
+  background: #6c5aa6;
+}
+.dialog p.tpl__sum {
+  color: var(--ink);
+}
+.dialog p.tpl__note {
+  color: var(--warn);
+}
+.tpl__opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tpl__opts label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- The Jam -------------------------------------------------------------------- */
+
+.jam__btn {
+  gap: 8px;
+}
+.live__side .jam__btn,
+.live--short .jam__btn {
+  height: 44px;
+  font-size: 15px;
+}
+.jam__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--rec);
+}
+.jam__btn[aria-pressed='true'] .jam__dot {
+  background: #fff;
+}
+.jam__btn[data-state='armed'],
+.jam__btn[data-state='waiting'] {
+  background: #4a2523;
+  border-color: var(--rec);
+  color: var(--ink);
+}
+.jam__btn[data-state='armed'] .jam__dot,
+.jam__btn[data-state='waiting'] .jam__dot {
+  background: var(--rec);
+}
+.jam__bars {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}

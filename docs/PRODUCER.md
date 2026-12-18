@@ -207,6 +207,30 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   drum's name in the drum editor). They play in the app and in sound files;
   the keyboard style plays the main sound, and the export menu says so.
 
+## Clips view, song templates and the Jam recorder (2026-12-18)
+
+- **Clips view:** Song page, Timeline / Clips switch. Sections are blocks on
+  a timeline with a lane per part: drag a pattern chip onto the song, drag a
+  block to move it (Alt or Ctrl drag copies), drag its right edge to resize,
+  or type a chain ("I A A B A x2 F B E"). Each lane clip can be turned off,
+  play another section or play only some bars (drag its edges). Blocks keep
+  their chords, tempo and audio clips; play, WAV, MP3, stems and MIDI all
+  follow the clips exactly (`app/clips.ts`, lanes in `SongPart.lanes`, read by
+  `songNotes` and `songSpans`). The Timeline view shows the same song.
+- **Song template:** "Song template…" lays out intro, build, drop, break,
+  build, drop and outro from your own sections for house, future bass,
+  dubstep, trap or techno: the quietest Main for the intro and break, the
+  busiest for the drops, parts resting where the genre rests them, chords in
+  the song's key, and a build-up section (made with the build-up tools when
+  the style has none) before each drop. One undo step
+  (`app/arrangeTemplates.ts`).
+- **Jam:** the Jam button in Play live. Play along (chords, section and fill
+  changes, notes on the keys or MIDI); End Jam then turns the performance into
+  song blocks with chords and the played notes on their own song tracks, to
+  fix in the Clips view (quantize, transpose, level). `app/jam.ts`,
+  `play/jam.ts`, `app/songTracks.ts`. Pressed while the style plays, the Jam
+  starts at the next section.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -224,15 +248,15 @@ arpeggiator/scale lock/chord progressions/groove, variations/fills/humanize
 headline feature).
 
 Then, all approved:
-1. Pattern chain / clip view (playlist of patterns).
+1. Pattern chain / clip view (playlist of patterns). Done.
 2. Drum roll / note repeat on pads (1/8–1/32, tempo-synced). Done.
 3. 808 glide (slide between notes). Done.
 4. Resample any part or the whole beat into a new sound. Done.
 5. Layered drum keys (2–3 sounds per key). Done.
 6. One-click mastering (streaming, YouTube, club presets). Done.
 7. Reference track compare at matched loudness. Done.
-8. Arrangement templates (EDM song layout from your sections).
-9. Live jam recorder (record playing with the style, fix afterwards).
+8. Arrangement templates (EDM song layout from your sections). Done.
+9. Live jam recorder (record playing with the style, fix afterwards). Done.
 10. Yamaha registration and playlist export.
 11. Yamaha Multi Pad maker (.pad).
 12. Templates and favorites.
