@@ -7,6 +7,7 @@ import { PART_COLOR, SECTIONS } from '../model';
 import { change, toast, useApp } from '../store/state';
 import { BUILD_SNARE_KEY, CLAP_KEY, SNARE_KEY, defaultBuildUp, makeBuildUp, type BuildUpOptions } from '../app/buildup';
 import { Dialog } from './Dialog';
+import { FX_LIST } from '../library/fx/fxSounds';
 import { sectionName } from './sectionNames';
 
 /** Riser choices: the kit's own riser key, or a synth riser played on that key. */
@@ -17,6 +18,10 @@ const RISERS = [
   { id: 'y-tension-riser', name: 'Tension riser' },
   { id: 'y-sparkling-noise-riser', name: 'Sparkling noise riser' },
 ] as const;
+
+/** EDM FX from the Loops & FX library that fit a build-up (made at the song's tempo, ending on the drop). */
+const FX_RISERS = FX_LIST.filter((d) => d.kind === 'riser' || d.kind === 'build');
+const FX_IMPACTS = FX_LIST.filter((d) => d.kind === 'impact' || d.kind === 'subdrop');
 
 const ROLL_KEYS = [
   { key: SNARE_KEY, name: 'Snare' },
@@ -165,6 +170,13 @@ export function BuildUp({ section, onClose }: { section: SectionId; onClose: () 
                 {r.name}
               </option>
             ))}
+            <optgroup label="EDM FX (end on the drop)">
+              {FX_RISERS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
       </fieldset>
@@ -180,7 +192,7 @@ export function BuildUp({ section, onClose }: { section: SectionId; onClose: () 
             value={o.impact?.section ?? ''}
             onChange={(e) => {
               const drum = drums.find((t) => t.part === 'rhythm1') ?? drums[0];
-              set({ impact: e.target.value && drum ? { section: e.target.value as SectionId, track: o.impact?.track ?? drum.id } : null });
+              set({ impact: e.target.value && drum ? { section: e.target.value as SectionId, track: o.impact?.track ?? drum.id, soundId: o.impact?.soundId } : null });
             }}
           >
             <option value="">No impact</option>
@@ -189,6 +201,24 @@ export function BuildUp({ section, onClose }: { section: SectionId; onClose: () 
                 {sectionName(s)}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Impact sound</span>
+          <select
+            className="input"
+            disabled={!o.impact}
+            value={o.impact?.soundId ?? ''}
+            onChange={(e) => o.impact && set({ impact: { ...o.impact, soundId: e.target.value || undefined } })}
+          >
+            <option value="">The kit’s impact</option>
+            <optgroup label="EDM FX">
+              {FX_IMPACTS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
       </fieldset>

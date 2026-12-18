@@ -8,6 +8,7 @@ import { MidiOutSettings } from './MidiOutSettings';
 import { KeyboardVoicesDialog } from './KeyboardVoices';
 import { OpenSoundDesigner } from './SoundDesignerLazy';
 import { OpenSampler } from './SamplerLazy';
+import { OpenLoopLibrary } from './LoopLibraryLazy';
 import { isDesktop, updateChecker } from '../app/platform';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
@@ -367,6 +368,7 @@ export function TopBar() {
   const [voices, setVoices] = useState(false);
   const [designer, setDesigner] = useState(false);
   const [sampler, setSampler] = useState(false);
+  const [library, setLibrary] = useState(false);
   const [fromSong, setFromSong] = useState(false);
   const exportBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
@@ -524,6 +526,15 @@ export function TopBar() {
       >
         Sampler
       </button>
+      <button
+        className="btn"
+        onClick={() => {
+          setMore(false);
+          setLibrary(true);
+        }}
+      >
+        Loops &amp; FX library
+      </button>
       <button className="btn btn--ghost" onClick={() => setMore(false)}>
         Done
       </button>
@@ -536,6 +547,7 @@ export function TopBar() {
       {voices && <KeyboardVoicesDialog onClose={() => setVoices(false)} />}
       {designer && <OpenSoundDesigner onClose={() => setDesigner(false)} />}
       {sampler && <OpenSampler onClose={() => setSampler(false)} />}
+      {library && <OpenLoopLibrary onClose={() => setLibrary(false)} />}
       {fromSong && <MatchSong onClose={() => setFromSong(false)} />}
     </>
   );
@@ -588,6 +600,11 @@ export function TopBar() {
       {!folded && (
         <button className="btn btn--ghost" title="Sample your own sounds and slice recordings" onClick={() => setSampler(true)}>
           Sampler
+        </button>
+      )}
+      {!folded && (
+        <button className="btn btn--ghost" title="Loops and EDM FX to add to the style" onClick={() => setLibrary(true)}>
+          Loops &amp; FX
         </button>
       )}
       {saveAs}

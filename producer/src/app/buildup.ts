@@ -11,6 +11,7 @@ import { PPQ, barTicks, newId, sectionTicks } from '../model';
 import { snareBuildUp } from '../theory/patterns';
 import { freqValue, pitchValue, valueAt } from '../audio/automation';
 import { neutralOf, tidyLane, withLane } from './automation';
+import { fxBeats, fxKeySound } from '../library/fx/fxSounds';
 
 /** The drum keys it writes (General MIDI, plus Lumora's extra keys every kit plays). */
 export const SNARE_KEY = 38;
@@ -40,13 +41,17 @@ export interface BuildUpOptions {
    * A riser across the build-up, on the roll's part (or the first drum part)
    * on the riser key: the kit's own riser ('kit'), or any sound by its id
    * (riserSoundId: a synth riser, or one from a sound library), set as that
-   * key's own sound.
+   * key's own sound. An EDM FX from the Loops & FX library (an id of
+   * fxSoundIds) is placed to end on the drop, whatever its length.
    */
   riser: 'off' | 'kit' | { riserSoundId: string };
   /** The drop: every part goes silent for the last beat. */
   cutLastBeat: boolean;
-  /** The drop: an impact and a crash on the 1 of this section, on this drum part. */
-  impact: { section: SectionId; track: string } | null;
+  /**
+   * The drop: an impact and a crash on the 1 of this section, on this drum part;
+   * `soundId` (an EDM FX id, see fxSoundIds('impact')) plays instead of the kit's impact.
+   */
+  impact: { section: SectionId; track: string; soundId?: string } | null;
 }
 
 /** Sensible choices for `section` of `style`: the last 4 bars (or all), every part sweeping but the drums, a snare roll on the second drum part. */
@@ -171,10 +176,14 @@ export function makeBuildUp(style: Style, o: BuildUpOptions): Style {
   let keySounds: { track: string; sound: KeySound } | null = null;
   const riserTrack = roll ? tracks.get(roll.track) : style.tracks.find((t) => t.part.startsWith('rhythm'));
   if (o.riser !== 'off' && riserTrack) {
-    const own = (sec.notes[riserTrack.id] ?? []).filter((n) => !(n.pitch === RISER_KEY && n.start >= start && n.start < end));
-    own.push({ id: newId('n'), pitch: RISER_KEY, start, length: Math.max(1, cutAt - start), velocity: 110 });
+    // An FX from the library plays its whole length once, so it starts where it ends on the drop.
+    const fx = typeof o.riser === 'object' ? fxKeySound(o.riser.riserSoundId) : undefined;
+    const fxLen = fx && typeof o.riser === 'object' ? Math.round(fxBeats(o.riser.riserSoundId, style.tempo) * PPQ) : 0;
+    const at = fx ? Math.max(0, end - fxLen) : start;
+    const own = (sec.notes[riserTrack.id] ?? []).filter((n) => !(n.pitch === RISER_KEY && n.start >= Math.min(at, start) && n.start < end));
+    own.push({ id: newId('n'), pitch: RISER_KEY, start: at, length: Math.max(1, (fx ? end : cutAt) - at), velocity: fx ? 100 : 110 });
     sec.notes[riserTrack.id] = own.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
-    if (typeof o.riser === 'object') keySounds = { track: riserTrack.id, sound: { voice: o.riser.riserSoundId, pitch: 60 } };
+    if (typeof o.riser === 'object') keySounds = { track: riserTrack.id, sound: fx ?? { voice: o.riser.riserSoundId, pitch: 60 } };
   }
 
   // The drop: silence for the last beat on every part.
@@ -206,6 +215,8 @@ export function makeBuildUp(style: Style, o: BuildUpOptions): Style {
     }
     own.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
     out = { ...out, sections: { ...out.sections, [imp.section]: { ...target, notes: { ...target.notes, [imp.track]: own } } } };
+    const sound = imp.soundId ? fxKeySound(imp.soundId) : undefined;
+    if (sound) out = { ...out, tracks: out.tracks.map((t: Track) => (t.id === imp.track ? { ...t, keySounds: { ...(t.keySounds ?? {}), [IMPACT_KEY]: sound } } : t)) };
   }
 
   if (keySounds) {
