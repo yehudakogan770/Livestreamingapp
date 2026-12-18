@@ -8,6 +8,7 @@ import type { AudioTrack } from '../model';
 import { automateClip, clipPlays, faderGain, songTime, type ClipPlay } from '../app/audioTracks';
 import { loadAudio, loadedAudio } from './audioBuffers';
 import { transport, type SongTiming } from './transport';
+import { masterBus } from './masterBus';
 
 /** Seconds ahead a clip is started (the audio clock needs a moment). */
 const LEAD = 0.03;
@@ -40,8 +41,10 @@ class AudioPlayback {
     if (!s || s.gain.context !== ctx) {
       const gain = ctx.createGain();
       const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
-      if (pan) gain.connect(pan).connect(ctx.destination);
-      else gain.connect(ctx.destination);
+      // Into the master bus with the parts: mastered and measured together.
+      const out = masterBus.input(ctx);
+      if (pan) gain.connect(pan).connect(out);
+      else gain.connect(out);
       s = { gain, pan };
       this.strips.set(track.id, s);
     }

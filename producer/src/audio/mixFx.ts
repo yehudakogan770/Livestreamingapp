@@ -9,6 +9,7 @@
 // saved for the keyboard (.sty) leaves them out (Yamaha styles can't hold them).
 
 import type { CompFx, DelayBusFx, DelayTime, DriveFx, DuckCurve, DuckFx, DuckSync, EqFx, MasterFx, MixerFx, TrackFx } from '../model';
+import { repairMastering } from './mastering/mastering';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -406,6 +407,8 @@ export function repairMixer(x: unknown): MixerFx | undefined {
     if (eq) master.eq = eq;
     const glue = repairComp(x.master.glue, DEFAULT_GLUE);
     if (glue) master.glue = glue;
+    const mastering = repairMastering(x.master.mastering);
+    if (mastering) master.mastering = mastering;
     if (Object.keys(master).length) out.master = master;
   }
   return Object.keys(out).length ? out : undefined;

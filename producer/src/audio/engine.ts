@@ -126,6 +126,12 @@ export interface EngineOptions {
    * of its cycle in every piece as in one long drawing.
    */
   origin?: number;
+  /**
+   * False: the master limiter and its trim are left out, for mastering after
+   * the engine (the sound may go over full scale; the mastering limiter
+   * catches it). Default true.
+   */
+  limiter?: boolean;
 }
 
 /** True when every sample set `d` plays is loaded (a synth preset without recorded layers always is). */
@@ -201,7 +207,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
   const trim = ctx.createGain();
   trim.gain.value = MASTER_TRIM;
   // The master EQ and glue compressor sit between the volume and the limiter (a plain wire while off).
-  const masterChain = new FxChain(ctx, masterGain, limiter, setParam);
+  let limiterOn = opts.limiter !== false;
+  const masterChain = new FxChain(ctx, masterGain, limiterOn ? limiter : dest, setParam);
   limiter.connect(trim);
   trim.connect(dest);
   let meter: Meter | null = null;
@@ -599,6 +606,11 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
           cancelDucks(ducks, t, Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime));
         },
       };
+    },
+    limiter(on: boolean) {
+      if (on === limiterOn) return;
+      limiterOn = on;
+      masterChain.reroute(on ? limiter : dest);
     },
     meter() {
       if (typeof ctx.createAnalyser !== 'function') return null;

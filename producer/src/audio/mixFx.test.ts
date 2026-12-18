@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { masteringPreset } from './mastering/mastering';
 import {
   DEFAULT_DUCK,
   FLAT_EQ,
@@ -51,6 +52,12 @@ describe('mixer effects: data', () => {
     expect(m.delay).toEqual({ time: '1/8d', feedback: 0.85, lowCut: 2000, highCut: 2000, pingPong: true });
     expect(m.master?.glue).toMatchObject({ on: true, threshold: -60, ratio: 2 });
     expect(m.master?.eq).toBeUndefined();
+  });
+
+  it('keeps the master’s mastering (repaired) and drops a broken one', () => {
+    const m = repairMixer({ master: { mastering: { ...masteringPreset('warm'), target: -50 } } })!;
+    expect(m.master?.mastering).toEqual({ ...masteringPreset('warm'), target: -20 });
+    expect(repairMixer({ master: { mastering: 'loud' } })).toBeUndefined();
   });
 
   it('tells when an effect does anything', () => {

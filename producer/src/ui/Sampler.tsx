@@ -49,6 +49,8 @@ export interface SamplerProps {
   kit?: boolean;
   /** Told the id each time the sound is saved. */
   onSaved?: (id: string) => void;
+  /** A recording to start on (resampled sound: app/resample.ts). */
+  recording?: { clip: Clip; name: string };
 }
 
 // ---- Sound out ----------------------------------------------------------------------------------------
@@ -119,7 +121,7 @@ interface State {
 
 type Rec = { state: 'off' } | { state: 'opening' } | { state: 'armed' | 'counting' | 'recording'; rec: Recorder };
 
-export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps) {
+export function Sampler({ onClose, start, kit: startKit, onSaved, recording: handedIn }: SamplerProps) {
   const [st, setSt] = useState<State>(() => {
     const doc = defaultDoc(0, 44100);
     if (startKit) {
@@ -230,6 +232,14 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
     setError(null);
     setFound(p && p.clarity > 0.8 ? `Root key found: ${keyLabel(p.key)}${p.cents ? ` ${p.cents > 0 ? '+' : ''}${p.cents} ct` : ''}` : null);
   }, []);
+
+  // Start on a recording handed in (resampled sound), once.
+  const handed = useRef(false);
+  useEffect(() => {
+    if (!handedIn || handed.current) return;
+    handed.current = true;
+    load(handedIn.clip, handedIn.name, true);
+  }, [handedIn, load]);
 
   // Open a sound of My sounds.
   useEffect(() => {

@@ -35,6 +35,8 @@ import { LAYER_DELAY, layersOf, playKey } from './layers';
 
 /** A note laid out in time, with its glide's slides when it starts one (app/glide.ts). */
 type GlidedNote = TimedNote & { steps?: GlideStep[] };
+import type { MasteringFx } from '../model';
+import { fitInWorker } from '../audio/mastering/jobs';
 
 /** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
 export const soundMatch = (id: string): SoundMatch | undefined => {
@@ -136,7 +138,7 @@ export function sectionNotes(style: Style, sections: readonly SectionId[], times
 
 /** Where making a sound file stands: loading the sounds, then drawing it (`done` 0–1). */
 export interface RenderProgress {
-  phase: 'loading' | 'rendering' | 'encoding';
+  phase: 'loading' | 'rendering' | 'mastering' | 'encoding';
   done: number;
 }
 
@@ -153,6 +155,34 @@ export interface RenderOptions {
   onProgress?: (p: RenderProgress) => void;
   /** Cancel: the promise rejects with an AbortError and nothing is saved. */
   signal?: AbortSignal;
+}
+
+/** How the sound is drawn: with the master limiter (as always), or without it, for mastering after (or measuring before) it. */
+interface DrawOptions extends RenderOptions {
+  limiter?: boolean;
+}
+
+/** The style's mastering when it is on (none: the file is made as before, through the master limiter). */
+export function masteringOn(style: Style): MasteringFx | undefined {
+  const m = style.mixer?.master?.mastering;
+  return m?.on ? m : undefined;
+}
+
+function bufferOf(channels: readonly Float32Array[], rate: number): AudioBuffer {
+  const out = new AudioBuffer({ numberOfChannels: 2, length: Math.max(1, channels[0]!.length), sampleRate: rate });
+  out.copyToChannel(channels[0]! as Float32Array<ArrayBuffer>, 0);
+  out.copyToChannel((channels[1] ?? channels[0]!) as Float32Array<ArrayBuffer>, 1);
+  return out;
+}
+
+/** `buf` mastered to its loudness target with `m` (on its own thread, with its progress). */
+async function masterBuffer(buf: AudioBuffer, m: MasteringFx, report: (p: RenderProgress) => void, signal: AbortSignal): Promise<AudioBuffer> {
+  report({ phase: 'mastering', done: 0 });
+  const fit = await fitInWorker([buf.getChannelData(0), buf.getChannelData(1)], buf.sampleRate, m, m.fit ? { drive: m.fit.drive } : undefined, {
+    signal,
+    onProgress: (done) => report({ phase: 'mastering', done }),
+  });
+  return bufferOf(fit.out, buf.sampleRate);
 }
 
 /**
@@ -270,6 +300,8 @@ export function stemsOf(style: Style, notes: readonly TimedNote[]): Stem[] {
 
 export interface RenderJob {
   label: string;
+  /** What it says while drawing ("Listening to the mix"); default "Making the <label>". */
+  action?: string;
   progress: RenderProgress;
   cancel: () => void;
 }
@@ -293,6 +325,18 @@ function abortError(): Error {
   e.name = 'AbortError';
   return e;
 }
+
+/** Run `work` as a sound job (shown with its progress and Cancel), saying `action` while it draws. */
+export function soundJob<T>(
+  label: string,
+  action: string,
+  opts: RenderOptions,
+  work: (report: (p: RenderProgress) => void, signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  return asJob(label, opts, work, action);
+}
+
+export { abortError as canceledError };
 
 /**
  * The whole song as one MIDI file (General MIDI channels, chords applied, a
@@ -318,7 +362,12 @@ export function saveSongMidi(style: Style, song: readonly SongPart[] = songOf(st
  * Run `work` as the sound file being made: shown with its progress and
  * Cancel (RenderProgress.tsx), canceled by either Cancel or `opts.signal`.
  */
-async function asJob<T>(label: string, opts: RenderOptions, work: (report: (p: RenderProgress) => void, signal: AbortSignal) => Promise<T>): Promise<T> {
+async function asJob<T>(
+  label: string,
+  opts: RenderOptions,
+  work: (report: (p: RenderProgress) => void, signal: AbortSignal) => Promise<T>,
+  action?: string,
+): Promise<T> {
   const ctl = new AbortController();
   const outer = opts.signal;
   const onOuter = () => ctl.abort();
@@ -329,7 +378,7 @@ async function asJob<T>(label: string, opts: RenderOptions, work: (report: (p: R
     opts.onProgress?.(p);
     if (job?.cancel === cancel) setJob({ ...job, progress: p });
   };
-  setJob({ label, progress: { phase: 'loading', done: 0 }, cancel });
+  setJob({ label, ...(action ? { action } : {}), progress: { phase: 'loading', done: 0 }, cancel });
   try {
     return await work(report, ctl.signal);
   } finally {
@@ -361,12 +410,60 @@ async function renderNotes(
   return asJob(label, opts, async (onProgress, signal) => {
     // The song's audio tracks load first: a clip whose audio isn't here stops it before the long part.
     const audio = song ? await loadSongAudio(style, song) : null;
-    let buf = await renderBuffer(style, notes, length, { onProgress, signal }, clock, timeline);
+    // Mastering on: drawn without the master limiter (the mastering's own true-peak limiter takes its place).
+    const mastering = masteringOn(style);
+    let buf = await renderBuffer(style, notes, length, { onProgress, signal, limiter: !mastering }, clock, timeline);
     if (audio) buf = await withAudio(style, buf, audio);
     if (signal.aborted) throw abortError();
+    if (mastering) buf = await masterBuffer(buf, mastering, onProgress, signal);
     return soundFile(buf, format, onProgress, signal);
   });
 }
+
+/** What to draw: the whole song (with its audio tracks) or sections one after another. */
+export type DrawScope = { kind: 'song' } | { kind: 'sections'; sections: readonly SectionId[]; times?: number };
+
+/**
+ * The sound of `scope` as a buffer (no file): the song with its audio tracks,
+ * or sections. `limiter` false leaves the master limiter out (for measuring
+ * a mix before mastering it). Call inside a sound job (soundJob).
+ */
+export async function drawScope(
+  style0: Style,
+  scope: DrawScope,
+  report: (p: RenderProgress) => void,
+  signal: AbortSignal,
+  limiter = true,
+): Promise<AudioBuffer> {
+  if (scope.kind === 'song') {
+    const style = partsWithAudioSolo(style0);
+    const song = songOf(style);
+    const audio = await loadSongAudio(style, song);
+    let buf = await renderBuffer(
+      style,
+      grooveTimed(style, songNotes(style, song)),
+      songTicks(style, song),
+      { onProgress: report, signal, limiter },
+      songClock(style, song),
+      automationTimeline(style, songSpans(style, song)),
+    );
+    if (audio) buf = await withAudio(style, buf, audio);
+    return buf;
+  }
+  const times = scope.times ?? 1;
+  const { notes, length } = sectionNotes(style0, scope.sections, times);
+  return renderBuffer(
+    style0,
+    grooveTimed(style0, notes),
+    length,
+    { onProgress: report, signal, limiter },
+    styleClock(style0),
+    automationTimeline(style0, sectionSpans(style0, scope.sections, times)),
+  );
+}
+
+/** Seconds of silence the drawn sound starts with (drawScope), before the first beat. */
+export const DRAW_LEAD = 0.05;
 
 /** Frames a file must have to hold the parts' sound (`frames`) and every audio clip to its end. */
 function framesWith(frames: number, audio: SongAudio | null): number {
@@ -566,11 +663,11 @@ export async function renderBuffer(
   style: Style,
   notes: readonly TimedNote[],
   length: number,
-  opts: RenderOptions = {},
+  opts: DrawOptions = {},
   clock: TickClock = styleClock(style),
   timeline: AutoTimeline = new Map(),
 ): Promise<AudioBuffer> {
-  const { onProgress, signal } = opts;
+  const { onProgress, signal, limiter = true } = opts;
   // A gliding part's slides become one note with bends (app/glide.ts).
   notes = glideTimed(style, notes);
   const rate = RENDER_RATE;
@@ -625,6 +722,7 @@ export async function renderBuffer(
         style,
         mine,
         p,
+        limiter,
         signal,
         (d) => {
           done[i] = d;
@@ -653,6 +751,7 @@ async function renderPiece(
   style: Style,
   notes: readonly TimedNote[],
   piece: RenderPiece,
+  limiter: boolean,
   signal: AbortSignal | undefined,
   onDone: (d: number) => void,
   clock: TickClock,
@@ -663,7 +762,7 @@ async function renderPiece(
   const lead = LEAD - offset;
   const seconds = (piece.to - piece.from) / rate;
   const ctx = new OfflineAudioContext(2, piece.to - piece.from, rate);
-  const engine = createEngine(ctx, undefined, { origin: offset });
+  const engine = createEngine(ctx, undefined, { origin: offset, limiter });
   // Automation from the piece's first frame on (what came before it sets where each lane starts).
   if (timeline.size) {
     // The mix (and its inserts' alignment delay, which the automation follows) first.

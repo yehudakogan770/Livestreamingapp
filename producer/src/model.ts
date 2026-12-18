@@ -345,10 +345,51 @@ export interface DelayBusFx {
   pingPong: boolean;
 }
 
-/** The master section: EQ and a glue compressor, in front of the limiter. */
+/** The mastering presets (audio/mastering/mastering.ts); `custom` once a setting is changed. */
+export type MasteringPreset = 'edm-loud' | 'clean' | 'warm' | 'streaming' | 'custom';
+
+/**
+ * One-click mastering, last on the master bus (after the master EQ and glue):
+ * its own EQ, glue compressor, stereo width and a true-peak limiter that
+ * brings the whole mix to a loudness target (audio/mastering/).
+ */
+export interface MasteringFx {
+  on: boolean;
+  preset: MasteringPreset;
+  /** Integrated loudness to reach (LUFS, −20 … −6). */
+  target: number;
+  /** True-peak ceiling (dBTP, −3 … −0.1). */
+  ceiling: number;
+  /** Hz; 20: off. */
+  lowCut: number;
+  lowGain: number;
+  lowFreq: number;
+  midGain: number;
+  midFreq: number;
+  highGain: number;
+  highFreq: number;
+  glue: { on: boolean; threshold: number; ratio: number; attack: number; release: number };
+  /** 0 (mono) … 1.5 (wider); 1: as mixed. */
+  width: number;
+  /** Lows under about 120 Hz kept in the middle. */
+  monoBass: boolean;
+  /** A soft clipper before the limiter (rounds off the tallest peaks: louder, cleaner). */
+  clip: boolean;
+  /** The limiter's release (ms). */
+  release: number;
+  /**
+   * What the last measurement found: the trim and drive (dB) that bring this
+   * mix to the target, the loudness before and after (LUFS), the true peak
+   * after (dBTP), and a fingerprint of the mix and settings it was made for.
+   */
+  fit?: { trim: number; drive: number; before: number; after: number; peak: number; range: number; key: string };
+}
+
+/** The master section: EQ and a glue compressor, in front of the limiter; then mastering. */
 export interface MasterFx {
   eq?: EqFx;
   glue?: CompFx;
+  mastering?: MasteringFx;
 }
 
 /** The style's mixer settings beyond the tracks (Lumora only). */

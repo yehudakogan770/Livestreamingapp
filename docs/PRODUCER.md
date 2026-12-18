@@ -78,6 +78,25 @@ glue. Playing, WAV and stems use the same chain (`audio/channelFx.ts`, data
 and math in `audio/mixFx.ts`, page `ui/Mixer.tsx`); project files keep it,
 the .sty leaves it out.
 
+**Mastering, reference and resample (Dec 18).** Mix page, master strip.
+*Mastering*: one click on a preset (EDM loud −8, Clean −12, Warm −11,
+Streaming −14 LUFS) measures the song and masters it to its target: EQ,
+glue compressor, stereo width with mono bass, an optional soft clipper and a
+look-ahead limiter with a true-peak ceiling (4× oversampled). Loudness is
+measured to ITU BS.1770-4 / EBU R128 (integrated, short-term, range, true
+peak). It plays live through an AudioWorklet with readings and gain
+reduction, has a Mastered/Original A/B (same loudness), and WAV/MP3 of the
+song and sections are mastered exactly to target (stems stay unmastered).
+Code: `audio/mastering/` (DSP, fitting, worker), `play/masterBus.ts`,
+`ui/Mastering.tsx`. *Reference*: open a finished song (kept on the device
+only, in IndexedDB, never uploaded or put in the project); switch Mix and
+Reference at the same loudness, jump to its loudest part, and compare
+loudness, true peak, range and lows/mids/highs (`app/masterTools.ts`).
+*Resample*: from the master strip, a part's tools or the Song page, render a
+part or the whole mix, of a section or the whole song, with effects baked in
+or dry, to a new audio track at the right bar (optionally muting the
+original) or into the Sampler (`app/resample.ts`, `ui/Resample.tsx`).
+
 **Stage 2 — account and sharing.** Done: sign-in (the Lumora account), library
 synced across devices. Still to do: owner/admin view of
 everything made (the notes ask that sounds people make go to the admin
@@ -208,10 +227,10 @@ Then, all approved:
 1. Pattern chain / clip view (playlist of patterns).
 2. Drum roll / note repeat on pads (1/8–1/32, tempo-synced). Done.
 3. 808 glide (slide between notes). Done.
-4. Resample any part or the whole beat into a new sound.
+4. Resample any part or the whole beat into a new sound. Done.
 5. Layered drum keys (2–3 sounds per key). Done.
-6. One-click mastering (streaming, YouTube, club presets).
-7. Reference track compare at matched loudness.
+6. One-click mastering (streaming, YouTube, club presets). Done.
+7. Reference track compare at matched loudness. Done.
 8. Arrangement templates (EDM song layout from your sections).
 9. Live jam recorder (record playing with the style, fix afterwards).
 10. Yamaha registration and playlist export.

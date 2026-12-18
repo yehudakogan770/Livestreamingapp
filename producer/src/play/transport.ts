@@ -14,6 +14,7 @@ import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
 import { PPQ, barTicks, newId, noteVelocity, sectionTicks, soundAt, tickSeconds, trackVoices } from '../model';
 import type { NoteHandle, SoundEngine, TrackMix } from '../audio/types';
 import { createEngine } from '../audio/engine';
+import { masterBus } from './masterBus';
 import { setSynthTempo } from '../audio/synth/patch';
 import { midiOut } from './midiOut';
 import { failedVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
@@ -220,12 +221,15 @@ export class Transport {
   async start(): Promise<SoundEngine> {
     if (!this.ctx) {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
+      // Everything heard goes through the master bus (mastering, its meter, the reference song).
+      const out = masterBus.attach(this.ctx, () => this.engine);
       this.engine = midiOut.wrapEngine(
-        createEngine(this.ctx),
+        createEngine(this.ctx, out),
         (id) => this.style?.tracks.find((t) => t.id === id),
         () => (this.mode === 'song' && this.songTempo) || (this.style?.tempo ?? 120),
       );
       if (this.style) preloadVoices(trackVoices(this.style.tracks));
+      masterBus.setMastering(this.style?.mixer?.master?.mastering, this.engine);
     }
     if (this.ctx.state !== 'running') await this.ctx.resume();
     return this.engine!;
@@ -273,6 +277,7 @@ export class Transport {
     else preloadVoices(trackVoices(style.tracks));
     if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
     this.engine?.bus?.(style.mixer);
+    masterBus.setMastering(style.mixer?.master?.mastering, this.engine);
     const old = this.sectionTickSec;
     this.sectionTickSec = tickSeconds(style.tempo);
     // Synth presets' tempo delays and synced LFOs follow the style.
@@ -374,7 +379,7 @@ export class Transport {
 
   /** The output's level now (null before the sound has started). */
   meter() {
-    return this.engine?.meter?.() ?? null;
+    return masterBus.meter() ?? this.engine?.meter?.() ?? null;
   }
 
   position(): Position {
@@ -471,6 +476,8 @@ export class Transport {
     const at = partAt(this.song, from);
     this.section = at ? this.song[at.index]!.section : null;
     this.state = 'playing';
+    // The integrated loudness measures from each start.
+    masterBus.resetMeter();
     this.automate(this.songStart + tempoSeconds(this.songTempos, this.songTo));
     clearInterval(this.timer);
     this.timer = setInterval(() => this.pump(), TICK_MS);
@@ -592,6 +599,7 @@ export class Transport {
     this.scheduledTo = 0;
     this.clickedTo = countIn > 0 ? -countIn * this.beatsPerBar() - 1 : -1;
     this.state = countIn > 0 ? 'counting' : 'playing';
+    masterBus.resetMeter();
     if (countIn > 0) this.scheduleCountIn(t0, countIn);
     this.automate(this.passStart);
     clearInterval(this.timer);
