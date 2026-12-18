@@ -318,6 +318,39 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   published) and Playlist (.upl) export (format not published). A bank and a
   playlist saved on the owner's SX720 would let both be finished.
 
+## Warping, transpose and Fit to bars (2026-12-18)
+
+- **Warp** (Song, an audio clip's panel, or "Warp the chosen audio clip" in
+  command search): the clip's tempo and first downbeat are read on the
+  device with the beat tracker of "Make a beat from a song" (a loop cut to
+  whole bars gets its exact tempo; a recording that drifts gets a warp marker
+  on each bar), the downbeat goes to the nearest bar line, and from then on
+  the clip's beats play on the song's beats, through every tempo change, in
+  playback and in WAV, MP3 and stem export. Type the clip's tempo to
+  override what was read, ÷2 and ×2 for a reading off by an octave, Read
+  tempo to read it again. Warp markers show along the top of the chosen
+  clip: drag one to fix the timing (on the 16ths while snapping),
+  double-click the clip to add one, a marker to take it away. Trim, split,
+  move, takes and undo all keep the audio on its beats.
+- **Modes:** Beats (the audio cut at each hit and every ~1/16, each piece
+  at its own speed, gaps filled by looping the piece's tail: hits exactly as
+  recorded), Tones (a phase vocoder with a long window and phase locking:
+  bass, pads, vocals) and Complex (a shorter window, with the stretch moved
+  away from every hit so transients stay whole: full mixes).
+- **Transpose** any audio clip in semitones and cents without changing its
+  length (windowed-sinc resampling after the stretch).
+- **Fit to bars** (Sampler, Sample panel): the kept part stretched to 1 beat
+  … 16 bars at the song's tempo, fades, loop and slice markers moved with it.
+- The stretching runs in a Worker (`audio/stretch/`: `stretch.ts`,
+  `tempo.ts`, `jobs.ts`); the stretched audio is kept in memory by what it
+  was made from (`play/warpBuffers.ts`), so moving a clip within one tempo
+  reuses it. Warp maths in `app/warp.ts` and `app/audioTracks.ts`; panel
+  `ui/WarpControls.tsx`. Checked by tests: exact lengths, pitch within
+  2 cents, hits on time within 1.5 ms with nothing smeared ahead of them
+  (Beats and Complex), every hit within 2 ms of its beat through a song
+  tempo change. A 3-minute stereo song takes about 5 s to warp in Complex or
+  Tones (well under a second in Beats); the clip shows its progress.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -368,8 +401,8 @@ S about a day, M a few days, L a week or more.
    makes "Make a beat from a song" hear each instrument cleanly.
 2. **Warping / time-stretch** (L): audio tracks, recorded loops and
    acapellas stretched to the song's tempo and tempo changes, with pitch kept
-   (and pitch shift without tempo change). Every DAW has it; today an audio
-   clip plays at its own speed.
+   (and pitch shift without tempo change). Every DAW has it. Done (see
+   "Warping, transpose and Fit to bars").
 3. **Multi Pad maker** (M): write Yamaha Multi Pads (`.pad`) from a part, a
    loop or a riser, so EDM hits and phrases play from the keyboard's pads
    (owner's queue, item 11).

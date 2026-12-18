@@ -483,3 +483,12 @@
     display: none;
   }
 }
+
+/* Fit to bars, at the foot of the Sample panel. */
+.sp-fit {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.sp-fit .sp-hint {
+  align-self: center;
+}
