@@ -87,8 +87,8 @@ export function MatchSong({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog label="Make a beat from a song" onClose={onClose} className="dialog ms">
-      <div className="ms__head">
+    <Dialog label="Make a beat from a song" onClose={onClose} className="dialog msong">
+      <div className="msong__head">
         <h2>Make a beat from a song</h2>
         <button className="btn btn--small btn--ghost" onClick={onClose}>
           Done
@@ -107,7 +107,7 @@ export function MatchSong({ onClose }: { onClose: () => void }) {
       />
       {reading.state !== 'done' && (
         <div
-          className="ms__drop"
+          className="msong__drop"
           data-over={over}
           onDragOver={(e) => {
             e.preventDefault();
@@ -117,7 +117,7 @@ export function MatchSong({ onClose }: { onClose: () => void }) {
           onDrop={drop}
         >
           {reading.state === 'busy' ? (
-            <div className="ms__busy" role="status">
+            <div className="msong__busy" role="status">
               <strong>{reading.name}</strong>
               <progress max={1} value={reading.progress} aria-label="Reading the song" />
               <span className="hint">{reading.step}…</span>
@@ -130,7 +130,7 @@ export function MatchSong({ onClose }: { onClose: () => void }) {
               </button>
               <span className="hint">WAV, MP3, OGG, FLAC or M4A. The song is read on this device and never uploaded.</span>
               {reading.state === 'error' && (
-                <p className="ms__error" role="alert">
+                <p className="msong__error" role="alert">
                   {reading.message}
                 </p>
               )}
@@ -167,11 +167,11 @@ function Result({ name, a, onAnother, onClose }: { name: string; a: SongAnalysis
   };
 
   return (
-    <div className="ms__result">
-      <div className="ms__facts">
+    <div className="msong__result">
+      <div className="msong__facts">
         <Fact label="Tempo">
-          <span className="ms__value">{Math.round(bpm * 10) / 10} BPM</span>
-          <span className="ms__alts">
+          <span className="msong__value">{Math.round(bpm * 10) / 10} BPM</span>
+          <span className="msong__alts">
             {a.tempoCandidates
               .filter((c) => Math.abs(c.bpm - a.bpm) > 1)
               .map((c) => (
@@ -188,7 +188,7 @@ function Result({ name, a, onAnother, onClose }: { name: string; a: SongAnalysis
           </span>
         </Fact>
         <Fact label="Key">
-          <span className="ms__value">{a.key.name}</span>
+          <span className="msong__value">{a.key.name}</span>
         </Fact>
         <Fact label="Sounds like">
           <select className="input" value={genre} onChange={(e) => setGenre(e.target.value as BrainGenre)} aria-label="Kind of music">
@@ -200,19 +200,19 @@ function Result({ name, a, onAnother, onClose }: { name: string; a: SongAnalysis
           </select>
         </Fact>
         <Fact label="Length">
-          <span className="ms__value">
+          <span className="msong__value">
             {fmtTime(a.duration)} · {a.chords.length} bars
           </span>
         </Fact>
       </div>
       {auto.reasons.length > 0 && genre === auto.genre && <p className="hint">Heard: {auto.reasons.join(', ')}.</p>}
 
-      <section className="ms__block" aria-label="Chords">
+      <section className="msong__block" aria-label="Chords">
         <h3>Chords</h3>
         {loop.length ? (
-          <div className="ms__chords">
+          <div className="msong__chords">
             {loop.map((c, i) => (
-              <span key={i} className="ms__chord">
+              <span key={i} className="msong__chord">
                 {c}
               </span>
             ))}
@@ -223,19 +223,19 @@ function Result({ name, a, onAnother, onClose }: { name: string; a: SongAnalysis
         )}
       </section>
 
-      <section className="ms__block" aria-label="Drum groove">
+      <section className="msong__block" aria-label="Drum groove">
         <h3>
           Drum groove <span className="hint">(the loudest part{a.drums.swing > 0.5 ? `, swing ${Math.round((a.drums.swing - 0.5) * 200)}%` : ''})</span>
         </h3>
         <DrumGrid a={a} />
       </section>
 
-      <section className="ms__block" aria-label="Energy">
+      <section className="msong__block" aria-label="Energy">
         <h3>Energy and parts</h3>
         <EnergyGraph a={a} />
       </section>
 
-      <div className="ms__foot">
+      <div className="msong__foot">
         <button className="btn btn--ghost" onClick={onAnother}>
           Another song…
         </button>
@@ -251,8 +251,8 @@ function Result({ name, a, onAnother, onClose }: { name: string; a: SongAnalysis
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="ms__fact">
-      <span className="ms__label">{label}</span>
+    <div className="msong__fact">
+      <span className="msong__label">{label}</span>
       {children}
     </div>
   );
@@ -262,17 +262,17 @@ function DrumGrid({ a }: { a: SongAnalysis }) {
   const rows = ROLES.filter((r) => a.drums.steps[r].some((v) => v > 0));
   if (!rows.length) return <p className="hint">No drums heard.</p>;
   return (
-    <div className="ms__grid" role="table" aria-label="Drum steps">
+    <div className="msong__grid" role="table" aria-label="Drum steps">
       {rows.map((r) => (
-        <div key={r} className="ms__row" role="row">
-          <span className="ms__rowname" role="rowheader">
+        <div key={r} className="msong__row" role="row">
+          <span className="msong__rowname" role="rowheader">
             {ROLE_NAMES[r]}
           </span>
           {a.drums.steps[r].map((v, i) => (
             <span
               key={i}
               role="cell"
-              className="ms__step"
+              className="msong__step"
               data-beat={i % 4 === 0}
               data-on={v > 0}
               style={v > 0 ? { opacity: 0.45 + (0.55 * v) / 127 } : undefined}
@@ -291,12 +291,12 @@ function EnergyGraph({ a }: { a: SongAnalysis }) {
   const total = Math.max(1, a.chords.length);
   const path = a.energyCurve.map((e, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, n - 1)) * W).toFixed(1)},${(H - 2 - e * (H - 6)).toFixed(1)}`).join(' ');
   return (
-    <div className="ms__energy">
-      <div className="ms__secs">
+    <div className="msong__energy">
+      <div className="msong__secs">
         {a.sections.map((s, i) => (
           <span
             key={i}
-            className={`ms__sec ms__sec--${s.kind}`}
+            className={`msong__sec msong__sec--${s.kind}`}
             style={{ width: `${(s.bars / total) * 100}%` }}
             title={`${KIND_NAMES[s.kind]}: ${s.bars} bars`}
           >
@@ -305,8 +305,8 @@ function EnergyGraph({ a }: { a: SongAnalysis }) {
         ))}
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="The song's energy">
-        <path d={`${path} L${W},${H} L0,${H} Z`} className="ms__area" />
-        <path d={path} className="ms__line" />
+        <path d={`${path} L${W},${H} L0,${H} Z`} className="msong__area" />
+        <path d={path} className="msong__line" />
       </svg>
     </div>
   );
