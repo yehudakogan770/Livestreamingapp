@@ -12,7 +12,7 @@ import { macroParam } from '../audio/synth/play';
 import { synthPreset } from '../audio/synth/presets';
 import { playablePatch } from '../audio/synth/userPatches';
 import { CC, controllerEvent, type MidiEvent } from '../formats/midi';
-import { partStarts } from './song';
+import { laneSpan, partStarts } from './song';
 
 // ---- Which lanes a track has --------------------------------------------------------
 
@@ -146,6 +146,10 @@ export interface AutoSpan {
   section: SectionId;
   start: number;
   length: number;
+  /** Only this track's lanes (a song part whose lanes differ, see songSpans); none: every track's. */
+  track?: string;
+  /** Nothing plays here on that track (its lane is silent): its lanes sit at their neutral value. */
+  silent?: boolean;
 }
 
 /** Sections one after another (as app/files.ts sectionNotes plays them: each Main `times` times). */
@@ -169,12 +173,24 @@ export function songSpans(style: Style, song: readonly SongPart[]): AutoSpan[] {
   const starts = partStarts(song);
   const out: AutoSpan[] = [];
   song.forEach((part, i) => {
-    const sec = style.sections[part.section];
-    if (!sec || !(sec.bars > 0)) return;
     const partEnd = (starts[i]! + part.bars) * bar;
-    for (let k = 0; k < part.bars; k += sec.bars) {
-      const start = (starts[i]! + k) * bar;
-      out.push({ section: part.section, start, length: Math.min(sec.bars * bar, partEnd - start) });
+    const passes = (section: SectionId, track?: string) => {
+      const sec = style.sections[section];
+      if (!sec || !(sec.bars > 0)) return;
+      for (let k = 0; k < part.bars; k += sec.bars) {
+        const start = (starts[i]! + k) * bar;
+        out.push({ section, start, length: Math.min(sec.bars * bar, partEnd - start), ...(track ? { track } : {}) });
+      }
+    };
+    if (!part.lanes || !Object.keys(part.lanes).length) {
+      passes(part.section);
+      return;
+    }
+    // Lanes of their own (the Clips view): each track follows the section its lane plays, or rests.
+    for (const t of style.tracks) {
+      const lane = laneSpan(part, t.id);
+      if (lane) passes(lane.section, t.id);
+      else out.push({ section: part.section, start: starts[i]! * bar, length: part.bars * bar, track: t.id, silent: true });
     }
   });
   return out;
@@ -193,15 +209,17 @@ export function automationTimeline(style: Style, spans: readonly AutoSpan[]): Au
   const out: AutoTimeline = new Map();
   for (const track of style.tracks) {
     const used = new Set<AutoParam>();
-    for (const sp of spans) for (const p of AUTO_PARAMS) if (style.sections[sp.section]?.automation?.[track.id]?.[p]?.length) used.add(p);
+    const mine = spans.filter((sp) => !sp.track || sp.track === track.id);
+    const laneOf = (sp: AutoSpan, p: AutoParam) => (sp.silent ? undefined : style.sections[sp.section]?.automation?.[track.id]?.[p]);
+    for (const sp of mine) for (const p of AUTO_PARAMS) if (laneOf(sp, p)?.length) used.add(p);
     if (!used.size) continue;
     const lanes = new Map<AutoParam, AutoPoint[]>();
     for (const param of AUTO_PARAMS) {
       if (!used.has(param)) continue;
       const neutral = neutralOf(track, param);
       const line: AutoPoint[] = [];
-      for (const sp of spans) {
-        const lane = style.sections[sp.section]?.automation?.[track.id]?.[param];
+      for (const sp of mine) {
+        const lane = laneOf(sp, param);
         if (!lane?.length) {
           line.push({ tick: sp.start, value: neutral }, { tick: sp.start + sp.length, value: neutral });
           continue;

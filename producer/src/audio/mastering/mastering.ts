@@ -264,7 +264,7 @@ export function masteringKey(style: Style, m: MasteringFx | undefined): string {
     settings = rest;
   }
   const mixer = style.mixer ? { ...style.mixer, master: style.mixer.master ? { ...style.mixer.master, mastering: undefined } : undefined } : undefined;
-  return fnv(JSON.stringify([style.tempo, style.tracks, style.sections, style.song ?? null, style.audioTracks ?? null, mixer ?? null, settings, style.source]));
+  return fnv(JSON.stringify([style.tempo, style.tracks, style.sections, style.song ?? null, style.audioTracks ?? null, mixer ?? null, settings, style.source, ...(style.songTracks?.length ? [style.songTracks] : [])]));
 }
 
 /** True when `m` was measured for this very mix and these settings. */

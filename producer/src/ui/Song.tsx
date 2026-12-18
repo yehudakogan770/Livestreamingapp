@@ -42,6 +42,9 @@ import * as I from './icons';
 import { useCompactParts } from './layout';
 import { sectionName } from './sectionNames';
 import { SongProgression } from './Helpers';
+import { Clips } from './Clips';
+import { setSongMode, useSongMode } from './songMode';
+import { withSong } from '../app/clips';
 
 /** Width of one bar on the timeline (a finger's width, at least). */
 const BAR_W = 52;
@@ -51,13 +54,30 @@ const short = (id: SectionId) => sectionName(id);
 
 /** Change the song (one undo step; `merge` joins quick repeats, like tapping + several times). */
 function edit(fn: (song: SongPart[]) => SongPart[], merge?: string) {
-  change((s) => ({ ...s, song: fn(songOf(s)) }), merge);
+  // Audio clips stay with the part they start in (app/clips.ts).
+  change((s) => withSong(s, songOf(s), fn(songOf(s))), merge);
 }
 
 export function Song() {
   const { style } = useApp();
+  const mode = useSongMode();
   if (!style) return null;
-  return <SongView style={style} />;
+  return mode === 'clips' ? <Clips style={style} /> : <SongView style={style} />;
+}
+
+/** Timeline or Clips: the two ways the Song page shows the same song. */
+export function SongModeSwitch() {
+  const mode = useSongMode();
+  return (
+    <div className="song__seg song__mode" role="radiogroup" aria-label="Show the song as">
+      <button className="btn" role="radio" aria-checked={mode === 'timeline'} aria-pressed={mode === 'timeline'} onClick={() => setSongMode('timeline')}>
+        Timeline
+      </button>
+      <button className="btn" role="radio" aria-checked={mode === 'clips'} aria-pressed={mode === 'clips'} onClick={() => setSongMode('clips')}>
+        Clips
+      </button>
+    </div>
+  );
 }
 
 function SongView({ style }: { style: Style }) {
@@ -120,6 +140,7 @@ function SongView({ style }: { style: Style }) {
   return (
     <div className="song">
       <div className="song__tools">
+        <SongModeSwitch />
         {playingSong ? (
           <button className="btn btn--primary song__play" onClick={stopAll}>
             <I.Stop /> Stop
@@ -394,7 +415,7 @@ function SongView({ style }: { style: Style }) {
  * The part's tempo: the style's until changed here (− and +, Shift by 10),
  * then its own, shown on its block; "Style tempo" puts it back.
  */
-function PartTempo({ part, index, styleTempo }: { part: SongPart; index: number; styleTempo: number }) {
+export function PartTempo({ part, index, styleTempo }: { part: SongPart; index: number; styleTempo: number }) {
   const own = part.tempo !== undefined;
   const tempo = part.tempo ?? styleTempo;
   const set = (v: number) => edit((s) => setPartTempo(s, index, v), `tempo-${part.id}`);
@@ -472,7 +493,7 @@ function ChartImport({ part, index, onClose }: { part: SongPart; index: number; 
   );
 }
 
-function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; onClose: () => void }) {
+export function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -546,7 +567,7 @@ function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; 
   );
 }
 
-function formatTime(seconds: number): string {
+export function formatTime(seconds: number): string {
   const s = Math.round(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }

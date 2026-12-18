@@ -547,6 +547,11 @@ export interface Style {
    */
   audioTracks?: AudioTrack[];
   /**
+   * Song mode's rows of notes played by hand (a Jam), heard with the song
+   * and in its files. Optional: styles made before it have none.
+   */
+  songTracks?: SongTrack[];
+  /**
    * The mixer's shared delay and master section (Lumora only). Optional:
    * styles made before them have none (audio/mixFx.ts).
    */
@@ -662,6 +667,53 @@ export interface SongPart {
   chords: string[];
   /** Its own tempo (quarter-note beats a minute); none: the style's tempo. */
   tempo?: number;
+  /**
+   * The Clips view's lanes: what a track plays in this part when it isn't
+   * simply the part's section (by track id). None: every track plays the
+   * part's section for all its bars.
+   */
+  lanes?: Record<string, LaneSetting>;
+  /**
+   * Notes played by hand over this part (a Jam, app/jam.ts), by song track id
+   * (Style.songTracks), in ticks from the part's start. They move, copy and
+   * go with the part; never fitted to the chords (heard as played).
+   */
+  played?: Record<string, Note[]>;
+}
+
+/**
+ * One track's lane in one song part (the Clips view): silent, playing
+ * another section's notes (looped from the part's start, like the part's
+ * own), or only some of the part's bars.
+ */
+export interface LaneSetting {
+  /** Silent in this part. */
+  off?: boolean;
+  /** Plays this section instead of the part's. */
+  section?: SectionId;
+  /** Plays only bars `from` to `to` (0-based in the part, `to` not included). */
+  from?: number;
+  to?: number;
+}
+
+/**
+ * A row of notes played by hand over the song (a Jam's Right 1, Right 2 or
+ * Left), with its own sound and mix. Its notes live in the song parts
+ * (SongPart.played), so they stay with the part they were played over.
+ */
+export interface SongTrack {
+  id: string;
+  name: string;
+  /** A sound from the sound bank. */
+  voice: string;
+  /** 0–1. */
+  volume: number;
+  /** −1 … 1. */
+  pan: number;
+  /** 0–1. */
+  reverb: number;
+  mute: boolean;
+  solo: boolean;
 }
 
 /** Keyboards the export knows. The PSR-SX720 first; the others share its format. */

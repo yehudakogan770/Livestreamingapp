@@ -23,6 +23,7 @@ import {
   sectionTicks,
 } from '../model';
 import { repairSong } from '../app/song';
+import { fitSongToTracks, repairSongTracks } from '../app/songTracks';
 import { repairArp } from '../theory/arp';
 import { repairGroove } from '../theory/groove';
 import { repairScaleLock } from '../theory/scales';
@@ -396,7 +397,11 @@ export function repairStyle(x: unknown): Style | null {
     typeof x.keyboard === 'string' && Object.prototype.hasOwnProperty.call(KEYBOARDS, x.keyboard) ? (x.keyboard as KeyboardId) : 'psr-sx720';
   const created = num(x.created, now, 0, 8.64e15, true);
   // The song (Song mode) is optional: styles from before it have none.
-  const song = repairSong(x.song);
+  const song0 = repairSong(x.song);
+  // The song's rows of notes played by hand (a Jam), and its lanes and played notes kept to the tracks there are.
+  const songTracksRead = repairSongTracks(x.songTracks, trackIds);
+  const songTracks = songTracksRead?.tracks;
+  const song = song0 && fitSongToTracks(song0, tracks, songTracks ?? [], renamed, songTracksRead?.renamed);
   // Play live's panel is optional too.
   const live = repairLive(x.live);
   // The style's groove and Scale lock are optional as well.
@@ -425,6 +430,7 @@ export function repairStyle(x: unknown): Style | null {
     ...(groove ? { groove } : {}),
     ...(scale ? { scale } : {}),
     ...(audioTracks?.length ? { audioTracks } : {}),
+    ...(songTracks?.length ? { songTracks } : {}),
     ...(mixer ? { mixer } : {}),
   };
 }

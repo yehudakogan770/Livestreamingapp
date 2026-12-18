@@ -28,6 +28,7 @@ import { SECTION_GROUPS, sectionName, sectionShort } from './sectionNames';
 import { OfflineSoundsDialog } from './OfflineSounds';
 import { Keyboard as KeysIcon, Stop as StopIcon } from './icons';
 import { usePhoneSideways } from './layout';
+import { JamButton } from './Jam';
 
 function media(q: string) {
   const subscribe = (l: () => void) => {
@@ -255,6 +256,7 @@ export function Live() {
               {chord}
             </div>
             {stopNow}
+            <JamButton short />
             <button className="btn live__keys" aria-pressed={keys} onClick={toggleKeys} title={keys ? 'Put the keys away' : 'Show the keys'}>
               <KeysIcon />
               Keys
@@ -275,6 +277,7 @@ export function Live() {
             </div>
             {start}
             {stopNow}
+            <JamButton />
             {status}
             {more}
           </div>
