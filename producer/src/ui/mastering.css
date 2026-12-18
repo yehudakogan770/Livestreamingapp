@@ -1,0 +1,299 @@
+/* The master strip's Mastering and Reference panels, and the Resample dialog. */
+
+.mst {
+  align-items: flex-start;
+}
+.mst-presets {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+}
+.mst-preset {
+  justify-content: flex-start;
+  height: 26px;
+  font-size: 12px;
+}
+.mst-preset[aria-pressed='true'] {
+  border-color: var(--ink-3);
+  background: #3a3a41;
+  color: var(--ink);
+}
+.mst-main {
+  display: flex;
+  flex: 1 1 300px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.mst-about {
+  max-width: 420px;
+  margin: 2px 0 0;
+  line-height: 1.45;
+}
+.mst-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.mst-name {
+  overflow: hidden;
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mst-result {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mst-result b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.mst-stale {
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid #5a4a26;
+  border-radius: 4px;
+  background: #2e2918;
+  color: #e6d3a3;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Readouts: a label over a number. */
+.mst-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 4px;
+}
+.mst-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 74px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #1d1d21;
+}
+.mst-stat__label {
+  color: var(--ink-3);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.mst-stat__value {
+  color: var(--ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mst-stat__value small {
+  margin-left: 3px;
+  color: var(--ink-3);
+  font-size: 10px;
+}
+.mst-stat[data-tone='ok'] .mst-stat__value {
+  color: #8fd19f;
+}
+.mst-stat[data-tone='warn'] .mst-stat__value {
+  color: var(--warn);
+}
+
+.mst-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.mst-ab .seg__btn {
+  min-width: 84px;
+}
+.mst-check {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.mst-offset {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Live loudness and gain reduction. */
+.mst-live {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mst-live .mst-stat {
+  background: #18181b;
+}
+.mst-live__reset {
+  align-self: center;
+  height: 24px;
+}
+.mst-gr {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 360px;
+}
+.mst-gr__row {
+  display: grid;
+  grid-template-columns: 48px 1fr 34px;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 10px;
+}
+.mst-gr__bar {
+  position: relative;
+  height: 6px;
+  border-radius: 2px;
+  background: #18181b;
+  overflow: hidden;
+}
+/* Gain reduction grows from the right, as on a hardware meter. */
+.mst-gr__bar div {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  background: var(--warn);
+}
+.mst-gr__row output {
+  color: var(--ink-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mst-mini {
+  align-self: center;
+  height: 24px;
+  margin: 0 4px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.mst-glue[data-on='false'] .mxr-knob {
+  opacity: 0.55;
+}
+
+/* The reference. */
+.mst-private {
+  max-width: 150px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.mst-seek {
+  display: grid;
+  grid-template-columns: 36px minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  max-width: 480px;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.mst-seek input {
+  width: 100%;
+}
+.mst-table {
+  width: 100%;
+  max-width: 560px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mst-table th,
+.mst-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.mst-table thead th {
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 400;
+}
+.mst-table tbody th {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.mst-table td:last-child {
+  color: var(--ink-2);
+  white-space: normal;
+}
+.mst-band td {
+  vertical-align: middle;
+}
+.mst-band__bar {
+  display: inline-block;
+  width: 56px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: #18181b;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.mst-band__bar div {
+  height: 100%;
+  background: #9a9aa3;
+}
+.mst-band__bar[data-kind='ref'] div {
+  background: #5f7fa6;
+}
+.mst-note {
+  margin: 0;
+  font-size: 11px;
+}
+
+/* The master strip's Mastering slot spans the strip. */
+.mst-slot {
+  grid-column: 1 / -1;
+}
+
+/* Resample. */
+.resample {
+  width: min(520px, calc(100vw - 32px));
+}
+.resample__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.resample__label {
+  min-width: 56px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.resample__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+@media (max-width: 700px) {
+  .mst-private {
+    max-width: none;
+  }
+  .mst-table th,
+  .mst-table td {
+    padding: 3px 4px;
+  }
+  .mst-band__bar {
+    width: 36px;
+  }
+}

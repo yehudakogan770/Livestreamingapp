@@ -79,6 +79,8 @@ export interface SoundEngine {
    * it before `when` to take it back.
    */
   cue?(track: string, sound: string, pitch: number, when: number): NoteHandle;
+  /** The master limiter in the path (default) or left out, for mastering after the engine. */
+  limiter?(on: boolean): void;
   /** The output's level now (null: not measured on this context). */
   meter?(): MeterReading | null;
   /** Stop everything at once (panic). */

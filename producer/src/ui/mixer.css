@@ -464,3 +464,13 @@
     top: 11px;
   }
 }
+
+.mxr-strip__tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+.mxr-strip__tools .btn {
+  height: 24px;
+  font-size: 11px;
+}

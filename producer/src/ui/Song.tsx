@@ -29,6 +29,7 @@ import {
   songSeconds,
   tempoSeconds,
 } from '../app/song';
+import { Resample } from './Resample';
 import { download, fileName, renderSongMp3, renderSongStems, renderSongWav, saveSongMidi, stemsFileName } from '../app/files';
 import { secondsToBars, songTime, type Snap } from '../app/audioTracks';
 import { startAudioPlayback } from '../play/audioPlayback';
@@ -103,6 +104,7 @@ function SongView({ style }: { style: Style }) {
     void transport.playSong(from);
   };
   const fromHere = bar ?? starts[index] ?? 0;
+  const [resample, setResample] = useState(false);
 
   return (
     <div className="song">
@@ -125,6 +127,15 @@ function SongView({ style }: { style: Style }) {
         <span className="song__len">
           {total} bars · {formatTime(songSeconds(style, song))}
         </span>
+        <button
+          className="btn"
+          disabled={!total}
+          title="Turn a part or the whole mix into audio: a new audio track or a Sampler sound"
+          onClick={() => setResample(true)}
+        >
+          Resample…
+        </button>
+        {resample && <Resample section={song[index]?.section} onClose={() => setResample(false)} />}
         <div className="song__export">
           <button className="btn" aria-haspopup="menu" aria-expanded={menu} disabled={!total} onClick={() => setMenu(!menu)}>
             <I.Download /> Export song

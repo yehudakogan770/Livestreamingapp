@@ -655,6 +655,7 @@ export class MidiOut {
       bus: (m) => engine.bus?.(m),
       cue: (track, sound, pitch, when) => engine.cue?.(track, sound, pitch, when) ?? { stop() {} },
       meter: () => engine.meter?.() ?? null,
+      limiter: (on) => engine.limiter?.(on),
       silence: () => {
         engine.silence();
         this.panic();

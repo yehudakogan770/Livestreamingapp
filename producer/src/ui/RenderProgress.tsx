@@ -11,7 +11,13 @@ export function RenderProgress() {
   return (
     <div className="renderjob" role="status" aria-label={`${job.label}: ${phase === 'loading' ? 'loading sounds' : `${pct}%`}`}>
       <span className="renderjob__text">
-        {phase === 'loading' ? 'Loading sounds…' : phase === 'encoding' ? `Encoding the MP3… ${pct}%` : `Making the ${job.label.toLowerCase()}… ${pct}%`}
+        {phase === 'loading'
+          ? 'Loading sounds…'
+          : phase === 'encoding'
+            ? `Encoding the MP3… ${pct}%`
+            : phase === 'mastering'
+              ? `Mastering… ${pct}%`
+              : `${job.action ?? `Making the ${job.label.toLowerCase()}`}… ${pct}%`}
       </span>
       <progress max={1} value={phase === 'loading' ? undefined : done} />
       <button className="btn btn--small" onClick={job.cancel}>

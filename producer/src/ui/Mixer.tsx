@@ -40,10 +40,13 @@ import {
   eqOf,
   eqResponse,
 } from '../audio/mixFx';
+import { Knob, Power, type KnobSpec } from './mixerControls';
+import { MasteringPanel, MasteringSlot, ReferencePanel } from './Mastering';
+import { Resample } from './Resample';
 import './mixer.css';
 
 type TrackTab = 'eq' | 'drive' | 'comp' | 'duck';
-type MasterTab = 'eq' | 'glue' | 'delay';
+type MasterTab = 'eq' | 'glue' | 'delay' | 'mastering' | 'reference';
 type Open = { kind: 'track'; id: string; tab: TrackTab } | { kind: 'master'; tab: MasterTab } | null;
 
 const TRACK_TABS: { id: TrackTab; label: string }[] = [
@@ -56,6 +59,8 @@ const MASTER_TABS: { id: MasterTab; label: string }[] = [
   { id: 'eq', label: 'EQ' },
   { id: 'glue', label: 'Glue' },
   { id: 'delay', label: 'Delay' },
+  { id: 'mastering', label: 'Mastering' },
+  { id: 'reference', label: 'Reference' },
 ];
 
 // ---- Values as shown -------------------------------------------------------------------
@@ -87,7 +92,10 @@ function setMixer(patch: (m: MixerFx) => MixerFx, merge?: string) {
     const m = patch(s.mixer ?? {});
     const out: MixerFx = {};
     if (m.delay) out.delay = m.delay;
-    if (m.master && (m.master.eq || m.master.glue)) out.master = m.master;
+    if (m.master && (m.master.eq || m.master.glue || m.master.mastering)) {
+      const { eq, glue, mastering } = m.master;
+      out.master = { ...(eq ? { eq } : {}), ...(glue ? { glue } : {}), ...(mastering ? { mastering } : {}) };
+    }
     const { mixer: _old, ...rest } = s;
     return Object.keys(out).length ? { ...rest, mixer: out } : rest;
   }, merge);
@@ -98,6 +106,8 @@ function setMixer(patch: (m: MixerFx) => MixerFx, merge?: string) {
 export function Mixer({ style }: { style: Style }) {
   const [picking, setPicking] = useState<Track | null>(null);
   const [open, setOpen] = useState<Open>(null);
+  /** Resample open (a track id, or null for the whole mix). */
+  const [resample, setResample] = useState<{ track: string | null } | null>(null);
   const openTrack = open?.kind === 'track' ? style.tracks.find((t) => t.id === open.id) : undefined;
   const shown = open?.kind === 'track' && !openTrack ? null : open;
   return (
@@ -112,12 +122,27 @@ export function Mixer({ style }: { style: Style }) {
             onOpen={(tab) => setOpen({ kind: 'track', id: t.id, tab })}
           />
         ))}
-        <MasterStrip style={style} selected={shown?.kind === 'master'} onOpen={(tab) => setOpen({ kind: 'master', tab })} />
+        <MasterStrip
+          style={style}
+          selected={shown?.kind === 'master'}
+          onOpen={(tab) => setOpen({ kind: 'master', tab })}
+          onResample={() => setResample({ track: null })}
+        />
       </div>
       {shown?.kind === 'track' && openTrack && (
-        <TrackEditor style={style} track={openTrack} tab={shown.tab} onTab={(tab) => setOpen({ kind: 'track', id: openTrack.id, tab })} onClose={() => setOpen(null)} />
+        <TrackEditor
+          style={style}
+          track={openTrack}
+          tab={shown.tab}
+          onTab={(tab) => setOpen({ kind: 'track', id: openTrack.id, tab })}
+          onClose={() => setOpen(null)}
+          onResample={() => setResample({ track: openTrack.id })}
+        />
       )}
-      {shown?.kind === 'master' && <MasterEditor style={style} tab={shown.tab} onTab={(tab) => setOpen({ kind: 'master', tab })} onClose={() => setOpen(null)} />}
+      {shown?.kind === 'master' && (
+        <MasterEditor style={style} tab={shown.tab} onTab={(tab) => setOpen({ kind: 'master', tab })} onClose={() => setOpen(null)} />
+      )}
+      {resample && <Resample track={resample.track} onClose={() => setResample(null)} />}
       {picking && (
         <SoundPicker
           value={picking.voice}
@@ -226,7 +251,7 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
   );
 }
 
-function MasterStrip({ style, selected, onOpen }: { style: Style; selected: boolean; onOpen: (tab: MasterTab) => void }) {
+function MasterStrip({ style, selected, onOpen, onResample }: { style: Style; selected: boolean; onOpen: (tab: MasterTab) => void; onResample: () => void }) {
   const master = style.mixer?.master ?? {};
   const toggle = (key: 'eq' | 'glue') =>
     setMixer((m) => {
@@ -243,11 +268,27 @@ function MasterStrip({ style, selected, onOpen }: { style: Style; selected: bool
       <LevelMeter />
       <div className="mxr-slots" role="group" aria-label="Master effects">
         <Slot label="EQ" title="Master EQ" on={!!master.eq?.on} used={eqActive(master.eq)} onToggle={() => toggle('eq')} onOpen={() => onOpen('eq')} />
-        <Slot label="Glue" title="Glue compressor" on={!!master.glue?.on} used={!!master.glue?.on} onToggle={() => toggle('glue')} onOpen={() => onOpen('glue')} />
+        <Slot
+          label="Glue"
+          title="Glue compressor"
+          on={!!master.glue?.on}
+          used={!!master.glue?.on}
+          onToggle={() => toggle('glue')}
+          onOpen={() => onOpen('glue')}
+        />
+        <MasteringSlot style={style} onOpen={() => onOpen('mastering')} />
       </div>
       <button className="btn btn--small mxr-strip__delay" title="The delay every part can send to" onClick={() => onOpen('delay')}>
         Delay {DELAY_TIME_NAMES[bus.time]} · {fmtPct(bus.feedback)}
       </button>
+      <div className="mxr-strip__tools">
+        <button className="btn btn--small" title="Compare the mix with a song you like, at the same loudness" onClick={() => onOpen('reference')}>
+          Reference
+        </button>
+        <button className="btn btn--small" title="Turn a part or the whole mix into audio: a new audio track or a Sampler sound" onClick={onResample}>
+          Resample…
+        </button>
+      </div>
     </div>
   );
 }
@@ -305,96 +346,6 @@ function LevelMeter() {
   );
 }
 
-// ---- Knobs -----------------------------------------------------------------------------
-
-interface KnobSpec {
-  min: number;
-  max: number;
-  def: number;
-  log?: boolean;
-  fmt: (v: number) => string;
-}
-
-const toK = (s: KnobSpec, v: number) => {
-  const x = s.log ? Math.log(Math.max(v, s.min) / s.min) / Math.log(s.max / s.min) : (v - s.min) / (s.max - s.min);
-  return Math.max(0, Math.min(1, x));
-};
-const fromK = (s: KnobSpec, k: number) => {
-  const x = Math.max(0, Math.min(1, k));
-  return s.log ? s.min * (s.max / s.min) ** x : s.min + (s.max - s.min) * x;
-};
-
-function arc(c: number, r: number, from: number, to: number): string {
-  if (to - from < 0.5) return '';
-  const p = (deg: number) => `${c + r * Math.cos((deg * Math.PI) / 180)} ${c + r * Math.sin((deg * Math.PI) / 180)}`;
-  return `M ${p(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${p(to)}`;
-}
-
-/** A knob: drag up and down (Shift: fine), the arrow keys, double-click for its default. */
-function Knob({ label, value, spec, onChange, disabled, color }: { label: string; value: number; spec: KnobSpec; onChange: (v: number) => void; disabled?: boolean; color?: string }) {
-  const drag = useRef<{ y: number; k: number } | null>(null);
-  const k = toK(spec, value);
-  const START = 135;
-  const SWEEP = 270;
-  const d = 40;
-  const c = d / 2;
-  const r = c - 4;
-  const angle = START + SWEEP * k;
-  const zero = spec.min < 0 && spec.max > 0 && !spec.log ? START + SWEEP * toK(spec, 0) : START;
-  const set = (nk: number) => onChange(fromK(spec, nk));
-  const down = (e: ReactPointerEvent) => {
-    if (disabled || e.button !== 0) return;
-    e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    drag.current = { y: e.clientY, k };
-  };
-  const move = (e: ReactPointerEvent) => {
-    const s = drag.current;
-    if (!s) return;
-    set(s.k + (s.y - e.clientY) / (200 * (e.shiftKey ? 8 : 1)));
-  };
-  const key = (e: ReactKeyboardEvent) => {
-    const step = e.shiftKey ? 0.005 : 0.025;
-    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') set(k + step);
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') set(k - step);
-    else if (e.key === 'Home') set(0);
-    else if (e.key === 'End') set(1);
-    else return;
-    e.preventDefault();
-  };
-  const shown = spec.fmt(value);
-  const rad = (angle * Math.PI) / 180;
-  return (
-    <div className="mxr-knob" data-disabled={disabled || undefined} title={`${label}: ${shown}. Drag up or down (Shift: fine), double-click to reset.`}>
-      <div
-        className="mxr-knob__dial"
-        role="slider"
-        tabIndex={disabled ? -1 : 0}
-        aria-label={label}
-        aria-valuemin={spec.min}
-        aria-valuemax={spec.max}
-        aria-valuenow={Number(value.toFixed(3))}
-        aria-valuetext={shown}
-        aria-disabled={disabled || undefined}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
-        onDoubleClick={() => !disabled && onChange(spec.def)}
-        onKeyDown={key}
-      >
-        <svg width={d} height={d} viewBox={`0 0 ${d} ${d}`} aria-hidden="true">
-          <path className="mxr-knob__track" d={arc(c, r, START, START + SWEEP)} />
-          <path className="mxr-knob__value" style={color ? { stroke: color } : undefined} d={zero <= angle ? arc(c, r, zero, angle) : arc(c, r, angle, zero)} />
-          <line className="mxr-knob__pointer" x1={c + (r - 8) * Math.cos(rad)} y1={c + (r - 8) * Math.sin(rad)} x2={c + (r - 1) * Math.cos(rad)} y2={c + (r - 1) * Math.sin(rad)} />
-        </svg>
-      </div>
-      <output className="mxr-knob__value-text">{shown}</output>
-      <span className="mxr-knob__label">{label}</span>
-    </div>
-  );
-}
-
 const S = {
   lowCut: { min: RANGES.lowCut[0], max: RANGES.lowCut[1], def: 20, log: true, fmt: (v: number) => (v <= 20.5 ? 'Off' : fmtHz(v)) },
   highCut: { min: RANGES.highCut[0], max: RANGES.highCut[1], def: 20000, log: true, fmt: (v: number) => (v >= 19999 ? 'Off' : fmtHz(v)) },
@@ -446,17 +397,21 @@ function Editor({ color, title, tabs, tab, onTab, tools, onClose, children }: { 
   );
 }
 
-/** An effect's on/off switch (bypass). */
-function Power({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
-  return (
-    <button className="mxr-power" aria-pressed={on} title={on ? `${label} is on (click to bypass)` : `${label} is bypassed (click to turn on)`} onClick={() => onChange(!on)}>
-      <span className="mxr-power__lamp" aria-hidden="true" />
-      {on ? 'On' : 'Bypassed'}
-    </button>
-  );
-}
-
-function TrackEditor({ style, track, tab, onTab, onClose }: { style: Style; track: Track; tab: TrackTab; onTab: (t: TrackTab) => void; onClose: () => void }) {
+function TrackEditor({
+  style,
+  track,
+  tab,
+  onTab,
+  onClose,
+  onResample,
+}: {
+  style: Style;
+  track: Track;
+  tab: TrackTab;
+  onTab: (t: TrackTab) => void;
+  onClose: () => void;
+  onResample: () => void;
+}) {
   const fx = track.fx ?? {};
   const color = PART_COLOR[track.part];
   const merge = (k: string) => `fx-${track.id}-${k}`;
@@ -483,7 +438,22 @@ function TrackEditor({ style, track, tab, onTab, onClose }: { style: Style; trac
   );
   const tabs = TRACK_TABS.map((t) => ({ ...t, on: !!(t.id === 'eq' ? fx.eq?.on : t.id === 'drive' ? fx.drive?.on : t.id === 'comp' ? fx.comp?.on : fx.duck?.on) }));
   return (
-    <Editor color={color} title={track.name} tabs={tabs} tab={tab} onTab={(t) => onTab(t as TrackTab)} tools={preset} onClose={onClose}>
+    <Editor
+      color={color}
+      title={track.name}
+      tabs={tabs}
+      tab={tab}
+      onTab={(t) => onTab(t as TrackTab)}
+      tools={
+        <>
+          <button className="btn btn--small" title={`Turn ${track.name} into audio: a new audio track or a Sampler sound`} onClick={onResample}>
+            Resample…
+          </button>
+          {preset}
+        </>
+      }
+      onClose={onClose}
+    >
       {tab === 'eq' && <EqPanel eq={eqOf(fx.eq)} color={color} onChange={(eq, k) => setFx(track, (f) => ({ ...f, eq }), k && merge(k))} />}
       {tab === 'drive' && <DrivePanel drive={driveOf(fx.drive)} color={color} onChange={(drive, k) => setFx(track, (f) => ({ ...f, drive }), k && merge(k))} />}
       {tab === 'comp' && <CompPanel comp={compOf(fx.comp)} color={color} label="Compressor" onChange={(comp, k) => setFx(track, (f) => ({ ...f, comp }), k && merge(k))} />}
@@ -503,9 +473,9 @@ function MasterEditor({ style, tab, onTab, onClose }: { style: Style; tab: Maste
       value=""
       onChange={(e) => {
         const id = e.target.value;
-        if (id === 'clear') setMixer((m) => ({ ...m, master: undefined }));
+        if (id === 'clear') setMixer((m) => ({ ...m, master: m.master?.mastering ? { mastering: m.master.mastering } : undefined }));
         const p = MASTER_PRESETS.find((x) => x.id === id);
-        if (p) setMixer((m) => ({ ...m, master: structuredClone(p.master) }));
+        if (p) setMixer((m) => ({ ...m, master: { ...structuredClone(p.master), ...(m.master?.mastering ? { mastering: m.master.mastering } : {}) } }));
       }}
     >
       <option value="">Preset…</option>
@@ -517,12 +487,29 @@ function MasterEditor({ style, tab, onTab, onClose }: { style: Style; tab: Maste
       <option value="clear">Clear master effects</option>
     </select>
   );
-  const tabs = MASTER_TABS.map((t) => ({ ...t, on: t.id === 'eq' ? !!master.eq?.on : t.id === 'glue' ? !!master.glue?.on : undefined }));
+  const tabs = MASTER_TABS.map((t) => ({
+    ...t,
+    on: t.id === 'eq' ? !!master.eq?.on : t.id === 'glue' ? !!master.glue?.on : t.id === 'mastering' ? !!master.mastering?.on : undefined,
+  }));
   return (
-    <Editor color={color} title="Master" tabs={tabs} tab={tab} onTab={(t) => onTab(t as MasterTab)} tools={tab === 'delay' ? undefined : preset} onClose={onClose}>
+    <Editor
+      color={color}
+      title="Master"
+      tabs={tabs}
+      tab={tab}
+      onTab={(t) => onTab(t as MasterTab)}
+      tools={tab === 'eq' || tab === 'glue' ? preset : undefined}
+      onClose={onClose}
+    >
       {tab === 'eq' && <EqPanel eq={eqOf(master.eq)} color={color} onChange={(eq, k) => setMaster({ eq }, k && `eq-${k}`)} />}
-      {tab === 'glue' && <CompPanel comp={compOf(master.glue, true)} color={color} label="Glue compressor" onChange={(glue, k) => setMaster({ glue }, k && `glue-${k}`)} />}
-      {tab === 'delay' && <DelayPanel style={style} bus={delayBusOf(style.mixer)} onChange={(delay, k) => setMixer((m) => ({ ...m, delay }), k && `delay-${k}`)} />}
+      {tab === 'glue' && (
+        <CompPanel comp={compOf(master.glue, true)} color={color} label="Glue compressor" onChange={(glue, k) => setMaster({ glue }, k && `glue-${k}`)} />
+      )}
+      {tab === 'mastering' && <MasteringPanel style={style} />}
+      {tab === 'reference' && <ReferencePanel style={style} />}
+      {tab === 'delay' && (
+        <DelayPanel style={style} bus={delayBusOf(style.mixer)} onChange={(delay, k) => setMixer((m) => ({ ...m, delay }), k && `delay-${k}`)} />
+      )}
     </Editor>
   );
 }
