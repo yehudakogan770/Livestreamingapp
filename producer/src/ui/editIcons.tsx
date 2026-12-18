@@ -119,3 +119,15 @@ export const Glide = () => (
     <path {...p} d="M1.5 11.5h4c2.5 0 3-7 5.5-7h3.5" />
   </svg>
 );
+export const ZoomIn = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <circle {...p} cx="7" cy="7" r="4.5" />
+    <path {...p} d="m10.4 10.4 3.6 3.6M5 7h4M7 5v4" />
+  </svg>
+);
+export const ZoomOut = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <circle {...p} cx="7" cy="7" r="4.5" />
+    <path {...p} d="m10.4 10.4 3.6 3.6M5 7h4" />
+  </svg>
+);

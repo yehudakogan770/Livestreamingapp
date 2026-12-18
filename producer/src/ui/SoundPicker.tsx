@@ -11,6 +11,7 @@ import { transport } from '../play/transport';
 import { isMissingUserSound, userSoundMetas } from '../audio/userBank';
 import { RECIPE_KIT_GROUPS, recipeKitCategory } from '../audio/kits/recipeKits';
 import { Dialog } from './Dialog';
+import { favorites as favoriteIds, toggleFavorite as toggleFav, useFavorites } from '../store/favorites';
 import { KeyboardVoicesDialog } from './KeyboardVoices';
 import * as I from './icons';
 import { useCompactParts } from './layout';
@@ -169,25 +170,11 @@ export function isStudio(id: string): boolean {
   return id.startsWith('s-pro-');
 }
 
-// ---- Favorites (this device) ---------------------------------------------------------
+// ---- Favorites (this device: store/favorites.ts) ---------------------------------------
 
-const FAV_KEY = 'lumora.producer.favoriteVoices';
-
+/** The favorite sounds and kits that are in the bank now. */
 export function loadFavorites(): string[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(FAV_KEY) ?? '[]') as unknown;
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && BY_ID.has(x)) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveFavorites(ids: string[]) {
-  try {
-    localStorage.setItem(FAV_KEY, JSON.stringify(ids));
-  } catch {
-    // Not kept (private browsing): they last while the app is open.
-  }
+  return favoriteIds('sound').filter((x) => BY_ID.has(x));
 }
 
 // ---- The display ---------------------------------------------------------------------
@@ -218,7 +205,8 @@ function usePageSize(grid: RefObject<HTMLDivElement | null>, on: boolean) {
 export function SoundPicker({ value, drums, onPick, onClose }: { value: string; drums: boolean; onPick: (id: string) => void; onClose: () => void }) {
   const version = useSoundsVersion();
   const current = BY_ID.get(migrateVoice(value));
-  const [favorites, setFavorites] = useState<string[]>(loadFavorites);
+  const starred = useFavorites('sound');
+  const favorites = useMemo(() => starred.filter((x) => BY_ID.has(x)), [starred, version]);
   const [tab, setTab] = useState<VoiceTab>(current ? voiceTab(current) : drums ? 'Perc & Drum' : 'Piano');
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<VoiceFilter>(DEFAULT_FILTER);
@@ -290,13 +278,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
-  const toggleFavorite = (id: string) => {
-    setFavorites((f) => {
-      const next = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
-      saveFavorites(next);
-      return next;
-    });
-  };
+  const toggleFavorite = (id: string) => void toggleFav('sound', id);
 
   return (
     <Dialog label="Voice selection" onClose={onClose} className="dialog voices">

@@ -4,7 +4,7 @@
 import { RenderProgress } from './RenderProgress';
 import { useEffect, useState } from 'react';
 import './producer.css';
-import { useApp, getState, setUi, setNotes, undo, redo } from '../store/state';
+import { useApp, getState, setNotes } from '../store/state';
 import { keepForGood } from '../store/library';
 import { transport } from '../play/transport';
 import { computerKey, setRouting } from '../play/input';
@@ -18,6 +18,15 @@ import { updateInstaller } from '../app/platform';
 // The keyboard display's look for every screen (after every other style sheet).
 import './psr.css';
 import { startFxSync } from '../library/fxSync';
+import { allCommands, commandForKey, isEnabled, registerCommands } from '../app/commands';
+import { appCommands } from './appCommands';
+import { DialogHost } from './DialogHost';
+import { startHistory } from '../store/history';
+
+/** Shortcuts that still work while a dialog is open (playing, undo, the search, saving). */
+const IN_DIALOGS = new Set(['play', 'undo', 'redo', 'commands', 'save']);
+/** Shortcuts that repeat while their key is held down. */
+const REPEATS = new Set(['undo', 'redo', 'prev-part', 'next-part']);
 
 // The EDM FX library's sounds follow the open style's tempo.
 startFxSync();
@@ -35,6 +44,7 @@ export function App() {
 
   useEffect(() => {
     void keepForGood();
+    startHistory();
     setRouting({
       track: () => {
         const s = getState();
@@ -73,36 +83,29 @@ export function App() {
     return () => window.removeEventListener('producer-update', onUpdate);
   }, []);
 
-  // Keys: Space plays and stops, Ctrl+Z / Ctrl+Y undo and redo, letters play notes.
+  // The app's commands (the search and the shortcuts sheet list them).
+  useEffect(() => registerCommands(appCommands), []);
+
+  // Keys: every shortcut (app/commands.ts), then letters play notes.
   useEffect(() => {
     const typingInField = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       return !!t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
     };
     const down = (e: KeyboardEvent) => {
-      if (typingInField(e)) return;
-      const s = getState();
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
-        return;
+      const typing = typingInField(e);
+      const c = commandForKey(allCommands(), e, typing);
+      if (c) {
+        const dialog = !!document.querySelector('.scrim');
+        if (!dialog || IN_DIALOGS.has(c.id)) {
+          const on = isEnabled(c);
+          // Ctrl/Cmd keys never reach the browser (Ctrl+S would save the page); others do when there is nothing to do.
+          if (on || e.ctrlKey || e.metaKey) e.preventDefault();
+          if (on && (!e.repeat || REPEATS.has(c.id))) c.run!();
+          return;
+        }
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        redo();
-        return;
-      }
-      if (!s.style) return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        if (transport.isPlaying()) {
-          transport.stop();
-          if (s.ui.rec !== 'off') setUi({ rec: 'off' });
-          transport.recTrack = null;
-        } else void transport.play(s.ui.section);
-        return;
-      }
+      if (typing || !getState().style) return;
       if (computerKey(e, true)) e.preventDefault();
     };
     const up = (e: KeyboardEvent) => {
@@ -170,6 +173,7 @@ export function App() {
         )}
       </main>
       <RenderProgress />
+      <DialogHost />
       {ui.toast && (
         <div className="toast" role="status">
           {ui.toast}

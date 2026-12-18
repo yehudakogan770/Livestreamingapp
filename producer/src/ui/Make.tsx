@@ -25,6 +25,7 @@ import { SECTION_GROUPS, sectionKey, sectionName, sectionShort } from './section
 import { RecordOptions } from './RecordOptions';
 import { StepEdit, onStepEditRequest, takeStepEditRequest } from './StepEdit';
 import { SectionProgression } from './Helpers';
+import { useRequest } from '../app/requests';
 
 const DEFAULT_BARS: Partial<Record<SectionId, number>> = { fillA: 1, fillB: 1, fillC: 1, fillD: 1, break: 1 };
 
@@ -36,7 +37,11 @@ export function Make() {
   useEffect(() => {
     if (compact && first && !style?.tracks.some((t) => t.id === ui.track)) setUi({ track: first });
   }, [compact, first, ui.track, style?.tracks]);
+  // "Choose a sound for the chosen part" (command search).
+  const [picking, setPicking] = useState(false);
+  useRequest('make:sound', () => setPicking(true));
   if (!style) return null;
+  const chosen = style.tracks.find((t) => t.id === ui.track);
   return (
     <div className="make">
       <Sections style={style} current={ui.section} />
@@ -45,6 +50,14 @@ export function Make() {
         {!compact && <Tracks style={style} />}
         <Lower />
       </div>
+      {picking && chosen && (
+        <SoundPicker
+          value={chosen.voice}
+          drums={chosen.part.startsWith('rhythm')}
+          onPick={(id) => change((s) => ({ ...s, tracks: s.tracks.map((t) => (t.id === chosen.id ? { ...t, voice: id } : t)) }))}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </div>
   );
 }
@@ -93,6 +106,13 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
   const makeOwn = sections && <MakeSections style={style} initial={id} onClose={() => setSections(false)} />;
   const [build, setBuild] = useState(false);
   const [vary, setVary] = useState(false);
+  // The same, asked for from the command search.
+  useRequest('make:generate', () => setGen(true));
+  useRequest('make:chords', () => setChords(true));
+  useRequest('make:sections', () => setSections(true));
+  useRequest('make:humanize', () => setHuman(true));
+  useRequest('make:buildup', () => setBuild(true));
+  useRequest('make:vary', () => (hasDrums(style, id) ? setVary(true) : toast('This section has no drums to vary.')));
   if (!sec) {
     const others = SECTIONS.filter((s) => style.sections[s]);
     return (
@@ -370,6 +390,21 @@ function Lower() {
   );
   const track = style?.tracks.find((t) => t.id === ui.track) ?? null;
   const drums = !!track?.part.startsWith('rhythm');
+  const showPanel = (id: 'keys' | 'drums' | 'guitar' | 'chords') => {
+    setTab('play');
+    // The drum pads play a drum part: from any other part, go to Rhythm 1.
+    const rhythm = style?.tracks.find((t) => t.part === 'rhythm1') ?? style?.tracks.find((t) => t.part.startsWith('rhythm'));
+    if (id === 'drums' && !drums && rhythm) setUi({ panel: id, track: rhythm.id });
+    else setUi({ panel: id });
+  };
+  // Asked for from the command search or a shortcut.
+  useRequest('make:tab:mix', () => setTab('mix'));
+  useRequest('make:tab:edit', () => setTab('edit'));
+  useRequest('make:tab:step', () => setTab('step'));
+  useRequest('make:panel:keys', () => showPanel('keys'));
+  useRequest('make:panel:drums', () => showPanel('drums'));
+  useRequest('make:panel:guitar', () => showPanel('guitar'));
+  useRequest('make:panel:chords', () => showPanel('chords'));
   const panels = [
     ['keys', 'Piano'],
     ['drums', 'Drums'],
@@ -386,19 +421,7 @@ function Lower() {
           Step edit
         </button>
         {panels.map(([id, label]) => (
-          <button
-            key={id}
-            className="tab"
-            role="tab"
-            aria-selected={tab === 'play' && ui.panel === id}
-            onClick={() => {
-              setTab('play');
-              // The drum pads play a drum part: from any other part, go to Rhythm 1.
-              const rhythm = style?.tracks.find((t) => t.part === 'rhythm1') ?? style?.tracks.find((t) => t.part.startsWith('rhythm'));
-              if (id === 'drums' && !drums && rhythm) setUi({ panel: id, track: rhythm.id });
-              else setUi({ panel: id });
-            }}
-          >
+          <button key={id} className="tab" role="tab" aria-selected={tab === 'play' && ui.panel === id} onClick={() => showPanel(id)}>
             {label}
           </button>
         ))}

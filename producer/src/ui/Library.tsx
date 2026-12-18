@@ -4,7 +4,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Style } from '../model';
-import { deleteStyle, listBackups, listStyles, loadStyle, restoreStyle, saveStyle, type Backup, type DeletedStyle, type StyleSummary } from '../store/library';
+import { deleteStyle, listStyles, loadStyle, onLocalChange, restoreStyle, saveStyle, type DeletedStyle, type StyleSummary } from '../store/library';
+import { openDialog } from './dialogs';
+import { StarButton } from './StarButton';
+import { useFavorites } from '../store/favorites';
+import { formatKeys } from '../app/commands';
 import { openStyle, toast } from '../store/state';
 import { blankStyle, openFile } from '../app/files';
 import { GENRES, styleFromGenre, type Genre } from '../app/starter';
@@ -63,7 +67,6 @@ const SEARCH_FROM = 6;
 export function Library() {
   const [list, setList] = useState<StyleSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [versions, setVersions] = useState<{ id: string; name: string; list: Backup[] } | null>(null);
   const [asking, setAsking] = useState<StyleSummary | null>(null);
   const [undo, setUndo] = useState<DeletedStyle | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -72,14 +75,22 @@ export function Library() {
   const [sort, setSort] = useState<Sort>(savedSort);
   const picker = useRef<HTMLInputElement>(null);
   const [fromSong, setFromSong] = useState(false);
+  const [favOnly, setFavOnly] = useState(false);
+  const favStyles = useFavorites('style');
+  const favGenres = useFavorites('genre');
   const refresh = () =>
     listStyles()
       .then(setList)
       .catch(() => setFailed(true));
   useEffect(() => {
     void refresh();
-    // Beats made on another device arrive here when the account syncs.
-    return onLibraryChanged(() => void refresh());
+    // Beats made on another device arrive here when the account syncs; copies saved from History or the search, at once.
+    const a = onLibraryChanged(() => void refresh());
+    const b = onLocalChange(() => void refresh());
+    return () => {
+      a();
+      b();
+    };
   }, []);
   // The Undo offer stays a few seconds.
   useEffect(() => {
@@ -90,9 +101,9 @@ export function Library() {
 
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase();
-    const all = (list ?? []).filter((s) => !words || (s.name || 'Untitled').toLowerCase().includes(words));
+    const all = (list ?? []).filter((s) => (!words || (s.name || 'Untitled').toLowerCase().includes(words)) && (!favOnly || favStyles.includes(s.id)));
     return sort === 'name' ? [...all].sort((a, b) => (a.name || 'Untitled').localeCompare(b.name || 'Untitled', undefined, { sensitivity: 'base' })) : all;
-  }, [list, q, sort]);
+  }, [list, q, sort, favOnly, favStyles]);
 
   const open = async (id: string) => {
     const s = await loadStyle(id);
@@ -127,7 +138,17 @@ export function Library() {
           <img src="./icon.svg" alt="" width={26} height={26} />
           Lumora Producer
         </h1>
-        <AccountButton />
+        <span className="lib__topbtns">
+          <button
+            className="btn btn--ghost btn--icon"
+            aria-label="Search commands"
+            title={`Search commands (${formatKeys('Mod+K')})`}
+            onClick={() => openDialog({ kind: 'commands' })}
+          >
+            <I.Search />
+          </button>
+          <AccountButton />
+        </span>
       </div>
       <p className="lib__sub">
         Make beats and styles, play them live, and take them to your keyboard. Everything is saved on this device as you go; sign in to have it on your phone,
@@ -137,6 +158,9 @@ export function Library() {
         <button className="btn btn--primary" onClick={() => void start(blankStyle())}>
           <I.Plus />
           New empty style
+        </button>
+        <button className="btn" onClick={() => openDialog({ kind: 'templates' })} title="House, future bass, dubstep, trap, techno, and your own templates">
+          New from a template…
         </button>
         <button className="btn" onClick={() => setDescribing(true)}>
           Describe a beat…
@@ -182,6 +206,16 @@ export function Library() {
             onChange={(e) => setQ(e.target.value)}
           />
         )}
+        {list && list.length > 0 && (favStyles.length > 0 || favOnly) && (
+          <div className="seg" role="radiogroup" aria-label="Show">
+            <button className="seg__btn" role="radio" aria-checked={!favOnly} onClick={() => setFavOnly(false)}>
+              All
+            </button>
+            <button className="seg__btn" role="radio" aria-checked={favOnly} onClick={() => setFavOnly(true)}>
+              Favorites
+            </button>
+          </div>
+        )}
         {list && list.length > 1 && (
           <select
             className="input"
@@ -205,7 +239,7 @@ export function Library() {
       {list === null ? null : list.length === 0 ? (
         <p className="lib__empty">Nothing here yet. Start a new one from a kind of music below, or an empty one: it is saved here by itself.</p>
       ) : shown.length === 0 ? (
-        <p className="lib__empty">No style is called that.</p>
+        <p className="lib__empty">{favOnly && !q.trim() ? 'No favorites yet: star a style to keep it here.' : 'No style is called that.'}</p>
       ) : (
         <div className="lib__list">
           {shown.map((s) => (
@@ -232,6 +266,7 @@ export function Library() {
                 </button>
               )}
               <span className="lib__tools">
+                <StarButton kind="style" id={s.id} name={s.name || 'Untitled'} />
                 <button className="btn btn--small" onClick={() => setRenaming(s.id)}>
                   Rename
                 </button>
@@ -248,10 +283,10 @@ export function Library() {
                 </button>
                 <button
                   className="btn btn--small"
-                  title="Earlier versions"
-                  onClick={async () => setVersions({ id: s.id, name: s.name, list: await listBackups(s.id) })}
+                  title="Version history: restore an earlier version or save it as a copy"
+                  onClick={() => openDialog({ kind: 'history', styleId: s.id, name: s.name || 'Untitled' })}
                 >
-                  Versions
+                  History
                 </button>
                 <button className="btn btn--small btn--ghost lib__delete" onClick={() => setAsking(s)}>
                   Delete
@@ -263,21 +298,26 @@ export function Library() {
       )}
 
       <h2>Start from a kind of music</h2>
-      {genreGroups().map(([group, list]) => (
-        <section key={group} className="genres__group" aria-label={group}>
-          <h3>{group}</h3>
-          <div className="genres">
-            {list.map((g) => (
-              <button key={g.id} className="genre" onClick={() => void start(styleFromGenre(g.id))} title={`A new ${g.name} style: ${g.tempo} BPM, ${g.beat}`}>
-                <strong>{g.name}</strong>
-                <span>
-                  {g.tempo} · {g.beat}
+      {[...(favGenres.length ? ([['Favorites', GENRES.filter((g) => favGenres.includes(g.id))]] as [string, Genre[]][]) : []), ...genreGroups()].map(
+        ([group, list]) => (
+          <section key={group} className="genres__group" aria-label={group}>
+            <h3>{group}</h3>
+            <div className="genres">
+              {list.map((g) => (
+                <span key={g.id} className="genre-wrap">
+                  <button className="genre" onClick={() => void start(styleFromGenre(g.id))} title={`A new ${g.name} style: ${g.tempo} BPM, ${g.beat}`}>
+                    <strong>{g.name}</strong>
+                    <span>
+                      {g.tempo} · {g.beat}
+                    </span>
+                  </button>
+                  <StarButton kind="genre" id={g.id} name={g.name} />
                 </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
+              ))}
+            </div>
+          </section>
+        ),
+      )}
 
       {describing && (
         <Describe
@@ -326,36 +366,6 @@ export function Library() {
             Undo
           </button>
         </div>
-      )}
-
-      {versions && (
-        <Dialog label="Earlier versions" onClose={() => setVersions(null)}>
-          <h2>Earlier versions of “{versions.name}”</h2>
-          <p>A version is kept each minute you work, the last 20. Opening one makes a copy; the style itself stays as it is.</p>
-          {versions.list.length === 0 ? (
-            <p>No earlier versions yet.</p>
-          ) : (
-            versions.list.map((b) => (
-              <button
-                key={b.key}
-                className="btn"
-                style={{ justifyContent: 'space-between' }}
-                onClick={() => {
-                  setVersions(null);
-                  void start({ ...b.style, id: newId('s'), name: `${b.style.name} (${when(b.time)})`, updated: Date.now() });
-                }}
-              >
-                {new Date(b.time).toLocaleString()}
-                <span className="hint">Open a copy</span>
-              </button>
-            ))
-          )}
-          <div className="dialog__foot">
-            <button className="btn" onClick={() => setVersions(null)}>
-              Close
-            </button>
-          </div>
-        </Dialog>
       )}
     </div>
   );

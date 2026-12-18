@@ -3,6 +3,7 @@
 // for every bar. Tap a block to change it, tap a chord to pick another, and
 // play the song from the start or from the bar chosen.
 
+import { useRequest } from '../app/requests';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SectionId, SongPart, Style } from '../model';
 import { PART_COLOR, SECTIONS, barTicks } from '../model';
@@ -91,6 +92,16 @@ function SongView({ style }: { style: Style }) {
   useEffect(() => {
     transport.loopSong = loop;
   }, [loop]);
+
+  /** Add a part after the chosen one: the section chosen to add (else a Main). */
+  const addOne = () => {
+    if (!toAdd) return;
+    const at = song.length ? index + 1 : 0;
+    edit((s) => addPart(s, makePart(style, toAdd), at));
+    setSel(at);
+  };
+  // "Add a part to the song" (command search).
+  useRequest('song:add', () => (toAdd ? addOne() : toast('Make a section first (under Make), then build the song from it.')));
 
   // While the song plays, keep the playhead in view.
   const headX = playingSong ? (pos.songBar ?? 0) * BAR_W : null;
@@ -369,16 +380,7 @@ function SongView({ style }: { style: Style }) {
                 </option>
               ))}
             </select>
-            <button
-              className="btn"
-              disabled={!toAdd}
-              onClick={() => {
-                if (!toAdd) return;
-                const at = song.length ? index + 1 : 0;
-                edit((s) => addPart(s, makePart(style, toAdd), at));
-                setSel(at);
-              }}
-            >
+            <button className="btn" disabled={!toAdd} onClick={addOne}>
               <I.Plus /> Add part
             </button>
           </div>
@@ -406,7 +408,11 @@ function PartTempo({ part, index, styleTempo }: { part: SongPart; index: number;
         +
       </button>
       {own && (
-        <button className="btn btn--ghost song__tempoback" title="Play this part at the style's tempo again" onClick={() => edit((s) => setPartTempo(s, index, undefined))}>
+        <button
+          className="btn btn--ghost song__tempoback"
+          title="Play this part at the style's tempo again"
+          onClick={() => edit((s) => setPartTempo(s, index, undefined))}
+        >
           Style tempo
         </button>
       )}
@@ -517,7 +523,9 @@ function ExportSong({ style, song, onClose }: { style: Style; song: SongPart[]; 
           })}
         >
           MP3 file, {kbps} kbps (.mp3)
-          <span>{kbps === 320 ? 'The whole song at the best MP3 quality, for sharing and playing anywhere.' : 'The whole song in a smaller file, quick to send.'}</span>
+          <span>
+            {kbps === 320 ? 'The whole song at the best MP3 quality, for sharing and playing anywhere.' : 'The whole song in a smaller file, quick to send.'}
+          </span>
         </button>
       ))}
       <button

@@ -62,6 +62,7 @@ import { KeySoundPicker } from './KeySoundPicker';
 import { paintRoll, rollTicks } from '../theory/roll';
 import { canGlide, glideChains, glideMs, glides } from '../app/glide';
 import { layersOf, playKey } from '../app/layers';
+import { registerCommands } from '../app/commands';
 
 const KEYS_W = 64;
 const DRUM_KEYS_W = 96;
@@ -188,8 +189,16 @@ export function PianoRoll({ track }: { track: Track }) {
   });
 
   const gridW = Math.max(1, w - keysW);
-  // The bars shown: all of them when there is room, otherwise a page at a time.
-  const shown = gridW / sec.bars >= 160 ? sec.bars : Math.max(1, Math.min(sec.bars, Math.floor(gridW / 200)));
+  // The bars shown: all of them when there is room, otherwise a page at a time; zooming in or out sets it.
+  const fits = gridW / sec.bars >= 160 ? sec.bars : Math.max(1, Math.min(sec.bars, Math.floor(gridW / 200)));
+  const [zoomBars, setZoomBars] = useState<number | null>(null);
+  const shown = zoomBars === null ? fits : Math.max(1, Math.min(sec.bars, zoomBars));
+  /** Fewer bars across (in), or more (out). */
+  const zoom = (dir: 1 | -1) => {
+    const next = dir > 0 ? Math.max(1, Math.floor(shown / 2)) : Math.min(sec.bars, shown * 2);
+    setZoomBars(next === fits ? null : next);
+  };
+  const zoomRows = (dir: 1 | -1) => setRowH((v) => Math.max(8, Math.min(32, v + dir * 2)));
   const [page, setPage] = useState(0);
   const first = Math.min(page, Math.max(0, sec.bars - shown));
   const from = first * bar;
@@ -330,6 +339,150 @@ export function PianoRoll({ track }: { track: Track }) {
     },
   };
 
+  // The note editor's commands, for the command search and the shortcuts sheet (its own key handler below runs the keys).
+  const live = useRef({ act, count, hasClip, zoom, zoomRows, shown, bars: sec.bars, notes: notes.length, step, drums });
+  live.current = { act, count, hasClip, zoom, zoomRows, shown, bars: sec.bars, notes: notes.length, step, drums };
+  useEffect(
+    () =>
+      registerCommands(() => {
+        const r = live.current;
+        const g = 'Note editor';
+        const chosen = () => live.current.count > 0;
+        return [
+          {
+            id: 'roll-all',
+            title: 'Select all notes',
+            group: g,
+            keys: ['Mod+A'],
+            bind: false,
+            enabled: () => live.current.notes > 0,
+            run: () => live.current.act.all(),
+          },
+          { id: 'roll-copy', title: 'Copy the chosen notes', group: g, keys: ['Mod+C'], bind: false, enabled: chosen, run: () => live.current.act.copy() },
+          { id: 'roll-cut', title: 'Cut the chosen notes', group: g, keys: ['Mod+X'], bind: false, enabled: chosen, run: () => live.current.act.cut() },
+          {
+            id: 'roll-paste',
+            title: 'Paste notes',
+            group: g,
+            keys: ['Mod+V'],
+            bind: false,
+            enabled: () => live.current.hasClip,
+            run: () => live.current.act.paste(),
+          },
+          {
+            id: 'roll-duplicate',
+            title: 'Duplicate the chosen notes',
+            group: g,
+            words: 'copy repeat',
+            keys: ['Mod+D'],
+            bind: false,
+            enabled: chosen,
+            run: () => live.current.act.duplicate(),
+          },
+          {
+            id: 'roll-delete',
+            title: 'Delete the chosen notes',
+            group: g,
+            words: 'remove erase',
+            keys: ['Delete', 'Backspace'],
+            bind: false,
+            enabled: chosen,
+            run: () => live.current.act.remove(),
+          },
+          {
+            id: 'roll-up',
+            title: r.drums ? 'Move the chosen notes up a row' : 'Chosen notes up a semitone (Shift: an octave)',
+            group: g,
+            words: 'transpose pitch',
+            keys: ['Up'],
+            bind: false,
+            enabled: chosen,
+            run: () => live.current.act.transpose(1),
+          },
+          {
+            id: 'roll-down',
+            title: r.drums ? 'Move the chosen notes down a row' : 'Chosen notes down a semitone (Shift: an octave)',
+            group: g,
+            words: 'transpose pitch',
+            keys: ['Down'],
+            bind: false,
+            enabled: chosen,
+            run: () => live.current.act.transpose(-1),
+          },
+          {
+            id: 'roll-earlier',
+            title: 'Chosen notes earlier (Shift: a beat)',
+            group: g,
+            words: 'nudge move left',
+            keys: ['Left'],
+            bind: false,
+            enabled: chosen,
+            run: () => live.current.act.nudge(-live.current.step),
+          },
+          {
+            id: 'roll-later',
+            title: 'Chosen notes later (Shift: a beat)',
+            group: g,
+            words: 'nudge move right',
+            keys: ['Right'],
+            bind: false,
+            enabled: chosen,
+            run: () => live.current.act.nudge(live.current.step),
+          },
+          {
+            id: 'roll-quantize',
+            title: 'Quantize the chosen notes (last settings)',
+            group: g,
+            words: 'grid timing tidy',
+            keys: ['Q'],
+            bind: false,
+            enabled: chosen,
+            run: () => live.current.act.quantize(),
+          },
+          {
+            id: 'roll-zoom-in',
+            title: 'Zoom in (fewer bars)',
+            group: g,
+            words: 'zoom closer',
+            keys: ['='],
+            bind: false,
+            enabled: () => live.current.shown > 1,
+            run: () => live.current.zoom(1),
+          },
+          {
+            id: 'roll-zoom-out',
+            title: 'Zoom out (more bars)',
+            group: g,
+            words: 'zoom whole',
+            keys: ['-'],
+            bind: false,
+            enabled: () => live.current.shown < live.current.bars,
+            run: () => live.current.zoom(-1),
+          },
+          {
+            id: 'roll-taller',
+            title: 'Taller rows',
+            group: g,
+            words: 'zoom vertical height',
+            keys: ['Shift+='],
+            bind: false,
+            run: () => live.current.zoomRows(1),
+          },
+          {
+            id: 'roll-shorter',
+            title: 'Shorter rows',
+            group: g,
+            words: 'zoom vertical height',
+            keys: ['Shift+-'],
+            bind: false,
+            run: () => live.current.zoomRows(-1),
+          },
+          { id: 'roll-none', title: 'Stop choosing notes', group: g, keys: ['Esc'], bind: false, searchable: false },
+        ];
+      }),
+    [],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -350,6 +503,9 @@ export function PianoRoll({ track }: { track: Track }) {
         return;
       }
       if (e.altKey) return;
+      // Zoom: = and − across (bars), with Shift the rows' height.
+      if (e.code === 'Equal' || e.code === 'NumpadAdd') return run(() => (e.shiftKey ? zoomRows(1) : zoom(1)));
+      if (e.code === 'Minus' || e.code === 'NumpadSubtract') return run(() => (e.shiftKey ? zoomRows(-1) : zoom(-1)));
       if ((e.key === 'Delete' || e.key === 'Backspace') && count) run(act.remove);
       else if (e.key === 'Escape' && pop) run(() => setPop(null));
       else if (e.key === 'Escape' && (count || selectMode)) run(act.none);
@@ -943,6 +1099,16 @@ export function PianoRoll({ track }: { track: Track }) {
         ) : (
           <>
             {pages}
+            {!phone && (
+              <span className="rbar__zoom">
+                <button className="btn rbar__btn" aria-label="Zoom out" title="Zoom out: more bars (−)" disabled={shown >= sec.bars} onClick={() => zoom(-1)}>
+                  <E.ZoomOut />
+                </button>
+                <button className="btn rbar__btn" aria-label="Zoom in" title="Zoom in: fewer bars (=)" disabled={shown <= 1} onClick={() => zoom(1)}>
+                  <E.ZoomIn />
+                </button>
+              </span>
+            )}
             <button
               className="btn rbar__btn"
               aria-pressed={selectMode}

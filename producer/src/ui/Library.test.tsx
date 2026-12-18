@@ -25,6 +25,7 @@ vi.mock('../store/library', () => ({
   loadStyle: async (id: string) => lib.styles.get(id) ?? null,
   saveStyle: async (s: { id: string }) => void lib.styles.set(s.id, s),
   listBackups: async () => [],
+  onLocalChange: () => () => {},
   deleteStyle: lib.deleteStyle,
   restoreStyle: lib.restoreStyle,
 }));

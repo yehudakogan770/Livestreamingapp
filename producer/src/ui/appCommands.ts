@@ -1,0 +1,575 @@
+// The app's own commands: screens, playing, editing, every dialog and tool,
+// saving out, and the library's. Screens add their own (the note editor's
+// zoom, Song's "Add part") while they show. Listed in the command search and
+// on the shortcuts sheet; the shortcuts are run by one key handler (App.tsx).
+
+import type { Command } from '../app/commands';
+import { SECTIONS, newId, type SectionId, type Style } from '../model';
+import { addSection, change, closeStyle, getState, openStyle, redo, removeSection, setTrack, setUi, toast, undo, type Panel, type View } from '../store/state';
+import { saveStyle } from '../store/library';
+import { saveVersion } from '../store/history';
+import { transport } from '../play/transport';
+import { padRepeat } from '../play/noteRepeat';
+import { request } from '../app/requests';
+import { blankStyle, openFile, sectionsOf } from '../app/files';
+import { isDesktop } from '../app/platform';
+import { exportItems, runExport } from './ExportMenu';
+import { openDialog, shownDialog, closeDialog } from './dialogs';
+import { startRecording, stopAll } from './TopBar';
+import { sectionName } from './sectionNames';
+import { openError } from './Library';
+
+const hasStyle = () => !!getState().style;
+const view = () => getState().ui.view;
+const inMake = () => hasStyle() && (view() === 'create' || view() === 'keyboard');
+
+/** Show a screen of the open style (playing stops, as with the screen tabs). */
+export function goView(v: View) {
+  if (!hasStyle()) return;
+  if (getState().ui.view === v) return;
+  stopAll();
+  transport.loopOne = v === 'create' || v === 'keyboard';
+  setUi({ view: v });
+}
+
+/** Make, then ask it for `what` (its Mixer tab, the Humanize dialog…). */
+function inMakeScreen(what: string) {
+  goView('create');
+  request(what);
+}
+
+/** Play or stop, as the Play button does on the screen shown. */
+export function playStop() {
+  const { style, ui } = getState();
+  if (!style) return;
+  if (transport.isPlaying()) {
+    stopAll();
+    return;
+  }
+  if (ui.view === 'song') void transport.playSong(0);
+  else {
+    transport.loopOne = ui.view !== 'live';
+    void transport.play(ui.section);
+  }
+}
+
+/** The sections the style has, in order. */
+function existing(s: Style): SectionId[] {
+  return SECTIONS.filter((id) => s.sections[id]);
+}
+
+function goSection(id: SectionId) {
+  const s = getState().style;
+  if (!s) return;
+  if (view() !== 'create' && view() !== 'keyboard') goView('create');
+  setUi({ section: id });
+  if (transport.isPlaying() && s.sections[id]) transport.queue(id);
+}
+
+function stepSection(by: 1 | -1) {
+  const s = getState().style;
+  if (!s) return;
+  const list = existing(s);
+  if (!list.length) return;
+  const i = list.indexOf(getState().ui.section);
+  const next = i < 0 ? list[0]! : list[(i + by + list.length) % list.length]!;
+  goSection(next);
+}
+
+function stepPart(by: 1 | -1) {
+  const s = getState().style;
+  if (!s?.tracks.length) return;
+  const i = s.tracks.findIndex((t) => t.id === getState().ui.track);
+  const next = s.tracks[(i + by + s.tracks.length) % s.tracks.length]!;
+  setUi({ track: next.id });
+}
+
+async function start(style: Style) {
+  try {
+    await saveStyle(style);
+  } catch {
+    // It still opens; saving tries again with the next change.
+  }
+  openStyle(style);
+}
+
+/** Choose a file and open it as a new style. */
+export function pickFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.lumbeat,.json,.sty,.prs,.bcs,.sst,.mid,.midi,.kar';
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    try {
+      const res = await openFile(f);
+      await start(res.style);
+      if (res.notes.length) toast(res.notes[0]!);
+    } catch (err) {
+      toast(openError(err));
+    }
+  };
+  input.click();
+}
+
+async function saveCopy() {
+  const s = getState().style;
+  if (!s) return;
+  const t = Date.now();
+  const copy = { ...structuredClone(s), id: newId('s'), name: `${s.name || 'Untitled'} (copy)`, created: t, updated: t };
+  try {
+    await saveStyle(copy);
+    toast(`“${copy.name}” is in your library.`);
+  } catch {
+    toast('The copy could not be saved.');
+  }
+}
+
+const PANELS: [Panel, string, string][] = [
+  ['keys', 'Piano keys', 'play keyboard notes on screen'],
+  ['drums', 'Drum pads', 'pads finger drum kit note repeat'],
+  ['guitar', 'Guitar strum', 'strum chords'],
+  ['chords', 'Chord buttons', 'chords arranger left hand'],
+];
+
+const VIEWS: [View, string, string, string][] = [
+  ['create', 'Make', 'Alt+1', 'sections parts editor create'],
+  ['keyboard', 'Keyboard (Style Creator)', 'Alt+2', 'psr style creator display'],
+  ['song', 'Song', 'Alt+3', 'arrange timeline whole beat'],
+  ['live', 'Play live', 'Alt+4', 'stage perform'],
+];
+
+/** The Save as items, made again only when the style changes (the commands are read on every key press). */
+let exportsFor: { style: Style; items: ReturnType<typeof exportItems> } | null = null;
+function exportsOf(style: Style) {
+  if (exportsFor?.style !== style) exportsFor = { style, items: exportItems(style) };
+  return exportsFor.items;
+}
+
+export function appCommands(): Command[] {
+  const s = getState().style;
+  const list: Command[] = [
+    // ---- Search and help
+    {
+      id: 'commands',
+      title: 'Search commands',
+      group: 'Search and help',
+      words: 'command palette find action',
+      keys: ['Mod+K'],
+      inFields: true,
+      run: () => (shownDialog()?.kind === 'commands' ? closeDialog() : openDialog({ kind: 'commands' })),
+    },
+    {
+      id: 'shortcuts',
+      title: 'Keyboard shortcuts',
+      group: 'Search and help',
+      words: 'keys help hotkeys',
+      keys: ['?'],
+      run: () => openDialog({ kind: 'shortcuts' }),
+    },
+
+    // ---- Screens
+    ...VIEWS.map(
+      ([v, title, key, words]): Command => ({
+        id: `view-${v}`,
+        title,
+        group: 'Screens',
+        words: `screen view ${words}`,
+        keys: [key],
+        enabled: hasStyle,
+        run: () => goView(v),
+      }),
+    ),
+    {
+      id: 'view-library',
+      title: 'Library (your styles)',
+      group: 'Screens',
+      words: 'back home close styles',
+      keys: ['Alt+5'],
+      enabled: hasStyle,
+      run: closeStyle,
+    },
+
+    // ---- Play
+    { id: 'play', title: 'Play or stop', group: 'Play', words: 'start transport', keys: ['Space'], enabled: hasStyle, run: playStop },
+    {
+      id: 'record',
+      title: 'Record into the chosen part',
+      group: 'Play',
+      words: 'rec loop recording',
+      keys: ['Shift+R'],
+      enabled: () => {
+        const { style, ui } = getState();
+        return !!style && (ui.view === 'create' || ui.view === 'keyboard') && !!ui.track && !!style.sections[ui.section];
+      },
+      run: () => (getState().ui.rec !== 'off' ? stopAll() : void startRecording()),
+    },
+    { id: 'panic', title: 'Stop every sound', group: 'Play', words: 'panic silence all notes off', run: () => (padRepeat.allOff(), transport.silence()) },
+    {
+      id: 'metronome',
+      title: getState().ui.metronome ? 'Metronome while recording: turn off' : 'Metronome while recording: turn on',
+      group: 'Play',
+      words: 'click',
+      run: () => setUi({ metronome: !getState().ui.metronome }),
+    },
+    {
+      id: 'tempo-up',
+      title: 'Tempo up by 1',
+      group: 'Play',
+      words: 'faster bpm',
+      enabled: () => (getState().style?.tempo ?? 300) < 300,
+      run: () => change((st) => ({ ...st, tempo: Math.min(300, st.tempo + 1) }), 'tempo'),
+    },
+    {
+      id: 'tempo-down',
+      title: 'Tempo down by 1',
+      group: 'Play',
+      words: 'slower bpm',
+      enabled: () => (getState().style?.tempo ?? 30) > 30,
+      run: () => change((st) => ({ ...st, tempo: Math.max(30, st.tempo - 1) }), 'tempo'),
+    },
+
+    // ---- Edit
+    { id: 'undo', title: 'Undo', group: 'Edit', keys: ['Mod+Z'], enabled: () => getState().canUndo, run: undo },
+    { id: 'redo', title: 'Redo', group: 'Edit', keys: ['Mod+Shift+Z', 'Mod+Y'], enabled: () => getState().canRedo, run: redo },
+    {
+      id: 'save',
+      title: 'Save now and keep this version',
+      group: 'Edit',
+      words: 'save version snapshot history',
+      keys: ['Mod+S'],
+      inFields: true,
+      enabled: hasStyle,
+      run: () => void saveVersion(),
+    },
+    {
+      id: 'history',
+      title: 'Version history…',
+      group: 'Edit',
+      words: 'versions restore earlier undo backup snapshots',
+      keys: ['Mod+Shift+H'],
+      enabled: hasStyle,
+      run: () => openDialog({ kind: 'history' }),
+    },
+    {
+      id: 'rename',
+      title: 'Rename this style',
+      group: 'Edit',
+      words: 'name title',
+      enabled: hasStyle,
+      run: () => {
+        const el = document.querySelector<HTMLInputElement>('.bar__name');
+        el?.focus();
+        el?.select();
+      },
+    },
+    { id: 'copy-style', title: 'Save a copy of this style', group: 'Edit', words: 'duplicate style copy', enabled: hasStyle, run: () => void saveCopy() },
+
+    // ---- Make
+    {
+      id: 'prev-section',
+      title: 'Previous section',
+      group: 'Make',
+      words: 'section main fill',
+      keys: ['['],
+      enabled: () => inMake() && existing(getState().style!).length > 0,
+      run: () => stepSection(-1),
+    },
+    {
+      id: 'next-section',
+      title: 'Next section',
+      group: 'Make',
+      words: 'section main fill',
+      keys: [']'],
+      enabled: () => inMake() && existing(getState().style!).length > 0,
+      run: () => stepSection(1),
+    },
+    { id: 'prev-part', title: 'Previous part', group: 'Make', words: 'track part choose', keys: ['Alt+Up'], enabled: inMake, run: () => stepPart(-1) },
+    { id: 'next-part', title: 'Next part', group: 'Make', words: 'track part choose', keys: ['Alt+Down'], enabled: inMake, run: () => stepPart(1) },
+    {
+      id: 'mixer',
+      title: 'Mixer',
+      group: 'Make',
+      words: 'mix volume pan reverb eq compressor sidechain effects fx faders',
+      keys: ['Alt+M'],
+      enabled: hasStyle,
+      run: () => inMakeScreen('make:tab:mix'),
+    },
+    {
+      id: 'editor',
+      title: 'Note and drum editor',
+      group: 'Make',
+      words: 'piano roll edit notes',
+      keys: ['Alt+N'],
+      enabled: hasStyle,
+      run: () => inMakeScreen('make:tab:edit'),
+    },
+    { id: 'step-edit', title: 'Step edit', group: 'Make', words: 'step rec event list', enabled: hasStyle, run: () => inMakeScreen('make:tab:step') },
+    ...PANELS.map(
+      ([p, title, words]): Command => ({
+        id: `panel-${p}`,
+        title,
+        group: 'Make',
+        words,
+        enabled: hasStyle,
+        run: () => inMakeScreen(`make:panel:${p}`),
+      }),
+    ),
+    {
+      id: 'sound',
+      title: 'Choose a sound for the chosen part…',
+      group: 'Make',
+      words: 'voice instrument kit patch',
+      enabled: () => hasStyle() && !!getState().ui.track,
+      run: () => inMakeScreen('make:sound'),
+    },
+    {
+      id: 'mute',
+      title: 'Mute or unmute the chosen part',
+      group: 'Make',
+      words: 'silence part',
+      enabled: () => hasStyle() && !!getState().ui.track,
+      run: () => {
+        const t = getState().style?.tracks.find((x) => x.id === getState().ui.track);
+        if (t) setTrack(t.id, { mute: !t.mute });
+      },
+    },
+    {
+      id: 'solo',
+      title: 'Solo the chosen part (or stop soloing it)',
+      group: 'Make',
+      words: 'solo part',
+      enabled: () => hasStyle() && !!getState().ui.track,
+      run: () => {
+        const t = getState().style?.tracks.find((x) => x.id === getState().ui.track);
+        if (t) setTrack(t.id, { solo: !t.solo });
+      },
+    },
+    ...(
+      [
+        ['generate', 'Make parts for me…', 'generate auto beat drums bass'],
+        ['chords', 'Chord progression…', 'chords progression harmony'],
+        ['sections', 'Make sections for me…', 'variations main fill intro ending break'],
+        ['humanize', 'Humanize…', 'timing velocity feel loose'],
+        ['buildup', 'Build-up…', 'riser snare roll drop sweep'],
+        ['vary', 'Vary the drums…', 'variation busier less busy drums'],
+      ] as const
+    ).map(
+      ([id, title, words]): Command => ({
+        id: `make-${id}`,
+        title,
+        group: 'Make',
+        words,
+        enabled: () => {
+          const { style, ui } = getState();
+          return !!style && !!style.sections[ui.section];
+        },
+        run: () => inMakeScreen(`make:${id}`),
+      }),
+    ),
+    {
+      id: 'start-section',
+      title: 'Start this section (empty)',
+      group: 'Make',
+      words: 'new section add',
+      enabled: () => {
+        const { style, ui } = getState();
+        return !!style && !style.sections[ui.section];
+      },
+      run: () => {
+        const id = getState().ui.section;
+        goView('create');
+        addSection(id, id.startsWith('fill') || id === 'break' ? 1 : id.startsWith('main') ? 4 : 2);
+      },
+    },
+    {
+      id: 'remove-section',
+      title: 'Remove this section',
+      group: 'Make',
+      words: 'delete section',
+      enabled: () => {
+        const { style, ui } = getState();
+        return !!style && !!style.sections[ui.section];
+      },
+      run: () => {
+        const id = getState().ui.section;
+        stopAll();
+        removeSection(id);
+        toast(`${sectionName(id)} removed. Undo brings it back.`);
+      },
+    },
+
+    // ---- Song
+    {
+      id: 'song-add',
+      title: 'Add a part to the song',
+      group: 'Song',
+      words: 'song arrange add section part',
+      enabled: () => !!getState().style && sectionsOf(getState().style!).length > 0,
+      run: () => (goView('song'), request('song:add')),
+    },
+    {
+      id: 'song-play',
+      title: 'Play the song from the start',
+      group: 'Song',
+      words: 'song play whole',
+      enabled: () => !!getState().style && sectionsOf(getState().style!).length > 0,
+      run: () => {
+        goView('song');
+        void transport.playSong(0);
+      },
+    },
+
+    // ---- Sounds and tools
+    { id: 'sampler', title: 'Sampler', group: 'Sounds and tools', words: 'sample slice record chop mpc', run: () => openDialog({ kind: 'sampler' }) },
+    {
+      id: 'loops',
+      title: 'Loops & FX library',
+      group: 'Sounds and tools',
+      words: 'loops library browse',
+      run: () => openDialog({ kind: 'loops', tab: 'loops' }),
+    },
+    {
+      id: 'fx',
+      title: 'EDM FX: risers, impacts, sweeps',
+      group: 'Sounds and tools',
+      words: 'fx riser impact downlifter sweep',
+      run: () => openDialog({ kind: 'loops', tab: 'fx' }),
+    },
+    { id: 'designer', title: 'Sound Designer', group: 'Sounds and tools', words: 'synth make sound patch', run: () => openDialog({ kind: 'designer' }) },
+    {
+      id: 'import',
+      title: 'Import purchased sounds and styles',
+      group: 'Sounds and tools',
+      words: 'import sf2 sounds expansion',
+      run: () => openDialog({ kind: 'import' }),
+    },
+    { id: 'my-sounds', title: 'My sounds', group: 'Sounds and tools', words: 'imported sounds manage', run: () => openDialog({ kind: 'my-sounds' }) },
+    ...(isDesktop
+      ? []
+      : [
+          {
+            id: 'offline',
+            title: 'Keep all sounds for offline',
+            group: 'Sounds and tools',
+            words: 'download offline',
+            run: () => openDialog({ kind: 'offline' }),
+          },
+        ]),
+    { id: 'voices', title: 'Voices on my keyboard', group: 'Sounds and tools', words: 'psr voices keyboard list', run: () => openDialog({ kind: 'voices' }) },
+    {
+      id: 'more',
+      title: 'More settings',
+      group: 'Sounds and tools',
+      words: 'settings midi out keyboard menu',
+      enabled: hasStyle,
+      run: () => request('topbar:more'),
+    },
+
+    // ---- Files
+    {
+      id: 'save-as',
+      title: 'Save as…',
+      group: 'Files',
+      words: 'export file download',
+      keys: ['Mod+Shift+S'],
+      inFields: true,
+      enabled: hasStyle,
+      run: () => request('topbar:export'),
+    },
+    ...(s
+      ? exportsOf(s).map(
+          (item): Command => ({
+            id: `export-${item.id}`,
+            title: item.command,
+            group: 'Files',
+            words: `export save file ${item.label}`,
+            enabled: () => {
+              const st = getState().style;
+              return !!st && (!item.needsNotes || sectionsOf(st).length > 0);
+            },
+            run: () => {
+              const st = getState().style;
+              const fresh = st && exportItems(st).find((x) => x.id === item.id);
+              if (fresh) void runExport(fresh);
+            },
+          }),
+        )
+      : []),
+    {
+      id: 'save-template',
+      title: 'Save as template…',
+      group: 'Files',
+      words: 'template keep layout',
+      enabled: hasStyle,
+      run: () => openDialog({ kind: 'save-template' }),
+    },
+
+    // ---- Library
+    {
+      id: 'new-template',
+      title: 'New from a template…',
+      group: 'Library',
+      words: 'template house future bass dubstep trap techno edm start',
+      run: () => openDialog({ kind: 'templates' }),
+    },
+    { id: 'new-empty', title: 'New empty style', group: 'Library', words: 'new blank start', run: () => void start(blankStyle()) },
+    { id: 'describe', title: 'Describe a beat…', group: 'Library', words: 'words make beat ai', run: () => openDialog({ kind: 'describe' }) },
+    { id: 'from-song', title: 'Make a beat from a song…', group: 'Library', words: 'song audio analyze match', run: () => openDialog({ kind: 'from-song' }) },
+    { id: 'open-file', title: 'Open a file…', group: 'Library', words: 'open import sty midi lumbeat', run: pickFile },
+    {
+      id: 'library-history',
+      title: 'Version history of this style…',
+      group: 'Library',
+      words: 'versions',
+      enabled: hasStyle,
+      run: () => openDialog({ kind: 'history' }),
+      searchable: false,
+    },
+
+    // ---- The note editor's keys, for the sheet (the editor adds these, ready to run, while it shows)
+    ...(
+      [
+        ['roll-all', 'Select all notes', 'Mod+A'],
+        ['roll-copy', 'Copy the chosen notes', 'Mod+C'],
+        ['roll-cut', 'Cut the chosen notes', 'Mod+X'],
+        ['roll-paste', 'Paste notes', 'Mod+V'],
+        ['roll-duplicate', 'Duplicate the chosen notes', 'Mod+D'],
+        ['roll-delete', 'Delete the chosen notes', 'Delete'],
+        ['roll-up', 'Chosen notes up (Shift: an octave)', 'Up'],
+        ['roll-down', 'Chosen notes down (Shift: an octave)', 'Down'],
+        ['roll-earlier', 'Chosen notes earlier (Shift: a beat)', 'Left'],
+        ['roll-later', 'Chosen notes later (Shift: a beat)', 'Right'],
+        ['roll-quantize', 'Quantize the chosen notes', 'Q'],
+        ['roll-zoom-in', 'Zoom in (fewer bars)', '='],
+        ['roll-zoom-out', 'Zoom out (more bars)', '-'],
+        ['roll-taller', 'Taller rows', 'Shift+='],
+        ['roll-shorter', 'Shorter rows', 'Shift+-'],
+      ] as const
+    ).map(([id, title, k]): Command => ({ id, title, group: 'Note editor', keys: [k], bind: false })),
+
+    // ---- Playing notes (keys for reference: play.ts handles them)
+    { id: 'keys-notes', title: 'Play notes (white keys A to ;, black keys W E T Y U O P)', group: 'Playing notes', keyText: 'A–;' },
+    { id: 'keys-octave-down', title: 'Octave down', group: 'Playing notes', keys: ['Z'], bind: false },
+    { id: 'keys-octave-up', title: 'Octave up', group: 'Playing notes', keys: ['X'], bind: false },
+    { id: 'keys-close', title: 'Close a dialog or menu', group: 'Playing notes', keys: ['Esc'], bind: false },
+  ];
+
+  // Each section and part by name ("Main B", "Bass").
+  if (s) {
+    for (const id of SECTIONS)
+      if (s.sections[id]) list.push({ id: `section-${id}`, title: `Go to ${sectionName(id)}`, group: 'Make', words: 'section', run: () => goSection(id) });
+    for (const t of s.tracks)
+      list.push({
+        id: `part-${t.id}`,
+        title: `Edit the ${t.name} part`,
+        group: 'Make',
+        words: `part track ${t.part}`,
+        run: () => {
+          if (view() !== 'create' && view() !== 'keyboard') goView('create');
+          setUi({ track: t.id });
+        },
+      });
+  }
+  return list;
+}

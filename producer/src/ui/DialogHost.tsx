@@ -1,0 +1,62 @@
+// Shows the app-wide dialog that is open (dialogs.ts), on every screen.
+
+import { closeDialog, useAppDialog } from './dialogs';
+import { CommandSearch, ShortcutsSheet } from './CommandSearch';
+import { History } from './History';
+import { SaveTemplate, Templates } from './Templates';
+import { OpenSampler } from './SamplerLazy';
+import { OpenLoopLibrary } from './LoopLibraryLazy';
+import { OpenSoundDesigner } from './SoundDesignerLazy';
+import { ImportSounds } from './ImportSounds';
+import { OfflineSoundsDialog } from './OfflineSounds';
+import { KeyboardVoicesDialog } from './KeyboardVoices';
+import { MatchSong } from './MatchSong';
+import { Describe } from './Describe';
+import { saveStyle } from '../store/library';
+import { openStyle } from '../store/state';
+
+export function DialogHost() {
+  const d = useAppDialog();
+  if (!d) return null;
+  const close = closeDialog;
+  switch (d.kind) {
+    case 'commands':
+      return <CommandSearch />;
+    case 'shortcuts':
+      return <ShortcutsSheet />;
+    case 'history':
+      return <History styleId={d.styleId} name={d.name} onClose={close} />;
+    case 'templates':
+      return <Templates onClose={close} />;
+    case 'save-template':
+      return <SaveTemplate onClose={close} />;
+    case 'sampler':
+      return <OpenSampler onClose={close} />;
+    case 'loops':
+      return <OpenLoopLibrary tab={d.tab} onClose={close} />;
+    case 'designer':
+      return <OpenSoundDesigner onClose={close} />;
+    case 'import':
+      return <ImportSounds onClose={close} />;
+    case 'my-sounds':
+      return <ImportSounds startTab="mine" onClose={close} />;
+    case 'offline':
+      return <OfflineSoundsDialog onClose={close} />;
+    case 'voices':
+      return <KeyboardVoicesDialog onClose={close} />;
+    case 'from-song':
+      return <MatchSong onClose={close} />;
+    case 'describe':
+      return (
+        <Describe
+          onClose={close}
+          onMake={(s) => {
+            close();
+            void saveStyle(s)
+              .catch(() => {})
+              .then(() => openStyle(s));
+          }}
+        />
+      );
+  }
+}
