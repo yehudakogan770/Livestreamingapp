@@ -22,6 +22,8 @@ export interface HitRoute {
   /** The engine's master bus and reverb input. */
   master: AudioNode;
   reverbIn: AudioNode;
+  /** The whole hit goes into `into` (the part has mixer effects every sound must go through). */
+  whole?: boolean;
   /** The part (track id): alternate groups work within one part. */
   track: string;
   /** Where this context's time 0 falls in the piece (seconds), so the chorus moves the same in every piece of a render. */
@@ -219,7 +221,7 @@ export function shapeHit(voice: Voice, gain: GainNode, tone: KeyTone, r: HitRout
 
   // Reverb depth: that share goes through the part as usual (with its reverb
   // send); the rest past it, with the part's fader and pan, to the master.
-  const share = clamp(tone.reverb, 0, 1);
+  const share = r.whole ? 1 : clamp(tone.reverb, 0, 1);
   if (share > 0) {
     const a = share < 1 ? voice.gain(share) : null;
     if (a) {

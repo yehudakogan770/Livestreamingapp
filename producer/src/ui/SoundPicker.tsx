@@ -19,6 +19,9 @@ import { isUserPatchId } from '../audio/synth/userPatches';
 import { OpenSoundDesigner } from './SoundDesignerLazy';
 import { OpenSampler } from './SamplerLazy';
 import { DEFAULT_FILTER, VoiceFilters, filterVoices, type VoiceFilter } from './VoiceFilters';
+import { loadSounds } from '../brain/sounds/hearInstrument';
+import type { SoundModel } from '../brain/sounds/soundModel';
+import { canFindLike, soundsLikeThis } from '../brain/sounds/soundsLike';
 
 // Kept in step with SOUNDS, which grows and shrinks as sounds are imported.
 const BY_ID = new Map(SOUNDS.map((s) => [s.id, s]));
@@ -219,6 +222,22 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<VoiceFilter>(DEFAULT_FILTER);
   const [kitCat, setKitCat] = useState('');
+  // "Sounds like this": the voices closest by ear to one (null: the usual lists).
+  const [like, setLike] = useState<{ name: string; ids: string[] } | null>(null);
+  const [soundModel, setSoundModel] = useState<SoundModel | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadSounds().then((m) => live && setSoundModel(m));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const findLike = async () => {
+    if (!current) return;
+    const ids = await soundsLikeThis(current.id);
+    setQ('');
+    setLike({ name: current.name, ids });
+  };
   const kitCats = useMemo(() => kitCategoriesOf(tab), [tab]);
   const [onKeyboard, setOnKeyboard] = useState(false);
   // The Sound Designer: '' for a new sound, else the sound it starts from.
@@ -241,13 +260,15 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
   );
   const shown = useMemo(
     () =>
-      words
-        ? SOUNDS.filter((s) => `${s.name} ${s.tags.join(' ')} ${s.category} ${recipeKitCategory(s.id) ?? ''}`.toLowerCase().includes(words))
-        : tab === 'Favorites'
-          ? tabList
-          : filterVoices(tabList, filter).filter((s) => !kitCat || !kitCats.includes(kitCat) || recipeKitCategory(s.id) === kitCat),
+      like
+        ? like.ids.map((id) => BY_ID.get(id)).filter((s): s is SoundInfo => !!s)
+        : words
+          ? SOUNDS.filter((s) => `${s.name} ${s.tags.join(' ')} ${s.category} ${recipeKitCategory(s.id) ?? ''}`.toLowerCase().includes(words))
+          : tab === 'Favorites'
+            ? tabList
+            : filterVoices(tabList, filter).filter((s) => !kitCat || !kitCats.includes(kitCat) || recipeKitCategory(s.id) === kitCat),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [words, tab, tabList, filter, version, kitCat],
+    [words, tab, tabList, filter, version, kitCat, like],
   );
   const pages = paged ? Math.max(1, Math.ceil(shown.length / per)) : 1;
   const [page, setPage] = useState(0);
@@ -256,7 +277,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
     const at = shown.findIndex((s) => s.id === current?.id);
     setPage(paged && at >= 0 ? Math.floor(at / per) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, words, per, paged, filter, kitCat]);
+  }, [tab, words, per, paged, filter, kitCat, like]);
   const p = Math.min(page, pages - 1);
   const visible = paged ? shown.slice(p * per, p * per + per) : shown;
 
@@ -329,10 +350,11 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
             key={t}
             className="voices__cat"
             role="tab"
-            aria-selected={!words && t === tab}
+            aria-selected={!words && !like && t === tab}
             data-has={current && (t === voiceTab(current) || (t === 'EDM' && isEdm(current))) ? 'true' : undefined}
             onClick={() => {
               setQ('');
+              setLike(null);
               setKitCat('');
               setTab(t);
               setFilter(DEFAULT_FILTER);
@@ -343,13 +365,19 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
           </button>
         ))}
       </div>
-      {!words && tab !== 'Favorites' && <VoiceFilters list={tabList} value={filter} onChange={setFilter} />}
+      {!words && !like && tab !== 'Favorites' && <VoiceFilters list={tabList} value={filter} onChange={setFilter} />}
       <div className="voices__tools">
         <button className="btn voices__kbd" title="Voices you bought for your keyboard, played through it over MIDI" onClick={() => setOnKeyboard(true)}>
           On my keyboard
         </button>
         {!words && kitCats.length > 0 && (
-          <select className="input voices__kits" aria-label="Kind of kit" title="Show one kind of kit" value={kitCat} onChange={(e) => setKitCat(e.target.value)}>
+          <select
+            className="input voices__kits"
+            aria-label="Kind of kit"
+            title="Show one kind of kit"
+            value={kitCat}
+            onChange={(e) => setKitCat(e.target.value)}
+          >
             <option value="">All kits</option>
             {kitCats.map((c) => (
               <option key={c} value={c}>
@@ -372,6 +400,16 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
                 Edit this sound
               </button>
             )}
+            {current && canFindLike(current.id, soundModel) && (
+              <button
+                className="btn voices__design"
+                aria-pressed={!!like}
+                title="Voices that sound closest to this one"
+                onClick={() => (like ? setLike(null) : void findLike())}
+              >
+                Sounds like this
+              </button>
+            )}
           </>
         )}
         <button className="btn voices__design" title={drums ? 'Record or open a sound and slice it into a kit' : 'Record or open a sound and play it as an instrument'} onClick={() => setSampling('')}>
@@ -382,7 +420,17 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
             Edit in Sampler
           </button>
         )}
-        <input className="input voices__search" type="search" placeholder="Search voices" aria-label="Search voices" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input
+          className="input voices__search"
+          type="search"
+          placeholder="Search voices"
+          aria-label="Search voices"
+          value={q}
+          onChange={(e) => {
+            setLike(null);
+            setQ(e.target.value);
+          }}
+        />
         {paged && (
           <div className="voices__pager arrows" role="group" aria-label="Page">
             <button aria-label="Page before" disabled={p === 0} onClick={() => setPage(p - 1)}>
@@ -403,7 +451,7 @@ export function SoundPicker({ value, drums, onPick, onClose }: { value: string; 
         data-paged={paged || undefined}
         style={paged ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` } : undefined}
         role="listbox"
-        aria-label={words ? 'Voices found' : `${tab} voices`}
+        aria-label={like ? `Sounds like ${like.name}` : words ? 'Voices found' : `${tab} voices`}
       >
         {visible.map((s) => {
           const fav = favorites.includes(s.id);

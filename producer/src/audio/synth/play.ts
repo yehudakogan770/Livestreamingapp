@@ -230,6 +230,17 @@ function macroSource(ctx: BaseAudioContext, id: string, i: number, value: number
   return s;
 }
 
+/**
+ * Macro `i` of preset `id` on `ctx` as a value to move over time (automation):
+ * the signal every note of the preset follows. Undefined when it isn't made
+ * yet and `create` is false.
+ */
+export function macroParam(ctx: BaseAudioContext, id: string, i: number, value: number, create = true): AudioParam | undefined {
+  const made = macroSources.get(ctx)?.get(id)?.[i];
+  if (made || create) return (made ?? macroSource(ctx, id, i, value)).offset;
+  return undefined;
+}
+
 // ---- One note ------------------------------------------------------------------------
 
 const OSC_TYPE: Record<string, OscillatorType> = { sine: 'sine' };

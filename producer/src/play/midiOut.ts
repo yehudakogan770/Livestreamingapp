@@ -652,12 +652,16 @@ export class MidiOut {
         if (t && this.out && this.voiceSent.has(PART_CHANNEL[t.part])) this.setMix(PART_CHANNEL[t.part], m);
       },
       master: (v) => engine.master(v),
+      bus: (m) => engine.bus?.(m),
+      cue: (track, sound, pitch, when) => engine.cue?.(track, sound, pitch, when) ?? { stop() {} },
+      meter: () => engine.meter?.() ?? null,
       silence: () => {
         engine.silence();
         this.panic();
       },
       preload: (ids) => engine.preload(ids),
       ready: (ids) => engine.ready(ids),
+      automation: (track, create) => engine.automation?.(track, create),
     };
   }
 }

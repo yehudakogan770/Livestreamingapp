@@ -1,0 +1,36 @@
+/* Vary the drums: the five changes, each with what it does. */
+
+.vary {
+  width: min(440px, calc(100vw - 32px));
+}
+.vary__list {
+  display: grid;
+  gap: 4px;
+}
+.vary__item {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--psr-field, #1d1d21);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vary__item:hover:not(:disabled) {
+  border-color: var(--accent-2);
+}
+.vary__item:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.vary__item b {
+  font-size: 13px;
+  font-weight: 500;
+}
+.vary__item span {
+  color: var(--ink-3);
+  font-size: 12px;
+}

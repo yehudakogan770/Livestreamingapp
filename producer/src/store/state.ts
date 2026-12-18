@@ -3,8 +3,9 @@
 // style to the library a moment later.
 
 import { useSyncExternalStore } from 'react';
-import type { KeySound, LivePanel, LiveSetup, Note, PartId, SectionId, Style, Track } from '../model';
-import { PARTS, PART_NAMES, liveSetupOf, newId } from '../model';
+import type { KeySound, LivePanel, LiveSetup, Note, PartId, Section, SectionId, Style, Track } from '../model';
+import { PARTS, PART_NAMES, barTicks, liveSetupOf, newId } from '../model';
+import { resizeSection } from '../app/sectionLength';
 import { saveStyle } from './library';
 import { migrateVoice } from '../audio/bank';
 import { NEEDS_INTERNET } from '../audio/needed';
@@ -273,7 +274,9 @@ export function addSection(id: SectionId, bars: number, copyFrom?: SectionId) {
     const src = copyFrom ? s.sections[copyFrom] : undefined;
     const notes: Record<string, Note[]> = {};
     if (src) for (const [t, ns] of Object.entries(src.notes)) notes[t] = ns.map((n) => ({ ...n, id: newId('n') }));
-    return { ...s, sections: { ...s.sections, [id]: { bars: src?.bars ?? bars, notes } } };
+    // Its automation comes along too (lanes are per section, like the notes).
+    const automation = src?.automation ? (JSON.parse(JSON.stringify(src.automation)) as Section['automation']) : undefined;
+    return { ...s, sections: { ...s.sections, [id]: { bars: src?.bars ?? bars, notes, ...(automation ? { automation } : {}) } } };
   });
 }
 
@@ -289,7 +292,7 @@ export function setBars(id: SectionId, bars: number) {
   change((s) => {
     const sec = s.sections[id];
     if (!sec) return s;
-    return { ...s, sections: { ...s.sections, [id]: { ...sec, bars } } };
+    return { ...s, sections: { ...s.sections, [id]: resizeSection(sec, bars, barTicks(s)) } };
   });
 }
 
