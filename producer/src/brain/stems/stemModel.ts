@@ -1,7 +1,7 @@
 // Lumora's own stem splitter model: a small network that reads the song's
-// level in 96 bands over nine frames around each moment and says how much
-// of each band is drums, bass, vocals or other. Trained here
-// (producer/tools/brain/stems) on mixes made from the app's own sounds;
+// level in 96 bands over the frames around each moment (the file says
+// which) and says how much of each band is drums, bass, vocals or other.
+// Trained here (producer/tools/brain/stems) on mixes made from the app's own sounds;
 // the file is brain/weights/stems.bin.
 
 import { unpackModel } from '../pack';
@@ -18,8 +18,8 @@ export interface StemMeta {
   offsets: number[];
   /** Frames either side in the long average. */
   long: number;
-  /** How sharply the masks are made (1 as trained, more: cleaner, thinner). */
-  alpha: number;
+  /** How sharply the masks are made (1 as trained, more: cleaner, thinner): one for all stems, or one per stem. */
+  alpha: number | number[];
   rate: number;
   nfft: number;
   hop: number;

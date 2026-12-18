@@ -1,6 +1,8 @@
 # The stem splitter's spectrogram, bands and features, exactly as the app
 # computes them (producer/src/brain/stems/stemFeatures.ts). Keep the two in step.
 
+import os
+
 import numpy as np
 
 RATE = 44100
@@ -9,8 +11,9 @@ HOP = 512
 BINS = N_FFT // 2 + 1
 BANDS = 96
 # Frames of context (offsets from the frame being split).
-OFFSETS = [-8, -4, -2, -1, 0, 1, 2, 4, 8]
-PAD = 8
+# STEM_OFFSETS tries others (the app reads them from the model file).
+OFFSETS = [int(o) for o in os.environ.get('STEM_OFFSETS', '-8,-4,-2,-1,0,1,2,4,8').split(',')]
+PAD = max(abs(o) for o in OFFSETS)
 LONG = 32
 STEMS = ['drums', 'bass', 'vocals', 'other']
 FEATURES = BANDS * len(OFFSETS) + BANDS * 2

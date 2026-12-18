@@ -485,6 +485,81 @@ def eq(x, rng):
     return x
 
 
+def kick_808(song, rng):
+    """Long, pitched 808-style kicks (a falling sine with a click) on the kick steps: drums that sit where the bass does."""
+    buf = np.zeros((CLIP, 2), np.float32)
+    f0 = rng.uniform(38, 65)
+    secs = rng.uniform(0.25, 1.2)
+    n = int(secs * SR)
+    t = np.arange(n) / SR
+    f = f0 * (1 + rng.uniform(1, 4) * np.exp(-t / rng.uniform(0.01, 0.05)))
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / (secs / 3))
+    x[: int(0.003 * SR)] += rng.normal(0, rng.uniform(0, 0.3), int(0.003 * SR))
+    if rng.random() < 0.5:
+        g = rng.uniform(1.5, 5)
+        x = np.tanh(x * g) / np.tanh(g)
+    x = x.astype(np.float32)
+    for b in range(song.bars):
+        for s in ([0, 4, 8, 12] if rng.random() < 0.5 else [0, int(rng.choice([6, 7, 10, 11]))]):
+            place(buf, x[:, None].repeat(2, 1), song.t(b, s))
+    return buf
+
+
+def comp_gain(x, rng, ratio, thresh, att, rel):
+    """A compressor's gain over time for the signal x (both channels), as one number per sample."""
+    lvl = np.abs(x).max(1)
+    # Envelope: fast attack, slower release (one pole each), at a 32-sample step.
+    step = 32
+    blk = lvl[: len(lvl) // step * step].reshape(-1, step).max(1)
+    env = np.zeros_like(blk)
+    a_a = np.exp(-step / (att * SR))
+    a_r = np.exp(-step / (rel * SR))
+    e = 0.0
+    for i, v in enumerate(blk):
+        e = a_a * e + (1 - a_a) * v if v > e else a_r * e + (1 - a_r) * v
+        env[i] = e
+    over = np.maximum(env / thresh, 1.0)
+    g = over ** (1 / ratio - 1)
+    g = np.repeat(g, step)
+    return np.concatenate([g, np.full(len(lvl) - len(g), g[-1] if len(g) else 1.0)])
+
+
+def produce(stems, song, rng):
+    """More of how real songs are made: 808 kicks, saturated and roomy drums, a glued and loud master.
+
+    Every change is made to one stem, or as a gain over time on all of them, so the stems still add up to the mix.
+    """
+    if song.style in ('trap', 'hiphop', 'dubstep', 'dembow', 'pop') and rng.random() < 0.35 or rng.random() < 0.08:
+        k = kick_808(song, rng)
+        rms = np.sqrt((k ** 2).mean()) + 1e-9
+        d_rms = np.sqrt((stems['drums'] ** 2).mean())
+        lvl = d_rms if d_rms > 1e-6 else 0.1
+        stems['drums'] = stems['drums'] + k / rms * lvl * 10 ** (rng.uniform(-6, 3) / 20)
+    if rng.random() < 0.3 and np.abs(stems['drums']).max() > 1e-6:
+        d = stems['drums']
+        pk = np.abs(d).max()
+        g = rng.uniform(1.5, 5)
+        stems['drums'] = (np.tanh(d / pk * g) / np.tanh(g) * pk).astype(np.float32)
+    if rng.random() < 0.25 and np.abs(stems['drums']).max() > 1e-6:
+        stems['drums'] = reverb(stems['drums'], rng).astype(np.float32)
+    if rng.random() < 0.2 and np.abs(stems['other']).max() > 1e-6:
+        o = stems['other']
+        pk = np.abs(o).max()
+        g = rng.uniform(1.5, 4)
+        stems['other'] = np.tanh(o / pk * g) / np.tanh(g) * pk
+    if rng.random() < 0.6:
+        # Master bus: a glue compressor and/or a hard, loud limiter.
+        mix = sum(stems.values())
+        pk = np.abs(mix).max() + 1e-9
+        g = np.ones(len(mix))
+        if rng.random() < 0.6:
+            g *= comp_gain(mix, rng, rng.uniform(2, 4), pk * rng.uniform(0.2, 0.5), rng.uniform(0.005, 0.03), rng.uniform(0.05, 0.3))
+        if rng.random() < 0.7:
+            g *= comp_gain(mix * g[:, None], rng, 20, pk * rng.uniform(0.15, 0.5), 0.0005, rng.uniform(0.02, 0.15))
+        stems = {k: (v * g[:, None]).astype(np.float32) for k, v in stems.items()}
+    return stems
+
+
 def make_clip(seed, split):
     rng = np.random.default_rng(seed)
     pools = S['pools'][split]
@@ -524,6 +599,9 @@ def make_clip(seed, split):
                     env[at:at + n] = seg[: max(0, min(n, CLIP - at))]
         stems['bass'] = stems['bass'] * env[:, None]
         stems['other'] = stems['other'] * env[:, None]
+    if (split == 'train' and not os.environ.get('NO_PRODUCE')) or os.environ.get('PRODUCE_TEST'):
+        # (PRODUCE_TEST: a second test set made the same way, mastered like the training mixes.)
+        stems = produce(stems, song, np.random.default_rng(seed + 7_777_777))
     mix = sum(stems.values())
     peak = np.max(np.abs(mix)) + 1e-9
     g = rng.uniform(0.25, 0.95) / peak

@@ -203,6 +203,7 @@ export async function splitStems(
   const { nfft: N, hop, edges, bands: B, alpha } = m.meta;
   const bins = N / 2 + 1;
   const S = STEMS.length;
+  const alphas = STEMS.map((_, s) => (Array.isArray(alpha) ? alpha[s]! : alpha));
   const { lo, w } = binTable(edges, bins);
   const win = hann(N);
   const re = new Float64Array(N);
@@ -229,7 +230,7 @@ export async function splitStems(
       let sum = 0;
       for (let s = 0; s < S; s++) {
         let v = masks[base + s * B + l]! * (1 - f) + masks[base + s * B + l + 1]! * f;
-        if (alpha !== 1) v = Math.pow(v, alpha);
+        if (alphas[s] !== 1) v = Math.pow(v, alphas[s]!);
         binMask[s * bins + k] = v;
         sum += v;
       }

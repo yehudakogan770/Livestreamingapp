@@ -49,6 +49,28 @@ def predict(P, base_padded, norm):
     return out
 
 
+def widen(path):
+    import eval_stems as E
+    P0, norm0, meta = E.load_bin(path)
+    old, B = meta['offsets'], F.BANDS
+    w1 = np.zeros((F.FEATURES, P0['w1'].shape[1]), np.float32)
+    mean = np.zeros(F.FEATURES, np.float32)
+    std = np.ones(F.FEATURES, np.float32)
+    for i, o in enumerate(F.OFFSETS):
+        src = old.index(o) if o in old else old.index(0)
+        mean[i * B:(i + 1) * B] = norm0[0][src * B:(src + 1) * B]
+        std[i * B:(i + 1) * B] = norm0[1][src * B:(src + 1) * B]
+        if o in old:
+            w1[i * B:(i + 1) * B] = P0['w1'][src * B:(src + 1) * B]
+    n_new, n_old = len(F.OFFSETS) * B, len(old) * B
+    w1[n_new:] = P0['w1'][n_old:]
+    mean[n_new:] = norm0[0][n_old:]
+    std[n_new:] = norm0[1][n_old:]
+    P = {k: np.asarray(v, np.float32) for k, v in P0.items()}
+    P['w1'] = w1
+    return P, (mean, std)
+
+
 def train(data_dir, epochs):
     # Every train*.npz in the folder (made in batches).
     use = os.environ.get('TRAIN_FILES', '').split(',') if os.environ.get('TRAIN_FILES') else None
@@ -58,6 +80,19 @@ def train(data_dir, epochs):
     weight = np.concatenate([z['weight'] for z in zs])
     frames = np.concatenate([z['frames'] for z in zs])
     del zs
+    # How much each band counts: its power to WPOW (the files keep power ** 0.3).
+    wpow = float(os.environ.get('WPOW', 0.3))
+    if wpow != 0.3:
+        weight = (weight.astype(np.float32) ** (wpow / 0.3)).astype(np.float16)
+    # Each stem counted against its own loudness in the clip (SPOW 1: as SDR does), so quiet stems count too.
+    spow = float(os.environ.get('SPOW', 0))
+    stem_w = np.ones((len(target), len(F.STEMS)), np.float32)
+    if spow:
+        pw = weight.astype(np.float32) ** (1 / wpow) if wpow else np.ones(weight.shape, np.float32)
+        for c0, c1 in zip(np.concatenate([[0], np.cumsum(frames)[:-1]]), np.cumsum(frames)):
+            e = (target[c0:c1].astype(np.float32) * pw[c0:c1, None, :]).sum((0, 2))
+            tot = e.sum() + 1e-9
+            stem_w[c0:c1] = np.minimum((tot / (e + 0.02 * tot)) ** spow, 20) / 4
     # Where each frame's row is in the padded base array.
     rows = []
     o = 0
@@ -78,7 +113,12 @@ def train(data_dir, epochs):
     P['w2'], P['b2'] = init(rng, H1, H2)
     P['w3'], P['b3'] = init(rng, H2, OUTS)
     P['w3'] *= 0.1
-    if os.environ.get('INIT'):
+    if os.environ.get('INIT_BIN'):
+        # Go on from a model file (stems.bin), its context widened to these
+        # offsets: frames it never read start with no weight, so it begins
+        # exactly where the file is.
+        P, norm = widen(os.environ['INIT_BIN'])
+    elif os.environ.get('INIT'):
         # Go on from a model trained before (with its input scaling).
         z0 = np.load(os.environ['INIT'])
         P = {k: z0[k].astype(np.float32) for k in P}
@@ -101,7 +141,7 @@ def train(data_dir, epochs):
             x[:, :n_lv] += np.tile(curve, len(F.OFFSETS))
             x[:, n_lv + F.BANDS:] += curve
         x = (x - norm[0]) / norm[1]
-        return x.astype(np.float32), target[ix].astype(np.float32), weight[ix].astype(np.float32)
+        return x.astype(np.float32), target[ix].astype(np.float32), weight[ix].astype(np.float32)[:, None, :] * stem_w[ix][:, :, None]
 
     def val_loss():
         tot = 0.0
@@ -109,7 +149,7 @@ def train(data_dir, epochs):
         for s in range(0, len(va), 8192):
             x, y, w = batch(va[s: s + 8192])
             p = forward(P, x)[2]
-            tot += float((w[:, None, :] * (p - y) ** 2).sum())
+            tot += float((w * (p - y) ** 2).sum())
             wsum += float(w.sum())
         return tot / wsum
 
@@ -133,8 +173,8 @@ def train(data_dir, epochs):
                 e = np.exp(z - z.max(1, keepdims=True))
                 p = e / e.sum(1, keepdims=True)
             wn = w / (w.sum() + 1e-9)
-            g = 2 * wn[:, None, :] * (p - y)
-            tl += float((wn[:, None, :] * (p - y) ** 2).sum())
+            g = 2 * wn * (p - y)
+            tl += float((wn * (p - y) ** 2).sum())
             dz = p * (g - (p * g).sum(1, keepdims=True))
             dz = dz.reshape(len(x), OUTS)
             G = {'w3': h2.T @ dz, 'b3': dz.sum(0)}
@@ -221,5 +261,5 @@ if __name__ == '__main__':
     data_dir = sys.argv[1]
     epochs = int(sys.argv[2]) if len(sys.argv) > 2 else 12
     P, norm = train(data_dir, epochs)
-    np.savez(os.path.join(data_dir, 'model.npz'), mean=norm[0], std=norm[1], **P)
+    np.savez(os.environ.get('MODEL') or os.path.join(data_dir, 'model.npz'), mean=norm[0], std=norm[1], **P)
     print('saved model.npz')

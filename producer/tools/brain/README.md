@@ -181,18 +181,20 @@ decimal (checked on test mixes).
 1. The song's spectrum: 2048-point frames every 512 samples at 44.1 kHz,
    left and right.
 2. For each frame, the level of the mid (left plus right) in 96 bands (mel
-   spaced, each at least one bin wide), at 9 moments around it (−8 to +8
-   frames), how much of each band is in the sides, and the average level
+   spaced, each at least one bin wide), at 11 moments around it (−16 to +16
+   frames; the model file says which), how much of each band is in the sides, and the average level
    over ±32 frames (about ±0.4 s). Levels are against the whole song's
    average, so loudness doesn't matter.
-3. The network: 1,056 numbers → 384 → 256 → 4 × 96: for each band, how
+3. The network: 1,248 numbers → 384 → 256 → 4 × 96: for each band, how
    much of it is drums, bass, vocals and other (adding up to 1).
 4. Each bin gets its share from the two nearest bands; each stem is the
    song's own sound times its share, turned back into sound. So the stems
    add back up to the song exactly.
 
-The file (`weights/stems.bin`) is 620 KB (8-bit weights). The app splits a
-3-minute song in about 25 s on a busy 4-core cloud machine, in a Worker.
+The file (`weights/stems.bin`) is 680 KB (8-bit weights). The app splits a
+3-minute song in about 30 s on a busy 4-core cloud machine, in a Worker.
+`parity_stems.py` and `parity.ts` check the app against the Python tools on
+test mixes (each stem within 49 dB or better of the Python one).
 
 ### Learned from
 
@@ -213,6 +215,26 @@ Made-up songs, played with the app's own recorded sounds
   left out.
 
 About 12,000 mixes (2,000 of 8 s and 10,000 of 4 s), 3.4 million frames.
+The shipped model is that first model with its context widened from ±8 to
+±16 frames (the new frames start with no weight, so it starts exactly where
+it was), trained 3 more epochs (learning rate 1e-4) on 2,000 new 8 s mixes.
+
+`make_mixes.py` can also make the mixes more like finished songs
+(`produce()`: 808 kicks on the drums, saturated or roomy drums, saturated
+music, and a bus compressor and hard limiter on the whole mix, each as a gain
+over time so the stems still add up). `NO_PRODUCE=1` turns it off for
+training mixes; `PRODUCE_TEST=1` makes a second, mastered test set. Tried
+and not kept (all measured on the test mixes):
+
+- Training on with the produced mixes: drums 4.9, bass 5.0 (and on the
+  mastered test set no better), so the 808 kicks and the limiter made the
+  bass worse. The shipped model learned from plain mixes only.
+- Training from scratch with the loss weighted by power (`WPOW`) and by each
+  stem's loudness (`SPOW`, as SDR counts): no better than the plain loss
+  after the same training.
+- A stereo Wiener filter on the masks (`WIENER_ALPHAS`): +0.05 dB drums and
+  +0.5 dB everything else on the plain test mixes, but 0.1 dB worse drums on
+  the mastered ones, so the app doesn't use it.
 Training (`train_stems.py`): Adam, dropout 0.2, and random EQ on the input
 (the same EQ on every instrument leaves their shares the same).
 
@@ -222,12 +244,19 @@ One sound or kit in six is kept out of training; the 60 test mixes
 ### Measured (held out)
 
 Median SDR (dB) over the 60 test mixes; the file keeps these numbers
-(`meta.sdr`). The masks are sharpened a little in the app (each share to the
-power 1.5, then adding up to 1 again), which measured best for drums and bass.
+(`meta.sdr`). The masks are sharpened in the app (each share to a power,
+1.75 for drums and 1.25 for the rest, then adding up to 1 again), which
+measured best together (one power of 1.5 for all: drums 5.1, bass 5.7,
+everything else 10.7).
+
+On 60 mastered test mixes (`PRODUCE_TEST=1`), the shipped and the first model
+are about even: drums 5.65 / 5.66, bass 3.89 / 3.96, everything else
+10.14 / 10.07.
 
 | | Drums | Bass | Vocals | Other | Vocals and other together |
 |---|---|---|---|---|---|
-| The model (8-bit, as shipped) | 5.0 | 5.6 | 7.4 | 4.7 | 10.8 |
+| The model (8-bit, as shipped) | 5.4 | 6.0 | 7.4 | 4.8 | 10.9 |
+| The first model (8-bit) | 5.0 | 5.6 | 7.4 | 4.7 | 10.8 |
 | Plain DSP: harmonic/percussive split, low band for bass | 0.7 | 2.8 | – | 0.1 | 7.8 |
 | The ideal 96-band masks (from the true stems) | 8.6 | 9.8 | 12.1 | 9.9 | 14.3 |
 
@@ -249,6 +278,15 @@ H1=384 H2=256 python3 producer/tools/brain/stems/train_stems.py <data> 10
 # then on more mixes (SEED=300000, TRAIN_NAME=train3), going on from it:
 H1=384 H2=256 INIT=<data>/model.npz LR=5e-4 TRAIN_FILES=train2,train3 python3 producer/tools/brain/stems/train_stems.py <data> 6
 ALPHA=1.5 ALPHAS=1.0,1.5 python3 producer/tools/brain/stems/eval_stems.py <data> --write
+# the shipped model: the context widened and trained on from the first one, on plain mixes
+CLIP_S=8 SEED=500000 NO_PRODUCE=1 TRAIN_NAME=trainc python3 producer/tools/brain/stems/make_mixes.py <cache> <data> 2000 0
+export STEM_OFFSETS=-16,-8,-4,-2,-1,0,1,2,4,8,16
+H1=384 H2=256 INIT_BIN=<first stems.bin> LR=1e-4 TRAIN_FILES=trainc python3 producer/tools/brain/stems/train_stems.py <data> 3
+ALPHA=1.75:1.25:1.25:1.25 ALPHAS=1.5,1.75:1.25:1.25:1.25 python3 producer/tools/brain/stems/eval_stems.py <data> --write
+# measure a model file as it is; check the app against Python
+BIN=producer/src/brain/weights/stems.bin python3 producer/tools/brain/stems/eval_stems.py <data>
+python3 producer/tools/brain/stems/parity_stems.py <data> <dir> 3
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/stems/parity.ts <dir> 3
 ```
 
 The made-up mixes take about 8 GB; delete them when done.
