@@ -1112,5 +1112,5 @@ function characterOf(f: Frames, grid: number[], bars: number[], drums: DrumGroov
   };
 }
 
-/** The inner steps, for tests. */
-export const internals = { frameFeatures, noiseAt, hitLevel, peakNear };
+/** The inner steps, for tests and for reading an audio clip's tempo (audio/stretch/tempo.ts). */
+export const internals = { frameFeatures, noiseAt, hitLevel, peakNear, attacks, alignBeats, refineTempo };

@@ -26,6 +26,7 @@ import { pressPad } from './MultiPads';
 import { setSongMode, songMode } from './songMode';
 import { jam } from '../play/jam';
 import { hasPads, padsOf } from '../app/multiPad';
+import { chosenAudioClip } from './WarpControls';
 
 const hasStyle = () => !!getState().style;
 const view = () => getState().ui.view;
@@ -473,6 +474,21 @@ export function appCommands(): Command[] {
       enabled: () => !!getState().style && sectionsOf(getState().style!).length > 0,
       run: () => openDialog({ kind: 'resample', track: null, section: 'song' }),
     },
+    ...(
+      [
+        ['audio-warp', 'Warp the chosen audio clip on or off', 'warp time stretch follow tempo sync bpm audio clip loop acapella', 'audio:warp'],
+        ['audio-tempo', 'Read the chosen audio clip’s tempo', 'detect tempo bpm beat warp markers audio clip', 'audio:tempo'],
+        ['audio-up', 'Transpose the chosen audio clip up a semitone', 'transpose pitch shift up key semitone audio clip', 'audio:up'],
+        ['audio-down', 'Transpose the chosen audio clip down a semitone', 'transpose pitch shift down key semitone audio clip', 'audio:down'],
+      ] as const
+    ).map(([id, title, words, what]) => ({
+      id,
+      title,
+      group: 'Song',
+      words,
+      enabled: () => view() === 'song' && chosenAudioClip() !== null,
+      run: () => request(what),
+    })),
     {
       id: 'roll-panel',
       title: 'Drum roll',
@@ -666,7 +682,7 @@ export function appCommands(): Command[] {
     },
 
     // ---- Sounds and tools
-    { id: 'sampler', title: 'Sampler', group: 'Sounds and tools', words: 'sample slice record chop mpc', run: () => openDialog({ kind: 'sampler' }) },
+    { id: 'sampler', title: 'Sampler', group: 'Sounds and tools', words: 'sample slice record chop mpc time stretch fit bars tempo', run: () => openDialog({ kind: 'sampler' }) },
     {
       id: 'loops',
       title: 'Loops & FX library',

@@ -32,7 +32,10 @@ import { PSR_CATEGORIES, type PsrCategory } from '../formats/sounds/types';
 import { download } from '../app/files';
 import { editedWav, makeSamplerPack, openInSampler, saveSamplerSound } from '../app/samplerSounds';
 import { computerKey, computerOctave, connectMidi, connectMidiIfAllowed, midi, onKeys, setNoteSink } from '../play/input';
-import { toast } from '../store/state';
+import { getState, toast } from '../store/state';
+import { FIT_BARS, barsSeconds, fitToBars, nearestBars } from '../audio/sampling/fit';
+import { WARP_MODES, WARP_MODE_HINTS, WARP_MODE_NAMES } from '../app/warp';
+import type { WarpMode } from '../model';
 import { useDialog } from './Dialog';
 import * as I from './icons';
 import { Choice, Knob, Panel, Switch, Tabs } from './sdControls';
@@ -97,6 +100,9 @@ const FADE_NAMES: Record<string, string> = { linear: 'Linear', smooth: 'Smooth',
 
 const keyLabel = (k: number) => noteName(k, 'yamaha');
 const msOf = (frames: number, rate: number) => (frames / rate) * 1000;
+/** Beats in a bar of the open style (4 with none). */
+const songBeats = () => getState().style?.beatsPerBar ?? 4;
+
 const time = (frames: number, rate: number) => {
   const s = frames / rate;
   return s < 10 ? `${s.toFixed(3)} s` : `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
@@ -150,6 +156,8 @@ export function Sampler({ onClose, start, kit: startKit, onSaved, recording: han
   const [closing, setClosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dropping, setDropping] = useState(false);
+  /** Fit to bars: open, its bar count, tempo and mode, and whether it is stretching. */
+  const [fit, setFit] = useState<{ bars: number; bpm: number; mode: WarpMode; working: boolean } | null>(null);
   const { src, doc } = st;
   const kit = doc.mode === 'kit';
   const dirty = !!src && JSON.stringify(doc) !== savedDoc;
@@ -937,7 +945,81 @@ export function Sampler({ onClose, start, kit: startKit, onSaved, recording: han
           title="Bring the loudest point of the kept part to -0.3 dB"
           onChange={(on) => setDoc({ ...doc, edit: { ...e, normalize: on } })}
         />
+            <button
+              className="btn btn--small"
+              aria-pressed={!!fit}
+              title="Stretch the kept part to a number of bars at the song’s tempo (its pitch stays)"
+              onClick={() => {
+                if (fit) return setFit(null);
+                const bpm = getState().style?.tempo ?? 120;
+                setFit({ bars: nearestBars(editLen / rate, bpm, songBeats()), bpm, mode: kit ? 'beats' : 'complex', working: false });
+              }}
+            >
+              Fit to bars
+            </button>
       </div>
+      {fit && (
+        <div className="sd-row sp-fit">
+          <label className="sp-field">
+            <span>Bars</span>
+            <select className="input" value={fit.bars} disabled={fit.working} onChange={(ev) => setFit({ ...fit, bars: Number(ev.target.value) })}>
+              {FIT_BARS.map((b) => (
+                <option key={b} value={b}>
+                  {b === 0.25 ? '1 beat' : b === 0.5 ? 'Half a bar' : `${b} ${b === 1 ? 'bar' : 'bars'}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="sp-field sp-field--num" title="The song’s tempo (change it to fit another)">
+            <span>BPM</span>
+            <input
+              className="input"
+              type="number"
+              min={30}
+              max={300}
+              step={0.1}
+              value={fit.bpm}
+              disabled={fit.working}
+              onChange={(ev) => {
+                const v = Number(ev.target.value);
+                if (v >= 30 && v <= 300) setFit({ ...fit, bpm: v });
+              }}
+            />
+          </label>
+          <label className="sp-field" title={WARP_MODE_HINTS[fit.mode]}>
+            <span>Mode</span>
+            <select className="input" value={fit.mode} disabled={fit.working} onChange={(ev) => setFit({ ...fit, mode: ev.target.value as WarpMode })}>
+              {WARP_MODES.map((m) => (
+                <option key={m} value={m} title={WARP_MODE_HINTS[m]}>
+                  {WARP_MODE_NAMES[m]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="btn btn--small"
+            disabled={fit.working || editLen < 2}
+            onClick={async () => {
+              const f = fit;
+              setFit({ ...f, working: true });
+              try {
+                const out = await fitToBars(src, doc, f.bars, f.bpm, f.mode, songBeats());
+                set({ src: out.src, doc: out.doc });
+                setView({ from: 0, to: clipFrames(out.src) });
+                setFit(null);
+              } catch {
+                toast('The sample could not be stretched.');
+                setFit({ ...f, working: false });
+              }
+            }}
+          >
+            {fit.working ? 'Stretching…' : 'Stretch'}
+          </button>
+          <span className="sp-hint">
+            {time(editLen, rate)} to {barsSeconds(fit.bars, fit.bpm, songBeats()).toFixed(3)} s
+          </span>
+        </div>
+      )}
     </Panel>
   );
 

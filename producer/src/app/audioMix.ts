@@ -1,16 +1,18 @@
 // The song's audio tracks in the exports: each track drawn offline (its
 // clips with their gain and fades, the track's volume and pan) and added to
 // the parts' mix, or saved as a file of its own beside the parts' files.
+// Warped and transposed clips are drawn from their stretched audio.
 
 import type { AudioTrack, SongPart, Style } from '../model';
-import { audioHeard, audioTracksOf, automateClip, clipPlays, faderGain, songTime, type SongTime } from './audioTracks';
-import { loadAudio } from '../play/audioBuffers';
+import { audioHeard, audioTracksOf, automateClip, clipPlays, faderGain, songTime, type ClipPlay, type SongTime } from './audioTracks';
+import { loadClipBuffer } from '../play/warpBuffers';
 
 /** The song's audio, loaded and ready to draw. */
 export interface SongAudio {
   time: SongTime;
   /** The tracks heard in the mix that have clips, in order. */
   tracks: AudioTrack[];
+  /** By audio id, and by stretched audio's key (bufferKey). */
   buffers: Map<string, AudioBuffer>;
   /** Song seconds the last heard clip ends. */
   end: number;
@@ -40,9 +42,10 @@ export async function loadSongAudio(style: Style, song: readonly SongPart[]): Pr
   const buffers = new Map<string, AudioBuffer>();
   const missing: string[] = [];
   for (const p of plays) {
-    if (buffers.has(p.audio)) continue;
-    const a = await loadAudio(p.audio);
-    if (a) buffers.set(p.audio, a.buffer);
+    const key = bufferKey(p);
+    if (buffers.has(key)) continue;
+    const b = await loadClipBuffer(p);
+    if (b) buffers.set(key, b);
     else {
       const clip = tracks.flatMap((t) => t.clips).find((c) => c.id === p.clip);
       missing.push(clip?.name ?? 'Audio');
@@ -51,6 +54,11 @@ export async function loadSongAudio(style: Style, song: readonly SongPart[]): Pr
   if (missing.length) throw new AudioMissingError(missing);
   const end = Math.max(0, ...plays.map((p) => p.at + p.length));
   return { time, tracks, buffers, end };
+}
+
+/** Where a play's audio is kept in SongAudio.buffers. */
+export function bufferKey(p: Pick<ClipPlay, 'audio' | 'render'>): string {
+  return p.render ? `r:${p.render.key}` : p.audio;
 }
 
 /**
@@ -69,7 +77,7 @@ export async function renderAudioTracks(style: Style, audio: SongAudio, frames: 
       gain.connect(pan).connect(ctx.destination);
     } else gain.connect(ctx.destination);
     for (const p of clipPlays({ ...style, audioTracks: [track] }, audio.time, 0)) {
-      const buffer = audio.buffers.get(p.audio);
+      const buffer = audio.buffers.get(bufferKey(p));
       if (!buffer || p.from >= buffer.duration) continue;
       const src = ctx.createBufferSource();
       src.buffer = buffer;

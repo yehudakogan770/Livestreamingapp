@@ -3,10 +3,11 @@
 // the transport), so it lines up with the parts through every tempo change.
 // Each track has its own volume and pan; clips have their gain and fades.
 // An edit while playing (a clip moved, a track muted) is heard at once.
+// Warped and transposed clips play their stretched audio (warpBuffers.ts).
 
 import type { AudioTrack } from '../model';
 import { automateClip, clipPlays, faderGain, songTime, type ClipPlay } from '../app/audioTracks';
-import { loadAudio, loadedAudio } from './audioBuffers';
+import { clipBuffer, loadClipBuffer } from './warpBuffers';
 import { transport, type SongTiming } from './transport';
 import { masterBus } from './masterBus';
 
@@ -77,7 +78,7 @@ class AudioPlayback {
       this.schedule(t, plays, 0);
       return;
     }
-    const key = `${t.start.toFixed(4)}|${t.loop}|${plays.map((p) => `${p.clip}:${p.audio}:${p.track}:${p.at.toFixed(4)}:${p.from.toFixed(4)}:${p.length.toFixed(4)}:${p.gain.toFixed(4)}:${p.fadeIn}:${p.fadeOut}`).join(',')}`;
+    const key = `${t.start.toFixed(4)}|${t.loop}|${plays.map((p) => `${p.clip}:${p.audio}:${p.track}:${p.at.toFixed(4)}:${p.from.toFixed(4)}:${p.length.toFixed(4)}:${p.gain.toFixed(4)}:${p.fadeIn}:${p.fadeOut}:${p.render?.key ?? ''}`).join(',')}`;
     if (key === this.key && this.timing?.ctx === t.ctx) {
       this.timing = t;
       return;
@@ -134,11 +135,11 @@ class AudioPlayback {
           this.playing = this.playing.filter((x) => x !== item);
         };
       };
-      const have = loadedAudio(p.audio);
-      if (have) start(have.buffer);
+      const have = clipBuffer(p);
+      if (have) start(have);
       else
-        void loadAudio(p.audio).then((a) => {
-          if (a && token === this.waiting) start(a.buffer);
+        void loadClipBuffer(p).then((b) => {
+          if (b && token === this.waiting) start(b);
         });
     }
   }

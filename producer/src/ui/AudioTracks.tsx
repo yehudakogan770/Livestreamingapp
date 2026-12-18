@@ -1,9 +1,11 @@
 // Song mode's audio tracks: recorded vocals, guitar or any sound file, as
 // clips on rows under the parts. Drag a clip to move it (to another row
 // too), its edges to trim it, the small squares at its top corners for its
-// fades; everything snaps to the bar or the beat. The panel under the song
-// has the track's volume, pan, mute and solo, the clip's gain, fades and
-// takes, and recording.
+// fades; everything snaps to the bar or the beat. A warped clip shows its
+// warp markers along its top: drag one to fix the timing, double-click the
+// clip to add one, a marker to take it away. The panel under the song has
+// the track's volume, pan, mute and solo, the clip's gain, fades, takes,
+// warping and transpose (WarpControls.tsx), and recording.
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { AudioClip, AudioTrack, SongPart, Style } from '../model';
@@ -14,9 +16,16 @@ import {
   audioTracksOf,
   barsToSeconds,
   chooseTake,
+  audioToSong,
   clipEnd,
+  clipRender,
   clipStart,
+  clipZero,
   dbGain,
+  fullLength,
+  rewarp,
+  songBeatAt,
+  songToAudio,
   fadeLevelAt,
   findClip,
   keepTake,
@@ -42,6 +51,9 @@ import { AUDIO_ACCEPT, audioStore, audioType, newAudioId } from '../store/audioS
 import { PEAKS_PER_SECOND, audioState, decodeAudio, keepLoaded, loadAudio, loadedAudio, useAudioVersion } from '../play/audioBuffers';
 import { MicInput, alignTake, audioInputs, recordSettings, saveRecordSettings, type RecordSettings } from '../play/recorder';
 import { transport, type SongTiming } from '../play/transport';
+import { keepRenders, loadRendered, renderState, useRenderVersion } from '../play/warpBuffers';
+import { addWarpMarker, isWarped, moveWarpMarker, pitchLabel, removeWarpMarker } from '../app/warp';
+import { WarpControls } from './WarpControls';
 import { encodeWav } from '../formats/wav';
 import * as I from './icons';
 import './audioTracks.css';
@@ -135,7 +147,7 @@ function hasFiles(e: DragEvent): boolean {
 
 // ---- The rows on the timeline ------------------------------------------------------------
 
-type DragMode = 'move' | 'start' | 'end' | 'fadeIn' | 'fadeOut';
+type DragMode = 'move' | 'start' | 'end' | 'fadeIn' | 'fadeOut' | 'marker';
 
 interface Drag {
   mode: DragMode;
@@ -148,6 +160,8 @@ interface Drag {
   /** Song seconds under the pointer when it went down. */
   sec0: number;
   moved: boolean;
+  /** The warp marker dragged. */
+  marker?: number;
 }
 
 export function AudioLanes({
@@ -176,6 +190,7 @@ export function AudioLanes({
   onSnap: (s: Snap) => void;
 }) {
   useAudioVersion();
+  useRenderVersion();
   const tracks = audioTracksOf(style);
   const box = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -195,12 +210,34 @@ export function AudioLanes({
   useEffect(() => {
     for (const t of tracks) for (const c of t.clips) if (!loadedAudio(c.audio) && !audioState(c.audio)) void loadAudio(c.audio);
   }, [tracks]);
+  // Warped and transposed clips: their stretched audio made ahead (any made for an earlier edit and not done is stopped).
+  useEffect(() => {
+    const keys: string[] = [];
+    for (const t of tracks)
+      for (const c of t.clips) {
+        const r = clipRender(time, c);
+        if (!r) continue;
+        keys.push(r.key);
+        void loadRendered(r);
+      }
+    keepRenders(keys);
+  }, [tracks, time]);
 
-  const down = (e: ReactPointerEvent, track: AudioTrack, clip: AudioClip, mode: DragMode) => {
+  const down = (e: ReactPointerEvent, track: AudioTrack, clip: AudioClip, mode: DragMode, marker?: number) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
-    setDrag({ mode, clip, from: track.id, preview: clip, track: track.id, x0: e.clientX, sec0: secAt(e.clientX), moved: false });
+    setDrag({ mode, clip, from: track.id, preview: clip, track: track.id, x0: e.clientX, sec0: secAt(e.clientX), moved: false, marker });
+    onSelect({ track: track.id, clip: clip.id });
+  };
+  /** A warp marker added where the clip was double-clicked, or the one double-clicked taken away. */
+  const markerEdit = (track: AudioTrack, clip: AudioClip, clientX: number, remove?: number) => {
+    if (!isWarped(clip)) return;
+    const next =
+      remove !== undefined
+        ? rewarp(time, clip, (w) => removeWarpMarker(w, remove))
+        : rewarp(time, clip, (w) => addWarpMarker(w, songToAudio(time, clip, secAt(clientX))) ?? w);
+    if (next !== clip) editAudio((ts) => updateClip(ts, clip.id, () => next));
     onSelect({ track: track.id, clip: clip.id });
   };
   // While dragging, the pointer is followed anywhere on the page (a clip can move to another row and remount).
@@ -231,7 +268,16 @@ export function AudioLanes({
     const duration = loadedAudio(c.audio)?.buffer.duration ?? c.in + c.length;
     let preview = c;
     let track = drag.track;
-    if (drag.mode === 'move') {
+    if (drag.mode === 'marker') {
+      if (!isWarped(c) || drag.marker === undefined) return;
+      const m = c.warp.markers[drag.marker];
+      if (!m) return;
+      // The song beat it is dragged to (on the 16ths when snapping), as a beat of the clip.
+      let beat = songBeatAt(time, audioToSong(time, c, m.at) + (sec - drag.sec0));
+      if (snap !== 'off') beat = Math.round(beat * 4) / 4;
+      const i = drag.marker;
+      preview = rewarp(time, c, (w) => moveWarpMarker(w, i, beat - clipZero(time, c)));
+    } else if (drag.mode === 'move') {
       preview = moveClip(time, c, start + (sec - drag.sec0), snap);
       const row = rowAt(e.clientY);
       if (row >= 0 && row < tracks.length) track = tracks[row]!.id;
@@ -309,7 +355,7 @@ export function AudioLanes({
                 {t.mute ? ' · muted' : t.solo ? ' · solo' : ''}
               </span>
               {clips.map((c) => (
-                <Clip key={c.id} clip={c} track={t} time={time} x={x} barW={barW} selected={sel?.clip === c.id} onDown={down} />
+                <Clip key={c.id} clip={c} track={t} time={time} x={x} barW={barW} selected={sel?.clip === c.id} onDown={down} onMarker={markerEdit} />
               ))}
             </div>
           );
@@ -385,6 +431,7 @@ function Clip({
   barW,
   selected,
   onDown,
+  onMarker,
 }: {
   clip: AudioClip;
   track: AudioTrack;
@@ -392,33 +439,63 @@ function Clip({
   x: (sec: number) => number;
   barW: number;
   selected: boolean;
-  onDown: (e: ReactPointerEvent, track: AudioTrack, clip: AudioClip, mode: DragMode) => void;
+  onDown: (e: ReactPointerEvent, track: AudioTrack, clip: AudioClip, mode: DragMode, marker?: number) => void;
+  onMarker: (track: AudioTrack, clip: AudioClip, clientX: number, remove?: number) => void;
 }) {
   const start = clipStart(time, clip);
+  const end = clipEnd(time, clip);
   const left = x(start);
-  const w = Math.max(4, x(start + clip.length) - left);
+  const w = Math.max(4, x(end) - left);
+  const warped = isWarped(clip);
+  const render = clipRender(time, clip);
+  const making = render ? renderState(render.key) : undefined;
+  const tags = [warped ? `${clip.warp!.bpm} BPM` : '', clip.pitch ? pitchLabel(clip.pitch) : '', making?.state === 'rendering' ? `warping ${Math.round(making.progress * 100)}%` : making?.state === 'error' ? 'could not warp' : '']
+    .filter(Boolean)
+    .join(' · ');
   const state = audioState(clip.audio);
   const missing = state === 'missing' || state === 'error';
   const fadeInW = clip.fadeIn > 0 ? x(start + clip.fadeIn) - left : 0;
-  const fadeOutW = clip.fadeOut > 0 ? left + w - x(start + clip.length - clip.fadeOut) : 0;
+  const fadeOutW = clip.fadeOut > 0 ? left + w - x(end - clip.fadeOut) : 0;
   const takes = takesOf(clip).length;
   return (
     <div
       className="aclip"
       role="button"
       aria-pressed={selected}
-      aria-label={`${clip.name}: ${formatSec(clip.length)}`}
-      title={`${clip.name} (${formatSec(clip.length)}${takes > 1 ? `, take ${takesOf(clip).indexOf(clip.audio) + 1} of ${takes}` : ''})`}
+      aria-label={`${clip.name}: ${formatSec(end - start)}`}
+      title={`${clip.name} (${formatSec(end - start)}${takes > 1 ? `, take ${takesOf(clip).indexOf(clip.audio) + 1} of ${takes}` : ''}${tags ? `, ${tags}` : ''})${warped && selected ? '. Double-click to add a warp marker.' : ''}`}
       data-muted={clip.mute}
       data-missing={missing}
+      data-warped={warped}
       style={{ transform: `translateX(${left}px)`, width: w }}
       onPointerDown={(e) => onDown(e, track, clip, 'move')}
+      onDoubleClick={(e) => warped && selected && onMarker(track, clip, e.clientX)}
     >
       <Wave clip={clip} time={time} x={x} barW={barW} width={w} />
       <span className="aclip__name">
         {missing ? `${clip.name}: not on this device` : clip.name}
         {takes > 1 && <small> · take {takesOf(clip).indexOf(clip.audio) + 1}</small>}
+        {tags && <small> · {tags}</small>}
       </span>
+      {warped &&
+        selected &&
+        clip.warp!.markers.map((m, i) => {
+          const mx = x(audioToSong(time, clip, m.at)) - left;
+          if (mx < -6 || mx > w + 6) return null;
+          return (
+            <span
+              key={i}
+              className="aclip__wm"
+              style={{ left: mx }}
+              title={`Warp marker on beat ${formatBeat(m.beat)}: drag to fix the timing, double-click to take it away`}
+              onPointerDown={(e) => onDown(e, track, clip, 'marker', i)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onMarker(track, clip, e.clientX, i);
+              }}
+            />
+          );
+        })}
       {fadeInW > 1 && <span className="aclip__fade aclip__fade--in" style={{ width: fadeInW }} />}
       {fadeOutW > 1 && <span className="aclip__fade aclip__fade--out" style={{ width: fadeOutW }} />}
       <span className="aclip__edge aclip__edge--l" onPointerDown={(e) => onDown(e, track, clip, 'start')} title="Trim the start" />
@@ -454,6 +531,7 @@ function Wave({ clip, time, x, barW, width }: { clip: AudioClip; time: SongTime;
     if (!audio) return;
     const peaks = audio.peaks;
     const start = clipStart(time, clip);
+    const end = clipEnd(time, clip) - start;
     const left = x(start);
     const scale = width / w;
     const gain = Math.min(2, dbGain(clip.gain));
@@ -464,16 +542,26 @@ function Wave({ clip, time, x, barW, width }: { clip: AudioClip; time: SongTime;
       // The seconds of the clip this column covers (a bar's width is the same at every tempo, its seconds are not).
       const s0 = barsToSeconds(time, (left + i * scale) / barW) - start;
       const s1 = barsToSeconds(time, (left + (i + 1) * scale) / barW) - start;
-      const a = Math.max(0, Math.floor((clip.in + s0) * PEAKS_PER_SECOND));
-      const b = Math.min(peaks.length, Math.max(a + 1, Math.ceil((clip.in + s1) * PEAKS_PER_SECOND)));
+      // Through the clip's warp (its own seconds are not the song's).
+      const a = Math.max(0, Math.floor(songToAudio(time, clip, start + s0) * PEAKS_PER_SECOND));
+      const b = Math.min(peaks.length, Math.max(a + 1, Math.ceil(songToAudio(time, clip, start + s1) * PEAKS_PER_SECOND)));
       let m = 0;
       for (let k = a; k < b; k++) if (peaks[k]! > m) m = peaks[k]!;
-      const level = Math.min(1, m * gain * fadeLevelAt(clip, (s0 + s1) / 2));
+      const level = Math.min(1, m * gain * fadeLevelAt({ length: end, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }, (s0 + s1) / 2));
       const y = Math.max(0.5, level * half);
       g.fillRect(i, mid - y, 1, y * 2);
     }
   }, [audio, clip, time, width, h, x, barW]);
   return <canvas ref={ref} className="aclip__wave" style={{ width, height: h }} aria-hidden="true" />;
+}
+
+/** A beat as 1-based bar and beat of 4/4 ("3.2"), with sixteenths when between beats ("3.2.3"). */
+function formatBeat(b: number): string {
+  const q = Math.round(b * 4);
+  const bar = Math.floor(q / 16);
+  const beat = Math.floor((q - bar * 16) / 4);
+  const six = q - bar * 16 - beat * 4;
+  return `${bar + 1}.${beat + 1}${six ? `.${six + 1}` : ''}`;
 }
 
 function formatSec(s: number): string {
@@ -694,7 +782,7 @@ export function AudioPanel({
             className="btn"
             title="Trim the clip to the whole of its audio again"
             disabled={clip.in === 0 && Math.abs(clip.length - duration) < 0.001}
-            onClick={() => setClip((c) => trimEnd(time, { ...c, ...moveClip(time, c, clipStart(time, c) - c.in), in: 0 }, Infinity, duration))}
+            onClick={() => setClip((c) => fullLength(time, c, duration))}
           >
             Full length
           </button>
@@ -711,6 +799,7 @@ export function AudioPanel({
           </button>
         </div>
       )}
+      {clip && <WarpControls style={style} time={time} clip={clip} setClip={setClip} />}
     </div>
   );
 }

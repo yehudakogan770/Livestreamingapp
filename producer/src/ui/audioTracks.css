@@ -143,6 +143,40 @@
   cursor: ew-resize;
   z-index: 3;
 }
+/* Warp markers: a small tab at the top of a warped clip and a thin line down it. */
+.aclip__wm {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 13px;
+  margin-left: -6px;
+  cursor: ew-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.aclip__wm::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 2px;
+  width: 9px;
+  height: 7px;
+  background: #e0b354;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.aclip__wm::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 0;
+  left: 6px;
+  width: 1px;
+  background: rgb(224 179 84 / 0.55);
+}
+.aclip__wm:hover::after {
+  background: #e0b354;
+}
+
 .alanes__cursor,
 .alanes__end {
   position: absolute;
@@ -309,7 +343,36 @@
   color: var(--ink);
 }
 
+/* Warping and transpose. */
+.apanel__warpon {
+  min-width: 74px;
+}
+.apanel__warp .input--num {
+  width: 72px;
+}
+.apanel__warp .apanel__cents {
+  width: 60px;
+}
+.apanel__pair {
+  display: inline-flex;
+  gap: 2px;
+}
+.apanel__pair .btn {
+  min-width: 40px;
+  padding: 0 8px;
+}
+.apanel__info {
+  color: var(--ink-2);
+}
+.apanel__warphint {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
 @media (max-width: 700px) {
+  .apanel__warphint {
+    flex-basis: 100%;
+  }
   .apanel__name {
     width: 120px;
   }

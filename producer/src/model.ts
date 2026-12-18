@@ -809,8 +809,9 @@ export function newId(prefix = ''): string {
 /**
  * A stretch of recorded or imported audio on an audio track. It is anchored
  * to a bar of the song: it starts `offset` seconds after bar `bar` begins
- * (whatever the parts' tempos before it), and plays at its own speed (never
- * stretched), so changing a tempo moves it with its bar.
+ * (whatever the parts' tempos before it). Unwarped it plays at its own
+ * speed, so changing a tempo moves it with its bar; warped it is stretched
+ * to the song's beats.
  */
 export interface AudioClip {
   id: string;
@@ -833,6 +834,34 @@ export interface AudioClip {
   fadeIn: number;
   fadeOut: number;
   mute: boolean;
+  /** Warping: the clip follows the song's tempo (app/warp.ts). */
+  warp?: ClipWarp;
+  /** Transpose in semitones (cents as hundredths), its length kept. */
+  pitch?: number;
+  /** How it is stretched and transposed (Complex when not set). */
+  stretch?: WarpMode;
+}
+
+/** How audio is stretched: Beats (drums, hits kept whole), Tones (held sounds, bass, vocals), Complex (full mixes). */
+export type WarpMode = 'beats' | 'tones' | 'complex';
+
+/** A warp marker: second `at` of the audio is pinned to beat `beat` of the clip's own beats (quarter notes from its first downbeat). */
+export interface WarpMarker {
+  at: number;
+  beat: number;
+}
+
+/**
+ * A clip's warping: its own tempo and markers place each moment of its
+ * audio on a beat; on, those beats are played on the song's beats, through
+ * every tempo and tempo change.
+ */
+export interface ClipWarp {
+  on: boolean;
+  /** The audio's tempo (quarter notes a minute), found or typed. With one marker it goes on either side; with more, the tempo between the two nearest goes on past the ends. */
+  bpm: number;
+  /** At least one, in order (both `at` and `beat` rising). */
+  markers: WarpMarker[];
 }
 
 /** A row of audio clips with its own volume, pan, mute and solo. */

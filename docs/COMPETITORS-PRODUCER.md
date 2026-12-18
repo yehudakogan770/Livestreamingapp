@@ -70,7 +70,7 @@ vary the drums).
 | Layer 2–3 sounds on one drum key                                             | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Loop and FX library                                                          | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |   ◐   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ◐      |
 | Loops follow the song's key and chords                                       |  ◐  |  ◐   |  ✅   |    ◐    |   ✅   |  ❌   |    ◐     |  ◐  |   ✅   |  ✅  |   ✅    |    ✅    |     ✅     |
-| Audio stretched to the song's tempo (warping)                                | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ◐      |
+| Audio stretched to the song's tempo (warping)                                | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Split a finished song into stems                                             | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ❌     |
 | Find sounds like this one, tag your own sounds                               | ✅  |  ✅  |   ◐   |    ◐    |   ✅   |  ❌   |    ◐     | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Plugins (VST3/AU)                                                            | ✅  |  ✅  |  ✅   |   ❌    |   ◐    |   ◐   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ❌     |
@@ -133,9 +133,11 @@ Marks explained where they are not obvious:
   written as notes, so they follow the song's tempo and chords and can be
   edited, and the FX library has risers and impacts; there are no recorded
   audio loops (vocals, guitar, top loops) yet.
-- **Lumora, warping:** sliced recordings play from the Sampler's pads at any
-  tempo (each slice on the beat, like REX files), but an audio track or a
-  whole loop is never stretched to the song's tempo.
+- **Lumora, warping:** audio clips warp to the song's tempo and tempo
+  changes (tempo and beats read on the device, warp markers, Beats, Tones
+  and Complex modes, transpose without changing length), and the Sampler
+  fits a sample to N bars; sliced recordings also play from the Sampler's
+  pads at any tempo.
 - **Lumora, players that follow chords:** every style part follows the chord
   track the way the keyboard's do, and "Make parts for me" writes them; there
   is no per-player intensity or complexity knob as in Logic's Session Players.

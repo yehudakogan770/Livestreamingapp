@@ -5,13 +5,17 @@
 //
 // A clip is anchored to a bar: it starts `offset` seconds after its bar
 // begins, whatever tempo the parts before it play at. Where that is in the
-// song's seconds goes through the song's tempo map (app/song.ts). The audio
-// is never stretched: a clip plays at its own speed, so a faster part makes
-// the bars pass under it sooner, not the voice faster.
+// song's seconds goes through the song's tempo map (app/song.ts). Unwarped,
+// a clip plays at its own speed, so a faster part makes the bars pass under
+// it sooner, not the voice faster. Warped (app/warp.ts), each of its own
+// beats is played on a beat of the song: `in` and `length` stay seconds of
+// its audio, and where they land in the song goes through both its beats
+// and the song's tempo map.
 
-import type { AudioClip, AudioTrack, SongPart, Style } from '../model';
-import { barTicks, newId } from '../model';
+import type { AudioClip, AudioTrack, ClipWarp, SongPart, Style, WarpMode } from '../model';
+import { PPQ, barTicks, newId } from '../model';
 import { songTempoMap, songTicks, tempoSeconds, tempoTick, type TempoChange } from './song';
+import { audioBeat, beatAudio, clipMode, clipPitch, isWarped, needsRender, repairMode, repairWarp, clampPitch } from './warp';
 
 /** Most audio tracks a song may have. */
 export const MAX_AUDIO_TRACKS = 16;
@@ -52,8 +56,98 @@ export function clipStart(t: SongTime, clip: Pick<AudioClip, 'bar' | 'offset'>):
   return barSeconds(t, clip.bar) + clip.offset;
 }
 
-export function clipEnd(t: SongTime, clip: Pick<AudioClip, 'bar' | 'offset' | 'length'>): number {
+export function clipEnd(t: SongTime, clip: Pick<AudioClip, 'bar' | 'offset' | 'length' | 'in' | 'warp'>): number {
+  if (isWarped(clip)) return audioToSong(t, clip as AudioClip, clip.in + clip.length);
   return clipStart(t, clip) + clip.length;
+}
+
+/** Song seconds the clip lasts (its audio's length, or what warping makes of it). */
+export function clipSpan(t: SongTime, clip: AudioClip): number {
+  return clipEnd(t, clip) - clipStart(t, clip);
+}
+
+// ---- Warped clips: the audio's seconds and the song's ------------------------------------------
+
+/** The song's beat (quarter notes from its start) at song second `sec`. */
+export function songBeatAt(t: SongTime, sec: number): number {
+  return tempoTick(t.map, sec) / PPQ;
+}
+
+/** Song seconds at the song's beat `beat` (before the start: at the first tempo). */
+export function beatSeconds(t: SongTime, beat: number): number {
+  return tempoSeconds(t.map, beat * PPQ);
+}
+
+/** The song beat a warped clip's beat 0 (its first downbeat) is played on. */
+export function clipZero(t: SongTime, clip: AudioClip & { warp: ClipWarp }): number {
+  return songBeatAt(t, clipStart(t, clip)) - audioBeat(clip.warp, clip.in);
+}
+
+/** Song seconds where second `a` of the clip's audio is heard. */
+export function audioToSong(t: SongTime, clip: AudioClip, a: number): number {
+  if (!isWarped(clip)) return clipStart(t, clip) + (a - clip.in);
+  return beatSeconds(t, clipZero(t, clip) + audioBeat(clip.warp, a));
+}
+
+/** The second of the clip's audio heard at song second `sec` (audioToSong the other way). */
+export function songToAudio(t: SongTime, clip: AudioClip, sec: number): number {
+  if (!isWarped(clip)) return clip.in + (sec - clipStart(t, clip));
+  return beatAudio(clip.warp, songBeatAt(t, sec) - clipZero(t, clip));
+}
+
+/**
+ * A warped clip placed so its beat 0 plays on song beat `zero` (its audio
+ * pinned to the song's beats). Where that would start it before the song
+ * does, its start is trimmed to the song's start.
+ */
+export function placeByZero(t: SongTime, clip: AudioClip, zero: number): AudioClip {
+  if (!isWarped(clip)) return clip;
+  const w = clip.warp;
+  let inAt = clip.in;
+  let length = clip.length;
+  let start = beatSeconds(t, zero + audioBeat(w, inAt));
+  if (start < 0) {
+    const a = beatAudio(w, -zero);
+    const cut = Math.min(length - MIN_CLIP, Math.max(0, a - inAt));
+    inAt += cut;
+    length -= cut;
+    start = Math.max(0, beatSeconds(t, zero + audioBeat(w, inAt)));
+  }
+  return fitFades({ ...clip, in: inAt, length, ...anchorAt(t, start) });
+}
+
+/** The clip with its warp changed by `fn`, its audio kept pinned to the song's beats (a marker dragged, a tempo typed). */
+export function rewarp(t: SongTime, clip: AudioClip, fn: (w: ClipWarp) => ClipWarp): AudioClip {
+  if (!clip.warp) return clip;
+  const zero = isWarped(clip) ? clipZero(t, clip) : 0;
+  const next = { ...clip, warp: fn(clip.warp) };
+  return isWarped(clip) ? placeByZero(t, next, zero) : next;
+}
+
+/**
+ * Warp switched on with `warp`: the clip keeps where it starts, then moves
+ * so its first downbeat lands on the nearest bar line (trimmed at the
+ * song's start when that is before it).
+ */
+export function warpOn(t: SongTime, clip: AudioClip, warp: ClipWarp): AudioClip {
+  const on = { ...clip, warp: { ...warp, on: true } };
+  if (!isWarped(on)) return on;
+  const zero = clipZero(t, on);
+  const barBeats = t.bar / PPQ;
+  // The bar line nearest the downbeat (a bar is counted in quarter notes).
+  const atBar = Math.round(zero / barBeats) * barBeats;
+  return placeByZero(t, on, atBar);
+}
+
+/** Warp switched off: the clip plays at its own speed from where it starts. */
+export function warpOff(clip: AudioClip): AudioClip {
+  return clip.warp ? { ...clip, warp: { ...clip.warp, on: false } } : clip;
+}
+
+/** The whole of the clip's audio (`duration` seconds) again, from where it starts now in the song. */
+export function fullLength(t: SongTime, clip: AudioClip, duration: number): AudioClip {
+  if (isWarped(clip)) return placeByZero(t, { ...clip, in: 0, length: Math.max(MIN_CLIP, duration) }, clipZero(t, clip));
+  return trimEnd(t, { ...clip, ...moveClip(t, clip, clipStart(t, clip) - clip.in), in: 0 }, Infinity, duration);
 }
 
 /** The song time `sec` seconds from the start as a bar and seconds into it (before the start: bar 0, offset 0). */
@@ -100,6 +194,12 @@ export function moveClip(t: SongTime, clip: AudioClip, sec: number, snap: Snap =
  * MIN_CLIP.
  */
 export function trimStart(t: SongTime, clip: AudioClip, sec: number, snap: Snap = 'off'): AudioClip {
+  if (isWarped(clip)) {
+    const endA = clip.in + clip.length;
+    const at = Math.max(audioToSong(t, clip, 0), Math.min(audioToSong(t, clip, endA - MIN_CLIP), snapSeconds(t, sec, snap)));
+    const a = Math.max(0, Math.min(endA - MIN_CLIP, songToAudio(t, clip, at)));
+    return fitFades({ ...clip, ...anchorAt(t, at), in: a, length: endA - a });
+  }
   const start = clipStart(t, clip);
   const end = start + clip.length;
   let at = snapSeconds(t, sec, snap);
@@ -110,6 +210,11 @@ export function trimStart(t: SongTime, clip: AudioClip, sec: number, snap: Snap 
 
 /** The clip's end trimmed to song second `sec` (snapped), up to the end of its audio (`duration` seconds long). */
 export function trimEnd(t: SongTime, clip: AudioClip, sec: number, duration: number, snap: Snap = 'off'): AudioClip {
+  if (isWarped(clip)) {
+    const most = Math.max(MIN_CLIP, duration - clip.in);
+    const a = Number.isFinite(sec) ? songToAudio(t, clip, snapSeconds(t, sec, snap)) : Infinity;
+    return fitFades({ ...clip, length: Math.max(MIN_CLIP, Math.min(most, a - clip.in)) });
+  }
   const start = clipStart(t, clip);
   const at = snapSeconds(t, sec, snap);
   const most = Math.max(MIN_CLIP, duration - clip.in);
@@ -123,7 +228,8 @@ export function trimEnd(t: SongTime, clip: AudioClip, sec: number, duration: num
  */
 export function splitClip(t: SongTime, clip: AudioClip, sec: number): [AudioClip, AudioClip] | null {
   const start = clipStart(t, clip);
-  const cut = sec - start;
+  // Where in the audio it is cut (warped: through its beats).
+  const cut = isWarped(clip) ? songToAudio(t, clip, sec) - clip.in : sec - start;
   if (!(cut >= MIN_CLIP) || !(clip.length - cut >= MIN_CLIP)) return null;
   const a: AudioClip = fitFades({ ...clip, length: cut, fadeOut: 0 });
   const b: AudioClip = fitFades({ ...clip, id: newId('c'), ...anchorAt(t, sec), in: clip.in + cut, length: clip.length - cut, fadeIn: 0 });
@@ -165,16 +271,19 @@ export function takesOf(clip: Pick<AudioClip, 'audio' | 'takes'>): string[] {
   return out;
 }
 
-/** A new take recorded over `clip`: it becomes the one heard, the earlier ones stay to choose from. */
+/** A new take recorded over `clip`: it becomes the one heard, the earlier ones stay to choose from. It plays as recorded (an earlier take's warp is not its own). */
 export function addTake(clip: AudioClip, audio: string, length: number): AudioClip {
-  return fitFades({ ...clip, audio, takes: [...takesOf(clip).filter((a) => a !== audio), audio], in: 0, length: Math.max(MIN_CLIP, length) });
+  const { warp: _w, ...rest } = clip;
+  return fitFades({ ...rest, audio, takes: [...takesOf(clip).filter((a) => a !== audio), audio], in: 0, length: Math.max(MIN_CLIP, length) });
 }
 
 /** Hear take `audio` of the clip (one of its takes; the clip keeps its place, trim and length where the take is long enough). */
 export function chooseTake(clip: AudioClip, audio: string, duration: number): AudioClip {
   if (!takesOf(clip).includes(audio)) return clip;
   const most = Math.max(MIN_CLIP, duration - clip.in);
-  return fitFades({ ...clip, audio, length: Math.min(clip.length, most) });
+  // Another take: its own timing, so the warp (made for the take heard) is let go.
+  const { warp: _w, ...rest } = clip;
+  return fitFades({ ...(audio === clip.audio ? clip : rest), audio, length: Math.min(clip.length, most) });
 }
 
 /** Only the heard take is kept (the others are let go). */
@@ -192,13 +301,17 @@ export function carveOut(t: SongTime, clips: readonly AudioClip[], from: number,
   const out: AudioClip[] = [];
   for (const c of clips) {
     const cs = clipStart(t, c);
-    const ce = cs + c.length;
+    const ce = clipEnd(t, c);
     if (ce <= from || cs >= to) {
       out.push(c);
       continue;
     }
-    if (from - cs >= MIN_CLIP) out.push(fitFades({ ...c, length: from - cs, fadeOut: 0 }));
-    if (ce - to >= MIN_CLIP) out.push(fitFades({ ...c, id: newId('c'), ...anchorAt(t, to), in: c.in + (to - cs), length: ce - to, fadeIn: 0 }));
+    // Seconds of the clip's audio before `from` and after `to`.
+    const a = songToAudio(t, c, from) - c.in;
+    const b = songToAudio(t, c, to);
+    const left = c.in + c.length - b;
+    if (from > cs && a >= MIN_CLIP) out.push(fitFades({ ...c, length: a, fadeOut: 0 }));
+    if (ce > to && left >= MIN_CLIP) out.push(fitFades({ ...c, id: newId('c'), ...anchorAt(t, to), in: b, length: left, fadeIn: 0 }));
   }
   return out;
 }
@@ -337,6 +450,58 @@ export interface ClipPlay {
   fadeOut: number;
   /** Seconds of the clip already past when playing starts mid-clip (its fade-in is partly over). */
   skipped: number;
+  /** Heard through the stretcher (warped or transposed): `from` is then seconds into the stretched audio. */
+  render?: ClipRender;
+}
+
+/**
+ * What a warped or transposed clip's stretched audio is made from: its whole
+ * audio, played to the song's beats (warped) or at its own speed
+ * (transposed only). Clips that make the same stretched audio share `key`.
+ */
+export interface ClipRender {
+  key: string;
+  audio: string;
+  pitch: number;
+  mode: WarpMode;
+  /** Warped: its beats, the song beat its beat 0 plays on, and the song's tempo map. */
+  warp: { warp: ClipWarp; zero: number; map: TempoChange[] } | null;
+}
+
+/** The stretched audio's timeline for audio `duration` seconds long: points (seconds from the audio's start in the song → its own seconds), and its length. */
+export function renderTimeline(r: ClipRender, duration: number): { points: { out: number; src: number }[]; length: number } {
+  if (!r.warp) return { points: [{ out: 0, src: 0 }], length: duration };
+  const { warp: w, zero, map } = r.warp;
+  const sec = (beat: number) => tempoSeconds(map, beat * PPQ);
+  const t0 = sec(zero + audioBeat(w, 0));
+  const at = new Set<number>([0, duration]);
+  for (const m of w.markers) if (m.at > 0 && m.at < duration) at.add(m.at);
+  for (const c of map) {
+    if (c.tick <= 0) continue;
+    const a = beatAudio(w, c.tick / PPQ - zero);
+    if (a > 0 && a < duration) at.add(a);
+  }
+  const points = [...at].sort((x, y) => x - y).map((a) => ({ out: sec(zero + audioBeat(w, a)) - t0, src: a }));
+  return { points, length: Math.max(0, points[points.length - 1]!.out) };
+}
+
+/** How clip `c` is stretched (null: played as it is). */
+export function clipRender(t: SongTime, c: AudioClip): ClipRender | null {
+  if (!needsRender(c)) return null;
+  const pitch = clampPitch(clipPitch(c));
+  const mode = clipMode(c);
+  if (!isWarped(c)) return { key: `${c.audio}|${pitch}|${mode}`, audio: c.audio, pitch, mode, warp: null };
+  const zero = clipZero(t, c);
+  const w = c.warp;
+  // The tempo map as seen from the clip's beat 0 (moving the clip within one tempo makes the same audio).
+  const startBeat = zero + audioBeat(w, 0);
+  const tempos = t.map
+    .filter((m, i) => i === 0 || m.tick / PPQ > startBeat)
+    .map((m, i) => (i === 0 ? `${t.map.filter((x) => x.tick / PPQ <= startBeat).pop()?.tempo ?? m.tempo}` : `${(m.tick / PPQ - zero).toFixed(5)}:${m.tempo}`))
+    .join(',');
+  const marks = w.markers.map((m) => `${m.at.toFixed(5)}:${m.beat.toFixed(5)}`).join(',');
+  const key = `${c.audio}|${pitch}|${mode}|${w.bpm}|${marks}|${tempos}`;
+  return { key, audio: c.audio, pitch, mode, warp: { warp: w, zero, map: t.map } };
 }
 
 /**
@@ -350,20 +515,26 @@ export function clipPlays(style: Pick<Style, 'audioTracks' | 'tracks'>, t: SongT
     for (const c of track.clips) {
       if (c.mute || !(c.length > 0)) continue;
       const at = clipStart(t, c);
-      const end = at + c.length;
-      if (end <= from) continue;
+      const end = clipEnd(t, c);
+      if (end <= from || !(end > at)) continue;
       const skipped = Math.max(0, from - at);
+      const render = clipRender(t, c);
+      // Warped: seconds into the stretched audio, which starts where the clip's audio starts in the song.
+      const base = render?.warp ? at - audioToSong(t, c, 0) : c.in;
+      const span = end - at;
+      const fadeIn = Math.min(c.fadeIn, span);
       out.push({
         track: track.id,
         clip: c.id,
         audio: c.audio,
         at: at + skipped,
-        from: c.in + skipped,
-        length: c.length - skipped,
+        from: base + skipped,
+        length: span - skipped,
         gain: dbGain(c.gain),
-        fadeIn: c.fadeIn,
-        fadeOut: c.fadeOut,
+        fadeIn,
+        fadeOut: Math.min(c.fadeOut, span - fadeIn),
         skipped,
+        ...(render ? { render } : {}),
       });
     }
   }
@@ -456,6 +627,7 @@ export function repairAudioTracks(x: unknown): AudioTrack[] | undefined {
           fadeIn: num(c.fadeIn, 0, 0, MAX_SECONDS),
           fadeOut: num(c.fadeOut, 0, 0, MAX_SECONDS),
           mute: c.mute === true,
+          ...warpFields(c),
         }),
       );
     }
@@ -469,6 +641,18 @@ export function repairAudioTracks(x: unknown): AudioTrack[] | undefined {
       clips,
     });
   }
+  return out;
+}
+
+/** A stored clip's warp, transpose and stretch mode (only those set). */
+function warpFields(c: Record<string, unknown>): Pick<AudioClip, 'warp' | 'pitch' | 'stretch'> {
+  const out: Pick<AudioClip, 'warp' | 'pitch' | 'stretch'> = {};
+  const warp = repairWarp(c.warp);
+  if (warp) out.warp = warp;
+  const pitch = typeof c.pitch === 'number' ? clampPitch(c.pitch) : 0;
+  if (pitch) out.pitch = pitch;
+  const mode = repairMode(c.stretch);
+  if (mode) out.stretch = mode;
   return out;
 }
 
