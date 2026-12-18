@@ -81,3 +81,56 @@ These are held-out results, measured on the 8-bit model as shipped. The trainer 
 | Every label right | 77.0% | 71.7% |
 
 These numbers are for the model alone. In the app, the rules are added on top, so exact names, tempos and keys are always read right.
+
+## The sound model (`brain/sounds/soundModel.ts`)
+
+`train-sounds.ts` trains it on the app's own recorded sounds in `docs/producer-samples`. It needs ffmpeg and takes about 2 minutes. The features of each file are cached in the system's temp folder.
+
+### Input
+
+- 129 numbers per sound, measured over its first 1.5 s:
+  - the mel spectrum where it sounds, at its start, and how much it changes;
+  - how it fades;
+  - how noisy it is, and its brightness;
+  - how pitched it is, its first 10 harmonics, and how high it plays;
+  - how fast it starts.
+- Loudness is left out.
+
+### Model
+
+- 129 → 64 → 32 → 17 kinds.
+- The 32 numbers in the middle say what a sound sounds like. They power "Sounds like this": the 193 built-in recorded sounds are in an index in the file.
+- The file is 31 KB.
+
+### The 17 kinds
+
+| Group | Kinds |
+|---|---|
+| Drums | kick, snare, clap, hi-hat, open hat or cymbal, tom, percussion |
+| Notes | piano, electric piano, organ, guitar, bass, strings, pad or choir, brass, woodwind, synth |
+
+### Learned from
+
+- Labels come from:
+  - each sound's category in the bank;
+  - the General MIDI key of each kit hit;
+  - the names in the one-shot pool.
+- About 6,000 sounds in all.
+- One sound or hit in five is kept back for testing. All its notes and velocity layers are kept back together.
+
+### Accuracy (held out)
+
+| | Right |
+|---|---|
+| Drum hits (726) | 93.5% |
+| Single notes (618) | 61.7% |
+| Whole instruments, three notes heard together (50) | 72.0% |
+| Drum or not (1,344) | 98.3% |
+
+Melodic sounds are the hard part: there are only about 200 recorded instruments to learn from.
+
+So when sounds are imported, a sound is only tagged when:
+- its name doesn't already say what it is;
+- the model is at least 60% sure.
+
+A lone hit only becomes a drum at 80% sure, and only for a clear drum: never "percussion". Every tag shows as "Sounds like …" and can be changed.
