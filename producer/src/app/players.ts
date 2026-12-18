@@ -18,8 +18,10 @@
 
 import type { Note, PartId, Section, SectionId, Style, Track } from '../model';
 import { barTicks, newId } from '../model';
+import { GUITAR_PATTERN_SOUND, writeGuitar, type GuitarPattern } from './guitarPlayer';
+import { isMegaVoice } from '../theory/megaVoice';
 
-export const PLAYER_KINDS = ['drummer', 'bass', 'keys', 'synth'] as const;
+export const PLAYER_KINDS = ['drummer', 'bass', 'keys', 'synth', 'guitar'] as const;
 export type PlayerKind = (typeof PLAYER_KINDS)[number];
 
 export const PLAYER_NAMES: Record<PlayerKind, string> = {
@@ -27,6 +29,7 @@ export const PLAYER_NAMES: Record<PlayerKind, string> = {
   bass: 'Bass player',
   keys: 'Keys player',
   synth: 'Synth player',
+  guitar: 'Guitar player',
 };
 
 export const PLAYER_STYLES = ['house', 'techno', 'future-bass', 'dubstep', 'trap', 'pop', 'ballad'] as const;
@@ -75,6 +78,14 @@ export const PLAYER_PATTERNS: Record<PlayerKind, readonly (readonly [string, str
     ['pad', 'Pad'],
     ['acid', 'Acid line'],
   ],
+  // Written for a Mega Voice guitar (app/guitarPlayer.ts).
+  guitar: [
+    ['auto', 'As the style plays'],
+    ['strum', 'Strummed chords'],
+    ['arpeggio', 'Picked arpeggio'],
+    ['power', 'Power chords'],
+    ['funk', 'Funk mutes'],
+  ],
 };
 
 export interface PlayerSettings {
@@ -96,11 +107,12 @@ export interface PlayerSettings {
   sig?: string;
 }
 
-/** The players a part can have: drums take the drummer, the bass the bass and synth players, the rest keys and synth. */
+/** The players a part can have: drums take the drummer, the bass the bass and synth players, chords and phrases keys, synth and guitar, the pad keys and synth. */
 export function playersFor(part: PartId): PlayerKind[] {
   if (part.startsWith('rhythm')) return ['drummer'];
   if (part === 'bass') return ['bass', 'synth'];
-  return ['keys', 'synth'];
+  if (part === 'pad') return ['keys', 'synth'];
+  return ['keys', 'synth', 'guitar'];
 }
 
 /** A new player for a part, in `style` (its pattern by the part: percussion on Rhythm 2, a pad on Pad). */
@@ -131,6 +143,8 @@ export function patternOf(p: Pick<PlayerSettings, 'kind' | 'style' | 'pattern'>)
       return s === 'house' || s === 'techno' ? 'stabs' : s === 'future-bass' ? 'chops' : s === 'dubstep' ? 'held' : s === 'pop' ? 'comp' : 'broken';
     case 'synth':
       return s === 'house' ? 'pluck' : s === 'techno' ? 'acid' : s === 'future-bass' || s === 'pop' ? 'arp' : s === 'ballad' ? 'pad' : 'lead';
+    case 'guitar':
+      return s === 'house' ? 'funk' : s === 'techno' || s === 'dubstep' ? 'power' : s === 'trap' || s === 'ballad' ? 'arpeggio' : 'strum';
   }
 }
 
@@ -763,7 +777,27 @@ export function playPart(style: Pick<Style, 'beatsPerBar' | 'beatUnit'>, section
     phrase: n >= 8 && p.fills < 0.5 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 1,
     kicks,
   };
-  const notes = p.kind === 'drummer' ? playDrums(c) : p.kind === 'bass' ? playBass(c) : p.kind === 'keys' ? playKeys(c) : playSynth(c);
+  const notes =
+    p.kind === 'drummer'
+      ? playDrums(c)
+      : p.kind === 'bass'
+        ? playBass(c)
+        : p.kind === 'keys'
+          ? playKeys(c)
+          : p.kind === 'guitar'
+            ? writeGuitar({
+                beatsPerBar: beats,
+                beatUnit: style.beatUnit,
+                bars: n,
+                pattern: patternOf(p) as GuitarPattern,
+                complexity: c.cx,
+                loudness: c.ld,
+                fills: c.fills,
+                take: p.take,
+                role,
+                phrase: c.phrase,
+              })
+            : playSynth(c);
   const len = n * barT;
   return notes
     .filter((x) => x.start >= 0 && x.start < len)
@@ -814,6 +848,22 @@ export function setPlayer(style: Style, section: SectionId, trackId: string, p: 
       if (t && other.kind === 'bass' && other.followKick && !playerEdited(sec, id)) sec = writeOne(style, sec, section, t, other);
     }
   return { ...style, sections: { ...style.sections, [section]: sec } };
+}
+
+/**
+ * A guitar player on `trackId`: as setPlayer, and the part made ready for
+ * it, a Mega guitar (the one its way of playing suits, unless it has one)
+ * that follows the chord as a guitar does.
+ */
+export function putGuitarPlayer(style: Style, section: SectionId, trackId: string, p: PlayerSettings): Style {
+  const track = style.tracks.find((t) => t.id === trackId);
+  if (!track || !style.sections[section]) return style;
+  const voice = isMegaVoice(track.voice) ? track.voice : GUITAR_PATTERN_SOUND[patternOf(p) as GuitarPattern];
+  const ready =
+    track.voice === voice && track.follow === 'chord'
+      ? style
+      : { ...style, tracks: style.tracks.map((t) => (t.id === trackId ? { ...t, voice, follow: 'chord' as const } : t)) };
+  return setPlayer(ready, section, trackId, p);
 }
 
 /** Commit: the player leaves and its notes stay, to edit by hand. */

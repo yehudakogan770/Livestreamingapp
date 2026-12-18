@@ -86,7 +86,8 @@ export function splitBlock(song: readonly SongPart[], index: number, bar: number
       const from = l.from ?? 0;
       const to = l.to ?? p.bars;
       const a = tidyLane({ ...l, from, to: Math.min(to, at) }, at);
-      const b = tidyLane({ ...l, from: Math.max(0, from - at), to: to - at }, p.bars - at);
+      // A lane already partway through its loop (a clip launched earlier) is further on in the second.
+      const b = tidyLane({ ...l, from: Math.max(0, from - at), to: to - at, ...(l.start ? { start: l.start + at } : {}) }, p.bars - at);
       if (a) first.lanes[k] = a;
       if (b) second.lanes[k] = b;
     }
@@ -156,7 +157,12 @@ export function parseChain(text: string, has: (s: SectionId) => boolean): { step
       continue;
     }
     const times = Math.max(1, Math.min(64, Number(m[1] ?? m[3] ?? 1)));
-    const word = m[2]!.toUpperCase().replace(/^MAIN([A-D])$/, '$1').replace(/^INTRO([1-3])$/, 'I$1').replace(/^FILL([A-D])$/, 'F$1').replace(/^(?:ENDING|END)([1-3])$/, 'E$1');
+    const word = m[2]!
+      .toUpperCase()
+      .replace(/^MAIN([A-D])$/, '$1')
+      .replace(/^INTRO([1-3])$/, 'I$1')
+      .replace(/^FILL([A-D])$/, 'F$1')
+      .replace(/^(?:ENDING|END)([1-3])$/, 'E$1');
     const t = TOKENS[word];
     let section: SectionId | null = null;
     if (t === 'intro') section = (['introA', 'introB', 'introC'] as const).find(has) ?? null;
@@ -193,6 +199,7 @@ function tidyLane(l: LaneSetting, bars: number, section?: SectionId): LaneSettin
   const out: LaneSetting = {};
   if (l.off) out.off = true;
   if (l.section && l.section !== section) out.section = l.section;
+  if (l.start && l.start > 0) out.start = Math.floor(l.start);
   const from = Math.max(0, Math.min(bars, Math.floor(l.from ?? 0)));
   const to = Math.max(from, Math.min(bars, Math.ceil(l.to ?? bars)));
   if (to <= from) out.off = true;

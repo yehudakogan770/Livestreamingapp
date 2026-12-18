@@ -22,6 +22,7 @@ import type { SoundInfo } from './types';
 import { isUserSoundId, onUserSoundsChange as onImportedChange, userSoundFallback, userSoundInfos, type UserSoundInfo } from './userBank';
 import type { Voice } from './voice';
 import { FX_SOUND_DEFS } from '../library/fx/fxSounds';
+import { MEGA_GUITAR_DEFS } from './megaGuitar';
 
 /** How a sound is played. */
 export interface SoundDef extends SoundInfo {
@@ -53,7 +54,19 @@ function def(s: SampledSound | UserSoundInfo): SoundDef {
   const fx = 'fx' in s ? s.fx : undefined;
   // A sound made in the Sampler shapes its notes with its own envelope and filter.
   const play = 'play' in s ? s.play : undefined;
-  return { id, name, category, drums, match, tags, release, level, ...(fx ? { fx } : {}), samples: [id], build: (v, pitch, vel) => playSample(v, id, pitch, vel, release, play) };
+  return {
+    id,
+    name,
+    category,
+    drums,
+    match,
+    tags,
+    release,
+    level,
+    ...(fx ? { fx } : {}),
+    samples: [id],
+    build: (v, pitch, vel) => playSample(v, id, pitch, vel, release, play),
+  };
 }
 
 /** A synth preset's recorded layer: the sampler's note into the synth's voice. */
@@ -64,7 +77,19 @@ const layer: LayerPlayer = (h, sound, pitch, vel) => {
 
 function synthDef(p: SynthPreset): SoundDef {
   const { id, name, category, drums, match, tags, release, level, fx, samples, patch } = p;
-  return { id, name, category, drums, match, tags, release, level, ...(fx ? { fx } : {}), samples, build: (v, pitch, vel) => playSynth(v, id, patch, pitch, vel, layer) };
+  return {
+    id,
+    name,
+    category,
+    drums,
+    match,
+    tags,
+    release,
+    level,
+    ...(fx ? { fx } : {}),
+    samples,
+    build: (v, pitch, vel) => playSynth(v, id, patch, pitch, vel, layer),
+  };
 }
 
 /** A Sound Designer sound (kept, or the one being edited): it plays its patch as it is at each note. */
@@ -124,12 +149,17 @@ const info = ({ id, name, category, drums, match, tags }: SoundDef): SoundInfo =
 // the synth presets. The drum kits are the recipe kit library's, in its order (category by category,
 // Standard first), where the first kit was; the kits of the packs are among them with the same ids.
 const RECORDED = [...SAMPLED, ...EDM_KITS].filter((s) => !isRecipeKit(s.id));
-const KITS_AT = Math.max(0, SAMPLED.findIndex((s) => isRecipeKit(s.id)));
+const KITS_AT = Math.max(
+  0,
+  SAMPLED.findIndex((s) => isRecipeKit(s.id)),
+);
 const DEFS: SoundDef[] = [
   ...RECORDED.slice(0, KITS_AT).map(def),
   ...RECIPE_KIT_SOUNDS.map(def),
   ...RECORDED.slice(KITS_AT).map(def),
   ...SYNTH_PRESETS.map(synthDef),
+  // Mega guitars (megaGuitar.ts): the keyboard's Mega Voices, each velocity a way of playing.
+  ...MEGA_GUITAR_DEFS,
 ];
 const BUILT_IN: SoundInfo[] = DEFS.map(info);
 const BY_ID = new Map(DEFS.map((d) => [d.id, d]));

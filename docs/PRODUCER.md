@@ -422,12 +422,59 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
 - Tests: `app/players.test.ts`, `play/chordLooper.test.ts`,
   `app/midiSong.test.ts` (28 tests, a few seconds).
 
+## Mega Voice guitars, clip grid and vocal tuning (2026-12-18)
+
+- **Mega Voice guitars** (Players… → Guitar player on a Chord or Phrase
+  part; command search "Guitar player"): a guitar part written for Yamaha's
+  Mega Voice guitars, whose velocity picks the way of playing (1–60 open
+  soft to hard, 61–75 dead, 76–90 muted, 91–105 hammer-on, 106–120 slide,
+  121–127 harmonics) and whose keys above B5 are strum, fret, slide and
+  body noises. Patterns: Strum (down and up strokes, ghost mutes, fret noise
+  before chord changes), Arpeggio (picked chord tones with hammer-ons), Power
+  chords (palm-muted eighths, slides into changes) and Funk mutes (scratches
+  and stabs); fills, intros and endings get crescendo strums, runs that end
+  in a slide, harmonics and body knocks. Five Mega guitars (Steel, Nylon,
+  Clean, Overdrive, Distortion) play the same zones in the app (bank MSB 8),
+  so the part sounds as it will on the keyboard; the noise keys are never
+  transposed by the chord, humanize and groove keep each note in its zone,
+  and the exported style uses Yamaha's Guitar chord rule (stroke or arpeggio
+  table). `theory/megaVoice.ts`, `app/guitarPlayer.ts`,
+  `audio/megaGuitar.ts`.
+- **Clip grid** (Play live, Sections | Clip grid; command search "Clip
+  grid"): a column for each part, a row (scene) for each section. Tap a clip
+  to play that part's notes of that section, a scene to launch its whole
+  row, a column's stop button or an empty slot to stop that part; everything
+  starts at the next bar line and loops its own section, so parts of
+  different lengths keep their own loops. Start launches the last scene (or
+  Main A). Record to song keeps what was launched, bar by bar with the
+  chords played, and adds it to the song as blocks with a lane per part (a
+  part playing another section, coming in partway through its loop, or
+  resting), shown and edited in Song and Clips. `play/clipGrid.ts`,
+  `app/clipRecord.ts`, `ui/ClipGrid.tsx`.
+- **Vocal pitch correction** (Song, an audio clip's Tune; command search
+  "Tune", "Hard-tune"): pulls every sung note to the nearest note of a key
+  and scale (the style's Scale lock key at first). Speed runs from Hard
+  (every note snapped at once, the hard-tuned sound) to Natural (slides and
+  vibrato kept); Amount sets how far; presets Hard, Tight and Natural. The
+  pitch is read with YIN and moved with PSOLA, which keeps the voice's
+  formants; breaths and consonants stay as recorded. It runs on its own
+  thread with the clip's warping and transpose (tuned to the key the
+  transpose lands in), and is heard in playback and every export.
+  `audio/tune/`, `app/tune.ts`, `ui/TuneControls.tsx`.
+- Tests: `app/guitarPlayer.test.ts`, `audio/megaGuitar.test.ts`,
+  `play/clipGrid.test.ts`, `audio/tune/tune.test.ts`, `app/tune.test.ts`
+  (31 tests, a few seconds).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
   documentation; the CASM chord rules are the part most likely to need a fix).
 - Web MIDI with the PSR-SX720 over USB (standard USB-MIDI; should work in
   Chrome and Edge).
+- Mega Voice guitars: the zones follow Yamaha's published Mega Voice map;
+  the noise keys (C6 up), the bank (MSB 8) and whether the PSR-SX720 leaves
+  the noise keys untransposed under the Guitar chord rule need a check on
+  the keyboard.
 
 ## Queued by the owner (Dec 11, paused for usage limits)
 
@@ -492,7 +539,8 @@ S about a day, M a few days, L a week or more.
    on Koala, Maschine and MPC. Done.
 8. **Mega Voice guitars** (M): write guitar parts that use the keyboard's
    Mega Voice velocity layers (strum, mute, slide, noises), with a guitar
-   pattern picker, so exported styles sound like Yamaha's own.
+   pattern picker, so exported styles sound like Yamaha's own. Done (see
+   "Mega Voice guitars, clip grid and vocal tuning").
 9. **Recorded loop and one-shot library** (M): vocal chops, top loops and
    one-shots in key and tempo (needs 2 for loops), beside today's note loops
    and FX. Splice, BandLab and FL Loop Starter are built on this.
@@ -506,12 +554,14 @@ S about a day, M a few days, L a week or more.
     Done.
 12. **Clip launching grid** (M): a grid of section and part clips to launch
     live, with follow actions, as in Live, Logic Live Loops, Maschine and MPC
-    3.6.
+    3.6. Done (bar-quantized clips and scenes, recorded into the song;
+    follow actions not yet).
 13. **Song starter: keep and reroll** (S): Describe a beat and templates
     already start a whole idea; add locking a part and rerolling the others,
     as Splice Stacks and BandLab SongStarter do. Done.
 14. **Vocal pitch correction** (M): an AutoPitch-style effect on audio
     tracks (key and scale from the style), as BandLab, FL and Logic have.
+    Done.
 15. **Chord Looper and Section Reset** (S): the PSR-SX720's live helpers in
     Play live: record a chord loop to play over, and jump back to the
     downbeat. Done.

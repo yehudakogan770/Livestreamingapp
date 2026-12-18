@@ -7,6 +7,7 @@
 import type { Note, Section, SectionId, Style, Track } from '../model';
 import { barTicks } from '../model';
 import { seeded } from '../theory/notation';
+import { isMegaVoice, keepMegaZone } from '../theory/megaVoice';
 
 export type AccentPattern = 'none' | 'downbeats' | 'backbeats' | 'both';
 export const ACCENT_PATTERNS: readonly [AccentPattern, string][] = [
@@ -47,7 +48,7 @@ const clampVel = (v: number) => Math.max(1, Math.min(127, Math.round(v)));
 export function humanizePart(
   notes: readonly Note[],
   s: HumanizeSettings,
-  o: { drums: boolean; barT: number; beatT: number; len: number; seed: string },
+  o: { drums: boolean; barT: number; beatT: number; len: number; seed: string; mega?: boolean },
 ): Note[] {
   const rnd = seeded(`${o.seed}:${s.seed ?? 1}`);
   const maxT = (o.beatT / 8) * (s.timing / 100);
@@ -81,7 +82,8 @@ export function humanizePart(
     }
     const start = Math.max(0, Math.min(o.len - 1, Math.round(n.start + dt)));
     // A note pushed late ends where the part does.
-    return { ...n, start, length: Math.max(1, Math.min(n.length, o.len - start)), velocity: clampVel(v) };
+    // A Mega Voice's velocity stays in its way of playing (theory/megaVoice.ts).
+    return { ...n, start, length: Math.max(1, Math.min(n.length, o.len - start)), velocity: o.mega ? keepMegaZone(n.velocity, v) : clampVel(v) };
   });
 }
 
@@ -103,7 +105,7 @@ export function humanizeStyle(style: Style, scope: HumanizeScope, s: HumanizeSet
       if (scope.trackId && t.id !== scope.trackId) continue;
       const ns = notes[t.id];
       if (!ns?.length) continue;
-      notes[t.id] = humanizePart(ns, s, { drums: t.follow === 'fixed', barT, beatT, len: sec.bars * barT, seed: `${id}:${t.id}` });
+      notes[t.id] = humanizePart(ns, s, { drums: t.follow === 'fixed', barT, beatT, len: sec.bars * barT, seed: `${id}:${t.id}`, mega: isMegaVoice(t.voice) });
       changed = true;
     }
     sections[id] = { ...sec, notes };

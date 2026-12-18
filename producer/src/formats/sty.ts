@@ -116,6 +116,7 @@ import {
 import type { MidiEvent, SoundLookup, SoundMatch } from './midi';
 import { readDrumSetup } from './drumNrpn';
 import { BASS_HIGH, BASS_LOW, DEFAULT_HIGH_KEY } from '../theory/transpose';
+import { isMegaVoice } from '../theory/megaVoice';
 
 /** Ticks a quarter note in Yamaha style files. */
 export const STY_PPQ = 1920;
@@ -127,6 +128,8 @@ export const CHORD_TYPE_CODE: Record<ChordType, number> = Object.fromEntries(CHO
 export const NTR = { rootTransposition: 0, rootFixed: 1, guitar: 2 } as const;
 /** Note transposition tables (the low 7 bits). */
 export const NTT = { bypass: 0, melody: 1, chord: 2 } as const;
+/** Note transposition tables for the Guitar rule (NTR 2): strums and arpeggios. */
+export const GUITAR_NTT = { allPurpose: 0, stroke: 1, arpeggio: 2 } as const;
 /** Set in the NTT byte when the part follows the bass note of a slash chord. */
 export const NTT_BASS_ON = 0x80;
 
@@ -150,6 +153,8 @@ export function followToRules(follow: Follow): { ntr: number; ntt: number } {
 /** The closest "follow" for an NTR / NTT pair from any style file. */
 export function rulesToFollow(ntr: number, ntt: number): Follow {
   if (ntt & NTT_BASS_ON) return 'bass';
+  // Guitar NTR moves notes like chord voicings (whatever its table).
+  if (ntr === NTR.guitar) return 'chord';
   const table = ntt & 0x7f;
   if (table === NTT.bypass) return ntr === NTR.rootTransposition ? 'melody' : 'fixed';
   if (table === NTT.chord) return 'chord';
@@ -251,9 +256,11 @@ export function encodeCtab(c: Omit<CasmChannel, 'extra' | 'sff2'>): Uint8Array {
 }
 
 /** The Ctab rules for one track of a style. */
-export function trackCasmChannel(track: Track, source: Chord): Omit<CasmChannel, 'extra' | 'sff2'> {
+export function trackCasmChannel(track: Track, source: Chord, guitarNtt: number = GUITAR_NTT.stroke): Omit<CasmChannel, 'extra' | 'sff2'> {
   const channel = PART_CHANNEL[track.part];
-  const rules = followToRules(track.follow);
+  // A Mega guitar following the chord: the keyboard's Guitar rule, which keeps strums and picked notes guitar-like.
+  const mega = isMegaVoice(track.voice) && track.follow === 'chord';
+  const rules = mega ? { ntr: NTR.guitar, ntt: guitarNtt } : followToRules(track.follow);
   return {
     source: channel,
     name: PART_NAMES[track.part].replace(/\s+/g, ''),
@@ -283,8 +290,21 @@ export function buildCasm(style: Style, sectionNames: string[]): Uint8Array {
     .filter((t) => (seen.has(t.part) ? false : (seen.add(t.part), true)));
   const seg = new ByteWriter();
   seg.chunk('Sdec', Uint8Array.from(asciiBytes(sectionNames.join(','))));
-  for (const t of tracks) seg.chunk('Ctab', encodeCtab(trackCasmChannel(t, style.source)));
+  for (const t of tracks) seg.chunk('Ctab', encodeCtab(trackCasmChannel(t, style.source, guitarTable(style, t.id))));
   return new ByteWriter().chunk('CSEG', seg.done()).done();
+}
+
+/** The Guitar rule's table for a track: Arpeggio when its guitar player picks arpeggios in most sections, else Stroke. */
+export function guitarTable(style: Pick<Style, 'sections'>, trackId: string): number {
+  let arp = 0;
+  let other = 0;
+  for (const sec of Object.values(style.sections)) {
+    const p = sec?.players?.[trackId];
+    if (p?.kind !== 'guitar') continue;
+    if (p.pattern === 'arpeggio' || (p.pattern === 'auto' && (p.style === 'ballad' || p.style === 'trap'))) arp++;
+    else other++;
+  }
+  return arp > other ? GUITAR_NTT.arpeggio : GUITAR_NTT.stroke;
 }
 
 function asciiBytes(text: string): number[] {

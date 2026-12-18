@@ -47,7 +47,10 @@ describe('sound bank', () => {
   it('offers recorded sounds (kinds in a fixed order), then the synth presets', () => {
     const recorded = SOUNDS.filter((s) => s.id.startsWith('s-'));
     const synth = SOUNDS.filter((s) => s.id.startsWith('y-'));
-    expect(recorded.length + synth.length).toBe(SOUNDS.length);
+    const mega = SOUNDS.filter((s) => s.id.startsWith('mg-'));
+    expect(recorded.length + synth.length + mega.length).toBe(SOUNDS.length);
+    // The Mega guitars come last.
+    expect(SOUNDS.slice(-mega.length)).toEqual(mega);
     expect(SOUNDS.slice(0, recorded.length)).toEqual(recorded);
     const order = [...new Set(recorded.map((s) => s.category))];
     expect(order).toEqual(CATEGORIES);
@@ -76,7 +79,8 @@ describe('sound bank', () => {
     for (const s of SOUNDS) {
       expect(s.match.program).toBeGreaterThanOrEqual(0);
       expect(s.match.program).toBeLessThanOrEqual(127);
-      expect(s.match.msb).toBe(s.drums ? 127 : 0);
+      // Mega Voices are in the keyboard's Mega bank (MSB 8).
+      expect(s.match.msb).toBe(s.drums ? 127 : s.id.startsWith('mg-') ? 8 : 0);
       expect(s.match.lsb).toBe(0);
       expect(s.drums).toBe(s.category === 'Drum kits');
       expect(s.tags.length).toBeGreaterThan(0);
@@ -94,7 +98,11 @@ describe('sound bank', () => {
     }
     expect(migrateVoice('s-grand')).toBe('s-grand');
     expect(migrateVoice('unknown')).toBe('unknown');
-    for (const to of Object.values(RETIRED)) expect(SAMPLED.some((s) => s.id === to), to).toBe(true);
+    for (const to of Object.values(RETIRED))
+      expect(
+        SAMPLED.some((s) => s.id === to),
+        to,
+      ).toBe(true);
   });
 
   it('puts the right effect on the right sounds', () => {

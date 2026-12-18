@@ -7,7 +7,7 @@
 
 import type { ArpSettings } from './theory/arp';
 import type { Groove } from './theory/groove';
-import type { ScaleLock } from './theory/scales';
+import type { ScaleId, ScaleLock } from './theory/scales';
 import type { BeatBrief } from './app/describe';
 import type { PlayerSettings } from './app/players';
 
@@ -756,6 +756,12 @@ export interface LaneSetting {
   /** Plays only bars `from` to `to` (0-based in the part, `to` not included). */
   from?: number;
   to?: number;
+  /**
+   * Bars into its section the lane is at when the part starts (a clip
+   * launched before the part began, still looping: ui/ClipGrid.tsx). None:
+   * its first bar.
+   */
+  start?: number;
 }
 
 /**
@@ -847,6 +853,20 @@ export interface AudioClip {
   pitch?: number;
   /** How it is stretched and transposed (Complex when not set). */
   stretch?: WarpMode;
+  /** Pitch correction: a sung part tuned to a key and scale (audio/tune). */
+  tune?: ClipTune;
+}
+
+/** An audio clip's pitch correction: its notes pulled to the key and scale. */
+export interface ClipTune {
+  on: boolean;
+  /** The key's root (0 = C … 11 = B) and scale. */
+  root: number;
+  scale: ScaleId;
+  /** 0–1: how far each note is pulled (1: all the way). */
+  amount: number;
+  /** 0–1: how quickly (0: at once, the hard-tuned sound; 1: slowly, natural). */
+  speed: number;
 }
 
 /** How audio is stretched: Beats (drums, hits kept whole), Tones (held sounds, bass, vocals), Complex (full mixes). */

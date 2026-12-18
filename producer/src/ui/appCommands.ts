@@ -29,7 +29,8 @@ import { hasPads, padsOf } from '../app/multiPad';
 import { chosenAudioClip } from './WarpControls';
 import { chordLooper, sectionReset } from '../play/looper';
 import { looperAction, pressLooper } from './Looper';
-import { PLAYER_NAMES, commitPlayer } from '../app/players';
+import { clipGrid } from '../play/clipGrid';
+import { PLAYER_NAMES, commitPlayer, newPlayer, playersFor, putGuitarPlayer } from '../app/players';
 
 const hasStyle = () => !!getState().style;
 const view = () => getState().ui.view;
@@ -259,6 +260,37 @@ export function appCommands(): Command[] {
       words: 'fx pads performance stutter beat repeat filter sweep low-pass high-pass tape stop gate reverb echo throw',
       enabled: hasStyle,
       run: () => (view() === 'live' ? request('live:fx') : inMakeScreen('make:tab:fx')),
+    },
+    {
+      id: 'clip-grid',
+      title: 'Clip grid: launch clips and scenes',
+      group: 'Play',
+      words: 'clip launcher launching session view scenes grid live quantize ableton',
+      enabled: hasStyle,
+      run: () => {
+        goView('live');
+        request('live:grid');
+      },
+    },
+    {
+      id: 'clip-grid-stop',
+      title: 'Stop all clips',
+      group: 'Play',
+      words: 'clip grid stop every column scenes',
+      enabled: () => clipGrid.on && transport.isPlaying(),
+      run: () => request('live:grid:stop'),
+    },
+    {
+      id: 'clip-grid-record',
+      title: 'Record the clip grid into the song',
+      group: 'Play',
+      words: 'clip grid record launches arrangement song blocks capture',
+      enabled: hasStyle,
+      run: () => {
+        goView('live');
+        request('live:grid');
+        request('live:grid:record');
+      },
     },
     {
       id: 'fx-off',
@@ -512,6 +544,13 @@ export function appCommands(): Command[] {
         ['audio-tempo', 'Read the chosen audio clip’s tempo', 'detect tempo bpm beat warp markers audio clip', 'audio:tempo'],
         ['audio-up', 'Transpose the chosen audio clip up a semitone', 'transpose pitch shift up key semitone audio clip', 'audio:up'],
         ['audio-down', 'Transpose the chosen audio clip down a semitone', 'transpose pitch shift down key semitone audio clip', 'audio:down'],
+        [
+          'audio-tune',
+          'Tune the chosen audio clip on or off (pitch correction)',
+          'tune pitch correction autotune auto-tune vocal key scale in tune melodyne',
+          'audio:tune',
+        ],
+        ['audio-tune-hard', 'Hard-tune the chosen audio clip', 'hard tune robot vocal effect pitch correction snap autotune t-pain', 'audio:tune:hard'],
       ] as const
     ).map(([id, title, words, what]) => ({
       id,
@@ -650,8 +689,27 @@ export function appCommands(): Command[] {
       },
     },
     {
+      id: 'guitar-player',
+      title: 'Guitar player (Mega Voice strums, picking, power chords)…',
+      group: 'Make',
+      words:
+        'guitar player mega voice strum strumming arpeggio picking power chords funk mutes palm mute dead notes slide hammer harmonics fret noise acoustic electric',
+      enabled: () => {
+        const t = chosenTrack();
+        return !!t && playersFor(t.part).includes('guitar') && !!getState().style?.sections[getState().ui.section];
+      },
+      run: () => {
+        const { style, ui } = getState();
+        const t = chosenTrack();
+        if (!style || !t) return;
+        // A guitar player on the chosen part (unless it has one), then its window.
+        if (style.sections[ui.section]?.players?.[t.id]?.kind !== 'guitar') change((s) => putGuitarPlayer(s, ui.section, t.id, newPlayer('guitar', t.part)));
+        openDialog({ kind: 'players', section: ui.section, track: t.id });
+      },
+    },
+    {
       id: 'player-commit',
-      title: 'Commit the session player\'s notes (the chosen part)',
+      title: "Commit the session player's notes (the chosen part)",
       group: 'Make',
       words: 'commit player notes edit drummer bass keys synth',
       enabled: () => {
@@ -744,7 +802,13 @@ export function appCommands(): Command[] {
     },
 
     // ---- Sounds and tools
-    { id: 'sampler', title: 'Sampler', group: 'Sounds and tools', words: 'sample slice record chop mpc time stretch fit bars tempo', run: () => openDialog({ kind: 'sampler' }) },
+    {
+      id: 'sampler',
+      title: 'Sampler',
+      group: 'Sounds and tools',
+      words: 'sample slice record chop mpc time stretch fit bars tempo',
+      run: () => openDialog({ kind: 'sampler' }),
+    },
     {
       id: 'loops',
       title: 'Loops & FX library',

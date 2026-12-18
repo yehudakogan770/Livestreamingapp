@@ -51,6 +51,7 @@ import { AUDIO_ACCEPT, audioStore, audioType, newAudioId } from '../store/audioS
 import { PEAKS_PER_SECOND, audioState, decodeAudio, keepLoaded, loadAudio, loadedAudio, useAudioVersion } from '../play/audioBuffers';
 import { MicInput, alignTake, audioInputs, recordSettings, saveRecordSettings, type RecordSettings } from '../play/recorder';
 import { transport, type SongTiming } from '../play/transport';
+import { TuneControls } from './TuneControls';
 import { keepRenders, loadRendered, renderState, useRenderVersion } from '../play/warpBuffers';
 import { addWarpMarker, isWarped, moveWarpMarker, pitchLabel, removeWarpMarker } from '../app/warp';
 import { WarpControls } from './WarpControls';
@@ -449,7 +450,19 @@ function Clip({
   const warped = isWarped(clip);
   const render = clipRender(time, clip);
   const making = render ? renderState(render.key) : undefined;
-  const tags = [warped ? `${clip.warp!.bpm} BPM` : '', clip.pitch ? pitchLabel(clip.pitch) : '', making?.state === 'rendering' ? `warping ${Math.round(making.progress * 100)}%` : making?.state === 'error' ? 'could not warp' : '']
+  const tuneOnly = !!render?.tune && !warped && !clip.pitch;
+  const tags = [
+    warped ? `${clip.warp!.bpm} BPM` : '',
+    clip.pitch ? pitchLabel(clip.pitch) : '',
+    render?.tune ? 'tuned' : '',
+    making?.state === 'rendering'
+      ? `${tuneOnly ? 'tuning' : 'warping'} ${Math.round(making.progress * 100)}%`
+      : making?.state === 'error'
+        ? tuneOnly
+          ? 'could not tune'
+          : 'could not warp'
+        : '',
+  ]
     .filter(Boolean)
     .join(' · ');
   const state = audioState(clip.audio);
@@ -503,7 +516,12 @@ function Clip({
       {selected && w > 30 && (
         <>
           <span className="aclip__fh" style={{ left: Math.max(0, fadeInW - 5) }} onPointerDown={(e) => onDown(e, track, clip, 'fadeIn')} title="Fade in" />
-          <span className="aclip__fh" style={{ left: Math.min(w - 10, w - fadeOutW - 5) }} onPointerDown={(e) => onDown(e, track, clip, 'fadeOut')} title="Fade out" />
+          <span
+            className="aclip__fh"
+            style={{ left: Math.min(w - 10, w - fadeOutW - 5) }}
+            onPointerDown={(e) => onDown(e, track, clip, 'fadeOut')}
+            title="Fade out"
+          />
         </>
       )}
     </div>
@@ -646,15 +664,37 @@ export function AudioPanel({
           onChange={(e) => setTrack({ name: e.target.value }, `aname-${track.id}`)}
           onBlur={(e) => !e.target.value.trim() && setTrack({ name: 'Audio' })}
         />
-        <button className="ms" data-kind="m" aria-pressed={track.mute} aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setTrack({ mute: !track.mute })}>
+        <button
+          className="ms"
+          data-kind="m"
+          aria-pressed={track.mute}
+          aria-label={`Mute ${track.name}`}
+          title="Mute"
+          onClick={() => setTrack({ mute: !track.mute })}
+        >
           M
         </button>
-        <button className="ms" data-kind="s" aria-pressed={track.solo} aria-label={`Solo ${track.name}`} title="Solo" onClick={() => setTrack({ solo: !track.solo })}>
+        <button
+          className="ms"
+          data-kind="s"
+          aria-pressed={track.solo}
+          aria-label={`Solo ${track.name}`}
+          title="Solo"
+          onClick={() => setTrack({ solo: !track.solo })}
+        >
           S
         </button>
         <label className="apanel__fader" title="Volume">
           <span>Vol</span>
-          <input type="range" min={0} max={1} step={0.01} value={track.volume} aria-label="Volume" onChange={(e) => setTrack({ volume: Number(e.target.value) }, `avol-${track.id}`)} />
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={track.volume}
+            aria-label="Volume"
+            onChange={(e) => setTrack({ volume: Number(e.target.value) }, `avol-${track.id}`)}
+          />
         </label>
         <label className="apanel__fader apanel__pan" title="Pan (double-click: center)">
           <span>Pan</span>
@@ -763,7 +803,14 @@ export function AudioPanel({
             />
             <span>ms</span>
           </label>
-          <button className="ms" data-kind="m" aria-pressed={clip.mute} aria-label="Mute clip" title="Mute clip" onClick={() => setClip((c) => ({ ...c, mute: !c.mute }))}>
+          <button
+            className="ms"
+            data-kind="m"
+            aria-pressed={clip.mute}
+            aria-label="Mute clip"
+            title="Mute clip"
+            onClick={() => setClip((c) => ({ ...c, mute: !c.mute }))}
+          >
             M
           </button>
           <button
@@ -800,6 +847,7 @@ export function AudioPanel({
         </div>
       )}
       {clip && <WarpControls style={style} time={time} clip={clip} setClip={setClip} />}
+      {clip && <TuneControls style={style} time={time} clip={clip} setClip={setClip} />}
     </div>
   );
 }
@@ -1012,7 +1060,14 @@ function RecordPanel({
                 </option>
               ))}
           </select>
-          <div className="arec__meter" role="meter" aria-label="Input level" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Number.isFinite(db) ? Math.round(db) : -60}>
+          <div
+            className="arec__meter"
+            role="meter"
+            aria-label="Input level"
+            aria-valuemin={-60}
+            aria-valuemax={0}
+            aria-valuenow={Number.isFinite(db) ? Math.round(db) : -60}
+          >
             <span style={{ transform: `scaleX(${pct})` }} data-hot={db > -6} />
             <em data-on={clipped}>Clip</em>
           </div>
@@ -1030,7 +1085,12 @@ function RecordPanel({
           </label>
           <label className="apanel__num" title="The delay taken off each take so it lines up with the song">
             <span>Latency</span>
-            <select className="input" value={settings.latencyAuto ? 'auto' : 'manual'} disabled={recordingNow} onChange={(e) => update({ latencyAuto: e.target.value === 'auto' })}>
+            <select
+              className="input"
+              value={settings.latencyAuto ? 'auto' : 'manual'}
+              disabled={recordingNow}
+              onChange={(e) => update({ latencyAuto: e.target.value === 'auto' })}
+            >
               <option value="auto">Auto{autoMs !== null ? ` (${autoMs} ms)` : ''}</option>
               <option value="manual">Set by hand</option>
             </select>

@@ -1,11 +1,13 @@
-// Warped and transposed clips' stretched audio: made on a thread of its own
-// (audio/stretch) from the clip's whole audio, kept in memory by what it was
+// Warped, transposed and tuned clips' stretched audio: made on a thread of
+// its own (audio/tune first when Tune is on, then audio/stretch) from the
+// clip's whole audio, kept in memory by what it was
 // made from (ClipRender.key), so moving a clip or playing it again reuses it.
 // The least recently used ones are let go when they take too much memory.
 
 import { useSyncExternalStore } from 'react';
 import { renderTimeline, type ClipPlay, type ClipRender } from '../app/audioTracks';
 import { stretchInWorker } from '../audio/stretch/jobs';
+import { tuneInWorker } from '../audio/tune/jobs';
 import { loadAudio, loadedAudio } from './audioBuffers';
 
 /** Bytes of stretched audio kept (about 25 minutes of stereo at 48 kHz). */
@@ -79,21 +81,26 @@ export function loadRendered(r: ClipRender): Promise<AudioBuffer | null> {
       if (!src) throw new Error('missing');
       const b = src.buffer;
       const { points, length } = renderTimeline(r, b.duration);
-      const channels = Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c));
+      let channels: Float32Array[] = Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c));
       let shown = 0;
-      const out = await stretchInWorker(
-        { channels, rate: b.sampleRate, points, length: Math.max(1 / b.sampleRate, length), pitch: r.pitch, mode: r.mode },
-        {
-          signal: abort.signal,
-          onProgress: (d) => {
-            entry.progress = d;
-            if (d - shown > 0.04) {
-              shown = d;
-              emit();
-            }
-          },
-        },
-      );
+      // Tuned first (its own share of the progress), then stretched when warped or transposed.
+      const stretching = !!r.warp || Math.abs(r.pitch) > 1e-4;
+      const tuneShare = r.tune ? (stretching ? 0.4 : 1) : 0;
+      const progress = (d: number) => {
+        entry.progress = d;
+        if (d - shown > 0.04 || d === 1) {
+          shown = d;
+          emit();
+        }
+      };
+      if (r.tune)
+        channels = await tuneInWorker({ ...r.tune, channels, rate: b.sampleRate }, { signal: abort.signal, onProgress: (d) => progress(d * tuneShare) });
+      const out = !stretching
+        ? channels
+        : await stretchInWorker(
+            { channels, rate: b.sampleRate, points, length: Math.max(1 / b.sampleRate, length), pitch: r.pitch, mode: r.mode },
+            { signal: abort.signal, onProgress: (d) => progress(tuneShare + d * (1 - tuneShare)) },
+          );
       const buffer = new AudioBuffer({ numberOfChannels: out.length, length: Math.max(1, out[0]!.length), sampleRate: b.sampleRate });
       out.forEach((c, i) => buffer.getChannelData(i).set(c.subarray(0, buffer.length)));
       entry.buffer = buffer;

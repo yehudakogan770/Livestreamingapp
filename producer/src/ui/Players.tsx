@@ -25,12 +25,15 @@ import {
   playerEdited,
   playersFor,
   playersOf,
+  putGuitarPlayer,
   setPlayer,
   setPlayerEverywhere,
   type PlayerKind,
   type PlayerSettings,
   type PlayerStyle,
 } from '../app/players';
+import { GUITAR_PATTERN_SOUND, type GuitarPattern } from '../app/guitarPlayer';
+import { MEGA_GUITARS, isMegaVoice, megaGuitar } from '../theory/megaVoice';
 import './players.css';
 
 /** The player style last chosen, for the next player put on a part. */
@@ -59,7 +62,17 @@ export function Players({ section: initialSection, track: initialTrack, onClose 
   const start = (kind: PlayerKind) => {
     if (!track) return;
     const prev = players[track.id];
-    put(newPlayer(kind, track.part, prev?.style ?? lastStyle));
+    const p = newPlayer(kind, track.part, prev?.style ?? lastStyle);
+    if (kind !== 'guitar') {
+      put(p);
+      return;
+    }
+    // The guitar player writes for a Mega Voice guitar that follows the chord as a guitar does: the part gets one.
+    change((s) => putGuitarPlayer(s, section, track.id, p));
+    if (!isMegaVoice(track.voice))
+      toast(
+        `${track.name || PART_NAMES[track.part]} now plays the ${megaGuitar(GUITAR_PATTERN_SOUND[patternOf(p) as GuitarPattern])!.name}: its velocities choose the way of playing.`,
+      );
   };
   const play = () => {
     if (playing) {
@@ -297,11 +310,39 @@ function PlayerPanel({
           </div>
         </div>
       </div>
+      {player.kind === 'guitar' && <GuitarSound track={track} />}
       <PartPreview style={style} section={section} track={track} />
       {edited && (
         <p className="players__warn">These notes were changed by hand. Moving a control plays the part again over the changes (Undo brings them back).</p>
       )}
     </>
+  );
+}
+
+/** The guitar player's Mega guitar: which one, or a warning when the part plays another sound. */
+function GuitarSound({ track }: { track: Track }) {
+  const setVoice = (voice: string) =>
+    change((s) => ({ ...s, tracks: s.tracks.map((t) => (t.id === track.id ? { ...t, voice, follow: 'chord' as const } : t)) }));
+  const mega = isMegaVoice(track.voice);
+  return (
+    <div className="players__guitar">
+      <label className="players__num">
+        <span>Mega guitar</span>
+        <select className="input" aria-label="Mega guitar" value={mega ? track.voice : ''} onChange={(e) => e.target.value && setVoice(e.target.value)}>
+          {!mega && <option value="">Another sound (not a Mega Voice)</option>}
+          {MEGA_GUITARS.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span className="hint">
+        {mega
+          ? "Each velocity is a way of playing (open, dead, muted, hammer-on, slide, harmonic); the keys above B5 are its strum, fret and body noises. Saved for the keyboard, the part plays the keyboard's Mega Voice."
+          : 'This part plays a sound that is not a Mega guitar, so the ways of playing written as velocities will not sound right. Choose a Mega guitar.'}
+      </span>
+    </div>
   );
 }
 

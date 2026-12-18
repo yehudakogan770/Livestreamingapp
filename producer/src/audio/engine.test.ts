@@ -73,14 +73,20 @@ describe('engine', () => {
       const e = engineOn(ctx);
       let t = 0.1;
       for (const s of SOUNDS.filter((x) => !x.id.startsWith('y-'))) {
-        const pitches = s.drums ? Object.keys(DRUM_NOTE_NAMES).map(Number).filter((k) => k >= 27 && k <= 87 && k !== 30) : [21, 36, 48, 60, 72, 84, 96, 108];
+        const pitches = s.drums
+          ? Object.keys(DRUM_NOTE_NAMES)
+              .map(Number)
+              .filter((k) => k >= 27 && k <= 87 && k !== 30)
+          : [21, 36, 48, 60, 72, 84, 96, 108];
         for (const p of pitches) {
           for (const vel of [1, 64, 127]) {
             const from = ctx.created.length;
             const h = e.noteOn('t1', s.id, p, vel, t);
             h.stop(t + 0.3);
             e.play('t2', s.id, p, vel, t + 0.01, 0.2);
-            expect(notes(ctx, from).length, `${s.id} ${p}`).toBe(2);
+            // A Mega Voice guitar's noise keys (C6 up) are several short hits each (a strum's strings).
+            if (s.id.startsWith('mg-') && p >= 84) expect(notes(ctx, from).length, `${s.id} ${p}`).toBeGreaterThanOrEqual(2);
+            else expect(notes(ctx, from).length, `${s.id} ${p}`).toBe(2);
             t += 0.001;
           }
         }

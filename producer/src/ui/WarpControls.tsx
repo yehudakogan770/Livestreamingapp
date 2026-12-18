@@ -62,6 +62,8 @@ export function WarpControls({ style, time, clip, setClip }: { style: Style; tim
   const { st, ct } = splitPitch(clip.pitch ?? 0);
   const render = clipRender(time, clip);
   const making = render ? renderState(render.key) : undefined;
+  // Only Tune makes the clip's audio (not warped or transposed).
+  const tuneOnly = !!render?.tune && !warped && !clip.pitch;
 
   useEffect(() => {
     chosen = clip.id;
@@ -227,9 +229,11 @@ export function WarpControls({ style, time, clip, setClip }: { style: Style; tim
       )}
       <span className="hint apanel__warphint">
         {making?.state === 'rendering'
-          ? `Warping ${Math.round(making.progress * 100)}%`
+          ? `${tuneOnly ? 'Tuning' : 'Warping'} ${Math.round(making.progress * 100)}%`
           : making?.state === 'error'
-            ? 'The clip could not be warped.'
+            ? tuneOnly
+              ? 'The clip could not be tuned.'
+              : 'The clip could not be warped.'
             : warped
               ? 'Drag the marks on the clip to fix its timing. Double-click the clip to add one, a mark to take it away.'
               : ''}

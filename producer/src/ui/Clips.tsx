@@ -54,7 +54,6 @@ import { Resample } from './Resample';
 import { useCompactParts } from './layout';
 import * as I from './icons';
 
-
 const ZOOMS = [10, 14, 20, 28, 40, 56, 80] as const;
 const ZOOM_KEY = 'producer-clips-zoom';
 
@@ -171,7 +170,8 @@ export function Clips({ style }: { style: Style }) {
   };
   const placeX = (at: number) => (at < song.length ? starts[at]! : total) * barW;
 
-  const fromBar = cursor ?? (lo >= 0 ? starts[lo]! : sel?.kind === 'lane' || sel?.kind === 'played' ? (starts[sel.index] ?? 0) : sel?.kind === 'chord' ? sel.bar : 0);
+  const fromBar =
+    cursor ?? (lo >= 0 ? starts[lo]! : sel?.kind === 'lane' || sel?.kind === 'played' ? (starts[sel.index] ?? 0) : sel?.kind === 'chord' ? sel.bar : 0);
   const play = (from: number) => void transport.playSong(Math.min(Math.max(0, total - 1), from));
 
   // ---- Dragging --------------------------------------------------------------------
@@ -339,7 +339,12 @@ export function Clips({ style }: { style: Style }) {
             +
           </button>
         </div>
-        <button className="btn" disabled={!patterns.some((s) => sectionKind(s) === 'main')} onClick={() => setTemplate(true)} title="Lay out a whole EDM song from your sections">
+        <button
+          className="btn"
+          disabled={!patterns.some((s) => sectionKind(s) === 'main')}
+          onClick={() => setTemplate(true)}
+          title="Lay out a whole EDM song from your sections"
+        >
           {compact ? 'Template…' : 'Song template…'}
         </button>
         <button className="btn" disabled={!total} title="Turn a part or the whole mix into audio" onClick={() => setResample(true)}>
@@ -405,7 +410,12 @@ export function Clips({ style }: { style: Style }) {
       </div>
 
       <div className="clips__scroll" ref={scroller}>
-        <div className="clips__grid" ref={grid} style={{ width: HEAD + width, ['--head' as string]: `${HEAD}px`, ['--lane' as string]: `${LANE}px` }} data-dragging={dragging || undefined}>
+        <div
+          className="clips__grid"
+          ref={grid}
+          style={{ width: HEAD + width, ['--head' as string]: `${HEAD}px`, ['--lane' as string]: `${LANE}px` }}
+          data-dragging={dragging || undefined}
+        >
           {/* Bars */}
           <div className="clips__row clips__row--ruler">
             <div className="clips__head">Bar</div>
@@ -432,7 +442,11 @@ export function Clips({ style }: { style: Style }) {
           <div className="clips__row clips__row--song">
             <div className="clips__head">Song</div>
             <div className="clips__blocks" style={{ width }} role="listbox" aria-label="Song blocks" aria-multiselectable="true">
-              {song.length === 0 && <p className="hint clips__empty">{patterns.length ? 'Tap a pattern above, drag one here, type a chain or use a song template.' : 'Make a section first (under Make).'}</p>}
+              {song.length === 0 && (
+                <p className="hint clips__empty">
+                  {patterns.length ? 'Tap a pattern above, drag one here, type a chain or use a song template.' : 'Make a section first (under Make).'}
+                </p>
+              )}
               {song.map((p, i) => {
                 const chosen = i >= lo && i <= hi;
                 const bars = drag?.kind === 'resize' && drag.index === i ? drag.bars : p.bars;
@@ -709,7 +723,8 @@ function Lanes({
           tracks.map((t, row) => {
             const own = p.lanes?.[t.id];
             let span = laneSpan(p, t.id);
-            if (drag && drag.index === i && drag.track === t.id) span = { section: span?.section ?? p.section, from: drag.from, to: drag.to };
+            if (drag && drag.index === i && drag.track === t.id)
+              span = { section: span?.section ?? p.section, from: drag.from, to: drag.to, start: span?.start ?? 0 };
             const chosen = sel?.kind === 'lane' && sel.index === i && sel.track === t.id;
             const top = row * lane;
             if (!span)
@@ -771,7 +786,13 @@ function Lanes({
   );
 }
 
-function edgeDown(e: ReactPointerEvent, index: number, track: string, edge: 'from' | 'to', onEdge: (index: number, track: string, edge: 'from' | 'to', e: ReactPointerEvent) => void) {
+function edgeDown(
+  e: ReactPointerEvent,
+  index: number,
+  track: string,
+  edge: 'from' | 'to',
+  onEdge: (index: number, track: string, edge: 'from' | 'to', e: ReactPointerEvent) => void,
+) {
   if (e.button !== 0) return;
   e.stopPropagation();
   e.preventDefault();
@@ -835,7 +856,12 @@ function BlocksPanel({
               ))}
           </select>
           <div className="song__stepper" role="group" aria-label="Bars">
-            <button className="btn" aria-label="One bar less" disabled={p.bars <= 1} onClick={() => edit((s) => resizeBlock(s, lo, p.bars - 1), `cbars-${p.id}`)}>
+            <button
+              className="btn"
+              aria-label="One bar less"
+              disabled={p.bars <= 1}
+              onClick={() => edit((s) => resizeBlock(s, lo, p.bars - 1), `cbars-${p.id}`)}
+            >
               −
             </button>
             <span>
@@ -940,7 +966,12 @@ function LanePanel({ style, song, index, track, onSelect }: { style: Style; song
         </button>
         <label className="clips__field">
           <span>Plays</span>
-          <select className="input" value={lane.section ?? ''} disabled={!!lane.off} onChange={(e) => set((l) => ({ ...l, section: (e.target.value || undefined) as SectionId | undefined }))}>
+          <select
+            className="input"
+            value={lane.section ?? ''}
+            disabled={!!lane.off}
+            onChange={(e) => set((l) => ({ ...l, section: (e.target.value || undefined) as SectionId | undefined }))}
+          >
             <option value="">{sectionName(p.section)} (the block's)</option>
             {placeable(style)
               .filter((s) => s !== p.section)
@@ -957,21 +988,41 @@ function LanePanel({ style, song, index, track, onSelect }: { style: Style; song
         <div className="song__group" role="group" aria-label="Bars it plays">
           <span className="clips__label">Bars</span>
           <div className="song__stepper">
-            <button className="btn" aria-label="Start a bar earlier" disabled={!!lane.off || from <= 0} onClick={() => set((l) => ({ ...l, from: from - 1 }), `lf-${p.id}-${track}`)}>
+            <button
+              className="btn"
+              aria-label="Start a bar earlier"
+              disabled={!!lane.off || from <= 0}
+              onClick={() => set((l) => ({ ...l, from: from - 1 }), `lf-${p.id}-${track}`)}
+            >
               −
             </button>
             <span>{from + 1}</span>
-            <button className="btn" aria-label="Start a bar later" disabled={!!lane.off || from >= to - 1} onClick={() => set((l) => ({ ...l, from: from + 1 }), `lf-${p.id}-${track}`)}>
+            <button
+              className="btn"
+              aria-label="Start a bar later"
+              disabled={!!lane.off || from >= to - 1}
+              onClick={() => set((l) => ({ ...l, from: from + 1 }), `lf-${p.id}-${track}`)}
+            >
               +
             </button>
           </div>
           <span className="clips__label">to</span>
           <div className="song__stepper">
-            <button className="btn" aria-label="End a bar earlier" disabled={!!lane.off || to <= from + 1} onClick={() => set((l) => ({ ...l, to: to - 1 }), `lt-${p.id}-${track}`)}>
+            <button
+              className="btn"
+              aria-label="End a bar earlier"
+              disabled={!!lane.off || to <= from + 1}
+              onClick={() => set((l) => ({ ...l, to: to - 1 }), `lt-${p.id}-${track}`)}
+            >
               −
             </button>
             <span>{to}</span>
-            <button className="btn" aria-label="End a bar later" disabled={!!lane.off || to >= p.bars} onClick={() => set((l) => ({ ...l, to: to + 1 }), `lt-${p.id}-${track}`)}>
+            <button
+              className="btn"
+              aria-label="End a bar later"
+              disabled={!!lane.off || to >= p.bars}
+              onClick={() => set((l) => ({ ...l, to: to + 1 }), `lt-${p.id}-${track}`)}
+            >
               +
             </button>
           </div>
@@ -1031,11 +1082,23 @@ function PlayedPanel({ style, song, index, track, onSelect }: { style: Style; so
           Tighten
         </button>
         <div className="song__stepper" role="group" aria-label="Transpose">
-          <button className="btn" aria-label="Down a semitone" title="Down a semitone (Shift: an octave)" disabled={!count} onClick={(e) => each((ns) => transposeNotes(ns, e.shiftKey ? -12 : -1))}>
+          <button
+            className="btn"
+            aria-label="Down a semitone"
+            title="Down a semitone (Shift: an octave)"
+            disabled={!count}
+            onClick={(e) => each((ns) => transposeNotes(ns, e.shiftKey ? -12 : -1))}
+          >
             −
           </button>
           <span>Pitch</span>
-          <button className="btn" aria-label="Up a semitone" title="Up a semitone (Shift: an octave)" disabled={!count} onClick={(e) => each((ns) => transposeNotes(ns, e.shiftKey ? 12 : 1))}>
+          <button
+            className="btn"
+            aria-label="Up a semitone"
+            title="Up a semitone (Shift: an octave)"
+            disabled={!count}
+            onClick={(e) => each((ns) => transposeNotes(ns, e.shiftKey ? 12 : 1))}
+          >
             +
           </button>
         </div>

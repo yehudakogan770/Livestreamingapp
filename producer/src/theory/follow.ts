@@ -102,6 +102,7 @@ function wrapInto(pitch: number, low?: number, high?: number): number {
  */
 export function fitExact(pitch: number, source: Chord | undefined, target: Chord, follow: Follow, opts: FitOptions = {}): number | null {
   if (follow === 'fixed') return pitch;
+  if (opts.asIs !== undefined && pitch >= opts.asIs) return pitch;
   if (!hasExtraTones(target)) return fitNote(pitch, source, target, follow, opts);
   const src = source ?? SOURCE_CHORD;
   const shape = exactShape(target);

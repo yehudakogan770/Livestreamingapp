@@ -4630,3 +4630,16 @@ select.keysize {
   align-items: center;
   gap: 6px;
 }
+
+/* Play live: Sections or the clip grid (ClipGrid.tsx). */
+.live__launch {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+}
+.live__modes {
+  display: flex;
+  gap: 2px;
+}

@@ -150,6 +150,8 @@ export interface AutoSpan {
   track?: string;
   /** Nothing plays here on that track (its lane is silent): its lanes sit at their neutral value. */
   silent?: boolean;
+  /** Ticks into its section the span begins (a lane that comes in partway through its loop); none: its start. */
+  offset?: number;
 }
 
 /** Sections one after another (as app/files.ts sectionNotes plays them: each Main `times` times). */
@@ -174,12 +176,14 @@ export function songSpans(style: Style, song: readonly SongPart[]): AutoSpan[] {
   const out: AutoSpan[] = [];
   song.forEach((part, i) => {
     const partEnd = (starts[i]! + part.bars) * bar;
-    const passes = (section: SectionId, track?: string) => {
+    const passes = (section: SectionId, track?: string, startBar = 0) => {
       const sec = style.sections[section];
       if (!sec || !(sec.bars > 0)) return;
-      for (let k = 0; k < part.bars; k += sec.bars) {
-        const start = (starts[i]! + k) * bar;
-        out.push({ section, start, length: Math.min(sec.bars * bar, partEnd - start), ...(track ? { track } : {}) });
+      for (let k = -(startBar % sec.bars); k < part.bars; k += sec.bars) {
+        const pass = (starts[i]! + k) * bar;
+        const start = Math.max(pass, starts[i]! * bar);
+        const offset = start - pass;
+        out.push({ section, start, length: Math.min(sec.bars * bar - offset, partEnd - start), ...(track ? { track } : {}), ...(offset ? { offset } : {}) });
       }
     };
     if (!part.lanes || !Object.keys(part.lanes).length) {
@@ -189,7 +193,7 @@ export function songSpans(style: Style, song: readonly SongPart[]): AutoSpan[] {
     // Lanes of their own (the Clips view): each track follows the section its lane plays, or rests.
     for (const t of style.tracks) {
       const lane = laneSpan(part, t.id);
-      if (lane) passes(lane.section, t.id);
+      if (lane) passes(lane.section, t.id, lane.start);
       else out.push({ section: part.section, start: starts[i]! * bar, length: part.bars * bar, track: t.id, silent: true });
     }
   });
@@ -224,10 +228,11 @@ export function automationTimeline(style: Style, spans: readonly AutoSpan[]): Au
           line.push({ tick: sp.start, value: neutral }, { tick: sp.start + sp.length, value: neutral });
           continue;
         }
-        const atZero = lane.filter((p) => p.tick <= 0);
-        line.push({ tick: sp.start, value: valueAt(lane, 0, neutral), curve: atZero.length ? atZero[atZero.length - 1]!.curve : 0 });
-        for (const p of lane) if (p.tick > 0 && p.tick < sp.length) line.push({ ...p, tick: sp.start + p.tick });
-        line.push({ tick: sp.start + sp.length, value: valueAt(lane, sp.length, neutral) });
+        const o = sp.offset ?? 0;
+        const atZero = lane.filter((p) => p.tick <= o);
+        line.push({ tick: sp.start, value: valueAt(lane, o, neutral), curve: atZero.length ? atZero[atZero.length - 1]!.curve : 0 });
+        for (const p of lane) if (p.tick > o && p.tick < o + sp.length) line.push({ ...p, tick: sp.start + p.tick - o });
+        line.push({ tick: sp.start + sp.length, value: valueAt(lane, o + sp.length, neutral) });
       }
       lanes.set(param, line);
     }

@@ -386,3 +386,25 @@
     display: none;
   }
 }
+
+/* Pitch correction (TuneControls.tsx). */
+.apanel__slider input[type='range'] {
+  width: 110px;
+}
+.apanel__end {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.apanel__val {
+  min-width: 36px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 700px) {
+  .apanel__slider input[type='range'] {
+    width: 80px;
+  }
+}
+.apanel__tune select.input {
+  width: auto;
+}

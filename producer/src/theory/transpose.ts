@@ -15,6 +15,7 @@
 
 import type { Chord, ChordType, Follow, Note } from '../model';
 import { CHORD_INTERVALS, mod12 } from './chords';
+import { MEGA_NOISE_LOW, MEGA_TOP, isMegaVoice } from './megaVoice';
 
 /** The chord Yamaha writes styles over. */
 export const SOURCE_CHORD: Chord = { root: 0, type: 'maj7' };
@@ -152,14 +153,21 @@ export interface FitOptions {
   prev?: number;
   /** Yamaha's High Key (0–11) for parts that move with the root (bass, melody). Default F#. */
   highKey?: number;
+  /** Notes at or above this pitch play as written (a Mega Voice's noise keys, theory/megaVoice.ts). */
+  asIs?: number;
 }
 
 /** A track's SFF settings (High Key, Note Limit) as fitting options. */
-export function trackFit(track: { highKey?: number; noteLow?: number; noteHigh?: number }): FitOptions {
+export function trackFit(track: { highKey?: number; noteLow?: number; noteHigh?: number; voice?: string }): FitOptions {
   const o: FitOptions = {};
   if (track.highKey !== undefined) o.highKey = track.highKey;
   if (track.noteLow !== undefined) o.lowLimit = track.noteLow;
   if (track.noteHigh !== undefined) o.highLimit = track.noteHigh;
+  // A Mega guitar: its noise keys stay where they are, and its notes stay below them.
+  if (isMegaVoice(track.voice)) {
+    o.asIs = MEGA_NOISE_LOW;
+    o.highLimit = Math.min(o.highLimit ?? MEGA_TOP, MEGA_TOP);
+  }
   return o;
 }
 
@@ -215,6 +223,7 @@ function roleTarget(role: ChordRole, target: ChordType): number | null {
 export function fitNote(pitch: number, source: Chord | undefined, target: Chord, follow: Follow, opts: FitOptions = {}): number | null {
   const src = source ?? SOURCE_CHORD;
   if (follow === 'fixed') return pitch;
+  if (opts.asIs !== undefined && pitch >= opts.asIs) return pitch;
   const shift = rootShift(src.root, target.root, follow === 'chord' ? DEFAULT_HIGH_KEY : opts.highKey);
   const rel = pitch - src.root;
   const octave = Math.floor(rel / 12) * 12;

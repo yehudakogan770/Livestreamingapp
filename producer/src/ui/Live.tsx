@@ -33,6 +33,8 @@ import { CaptureButton } from './Capture';
 import { PerfPads } from './PerfPads';
 import { useRequest } from '../app/requests';
 import { chordLooper } from '../play/looper';
+import { clipGrid } from '../play/clipGrid';
+import { ClipGrid, gridScenes, launchScene } from './ClipGrid';
 
 function media(q: string) {
   const subscribe = (l: () => void) => {
@@ -51,6 +53,14 @@ const useShortScreen = media('(max-width: 700px), (max-height: 600px)');
 const useWideShort = media('(max-height: 600px) and (min-width: 600px)');
 
 const KEYS_KEY = 'producer-live-keys';
+const GRID_KEY = 'producer-live-grid';
+function gridShown(): boolean {
+  try {
+    return localStorage.getItem(GRID_KEY) === 'shown';
+  } catch {
+    return false;
+  }
+}
 function keysShown(): boolean {
   try {
     return localStorage.getItem(KEYS_KEY) !== 'hidden';
@@ -120,9 +130,24 @@ export function Live() {
     setFx(true);
     setKeys(true);
   });
+  // The clip grid in place of the section buttons (ClipGrid.tsx).
+  const [grid, setGridState] = useState(gridShown);
+  const setGrid = (on: boolean) => {
+    if (on === grid) return;
+    // Leaving the grid: the sections play as on the keyboard again.
+    if (!on) transport.loopOne = false;
+    setGridState(on);
+    try {
+      localStorage.setItem(GRID_KEY, on ? 'shown' : 'hidden');
+    } catch {
+      // Not kept: the section buttons show next time.
+    }
+  };
+  useRequest('live:grid', () => setGrid(true));
 
   useEffect(() => {
-    transport.loopOne = false;
+    // The clip grid (shown, set up just before) loops its scenes; the section buttons play as on the keyboard.
+    transport.loopOne = clipGrid.on;
     // The keys play the keyboard's hands while Live is shown.
     setHandsOn(true);
     if (midi().status === 'off') void connectMidi();
@@ -172,7 +197,23 @@ export function Live() {
     }
   };
 
-  const start = !act.playing ? (
+  /** The grid starts with the scene playing last, else the first Main (or Intro). */
+  const gridStart = () => {
+    const scenes = gridScenes(style);
+    const first = (clipGrid.scene && style.sections[clipGrid.scene] ? clipGrid.scene : null) ?? act.firstMain ?? act.intro ?? scenes[0];
+    if (first) launchScene(style, first);
+  };
+  const start = grid ? (
+    act.playing ? (
+      <button className="btn live__big" onClick={() => transport.stop()}>
+        Stop
+      </button>
+    ) : (
+      <button className="btn btn--primary live__big" disabled={gridScenes(style).length === 0 || pos.loading} aria-busy={pos.loading} onClick={gridStart}>
+        {pos.loading ? 'Loading sounds…' : 'Start'}
+      </button>
+    )
+  ) : !act.playing ? (
     <button
       className="btn btn--primary live__big"
       disabled={(!act.firstMain && !act.intro) || pos.loading}
@@ -198,7 +239,23 @@ export function Live() {
     </button>
   );
 
-  const pads = (
+  const modes = (
+    <div className="live__modes" role="tablist" aria-label="Launch">
+      <button className="tab" role="tab" aria-selected={!grid} onClick={() => setGrid(false)}>
+        Sections
+      </button>
+      <button
+        className="tab"
+        role="tab"
+        aria-selected={grid}
+        onClick={() => setGrid(true)}
+        title="Launch each part's clips and whole scenes, quantized to the bar"
+      >
+        Clip grid
+      </button>
+    </div>
+  );
+  const sectionPads = (
     <div className="live__secs" data-wide={wideShort || undefined} role="group" aria-label="Sections">
       {SECTION_GROUPS.map((g) => (
         <div key={g.title} className="live__group" role="group" aria-label={g.title}>
@@ -221,6 +278,12 @@ export function Live() {
           </div>
         </div>
       ))}
+    </div>
+  );
+  const pads = (
+    <div className="live__launch">
+      {modes}
+      {grid ? <ClipGrid style={style} /> : sectionPads}
     </div>
   );
 

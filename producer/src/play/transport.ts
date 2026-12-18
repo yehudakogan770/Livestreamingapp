@@ -44,6 +44,8 @@ import { bendsOf, glideChains, glideTimed, glides, type GlideStep } from '../app
 import type { NoteExtra } from '../audio/types';
 import { withSongTracks } from '../app/songTracks';
 import { captureMemory } from './capture';
+import { nextBarLine, type ClipGrid } from './clipGrid';
+import { chordName } from '../theory/chords';
 
 /**
  * What plays while a Jam records (play/jam.ts): each pass of a section and
@@ -209,6 +211,8 @@ export class Transport {
 
   /** The Chord Looper's chords (play/chordLooper.ts); null: the left hand's. */
   chordLoop: ChordSource | null = null;
+  /** Play live's clip grid (play/clipGrid.ts): while it is on, it says what each part plays. */
+  grid: ClipGrid | null = null;
   /** Told when Section Reset starts the section again (the tick of the run it restarts at). */
   private resetListeners = new Set<(runTick: number) => void>();
 
@@ -679,6 +683,7 @@ export class Transport {
     this.next = null;
     this.run++;
     this.runTicks = 0;
+    if (this.grid?.on) this.grid.restart(0);
     if (isMain(section)) this.main = section;
     if (this.fadeArmed) this.startFade('in');
     const t0 = this.ctx!.currentTime + 0.06;
@@ -873,6 +878,7 @@ export class Transport {
     const bar = barTicks(style);
     this.stopSounding(at);
     this.runTicks = Math.ceil((this.runTicks + played) / bar - 1e-6) * bar;
+    if (this.grid?.on) this.grid.restart(this.runTicks);
     this.passStart = at;
     this.scheduledTo = 0;
     this.clickedTo = -1;
@@ -937,10 +943,27 @@ export class Transport {
       const tickSec = tickSeconds(style.tempo);
       const len = sectionTicks(style, sec);
       const fromTick = this.scheduledTo;
-      const toTick = Math.min(len, (until - this.passStart) / tickSec);
+      // The clip grid: a scene launched takes the section over at its bar line (the clips are the grid's).
+      const sceneAt = this.grid?.on ? this.grid.sceneAt() : null;
+      const limit = sceneAt !== null ? Math.max(fromTick, Math.min(len, sceneAt - this.runTicks)) : len;
+      const toTick = Math.min(limit, (until - this.passStart) / tickSec);
       if (toTick > fromTick) {
         this.scheduleRange(style, this.section, fromTick, toTick, tickSec);
         this.scheduledTo = toTick;
+      }
+      if (sceneAt !== null && this.scheduledTo >= limit) {
+        const scene = this.grid!.takeScene(this.runTicks + limit);
+        if (scene && style.sections[scene]) {
+          this.next = scene;
+          this.pendingMain = null;
+          if (limit < len) {
+            // Into the scene's section here, the notes already playing left to the grid.
+            this.passStart += limit * tickSec;
+            this.runTicks += limit;
+            this.advance();
+            continue;
+          }
+        }
       }
       // A queued Main or fill starts at the next bar line, not the section end.
       const bar = barTicks(style);
@@ -1013,6 +1036,10 @@ export class Transport {
   }
 
   private scheduleRange(style: Style, section: SectionId, from: number, to: number, tickSec: number) {
+    if (this.grid?.on) {
+      this.scheduleGrid(style, from, to, tickSec);
+      return;
+    }
     const engine = this.engine!;
     const sec = style.sections[section]!;
     const len = sectionTicks(style, sec);
@@ -1024,7 +1051,7 @@ export class Transport {
         if (engine.cue && style.tracks.some((t) => t.fx?.duck?.on)) {
           const g = grooveFor(style, track);
           for (const w of sec.notes[track.id] ?? []) {
-            const n = g ? grooveNote(w, g, bar) : w;
+            const n = g ? grooveNote(w, g, bar, track.voice) : w;
             if (n.start < from || n.start >= to) continue;
             const pitch = this.fit(n.pitch, track);
             if (pitch !== null && noteVelocity(track, n.pitch, n.velocity) > 0) this.cue(engine, track, pitch, this.passStart + n.start * tickSec);
@@ -1074,6 +1101,81 @@ export class Transport {
     }
   }
 
+  /**
+   * The run tick a clip launched now starts at: the first bar line not yet
+   * scheduled (null when the style isn't playing sections: it starts at once).
+   */
+  launchTick(): number | null {
+    if (!this.style || this.mode !== 'section' || this.state === 'stopped' || !this.section) return null;
+    return nextBarLine(this.runTicks + this.scheduledTo, barTicks(this.style));
+  }
+
+  /**
+   * The clip grid's part of scheduling: ticks `from`…`to` of this pass, each
+   * part playing the clip its column has there (looped from the bar it was
+   * launched on), a clip launched at a bar line cutting the one before it.
+   */
+  private scheduleGrid(style: Style, from: number, to: number, tickSec: number) {
+    const engine = this.engine!;
+    const grid = this.grid!;
+    const bar = barTicks(style);
+    const runFrom = this.runTicks + from;
+    const runTo = this.runTicks + to;
+    const solo = style.tracks.some((t) => t.solo);
+    const timeOf = (run: number) => this.passStart + (run - this.runTicks) * tickSec;
+    // While recording into the song: what plays at each bar line.
+    if (grid.recording) {
+      const ids = style.tracks.map((t) => t.id);
+      for (let b = nextBarLine(runFrom, bar); b < runTo; b += bar) {
+        const chord = this.chordLoop?.chordAt(b) ?? this.chord;
+        grid.bar(b, chordName(chord), ids, bar, (id) => style.sections[id]?.bars ?? 1);
+      }
+    }
+    // Launches reaching their bar line: what their columns played stops there.
+    const switching = new Map<string, number>();
+    for (const t of style.tracks) {
+      const q = grid.queued(t.id);
+      if (q && q.at >= runFrom && q.at < runTo) switching.set(t.id, q.at);
+    }
+    for (const s of this.sounding) {
+      const at = switching.get(s.track.id);
+      if (at !== undefined && s.end > timeOf(at)) s.handle.stop(timeOf(at));
+    }
+    for (const track of style.tracks) {
+      if (track.mute || (solo && !track.solo)) continue;
+      for (const seg of grid.segments(track.id, runFrom, runTo)) {
+        const clip = seg.clip;
+        const sec = clip ? style.sections[clip.section] : undefined;
+        const notes = sec?.notes[track.id];
+        if (!clip || !sec || !notes?.length) continue;
+        const len = sectionTicks(style, sec);
+        if (!(len > 0)) continue;
+        // Where the column changes next (its notes are cut there).
+        const q = grid.queued(track.id);
+        const cutAt = q && q.at > seg.from ? q.at : Infinity;
+        const heard = this.heard(style, track, notes, bar);
+        for (let k = Math.floor((seg.from - clip.start) / len); clip.start + k * len < seg.to; k++) {
+          const passRun = clip.start + k * len;
+          for (const n of heard) {
+            const run = passRun + n.start;
+            if (run < seg.from || run >= seg.to || n.start >= len) continue;
+            const chord = (track.follow !== 'fixed' ? this.chordLoop?.chordAt(run) : null) ?? this.chord;
+            const pitch = this.fit(n.pitch, track, chord);
+            const velocity = noteVelocity(track, n.pitch, n.velocity);
+            if (pitch === null || velocity === 0) continue;
+            const when = timeOf(run);
+            const ticks = Math.min(n.length, len - n.start, cutAt - run);
+            const dur = Math.max(0.02, ticks * tickSec);
+            const handle = playKey(engine, track, pitch, velocity, when);
+            handle.stop(when + dur);
+            this.sounding.push({ handle, track, written: n.pitch, velocity, end: when + dur, at: when, chord, runTick: run, dur });
+          }
+        }
+      }
+    }
+    grid.promote(runTo - 1);
+  }
+
   /** A part's notes of a section as heard: grooved, and with its glides worked out (kept until the notes or settings change). */
   private heard(style: Style, track: Track, notes: Note[], bar: number): Heard {
     const groove = grooveFor(style, track);
@@ -1081,7 +1183,7 @@ export class Transport {
     if (!groove && !gliding) return notes;
     const kept = this.heardCache.get(notes);
     if (kept && kept.groove === groove && kept.glide === track.glide && kept.bar === bar) return kept.out;
-    const grooved = groove ? notes.map((n) => grooveNote(n, groove, bar)) : notes;
+    const grooved = groove ? notes.map((n) => grooveNote(n, groove, bar, track.voice)) : notes;
     const out: Heard = gliding ? glideChains(grooved, track.glide) : grooved;
     this.heardCache.set(notes, { groove, glide: track.glide, bar, out });
     return out;

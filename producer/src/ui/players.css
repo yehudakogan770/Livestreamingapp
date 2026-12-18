@@ -321,3 +321,22 @@
 .trk {
   position: relative;
 }
+
+/* The guitar player's Mega guitar, under its controls. */
+.players__guitar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.players__guitar .hint {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.players__num {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2, var(--ink));
+}

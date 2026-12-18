@@ -40,9 +40,9 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 45    |
-| ◐ Partly, or another way | 4     |
-| ❌ Not yet               | 13    |
+| ✅ Lumora has it         | 48    |
+| ◐ Partly, or another way | 3     |
+| ❌ Not yet               | 11    |
 
 Since the last table (Dec 11), these moved to ✅: per-part effects and
 automation, sampling and slicing, recorded audio tracks, MP3, tempo changes in
@@ -50,8 +50,9 @@ a song, mastering, reference compare, resample, drum rolls and note repeat,
 808 glide, layered drum keys, pattern chains (Clips view), song templates, the
 Jam recorder, command search and version history, the on-device AI
 (describe a beat, make a beat from a song, teach a word, sounds like this,
-vary the drums), warping, Session players, MIDI song to style, and the
-Chord Looper and Section Reset.
+vary the drums), warping, Session players, MIDI song to style, the Chord
+Looper and Section Reset, Mega Voice guitar parts, the clip launching grid
+and vocal pitch correction.
 
 ## Feature matrix
 
@@ -97,7 +98,7 @@ Chord Looper and Section Reset.
 | Effects per part (EQ, compressor, delay), sidechain pump                     | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ◐   |   ❌    |    ◐     |     ✅     |
 | Automation and EDM build-ups                                                 | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
 | Recorded audio tracks (voice, guitar)                                        | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
-| Vocal pitch correction                                                       | ✅  |  ❌  |  ✅   |   ✅    |   ❌   |   ◐   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ◐     |     ❌     |
+| Vocal pitch correction                                                       | ✅  |  ❌  |  ✅   |   ✅    |   ❌   |   ◐   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ◐     |     ✅     |
 | One-click mastering to a loudness target                                     |  ◐  |  ❌  |  ✅   |   ✅    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Compare with a reference song at matched loudness                            | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Resample a part or the mix into a new sound                                  | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
@@ -106,7 +107,7 @@ Chord Looper and Section Reset.
 | EDM song layout from your own sections                                       |  ◐  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
 | A chord for every bar, two in a bar, paste a chord chart                     | ❌  |  ❌  |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Tempo changes inside the song                                                | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ❌   |    ◐     | ✅  |   ✅   |  ✅  |   ❌    |    ✅    |     ✅     |
-| Clip launching grid for live sets                                            |  ◐  |  ✅  |  ✅   |   ❌    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ◐      |
+| Clip launching grid for live sets                                            |  ◐  |  ✅  |  ✅   |   ❌    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Record a jam with the style, then fix it as song blocks                      |  ◐  |  ◐   |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ◐    |  ❌  |   ❌    |    ◐     |     ✅     |
 | Sheet music and lead sheets                                                  | ❌  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ❌     |
 | Collaborate on one project, comments, publish                                |  ◐  |  ❌  |  ❌   |   ✅    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
@@ -116,7 +117,7 @@ Chord Looper and Section Reset.
 | Saves and opens Yamaha styles (.sty with CASM)                               | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |   ✅    |    ❌    |     ✅     |
 | Turn a MIDI song into a style                                                | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |    ◐    |    ✅    |     ✅     |
 | Sounds matched to the chosen keyboard model on export                        | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ✅     |
-| Guitar parts written for Mega Voices (strums, mutes, slides, noises)         | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ◐     |     ❌     |
+| Guitar parts written for Mega Voices (strums, mutes, slides, noises)         | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ◐     |     ✅     |
 | Opens Korg Pa or Ketron styles                                               | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ✅    |    ✅    |     ❌     |
 | Multi Pads (.pad) for the keyboard                                           | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ❌     |
 | Registrations and playlists for the keyboard (.rgt)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ◐      |
@@ -145,9 +146,21 @@ Marks explained where they are not obvious:
   XY pad of Simple to Complex and Soft to Loud, a fills amount and
   follow-the-kick for the bass, playing again live as the controls move,
   per section, with Commit to notes, as Logic's Session Players do.
-- **Lumora, clip launching:** Play live switches sections at the bar line
-  like the keyboard; the Clips view is for building the song, not a grid of
-  clips to launch.
+- **Lumora, clip launching:** Play live's clip grid has a column per part and
+  a scene per section; clips and scenes launch at the next bar line, each
+  column can be stopped, and the launches are recorded into the song as
+  blocks with per-part lanes (Song and Clips views). There are no follow
+  actions yet. Section buttons still switch sections like the keyboard.
+- **Lumora, Mega Voice guitars:** a Guitar session player writes strums,
+  arpeggios, power chords and funk mutes in the Mega Voice velocity zones
+  (open, dead, muted, hammer-on, slide, harmonics) with strum, fret, slide
+  and body noises on the keys above B5, plays them in the app with Mega
+  guitar sounds that answer the same zones, and exports with Yamaha's Guitar
+  chord rule.
+- **Lumora, vocal pitch correction:** Tune on an audio clip pulls it to a key
+  and scale with a Speed from hard-tuned to natural and an Amount, keeping
+  the formants (PSOLA), on its own thread; heard in playback and exports.
+  There is no note-by-note editing as in Melodyne or Logic's Flex Pitch.
 - **Lumora, MIDI song to style:** a MIDI song's channels go to the style's
   parts (guessed, and changeable), its sections are found from markers or
   its phrases and become Intro, Main A–D and Ending, fills come from the bar

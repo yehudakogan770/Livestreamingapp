@@ -65,7 +65,8 @@ describe('session players', () => {
                 expect(n.velocity).toBeGreaterThanOrEqual(1);
                 expect(n.velocity).toBeLessThanOrEqual(127);
                 expect(n.pitch).toBeGreaterThanOrEqual(24);
-                expect(n.pitch).toBeLessThanOrEqual(100);
+                // A guitar player's noises are on the Mega Voice's keys above the guitar (up to C8).
+                expect(n.pitch).toBeLessThanOrEqual(kind === 'guitar' ? 108 : 100);
               }
             }
   });
@@ -76,8 +77,10 @@ describe('session players', () => {
         const simple = play({ kind, style, complexity: 0, fills: 0 });
         const complex = play({ kind, style, complexity: 1, fills: 0 });
         expect(complex.length, `${kind} ${style}`).toBeGreaterThanOrEqual(simple.length);
-        const soft = play({ kind, style, loudness: 0 });
-        const loud = play({ kind, style, loudness: 1 });
+        // A guitar's velocities are its ways of playing: louder is a harder open note.
+        const open = (ns: Note[]) => (kind === 'guitar' ? ns.filter((n) => n.pitch < 84 && n.velocity <= 60) : ns);
+        const soft = open(play({ kind, style, loudness: 0 }));
+        const loud = open(play({ kind, style, loudness: 1 }));
         expect(avgVel(loud), `${kind} ${style}`).toBeGreaterThan(avgVel(soft) + 15);
       }
     // The drummer clearly so.

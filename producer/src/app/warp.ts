@@ -6,6 +6,7 @@
 // play/warpBuffers.ts makes the stretched audio.
 
 import type { AudioClip, ClipWarp, WarpMarker, WarpMode } from '../model';
+import { isTuned } from './tune';
 
 export const WARP_MODES: readonly WarpMode[] = ['beats', 'tones', 'complex'];
 
@@ -43,9 +44,9 @@ export function clipMode(clip: Pick<AudioClip, 'stretch'>): WarpMode {
   return clip.stretch ?? 'complex';
 }
 
-/** Whether the clip is heard through the stretcher (warped or transposed). */
-export function needsRender(clip: Pick<AudioClip, 'warp' | 'pitch'>): boolean {
-  return isWarped(clip) || Math.abs(clipPitch(clip)) > 1e-4;
+/** Whether the clip is heard through the stretcher (warped or transposed) or the tuner (app/tune.ts). */
+export function needsRender(clip: Pick<AudioClip, 'warp' | 'pitch' | 'tune'>): boolean {
+  return isWarped(clip) || Math.abs(clipPitch(clip)) > 1e-4 || isTuned(clip);
 }
 
 /** Beats a second before the first marker (`end` false) or after the last: the tempo between the two markers there, or the clip's tempo with one. */

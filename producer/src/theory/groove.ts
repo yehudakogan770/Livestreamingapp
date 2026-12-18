@@ -14,6 +14,7 @@
 
 import type { Note, Style, Track } from '../model';
 import { PPQ, barTicks, sectionTicks } from '../model';
+import { isMegaVoice, keepMegaZone } from './megaVoice';
 
 export const GROOVE_FEELS = ['none', 'laidBack', 'push', 'dembow'] as const;
 export type GrooveFeel = (typeof GROOVE_FEELS)[number];
@@ -145,11 +146,13 @@ export function grooveVelocity(tick: number, g: Groove | null | undefined, bar: 
 }
 
 /** A note with groove `g` applied: its start and end moved, its velocity shaded (whole ticks, 1–127). */
-export function grooveNote<N extends { start: number; length: number; velocity: number }>(n: N, g: Groove | null | undefined, bar: number): N {
+export function grooveNote<N extends { start: number; length: number; velocity: number }>(n: N, g: Groove | null | undefined, bar: number, voice?: string): N {
   if (!g || isStraight(g)) return n;
   const start = Math.round(grooveTick(n.start, g, bar));
   const end = Math.round(grooveTick(n.start + n.length, g, bar));
-  const velocity = Math.max(1, Math.min(127, Math.round(n.velocity * grooveVelocity(n.start, g, bar))));
+  const shaded = n.velocity * grooveVelocity(n.start, g, bar);
+  // A Mega Voice's velocity is its way of playing: shaded only within it.
+  const velocity = isMegaVoice(voice) ? keepMegaZone(n.velocity, shaded) : Math.max(1, Math.min(127, Math.round(shaded)));
   return { ...n, start, length: Math.max(1, end - start), velocity };
 }
 
@@ -167,7 +170,8 @@ export function grooveTimed<N extends { track: string; start: number; length: nu
   const bar = barTicks(style);
   const grooves = new Map(style.tracks.map((t) => [t.id, grooveFor(style, t)]));
   if (![...grooves.values()].some(Boolean)) return notes as N[];
-  return notes.map((n) => grooveNote(n, grooves.get(n.track), bar)).sort((a, b) => a.start - b.start);
+  const voices = new Map(style.tracks.map((t) => [t.id, t.voice]));
+  return notes.map((n) => grooveNote(n, grooves.get(n.track), bar, voices.get(n.track))).sort((a, b) => a.start - b.start);
 }
 
 /**
@@ -187,8 +191,9 @@ export function applyGroove(style: Style, track?: string): Style {
     const notes = { ...sec.notes };
     for (const [tid, g] of grooves) {
       if (!g || !notes[tid]) continue;
+      const voice = style.tracks.find((t) => t.id === tid)?.voice;
       notes[tid] = notes[tid]!.map((n: Note) => {
-        const m = grooveNote(n, g, bar);
+        const m = grooveNote(n, g, bar, voice);
         return { ...m, start: Math.min(m.start, len - 1), length: Math.max(1, Math.min(m.length, len - Math.min(m.start, len - 1))) };
       });
     }
