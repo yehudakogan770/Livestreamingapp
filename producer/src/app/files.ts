@@ -32,6 +32,7 @@ import { encodeMp3, type Mp3Bitrate } from './mp3';
 import { adoptAudio, packAudio } from '../store/audioStore';
 import { bendsOf, glideTimed, keyboardGlides, plainTimed, type GlideStep } from './glide';
 import { LAYER_DELAY, layersOf, playKey } from './layers';
+import { withSongTracks } from './songTracks';
 
 /** A note laid out in time, with its glide's slides when it starts one (app/glide.ts). */
 type GlidedNote = TimedNote & { steps?: GlideStep[] };
@@ -211,8 +212,8 @@ export async function renderSongMp3(style: Style, song: readonly SongPart[] = so
 }
 
 async function renderSongFile(style0: Style, song: readonly SongPart[], format: SoundFormat, opts: RenderOptions): Promise<Blob> {
-  // A soloed audio track silences the parts not soloed, as when the song plays.
-  const style = partsWithAudioSolo(style0);
+  // A soloed audio track silences the parts not soloed, as when the song plays; the notes played by hand are parts too.
+  const style = partsWithAudioSolo(withSongTracks(style0));
   return renderNotes(style, grooveTimed(style, songNotes(style, song)), songTicks(style, song), opts, 'Song sound file', songClock(style, song), format, song, automationTimeline(style, songSpans(style, song)));
 }
 
@@ -247,7 +248,7 @@ export async function renderStems(style: Style, sections: readonly SectionId[], 
 
 /** Each part of the whole song as its own WAV file, plus the full mix, in one .zip (see renderStems). */
 export async function renderSongStems(style0: Style, song: readonly SongPart[] = songOf(style0), opts: RenderOptions = {}): Promise<Blob> {
-  const style = partsWithAudioSolo(style0);
+  const style = partsWithAudioSolo(withSongTracks(style0));
   return renderStemsZip(style, grooveTimed(style, songNotes(style, song)), songTicks(style, song), opts, 'Song sound files', songClock(style, song), song, automationTimeline(style, songSpans(style, song)));
 }
 
@@ -284,7 +285,9 @@ export function stemsOf(style: Style, notes: readonly TimedNote[]): Stem[] {
   const taken = new Set<string>();
   return heard.map((t) => {
     const number = PARTS.indexOf(t.part) + 1;
-    let name = `${number} ${PART_NAMES[t.part]}`;
+    // A row played by hand (a Jam) is named after itself.
+    const played = style.songTracks?.some((x) => x.id === t.id);
+    let name = played ? `${number} ${t.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'Played'}` : `${number} ${PART_NAMES[t.part]}`;
     if (taken.has(name)) {
       const own = t.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || PART_NAMES[t.part];
       let i = 2;
@@ -343,7 +346,9 @@ export { abortError as canceledError };
  * marker at each part, each part's tempo, and every chord change as an XF
  * chord event, which Yamaha keyboards show while the song plays).
  */
-export function songMidi(style: Style, song: readonly SongPart[] = songOf(style)): Uint8Array {
+export function songMidi(style0: Style, song: readonly SongPart[] = songOf(style0)): Uint8Array {
+  // The notes played by hand (a Jam) get tracks of their own.
+  const style = withSongTracks(style0);
   const markers = songMarkers(style, song).map((m) => ({ tick: m.tick, text: sectionName(m.section) }));
   const timeline = automationTimeline(style, songSpans(style, song));
   return notesToMidi(style, plainTimed(style, songNotes(style, song)), markers, songTicks(style, song), lookup, {
@@ -436,7 +441,7 @@ export async function drawScope(
   limiter = true,
 ): Promise<AudioBuffer> {
   if (scope.kind === 'song') {
-    const style = partsWithAudioSolo(style0);
+    const style = partsWithAudioSolo(withSongTracks(style0));
     const song = songOf(style);
     const audio = await loadSongAudio(style, song);
     let buf = await renderBuffer(

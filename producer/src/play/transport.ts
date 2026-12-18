@@ -41,6 +41,22 @@ import { audioSolo } from '../app/audioTracks';
 import { playKey } from '../app/layers';
 import { bendsOf, glideChains, glideTimed, glides, type GlideStep } from '../app/glide';
 import type { NoteExtra } from '../audio/types';
+import { withSongTracks } from '../app/songTracks';
+
+/**
+ * What plays while a Jam records (play/jam.ts): each pass of a section and
+ * when it starts (audio clock), a pass carrying on at a new tempo, the end,
+ * every chord, and every note of the keyboard's hands.
+ */
+export interface JamTap {
+  pass(section: SectionId, at: number, tickSec: number): void;
+  /** The pass goes on at a new tempo from `now`: its tick 0 now falls at `origin`. */
+  retime(origin: number, tickSec: number, now: number): void;
+  end(at: number): void;
+  chord(chord: Chord, at: number): void;
+  /** A hand voice's note: on `channel`, from `at` to `end` (audio clock); `exact`: scheduled (an arpeggiator step), not played by hand. */
+  note(channel: string, voice: string, pitch: number, velocity: number, at: number, end: number, exact: boolean): void;
+}
 
 /**
  * Song mode's clock for the audio tracks (play/audioPlayback.ts) and the
@@ -150,6 +166,8 @@ export class Transport {
   loopSong = false;
   /** Song mode: the song being played, its notes (fitted to the chords), its chord changes and its tempo map. */
   private song: SongPart[] = [];
+  /** Song mode: the style with its song tracks (notes played by hand) among its tracks. */
+  private songStyle: Style | null = null;
   private songList: (SongNote & { steps?: GlideStep[] })[] = [];
   private songChanges: { tick: number; chord: Chord }[] = [];
   private songTempos: TempoChange[] = [];
@@ -166,6 +184,9 @@ export class Transport {
   chord: Chord;
   private sounding: Sounding[] = [];
   private held = new Map<number, Held>();
+
+  /** A Jam recording what is played (play/jam.ts); null: none. */
+  jam: JamTap | null = null;
 
   /** Recording: into which track; notes given back to the app on key up. */
   recTrack: string | null = null;
@@ -232,7 +253,7 @@ export class Transport {
       const out = masterBus.attach(this.ctx, () => this.engine);
       this.engine = midiOut.wrapEngine(
         createEngine(this.ctx, out),
-        (id) => this.style?.tracks.find((t) => t.id === id),
+        (id) => this.style?.tracks.find((t) => t.id === id) ?? this.songStyle?.tracks.find((t) => t.id === id),
         () => (this.mode === 'song' && this.songTempo) || (this.style?.tempo ?? 120),
       );
       if (this.style) preloadVoices(trackVoices(this.style.tracks));
@@ -280,9 +301,10 @@ export class Transport {
       return;
     }
     // Loaded now, so Play starts at once (no audio context needed to load them).
-    if (this.engine) this.engine.preload(trackVoices(style.tracks));
-    else preloadVoices(trackVoices(style.tracks));
-    if (this.engine) for (const t of style.tracks) this.engine.mix(t.id, this.mixOf(t, style));
+    const all = withSongTracks(style);
+    if (this.engine) this.engine.preload(trackVoices(all.tracks));
+    else preloadVoices(trackVoices(all.tracks));
+    if (this.engine) for (const t of all.tracks) this.engine.mix(t.id, this.mixOf(t, this.mode === 'song' ? all : style));
     this.engine?.bus?.(style.mixer);
     masterBus.setMastering(style.mixer?.master?.mastering, this.engine);
     const old = this.sectionTickSec;
@@ -298,6 +320,7 @@ export class Transport {
       this.passStart = now - heard * this.sectionTickSec;
       // What is already scheduled (a few hundredths of a second) plays as it is; the rest follows the new tempo.
       this.scheduledTo = Math.max(0, (scheduledAt - this.passStart) / this.sectionTickSec);
+      this.jam?.retime(this.passStart, this.sectionTickSec, now);
     }
     if (this.mode === 'song' && this.state !== 'stopped' && this.ctx) {
       // An edit while the song plays: what is not yet scheduled follows it at once.
@@ -346,9 +369,11 @@ export class Transport {
   /** Load the style's song into song mode's lists. */
   private loadSong(style: Style) {
     this.song = this.practice?.song ?? songOf(style);
+    const all = withSongTracks(style);
+    this.songStyle = all;
     // Each part's groove (swing, feel) is heard, not written: applied here.
     // A gliding part's slides become one note with bends (app/glide.ts).
-    this.songList = glideTimed(style, grooveTimed(style, songNotes(style, this.song)));
+    this.songList = glideTimed(all, grooveTimed(all, songNotes(all, this.song)));
     this.songChanges = songChordChanges(style, this.song);
     this.songTempos = songTempoMap(style, this.song);
     this.songLen = this.practiceLength(style);
@@ -473,12 +498,13 @@ export class Transport {
     if (!style) return;
     // The audio starts now (while the tap counts as one), the sounds load meanwhile.
     const started = this.start();
-    // Recorded sounds load on first use: wait for this style's, so no note is lost.
-    const engine = await this.soundsFor(style, started);
+    // Recorded sounds load on first use: wait for this style's (and its played notes' sounds), so no note is lost.
+    const all = withSongTracks(style);
+    const engine = await this.soundsFor(all, started);
     if (!engine) return;
     if (!this.style) return;
     this.mode = 'song';
-    for (const t of style.tracks) engine.mix(t.id, this.mixOf(t, style));
+    for (const t of all.tracks) engine.mix(t.id, this.mixOf(t, all));
     engine.bus?.(style.mixer);
     this.stopSounding(this.ctx!.currentTime);
     this.recTrack = null;
@@ -528,8 +554,9 @@ export class Transport {
       this.stop();
       return;
     }
-    const tracks = new Map(style.tracks.map((t) => [t.id, t]));
-    const solo = style.tracks.some((t) => t.solo) || audioSolo(style);
+    const all = this.songStyle ?? style;
+    const tracks = new Map(all.tracks.map((t) => [t.id, t]));
+    const solo = all.tracks.some((t) => t.solo) || audioSolo(style);
     for (let guard = 0; guard < 4; guard++) {
       const toTick = Math.min(len, tempoTick(map, until - this.songStart));
       if (toTick > this.songTo) {
@@ -631,6 +658,7 @@ export class Transport {
     this.clickedTo = countIn > 0 ? -countIn * this.beatsPerBar() - 1 : -1;
     this.state = countIn > 0 ? 'counting' : 'playing';
     masterBus.resetMeter();
+    this.jam?.pass(section, this.passStart, this.sectionTickSec);
     if (countIn > 0) this.scheduleCountIn(t0, countIn);
     this.automate(this.passStart);
     clearInterval(this.timer);
@@ -641,6 +669,7 @@ export class Transport {
   }
 
   stop() {
+    if (this.jam && this.mode === 'section' && this.state !== 'stopped' && this.ctx) this.jam.end(this.ctx.currentTime);
     midiOut.stopped();
     this.startToken++;
     this.endFade();
@@ -690,6 +719,7 @@ export class Transport {
   /** Changing the chord: sounding notes of the parts that follow it move at once. */
   setChord(chord: Chord) {
     this.chord = chord;
+    if (this.jam && this.ctx) this.jam.chord(chord, this.ctx.currentTime);
     // The song has its own chords: a chord played over it only changes what is shown.
     if (this.mode === 'song' && this.state !== 'stopped') {
       this.emit();
@@ -847,6 +877,7 @@ export class Transport {
       nxt = cur;
     }
     if (!nxt || !style.sections[nxt]) {
+      this.jam?.end(this.passStart);
       if (this.engine) resetAutomation(this.engine, style, this.passStart);
       this.state = 'stopped';
       clearInterval(this.timer);
@@ -856,6 +887,7 @@ export class Transport {
     }
     this.section = nxt;
     if (isMain(nxt)) this.main = nxt;
+    this.jam?.pass(nxt, this.passStart, tickSeconds(style.tempo));
     this.automate(this.passStart);
     this.emit();
   }
@@ -1032,7 +1064,18 @@ export class Transport {
       for (const [ch, m] of this.handMixes) engine.mix(ch, m);
     }
     const p = Math.max(0, Math.min(127, pitch));
-    return engine.noteOn(channel, voice, p, Math.max(1, Math.min(127, velocity)), this.ctx!.currentTime);
+    const v = Math.max(1, Math.min(127, velocity));
+    const at = this.ctx!.currentTime;
+    const handle = engine.noteOn(channel, voice, p, v, at);
+    const jam = this.jam;
+    if (!jam) return handle;
+    // A Jam is recording: the note is kept when its key is let go.
+    return {
+      stop: (when: number) => {
+        handle.stop(when);
+        jam.note(channel, voice, p, v, at, when, false);
+      },
+    };
   }
 
   /** The Main that comes after an intro or a fill (a Main chosen while stopped, a registration). */
@@ -1088,6 +1131,7 @@ export class Transport {
     }
     const p = Math.max(0, Math.min(127, pitch));
     engine.noteOn(channel, voice, p, Math.max(1, Math.min(127, velocity)), when).stop(when + dur);
+    this.jam?.note(channel, voice, p, Math.max(1, Math.min(127, velocity)), when, when + dur, true);
   }
 
   /** The beat the arpeggiator locks to while the style plays: when tick 0 is heard and a tick's length; null when stopped. */

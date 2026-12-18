@@ -3,7 +3,7 @@
 // every bar. Everything here is pure: the transport, the exports and the Song
 // view all build on these functions.
 
-import type { Chord, SectionId, SongPart, Style } from '../model';
+import type { Chord, LaneSetting, Note, SectionId, SongPart, Style } from '../model';
 import { SECTIONS, barTicks, newId, noteVelocity, tickSeconds } from '../model';
 import { chordName, mod12 } from '../theory/chords';
 import { HOLD, normalizeBar, parseBar, sameNotes } from '../theory/chordSpec';
@@ -234,7 +234,15 @@ export function movePart(song: readonly SongPart[], index: number, by: number): 
 export function duplicatePart(song: readonly SongPart[], index: number): SongPart[] {
   const p = song[index];
   if (!p || song.length >= MAX_SONG_PARTS) return [...song];
-  return [...song.slice(0, index + 1), { ...p, id: newId('p'), chords: [...p.chords] }, ...song.slice(index + 1)];
+  return [...song.slice(0, index + 1), copyPart(p), ...song.slice(index + 1)];
+}
+
+/** A copy of `p` with a new id (its chords, lanes and played notes copied, not shared). */
+export function copyPart(p: SongPart): SongPart {
+  const out: SongPart = { ...p, id: newId('p'), chords: [...p.chords] };
+  if (p.lanes) out.lanes = Object.fromEntries(Object.entries(p.lanes).map(([k, v]) => [k, { ...v }]));
+  if (p.played) out.played = Object.fromEntries(Object.entries(p.played).map(([k, ns]) => [k, ns.map((n) => ({ ...n, id: newId('n') }))]));
+  return out;
 }
 
 export function removePart(song: readonly SongPart[], index: number): SongPart[] {
@@ -335,9 +343,56 @@ export function repairSong(x: unknown): SongPart[] | undefined {
     if (!id || used.has(id) || id === '__proto__') id = newId('p');
     used.add(id);
     const tempo = typeof r.tempo === 'number' && Number.isFinite(r.tempo) ? clampTempo(r.tempo) : undefined;
-    out.push({ id, section: r.section as SectionId, bars, chords, ...(tempo !== undefined ? { tempo } : {}) });
+    const lanes = repairLanes(r.lanes);
+    const played = repairPlayed(r.played);
+    out.push({ id, section: r.section as SectionId, bars, chords, ...(tempo !== undefined ? { tempo } : {}), ...(lanes ? { lanes } : {}), ...(played ? { played } : {}) });
   }
   return out;
+}
+
+const isKey = (k: string) => !!k && k.length <= 100 && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+
+/** A part's lanes from anything stored (none when there are none worth keeping). */
+function repairLanes(x: unknown): Record<string, LaneSetting> | undefined {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return undefined;
+  const out: Record<string, LaneSetting> = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+    if (!isKey(k) || typeof v !== 'object' || v === null) continue;
+    const r = v as Record<string, unknown>;
+    const lane: LaneSetting = {};
+    if (r.off === true) lane.off = true;
+    if (typeof r.section === 'string' && (SECTIONS as readonly string[]).includes(r.section)) lane.section = r.section as SectionId;
+    if (typeof r.from === 'number' && Number.isFinite(r.from) && r.from > 0) lane.from = Math.min(MAX_PART_BARS, Math.floor(r.from));
+    if (typeof r.to === 'number' && Number.isFinite(r.to) && r.to >= 1) lane.to = Math.min(MAX_PART_BARS, Math.ceil(r.to));
+    if (Object.keys(lane).length) out[k] = lane;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Most notes played by hand kept in one part's row. */
+const MAX_PLAYED = 20000;
+
+/** A part's played notes from anything stored. */
+function repairPlayed(x: unknown): Record<string, Note[]> | undefined {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return undefined;
+  const out: Record<string, Note[]> = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+    if (!isKey(k) || !Array.isArray(v)) continue;
+    const notes: Note[] = [];
+    for (const n of v.slice(0, MAX_PLAYED)) {
+      if (typeof n !== 'object' || n === null) continue;
+      const r = n as Record<string, unknown>;
+      const num = (y: unknown) => (typeof y === 'number' && Number.isFinite(y) ? y : NaN);
+      const pitch = Math.round(num(r.pitch));
+      const start = Math.round(num(r.start));
+      const length = Math.round(num(r.length));
+      const velocity = Math.round(num(r.velocity));
+      if (!(pitch >= 0 && pitch <= 127 && start >= 0 && length >= 1 && velocity >= 1)) continue;
+      notes.push({ id: typeof r.id === 'string' && r.id ? r.id.slice(0, 100) : newId('n'), pitch, start, length, velocity: Math.min(127, velocity) });
+    }
+    if (notes.length) out[k] = notes.sort((a, b) => a.start - b.start);
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 // ---- The song's tempo ----------------------------------------------------------
@@ -448,17 +503,23 @@ export function songNotes(style: Style, song: readonly SongPart[] = songOf(style
   const starts = partStarts(song);
   const out: SongNote[] = [];
   song.forEach((part, pi) => {
-    const sec = style.sections[part.section];
-    if (!sec || !(sec.bars > 0)) return;
     const partStart = starts[pi]!;
     const partEnd = (partStart + part.bars) * bar;
-    for (let k = 0; k < part.bars; k += sec.bars) {
-      const passStart = (partStart + k) * bar;
-      const passEnd = Math.min(passStart + sec.bars * bar, partEnd);
-      for (const track of style.tracks) {
+    for (const track of style.tracks) {
+      // The track's lane in this part (the Clips view): its section, the bars it plays, or silent.
+      const lane = laneSpan(part, track.id);
+      if (!lane) continue;
+      const sec = style.sections[lane.section];
+      if (!sec || !(sec.bars > 0)) continue;
+      const lo = (partStart + lane.from) * bar;
+      const hi = (partStart + lane.to) * bar;
+      for (let k = 0; k < part.bars; k += sec.bars) {
+        const passStart = (partStart + k) * bar;
+        const passEnd = Math.min(passStart + sec.bars * bar, partEnd, hi);
+        if (passEnd <= lo) continue;
         for (const n of sec.notes[track.id] ?? []) {
           const s = passStart + n.start;
-          if (!(n.start >= 0) || s >= passEnd) continue;
+          if (!(n.start >= 0) || s >= passEnd || s < lo) continue;
           const e = Math.min(s + Math.max(1, n.length), passEnd);
           const velocity = noteVelocity(track, n.pitch, n.velocity);
           if (velocity === 0) continue;
@@ -494,8 +555,29 @@ export function songNotes(style: Style, song: readonly SongPart[] = songOf(style
         }
       }
     }
+    // Notes played by hand over the part (a Jam): as played, never fitted to the chords.
+    for (const st of style.songTracks ?? []) {
+      for (const n of part.played?.[st.id] ?? []) {
+        if (!(n.start >= 0) || n.start >= part.bars * bar || !(n.velocity > 0)) continue;
+        out.push({ track: st.id, pitch: n.pitch, velocity: Math.min(127, n.velocity), start: partStart * bar + n.start, length: Math.max(1, n.length) });
+      }
+    }
   });
   return out.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * What track `track` plays in `part`: its section and the bars (0-based in
+ * the part, `to` not included), or null when its lane is silent there.
+ */
+export function laneSpan(part: Pick<SongPart, 'section' | 'bars' | 'lanes'>, track: string): { section: SectionId; from: number; to: number } | null {
+  const lane = part.lanes?.[track];
+  if (!lane) return { section: part.section, from: 0, to: part.bars };
+  if (lane.off) return null;
+  const from = Math.max(0, Math.min(part.bars, Math.floor(lane.from ?? 0)));
+  const to = Math.max(from, Math.min(part.bars, Math.ceil(lane.to ?? part.bars)));
+  if (to <= from) return null;
+  return { section: lane.section ?? part.section, from, to };
 }
 
 function sameChord(a: Chord, b: Chord): boolean {
