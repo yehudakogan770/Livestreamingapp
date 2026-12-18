@@ -1,0 +1,111 @@
+/* Sheet music (Sheet.tsx): the settings over a white page of notation. */
+
+.sheetdlg {
+  width: min(1240px, calc(100vw - 24px));
+  height: calc(100dvh - 24px);
+  max-height: none;
+  overflow: hidden;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.sheetdlg__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sheetdlg__head h2 {
+  flex: none;
+}
+.sheetdlg__sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheetdlg__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+}
+.sheetdlg__tools .field {
+  min-width: 0;
+}
+.sheetdlg__tools .input {
+  height: 30px;
+  max-width: 220px;
+}
+.sheetdlg__tools .btn {
+  height: 30px;
+  white-space: nowrap;
+}
+.sheetdlg__play {
+  min-width: 84px;
+}
+.sheetdlg__note {
+  margin: 0;
+}
+.sheetdlg__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.sheetdlg__paper {
+  max-width: 1100px;
+  margin: 12px auto;
+  padding: 18px 26px 26px;
+  background: #fff;
+  color: #111;
+  border-radius: 2px;
+}
+.sheetdlg__page {
+  position: relative;
+}
+.sheetdlg__page[data-click] {
+  cursor: pointer;
+}
+.sheetdlg__svg svg {
+  display: block;
+}
+.sheetdlg__cursor {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(37, 99, 235, 0.75);
+  pointer-events: none;
+}
+
+/* Phones and small tablets: tighter page, the tools in fewer rows. */
+@media (max-width: 760px), (max-height: 480px) {
+  .sheetdlg {
+    width: calc(100vw - 12px);
+    height: calc(100dvh - 12px);
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .sheetdlg__tools {
+    gap: 6px;
+  }
+  .sheetdlg__tools .field > span {
+    display: none;
+  }
+  .sheetdlg__tools .input {
+    max-width: 132px;
+  }
+  .sheetdlg__long {
+    display: none;
+  }
+  .sheetdlg__play {
+    min-width: 0;
+  }
+  .sheetdlg__paper {
+    margin: 6px;
+    padding: 10px 12px 14px;
+  }
+}

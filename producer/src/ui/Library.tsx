@@ -182,7 +182,7 @@ export function Library() {
           ref={picker}
           type="file"
           hidden
-          accept=".lumbeat,.json,.sty,.prs,.bcs,.sst,.mid,.midi,.kar"
+          accept=".lumbeat,.json,.sty,.prs,.bcs,.sst,.kst,.mid,.midi,.kar"
           onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = '';

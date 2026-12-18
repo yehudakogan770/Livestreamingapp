@@ -40,9 +40,9 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 48    |
-| ◐ Partly, or another way | 3     |
-| ❌ Not yet               | 11    |
+| ✅ Lumora has it         | 49    |
+| ◐ Partly, or another way | 4     |
+| ❌ Not yet               | 9     |
 
 Since the last table (Dec 11), these moved to ✅: per-part effects and
 automation, sampling and slicing, recorded audio tracks, MP3, tempo changes in
@@ -52,7 +52,8 @@ Jam recorder, command search and version history, the on-device AI
 (describe a beat, make a beat from a song, teach a word, sounds like this,
 vary the drums), warping, Session players, MIDI song to style, the Chord
 Looper and Section Reset, Mega Voice guitar parts, the clip launching grid
-and vocal pitch correction.
+and vocal pitch correction, and sheet music. Opening Korg and Ketron styles
+moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 
 ## Feature matrix
 
@@ -109,7 +110,7 @@ and vocal pitch correction.
 | Tempo changes inside the song                                                | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ❌   |    ◐     | ✅  |   ✅   |  ✅  |   ❌    |    ✅    |     ✅     |
 | Clip launching grid for live sets                                            |  ◐  |  ✅  |  ✅   |   ❌    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Record a jam with the style, then fix it as song blocks                      |  ◐  |  ◐   |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ◐    |  ❌  |   ❌    |    ◐     |     ✅     |
-| Sheet music and lead sheets                                                  | ❌  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ❌     |
+| Sheet music and lead sheets                                                  | ❌  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Collaborate on one project, comments, publish                                |  ◐  |  ❌  |  ❌   |   ✅    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
 | **Styles for an arranger keyboard**                                          |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | All 15 Yamaha style sections, 8 parts following the left hand (NTR/NTT)      | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |   ✅    |    ◐     |     ✅     |
@@ -118,7 +119,7 @@ and vocal pitch correction.
 | Turn a MIDI song into a style                                                | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |    ◐    |    ✅    |     ✅     |
 | Sounds matched to the chosen keyboard model on export                        | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ✅     |
 | Guitar parts written for Mega Voices (strums, mutes, slides, noises)         | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ◐     |     ✅     |
-| Opens Korg Pa or Ketron styles                                               | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ✅    |    ✅    |     ❌     |
+| Opens Korg Pa or Ketron styles                                               | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ✅    |    ✅    |     ◐      |
 | Multi Pads (.pad) for the keyboard                                           | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ❌     |
 | Registrations and playlists for the keyboard (.rgt)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ◐      |
 | Sound packs for Yamaha Expansion Manager                                     | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |   ❌    |    ❌    |     ◐      |

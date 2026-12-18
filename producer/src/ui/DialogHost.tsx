@@ -22,6 +22,7 @@ import { RerollDialog } from './Reroll';
 import { openDialog } from './dialogs';
 import { Players } from './Players';
 import { MidiSong } from './MidiSong';
+import { SheetMusic } from './Sheet';
 
 export function DialogHost() {
   const d = useAppDialog();
@@ -68,6 +69,8 @@ export function DialogHost() {
       return <Players section={d.section} track={d.track} onClose={close} />;
     case 'midi-song':
       return <MidiSong onClose={close} />;
+    case 'sheet':
+      return <SheetMusic section={d.section} onClose={close} />;
     case 'describe':
       return (
         <Describe
