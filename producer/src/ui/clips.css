@@ -587,27 +587,43 @@
   .clips__ms {
     display: none;
   }
-  .clips__panel {
+  /* A phone on its side: the chosen block's tools in one row that scrolls sideways (two rows would be cut off). */
+  .song .clips__panel {
     min-height: 0;
+    flex: none;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .song .clips__panel > * {
+    flex: none;
+  }
+  .song .clips__panel .song__group {
+    flex-wrap: nowrap;
+  }
+  .song .clips__panel .btn {
+    height: 36px;
   }
 }
 
 /* ---- Song template -------------------------------------------------------------- */
 
-.tpl {
+.atpl {
   width: min(640px, calc(100vw - 32px));
 }
-.tpl__genres {
+.atpl__genres {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.tpl__map {
+.atpl__map {
   display: flex;
   gap: 2px;
   height: 46px;
 }
-.tpl__role {
+.atpl__role {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -619,40 +635,40 @@
   font-size: 12px;
   overflow: hidden;
 }
-.tpl__role span {
+.atpl__role span {
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tpl__role small {
+.atpl__role small {
   opacity: 0.8;
 }
-.tpl__role[data-role='intro'],
-.tpl__role[data-role='outro'] {
+.atpl__role[data-role='intro'],
+.atpl__role[data-role='outro'] {
   background: #3f6c99;
 }
-.tpl__role[data-role='build'] {
+.atpl__role[data-role='build'] {
   background: #9a7134;
 }
-.tpl__role[data-role='drop'] {
+.atpl__role[data-role='drop'] {
   background: #4a7f48;
 }
-.tpl__role[data-role='break'] {
+.atpl__role[data-role='break'] {
   background: #6c5aa6;
 }
-.dialog p.tpl__sum {
+.dialog p.atpl__sum {
   color: var(--ink);
 }
-.dialog p.tpl__note {
+.dialog p.atpl__note {
   color: var(--warn);
 }
-.tpl__opts {
+.atpl__opts {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.tpl__opts label {
+.atpl__opts label {
   display: flex;
   align-items: center;
   gap: 8px;

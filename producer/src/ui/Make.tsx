@@ -99,6 +99,16 @@ function Sections({ style, current }: { style: Style; current: SectionId }) {
   );
 }
 
+/** A button label that shortens on a narrower screen (a tablet), so the section bar stays one line. */
+function Fit({ long, short }: { long: string; short: string }) {
+  return (
+    <>
+      <span className="fit__long">{long}</span>
+      <span className="fit__short">{short}</span>
+    </>
+  );
+}
+
 function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts: ReactNode }) {
   const sec = style.sections[id];
   const [gen, setGen] = useState(false);
@@ -158,13 +168,13 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
           </select>
         </label>
         <button className="btn btn--small" onClick={() => setGen(true)}>
-          {parts ? 'Make parts…' : 'Make parts for me…'}
+          {parts ? 'Make parts…' : <Fit long="Make parts for me…" short="Make parts…" />}
         </button>
         <button className="btn btn--small" title="Write a chord progression into this section's chord and bass parts" onClick={() => setChords(true)}>
-          {parts ? 'Chords…' : 'Chord progression…'}
+          {parts ? 'Chords…' : <Fit long="Chord progression…" short="Chords…" />}
         </button>
         <button className="btn btn--small" onClick={() => setSections(true)} title="Main B to D, fills, break, intros and endings made from Main A">
-          {parts ? 'Sections…' : 'Make sections…'}
+          {parts ? 'Sections…' : <Fit long="Make sections…" short="Sections…" />}
         </button>
         <button
           className="btn btn--small"
@@ -200,7 +210,7 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
           }}
         >
           <I.Trash />
-          {!parts && 'Remove section'}
+          {!parts && <span className="fit__long">Remove section</span>}
         </button>
       </span>
       {parts}

@@ -45,10 +45,10 @@ export function ArrangeTemplate({ style, onClose, onDone }: { style: Style; onCl
   };
 
   return (
-    <Dialog label="Song template" onClose={onClose} className="dialog tpl">
+    <Dialog label="Song template" onClose={onClose} className="dialog atpl">
       <h2>Lay out a song</h2>
       <p>Intro, build, drop, break, build, drop and outro, made from your own sections: the quietest Main for the intro and break, the busiest for the drops.</p>
-      <div className="tpl__genres" role="radiogroup" aria-label="Kind of music">
+      <div className="atpl__genres" role="radiogroup" aria-label="Kind of music">
         {GENRE_TEMPLATES.map((t) => (
           <button key={t.id} className="btn" role="radio" aria-checked={t.id === genre} aria-pressed={t.id === genre} onClick={() => setGenre(t.id)}>
             {t.name}
@@ -57,28 +57,28 @@ export function ArrangeTemplate({ style, onClose, onDone }: { style: Style; onCl
       </div>
       {plan ? (
         <>
-          <div className="tpl__map" aria-label="The song laid out">
+          <div className="atpl__map" aria-label="The song laid out">
             {plan.roles.map((r, i) => (
-              <div key={i} className="tpl__role" data-role={r.role} style={{ flexGrow: r.bars }} title={`${ROLE_NAMES[r.role]}: ${r.bars} bars`}>
+              <div key={i} className="atpl__role" data-role={r.role} style={{ flexGrow: r.bars }} title={`${ROLE_NAMES[r.role]}: ${r.bars} bars`}>
                 <span>{ROLE_NAMES[r.role]}</span>
                 <small>{r.bars}</small>
               </div>
             ))}
           </div>
-          <p className="tpl__sum">
+          <p className="atpl__sum">
             {total} bars, {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')} at {o.tempo ? g.tempo : style.tempo} BPM.
             {plan.buildUp && (plan.madeBuildUp ? ` Build-ups written into ${sectionName(plan.buildUp)} (a copy of the build's Main).` : ` Build-ups play ${sectionName(plan.buildUp)}.`)}
           </p>
           {plan.notes.map((n) => (
-            <p key={n} className="tpl__note">
+            <p key={n} className="atpl__note">
               {n}
             </p>
           ))}
         </>
       ) : (
-        <p className="tpl__note">Make a Main section first (under Make): the song is built from it.</p>
+        <p className="atpl__note">Make a Main section first (under Make): the song is built from it.</p>
       )}
-      <div className="tpl__opts">
+      <div className="atpl__opts">
         <label>
           <input type="checkbox" checked={o.buildUps} onChange={(e) => setO({ ...o, buildUps: e.target.checked })} />
           Build-ups before the drops (snare roll, riser, filter sweep)

@@ -209,8 +209,8 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
   const fxBars = chosenFx && style ? fxTicks(style, chosenFx.id) / (style.beatsPerBar * PPQ) : 0;
 
   return (
-    <Dialog label="Loops and FX" onClose={onClose} className="dialog lib">
-      <div className="lib__head">
+    <Dialog label="Loops and FX" onClose={onClose} className="dialog loops">
+      <div className="loops__head">
         <h2>Loops &amp; FX</h2>
         <div className="seg" role="radiogroup" aria-label="Show">
           {(['loops', 'fx'] as const).map((t) => (
@@ -230,7 +230,7 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
           ))}
         </div>
         <input
-          className="input lib__search"
+          className="input loops__search"
           type="search"
           placeholder={tab === 'loops' ? 'Search loops' : 'Search FX'}
           aria-label="Search"
@@ -242,13 +242,13 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
         </button>
       </div>
 
-      <div className="lib__body">
-        <nav className="lib__filters" aria-label="Filters">
-          <div className="lib__filter" role="radiogroup" aria-label="Show">
-            <button className="lib__opt" role="radio" aria-checked={!favOnly} onClick={() => setFavOnly(false)}>
+      <div className="loops__body">
+        <nav className="loops__filters" aria-label="Filters">
+          <div className="loops__filter" role="radiogroup" aria-label="Show">
+            <button className="loops__opt" role="radio" aria-checked={!favOnly} onClick={() => setFavOnly(false)}>
               {tab === 'loops' ? 'All loops' : 'All FX'}
             </button>
-            <button className="lib__opt lib__opt--fav" role="radio" aria-checked={favOnly} onClick={() => setFavOnly(true)}>
+            <button className="loops__opt loops__opt--fav" role="radio" aria-checked={favOnly} onClick={() => setFavOnly(true)}>
               <I.Star on={favOnly} />
               Favorites ({tab === 'loops' ? favLoops.length : favFx.length})
             </button>
@@ -302,8 +302,8 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
           )}
         </nav>
 
-        <div className="lib__list" role="listbox" aria-label={tab === 'loops' ? 'Loops' : 'FX'}>
-          <div className="lib__count">
+        <div className="loops__list" role="listbox" aria-label={tab === 'loops' ? 'Loops' : 'FX'}>
+          <div className="loops__count">
             {rows.length} {tab === 'loops' ? (rows.length === 1 ? 'loop' : 'loops') : 'FX'}
             {style && <span> · drag one onto a part, or Add</span>}
           </div>
@@ -349,7 +349,7 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
                 />
               ))}
           {rows.length === 0 && (
-            <p className="lib__none">
+            <p className="loops__none">
               {favOnly && !words && !(tab === 'loops' ? type || genre || key || bpm : kind)
                 ? `No favorite ${tab === 'loops' ? 'loops' : 'FX'} yet. Star one with the star on its row.`
                 : 'Nothing matches. Try fewer words or another filter.'}
@@ -357,8 +357,8 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
           )}
         </div>
 
-        <aside className="lib__side" aria-label="Where it goes">
-          <section className="lib__group">
+        <aside className="loops__side" aria-label="Where it goes">
+          <section className="loops__group">
             <h3>Hear it</h3>
             {tab === 'loops' && (
               <div className="seg" role="radiogroup" aria-label="Tempo and key">
@@ -370,7 +370,7 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
                 </button>
               </div>
             )}
-            <p className="lib__hint">
+            <p className="loops__hint">
               {tab === 'loops'
                 ? atSong && style
                   ? 'At the song’s tempo, over chords in its key. Loops follow the chords you play.'
@@ -391,7 +391,7 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
           </section>
 
           {style && sec ? (
-            <section className="lib__group">
+            <section className="loops__group">
               <h3>Add to</h3>
               <label className="field">
                 <span>Section</span>
@@ -424,12 +424,12 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
                       Play with them
                     </button>
                   </div>
-                  <label className="lib__check">
+                  <label className="loops__check">
                     <input type="checkbox" checked={useSound ?? soundDefault} onChange={(e) => setUseSound(e.target.checked)} />
                     Use the loop’s sound{chosenLoop ? ` (${soundName(chosenLoop.sound)})` : ''}
                   </label>
                   {loopLonger && (
-                    <label className="lib__check">
+                    <label className="loops__check">
                       <input type="checkbox" checked={lengthen} onChange={(e) => setLengthen(e.target.checked)} />
                       Make {SECTION_LABELS[sec]} {chosenLoop!.bars} bars long
                     </label>
@@ -456,20 +456,20 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
                   </select>
                 </label>
               )}
-              {tab === 'fx' && drumTracks.length === 0 && <p className="lib__hint">This style has no drum part to put FX on.</p>}
+              {tab === 'fx' && drumTracks.length === 0 && <p className="loops__hint">This style has no drum part to put FX on.</p>}
               {chosenFx && fxBars > (style.sections[sec]?.bars ?? 0) && (
-                <p className="lib__hint">It is longer than {SECTION_LABELS[sec]}: it will start with the section.</p>
+                <p className="loops__hint">It is longer than {SECTION_LABELS[sec]}: it will start with the section.</p>
               )}
               <button className="btn btn--primary" disabled={!chosen} onClick={() => chosen && add(chosen)}>
                 <I.Plus />
                 {chosenTrack ? `Add to ${chosenTrack.name}` : 'Add'}
               </button>
 
-              <div className="lib__drops" aria-label="Drop on a part">
+              <div className="loops__drops" aria-label="Drop on a part">
                 {(tab === 'fx' ? drumTracks : style.tracks).map((t) => (
                   <div
                     key={t.id}
-                    className="lib__drop"
+                    className="loops__drop"
                     data-over={dropOn === t.id || undefined}
                     style={{ borderLeftColor: PART_COLOR[t.part] }}
                     onDragOver={(e) => {
@@ -493,8 +493,8 @@ export function LoopLibrary({ onClose, tab: startTab = 'loops' }: LoopLibraryPro
               </div>
             </section>
           ) : (
-            <section className="lib__group">
-              <p className="lib__hint">Open a style to add loops and FX to it. You can listen to all of them here.</p>
+            <section className="loops__group">
+              <p className="loops__hint">Open a style to add loops and FX to it. You can listen to all of them here.</p>
             </section>
           )}
         </aside>
@@ -517,10 +517,10 @@ function FilterList({
   all: string;
 }) {
   return (
-    <div className="lib__filter" role="radiogroup" aria-label={label}>
-      <span className="lib__filter-label">{label}</span>
+    <div className="loops__filter" role="radiogroup" aria-label={label}>
+      <span className="loops__filter-label">{label}</span>
       {[['', all] as [string, string], ...items].map(([id, name]) => (
-        <button key={id || 'all'} className="lib__opt" role="radio" aria-checked={value === id} onClick={() => onChange(id)}>
+        <button key={id || 'all'} className="loops__opt" role="radio" aria-checked={value === id} onClick={() => onChange(id)}>
           {name}
         </button>
       ))}
@@ -544,7 +544,7 @@ function Row(props: {
 }) {
   return (
     <div
-      className="lib__row"
+      className="loops__row"
       role="option"
       aria-selected={props.chosen}
       draggable={props.canAdd}
@@ -557,9 +557,9 @@ function Row(props: {
       onClick={props.onChoose}
       onDoubleClick={props.onPlay}
     >
-      <span className="lib__color" style={{ background: props.color }} />
+      <span className="loops__color" style={{ background: props.color }} />
       <button
-        className="btn btn--icon btn--small lib__play"
+        className="btn btn--icon btn--small loops__play"
         aria-label={props.playing ? `Stop ${props.name}` : `Play ${props.name}`}
         title={props.playing ? 'Stop' : 'Play'}
         aria-pressed={props.playing}
@@ -570,9 +570,9 @@ function Row(props: {
       >
         {props.playing ? <I.Stop /> : <I.Play />}
       </button>
-      <span className="lib__name">
+      <span className="loops__name">
         <strong>{props.name}</strong>
-        <span className="lib__meta">{props.meta.join(' · ')}</span>
+        <span className="loops__meta">{props.meta.join(' · ')}</span>
       </span>
       <button
         className="star-btn"
@@ -588,7 +588,7 @@ function Row(props: {
       </button>
       {props.canAdd && (
         <button
-          className="btn btn--small lib__add"
+          className="btn btn--small loops__add"
           onClick={(e) => {
             e.stopPropagation();
             props.onChoose();

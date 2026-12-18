@@ -218,7 +218,7 @@ select.input {
 
 .make {
   display: grid;
-  grid-template-columns: 196px 1fr;
+  grid-template-columns: 196px minmax(0, 1fr);
   min-height: 0;
 }
 .side {
@@ -287,14 +287,16 @@ select.input {
 }
 .work__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--line);
 }
 .work__title {
   font-weight: 600;
   font-size: 14px;
+  white-space: nowrap;
 }
 
 .tracks {
@@ -392,6 +394,7 @@ select.input {
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 4px 8px;
@@ -2120,6 +2123,7 @@ select.keysize {
     height: 26px;
   }
   .lower .tabs {
+    flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -2528,6 +2532,18 @@ select.keysize {
 }
 .sec__short {
   display: none;
+}
+/* The section bar's long labels give way to short ones on a tablet (Make.tsx). */
+.fit__short {
+  display: none;
+}
+@media (max-width: 1200px) {
+  .work__head .fit__long {
+    display: none;
+  }
+  .work__head .fit__short {
+    display: inline;
+  }
 }
 .trk__sound {
   display: block;
