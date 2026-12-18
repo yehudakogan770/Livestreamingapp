@@ -139,7 +139,9 @@ MP3, Ogg or FLAC file; waveform editor with zoom, trim, fades (three shapes),
 gain, normalize, reverse, trim silence, zero-crossing snap and root key
 detection (YIN). Slice by transients (sensitivity), equal parts (2-32), a beat
 grid (BPM, step, "Fit tempo") or markers by hand; audition each slice, pads
-(4 banks of 16, computer keys 1-4/Q-R/A-F/Z-V, USB keyboard). Keep it as an
+(4 banks of 16, computer keys 1-4/Q-R/A-F/Z-V, USB keyboard). "Name by sound"
+hears each slice with the sound model (`audio/sampling/hear.ts`) and names it
+(Kick, Snare 2...) on the drum key a beat uses for it. Keep it as an
 Instrument (root key, key range, loop with baked crossfade and "Find loop",
 ADSR, low/high/band pass filter with velocity) or a Kit (each slice on a drum
 key, named; usable per key through KeySound). Both are "My sounds" kept in

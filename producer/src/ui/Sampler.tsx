@@ -20,7 +20,9 @@ import { createPortal } from 'react-dom';
 import { docSlices, layoutKeys, renderInstrument, renderSlice, sliceKeys, sliceName, drumKeyLabel, type KeyLayout } from '../audio/sampling/build';
 import { clipFrames, clipSeconds, findLoop, renderEdit, reverseClip, soundBounds, type Clip } from '../audio/sampling/clip';
 import { AUDIO_ACCEPT, canRecord, clipFromBytes, countIn, inputDevices, recordError, Recorder, type InputDevice } from '../audio/sampling/input';
+import { hearSlices, kitFromHeard } from '../audio/sampling/hear';
 import { detectPitch } from '../audio/sampling/pitch';
+import { loadSounds } from '../brain/sounds/hearInstrument';
 import { shapeSamplerNote } from '../audio/sampling/shape';
 import { detectTransients, equalMarkers, gridMarkers, MAX_SLICES, markersIn, removeMarker } from '../audio/sampling/slice';
 import { Voice } from '../audio/voice';
@@ -135,6 +137,7 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
   const [savedDoc, setSavedDoc] = useState<string>('');
   const [loading, setLoading] = useState(!!start);
   const [error, setError] = useState<string | null>(null);
+  const [hearing, setHearing] = useState(false);
   const [view, setView] = useState<View>({ from: 0, to: 1 });
   const [snap, setSnap] = useState(true);
   const [chosen, setChosen] = useState(0);
@@ -1101,6 +1104,23 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
   const sl = doc.slice;
   const setSlice = (p: Partial<SamplerDoc['slice']>, final = true) => setDocSliced({ ...doc, slice: { ...sl, ...p } }, final);
   const stepIndex = Math.max(0, STEP_BEATS.indexOf(sl.step));
+  const nameBySound = async () => {
+    if (!src) return;
+    setHearing(true);
+    try {
+      const m = await loadSounds();
+      const now = stRef.current;
+      if (!m || !now.src) {
+        setError('The sound model could not be loaded, so the slices were not named.');
+        return;
+      }
+      const heard = hearSlices(m, now.src, now.doc);
+      if (!heard.some((h) => h)) return;
+      setDoc({ ...now.doc, ...kitFromHeard(heard, now.doc.names, sliceKeys(now.doc, heard.length)) });
+    } finally {
+      setHearing(false);
+    }
+  };
   const slicePanel = src && kit && (
     <Panel
       className="sp-slice"
@@ -1170,6 +1190,14 @@ export function Sampler({ onClose, start, kit: startKit, onSaved }: SamplerProps
         )}
         {sl.method === 'manual' && <p className="sp-hint">Double-click the waveform to add a marker; drag one to move it; Delete takes the chosen one away.</p>}
         <span className="bar__grow" />
+        <button
+          className="btn btn--small"
+          disabled={hearing}
+          title="Listen to each slice, name it (Kick, Snare, Hat...) and put it on the drum key a beat uses for it"
+          onClick={() => void nameBySound()}
+        >
+          {hearing ? 'Listening…' : 'Name by sound'}
+        </button>
         <label className="sp-field">
           <span>Keys</span>
           <select

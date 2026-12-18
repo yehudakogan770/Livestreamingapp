@@ -1,9 +1,18 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Sampler } from './Sampler';
 import { setUserSoundStore, userSoundMetas } from '../audio/userBank';
 import { memoryStore } from '../store/userSounds';
 import { writeInstrumentWav } from '../formats/sounds/wavRead';
+
+// The sound model is read from its file here (the app fetches it).
+vi.mock('../brain/sounds/hearInstrument', async () => {
+  const { loadSoundModel } = await import('../brain/sounds/soundModel');
+  const m = loadSoundModel(new Uint8Array(readFileSync(resolve(__dirname, '../brain/weights/sounds.bin'))));
+  return { loadSounds: () => Promise.resolve(m) };
+});
 
 const RATE = 22050;
 
@@ -100,6 +109,25 @@ describe('the Sampler', () => {
     // Slice 2 took key 38 from slice 3, which took slice 2's old key.
     expect(m.regions.map((r) => r.lo)).toEqual([36, 38, 37, 39]);
     expect(m.sampler?.mode).toBe('kit');
+  });
+
+  it('names slices by how they sound', async () => {
+    setUserSoundStore(memoryStore());
+    render(<Sampler onClose={() => undefined} kit />);
+    await open(document, beatWav());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Slices (4)' })).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Name by sound' }));
+    });
+    await waitFor(() => expect((screen.getByRole('textbox', { name: 'Name of slice 1' }) as HTMLInputElement).value).not.toBe(''));
+    const names = [1, 2, 3, 4].map((i) => (screen.getByRole('textbox', { name: `Name of slice ${i}` }) as HTMLInputElement).value);
+    const keys = [1, 2, 3, 4].map((i) => (screen.getByRole('combobox', { name: `Key of slice ${i}` }) as HTMLSelectElement).value);
+    // Four of the same hit: numbered in turn, each on a key of its own.
+    expect(new Set(names).size).toBe(4);
+    expect(new Set(keys).size).toBe(4);
+    // One step to undo.
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect((screen.getByRole('textbox', { name: 'Name of slice 1' }) as HTMLInputElement).value).toBe('');
   });
 
   it('asks before closing with changes not saved', async () => {
