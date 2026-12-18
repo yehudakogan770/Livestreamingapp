@@ -29,7 +29,14 @@ const FAKE = (() => {
   }
   return x;
 })();
-const fakeLayers: SampleProvider = (_sound, pitch) => ({ channels: [FAKE, FAKE], rate: FAKE_RATE, speed: mtof(pitch) / 400, loop: [0, FAKE.length], release: 0.2, oneLayer: false });
+const fakeLayers: SampleProvider = (_sound, pitch) => ({
+  channels: [FAKE, FAKE],
+  rate: FAKE_RATE,
+  speed: mtof(pitch) / 400,
+  loop: [0, FAKE.length],
+  release: 0.2,
+  oneLayer: false,
+});
 
 function pitchless(p: SynthPreset): boolean {
   const q = p.patch;
@@ -79,58 +86,75 @@ describe('synth preset library', () => {
       expect(p.match.program).toBeLessThanOrEqual(127);
       expect(p.match.msb).toBe(0);
       expect(p.level).toBeGreaterThan(0);
-      for (const s of p.samples) expect(SAMPLED.some((x) => x.id === s), s).toBe(true);
+      for (const s of p.samples)
+        expect(
+          SAMPLED.some((x) => x.id === s),
+          s,
+        ).toBe(true);
     }
     for (const g of ['Brass', 'Strings', 'Bass'] as const) expect(presetsOf(g).every((p) => p.samples.length > 0)).toBe(true);
   });
 
-  it('every preset sounds: not silent, no NaN, no DC, peak in bounds (short render)', () => {
-    const bad: string[] = [];
-    for (const p of SYNTH_PRESETS) {
-      const r = renderNote(p.patch, 60, 1, { sampleRate: 32000, seconds: 0.6, hold: 0.45, layers: fakeLayers });
-      const f = faults(r);
-      const pk = db(peak(r));
-      // With the stand-in layers (steadier and louder than the real recordings) a layered preset may peak higher.
-      if (f.nan || f.silent || f.dc > 0.25 || pk > (p.samples.length ? 12 : 6)) bad.push(`${p.name}: nan ${f.nan} silent ${f.silent} dc ${f.dc.toFixed(2)} peak ${pk.toFixed(1)}`);
-    }
-    expect(bad).toEqual([]);
-  }, 300_000);
-
-  it('presets sit at the bank level and play in tune (every 5th preset, full render)', () => {
-    const bad: string[] = [];
-    const SR = 32000;
-    SYNTH_PRESETS.forEach((p, i) => {
-      if (i % 5 !== 0) return;
-      const q = p.patch;
-      const hold = Math.min(8.5, Math.max(1.4, q.amp.a + q.amp.d * (q.amp.s > 0.05 ? 0.5 : 0) + 0.8));
-      // Level: at the middle of its range, where the library was leveled (-20 dB ear-weighted).
-      const range = ARCHETYPES.get(p.archetype)!.range;
-      const mid = Math.round((range[0] + range[1]) / 2);
-      const r0 = renderNote(q, mid, 1, { sampleRate: SR, seconds: hold + 0.3, hold, layers: fakeLayers });
-      const sustained = q.amp.s > 0.05;
-      const from = Math.max(0, Math.round((hold - 1) * SR));
-      const loud = sustained ? noteLoudness({ ...r0, left: r0.left.subarray(from), right: r0.right.subarray(from) }, false) : hitLoudness(r0);
-      const l = db(loud);
-      // Spiky sounds are turned down to keep their peaks under -1 dBFS (up to 8 dB). The recorded layers
-      // are stand-ins here: their presets only need to be in the neighborhood.
-      const [lo, hi] = p.samples.length ? [-30, -6] : [-29, -18.5];
-      if (l > hi || l < lo) bad.push(`${p.name}: level ${l.toFixed(1)} dB`);
-      if (db(peak(r0)) > (p.samples.length ? 6 : 0)) bad.push(`${p.name}: peak ${db(peak(r0)).toFixed(1)} dB`);
-      // Pitch: at A4 (high sounds), C3 (MIDI 60, as on Yamaha keyboards) or C2 (MIDI 48, basses), inside the preset's range.
-      const want = p.group === 'Synth Bass' || p.group === 'Bass' ? 48 : p.group === 'Synth Lead' || p.group === 'Keys & Bells' || p.group === 'Pluck' ? 69 : 60;
-      const key = Math.max(range[0], Math.min(range[1], want));
-      const r = key === mid ? r0 : renderNote(q, key, 1, { sampleRate: SR, seconds: hold + 0.3, hold, layers: fakeLayers });
-      if (!pitchless(p)) {
-        const at = Math.round(Math.min(hold * 0.6, 0.35) * SR);
-        const f0 = pitchOf(mono(r, at, at + 8192), SR);
-        if (f0 > 0) {
-          const off = Math.min(Math.abs(centsOff(f0, mtof(key))), Math.abs(centsOff(f0, mtof(key - 7))), Math.abs(centsOff(f0, mtof(key - 12))), Math.abs(centsOff(f0, mtof(key + 12))));
-          if (off > 40) bad.push(`${p.name}: ${off.toFixed(0)} cents off at ${key}`);
-        }
+  // Split in parts so no one test runs long; together they cover every preset.
+  const SHORT_PARTS = 3;
+  for (let part = 0; part < SHORT_PARTS; part++)
+    it(`every preset sounds: not silent, no NaN, no DC, peak in bounds (short render, part ${part + 1} of ${SHORT_PARTS})`, () => {
+      const bad: string[] = [];
+      for (const p of SYNTH_PRESETS.filter((_, i) => i % SHORT_PARTS === part)) {
+        const r = renderNote(p.patch, 60, 1, { sampleRate: 32000, seconds: 0.6, hold: 0.45, layers: fakeLayers });
+        const f = faults(r);
+        const pk = db(peak(r));
+        // With the stand-in layers (steadier and louder than the real recordings) a layered preset may peak higher.
+        if (f.nan || f.silent || f.dc > 0.25 || pk > (p.samples.length ? 12 : 6))
+          bad.push(`${p.name}: nan ${f.nan} silent ${f.silent} dc ${f.dc.toFixed(2)} peak ${pk.toFixed(1)}`);
       }
-    });
-    expect(bad).toEqual([]);
-  }, 600_000);
+      expect(bad).toEqual([]);
+    }, 300_000);
+
+  // Every 5th preset, split in parts so no one test runs long.
+  const FULL_PARTS = 6;
+  for (let part = 0; part < FULL_PARTS; part++)
+    it(`presets sit at the bank level and play in tune (every 5th preset, full render, part ${part + 1} of ${FULL_PARTS})`, () => {
+      const bad: string[] = [];
+      const SR = 32000;
+      SYNTH_PRESETS.forEach((p, i) => {
+        if (i % 5 !== 0 || (i / 5) % FULL_PARTS !== part) return;
+        const q = p.patch;
+        const hold = Math.min(8.5, Math.max(1.4, q.amp.a + q.amp.d * (q.amp.s > 0.05 ? 0.5 : 0) + 0.8));
+        // Level: at the middle of its range, where the library was leveled (-20 dB ear-weighted).
+        const range = ARCHETYPES.get(p.archetype)!.range;
+        const mid = Math.round((range[0] + range[1]) / 2);
+        const r0 = renderNote(q, mid, 1, { sampleRate: SR, seconds: hold + 0.3, hold, layers: fakeLayers });
+        const sustained = q.amp.s > 0.05;
+        const from = Math.max(0, Math.round((hold - 1) * SR));
+        const loud = sustained ? noteLoudness({ ...r0, left: r0.left.subarray(from), right: r0.right.subarray(from) }, false) : hitLoudness(r0);
+        const l = db(loud);
+        // Spiky sounds are turned down to keep their peaks under -1 dBFS (up to 8 dB). The recorded layers
+        // are stand-ins here: their presets only need to be in the neighborhood.
+        const [lo, hi] = p.samples.length ? [-30, -6] : [-29, -18.5];
+        if (l > hi || l < lo) bad.push(`${p.name}: level ${l.toFixed(1)} dB`);
+        if (db(peak(r0)) > (p.samples.length ? 6 : 0)) bad.push(`${p.name}: peak ${db(peak(r0)).toFixed(1)} dB`);
+        // Pitch: at A4 (high sounds), C3 (MIDI 60, as on Yamaha keyboards) or C2 (MIDI 48, basses), inside the preset's range.
+        const want =
+          p.group === 'Synth Bass' || p.group === 'Bass' ? 48 : p.group === 'Synth Lead' || p.group === 'Keys & Bells' || p.group === 'Pluck' ? 69 : 60;
+        const key = Math.max(range[0], Math.min(range[1], want));
+        const r = key === mid ? r0 : renderNote(q, key, 1, { sampleRate: SR, seconds: hold + 0.3, hold, layers: fakeLayers });
+        if (!pitchless(p)) {
+          const at = Math.round(Math.min(hold * 0.6, 0.35) * SR);
+          const f0 = pitchOf(mono(r, at, at + 8192), SR);
+          if (f0 > 0) {
+            const off = Math.min(
+              Math.abs(centsOff(f0, mtof(key))),
+              Math.abs(centsOff(f0, mtof(key - 7))),
+              Math.abs(centsOff(f0, mtof(key - 12))),
+              Math.abs(centsOff(f0, mtof(key + 12))),
+            );
+            if (off > 40) bad.push(`${p.name}: ${off.toFixed(0)} cents off at ${key}`);
+          }
+        }
+      });
+      expect(bad).toEqual([]);
+    }, 600_000);
 });
 
 describe('synth parameters', () => {

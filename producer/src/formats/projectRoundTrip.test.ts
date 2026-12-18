@@ -48,7 +48,13 @@ function everything(): Style {
   if (bassNotes[0]) bassNotes[0] = { ...bassNotes[0], slide: 80 };
   const jam = makeSongTrack('Jam keys', 's-pro-grand');
   const song = (s.song ?? []).map((p, i) =>
-    i === 0 ? { ...p, lanes: { [pad.id]: { off: true }, [bass.id]: { section: 'mainB' as const, from: 1, to: 3 } }, played: { [jam.id]: [{ id: 'j1', pitch: 60, start: 0, length: 240, velocity: 90 }] } } : p,
+    i === 0
+      ? {
+          ...p,
+          lanes: { [pad.id]: { off: true }, [bass.id]: { section: 'mainB' as const, from: 1, to: 3 } },
+          played: { [jam.id]: [{ id: 'j1', pitch: 60, start: 0, length: 240, velocity: 90 }] },
+        }
+      : p,
   );
   const fromPart = padFromPart(s, { section: 'mainA', track: drums.id, fromBar: 0, bars: 1 });
   return {

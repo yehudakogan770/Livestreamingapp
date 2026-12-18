@@ -137,7 +137,12 @@ export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; on
   const r = anchor?.getBoundingClientRect();
   const empty = sectionsOf(style).length === 0;
   return (
-    <div ref={ref} className="menu" role="menu" style={{ top: (r?.bottom ?? 46) + 4, right: Math.max(8, window.innerWidth - (r?.right ?? 0)), maxHeight: window.innerHeight - (r?.bottom ?? 46) - 12 }}>
+    <div
+      ref={ref}
+      className="menu"
+      role="menu"
+      style={{ top: (r?.bottom ?? 46) + 4, right: Math.max(8, window.innerWidth - (r?.right ?? 0)), maxHeight: window.innerHeight - (r?.bottom ?? 46) - 12 }}
+    >
       {exportItems(style).map((item) => (
         <button
           key={item.id}

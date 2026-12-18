@@ -47,7 +47,9 @@ export function ArrangeTemplate({ style, onClose, onDone }: { style: Style; onCl
   return (
     <Dialog label="Song template" onClose={onClose} className="dialog atpl">
       <h2>Lay out a song</h2>
-      <p>Intro, build, drop, break, build, drop and outro, made from your own sections: the quietest Main for the intro and break, the busiest for the drops.</p>
+      <p>
+        Intro, build, drop, break, build, drop and outro, made from your own sections: the quietest Main for the intro and break, the busiest for the drops.
+      </p>
       <div className="atpl__genres" role="radiogroup" aria-label="Kind of music">
         {GENRE_TEMPLATES.map((t) => (
           <button key={t.id} className="btn" role="radio" aria-checked={t.id === genre} aria-pressed={t.id === genre} onClick={() => setGenre(t.id)}>
@@ -67,7 +69,10 @@ export function ArrangeTemplate({ style, onClose, onDone }: { style: Style; onCl
           </div>
           <p className="atpl__sum">
             {total} bars, {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')} at {o.tempo ? g.tempo : style.tempo} BPM.
-            {plan.buildUp && (plan.madeBuildUp ? ` Build-ups written into ${sectionName(plan.buildUp)} (a copy of the build's Main).` : ` Build-ups play ${sectionName(plan.buildUp)}.`)}
+            {plan.buildUp &&
+              (plan.madeBuildUp
+                ? ` Build-ups written into ${sectionName(plan.buildUp)} (a copy of the build's Main).`
+                : ` Build-ups play ${sectionName(plan.buildUp)}.`)}
           </p>
           {plan.notes.map((n) => (
             <p key={n} className="atpl__note">
