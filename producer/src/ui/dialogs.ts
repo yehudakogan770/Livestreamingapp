@@ -22,7 +22,9 @@ export type AppDialog =
   | { kind: 'describe' }
   | { kind: 'resample'; track: string | null; section?: SectionId | 'song' }
   | { kind: 'capture' }
-  | { kind: 'reroll' };
+  | { kind: 'reroll' }
+  | { kind: 'pads' }
+  | { kind: 'practice' };
 
 let current: AppDialog | null = null;
 const listeners = new Set<() => void>();

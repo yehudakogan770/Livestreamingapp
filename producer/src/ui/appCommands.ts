@@ -21,6 +21,11 @@ import { sectionName } from './sectionNames';
 import { openError } from './Library';
 import { openCapture } from './Capture';
 import { perfPads } from '../play/perfPads';
+import { pads } from '../play/pads';
+import { pressPad } from './MultiPads';
+import { setSongMode, songMode } from './songMode';
+import { jam } from '../play/jam';
+import { hasPads, padsOf } from '../app/multiPad';
 
 const hasStyle = () => !!getState().style;
 const view = () => getState().ui.view;
@@ -260,6 +265,58 @@ export function appCommands(): Command[] {
       run: () => perfPads.allOff(),
     },
     { id: 'panic', title: 'Stop every sound', group: 'Play', words: 'panic silence all notes off', run: () => (padRepeat.allOff(), transport.silence()) },
+    {
+      id: 'panic',
+      title: 'Stop every sound',
+      group: 'Play',
+      words: 'panic silence all notes off',
+      run: () => (padRepeat.allOff(), pads.stopAll(), perfPads.allOff(), transport.silence()),
+    },
+    {
+      id: 'practice',
+      title: 'Practice chords…',
+      group: 'Play',
+      words: 'practice learn lesson chords fingering left hand wait for me score',
+      enabled: () => !!getState().style && sectionsOf(getState().style!).length > 0,
+      run: () => openDialog({ kind: 'practice' }),
+    },
+    {
+      id: 'jam',
+      title: jam.state === 'off' ? 'Start a Jam (record playing along)' : 'End the Jam',
+      group: 'Play',
+      words: 'jam record live take song capture stop',
+      enabled: hasStyle,
+      run: () => {
+        goView('live');
+        jam.toggle();
+      },
+    },
+    {
+      id: 'pads',
+      title: 'Multi Pads…',
+      group: 'Play',
+      words: 'multi pad pads maker phrase one shot repeat chord match .pad yamaha',
+      enabled: hasStyle,
+      run: () => openDialog({ kind: 'pads' }),
+    },
+    ...[0, 1, 2, 3].map(
+      (i): Command => ({
+        id: `pad-${i + 1}`,
+        title: `Play Multi Pad ${i + 1}`,
+        group: 'Play',
+        words: 'multi pad press start stop',
+        enabled: () => !!getState().style && !!padsOf(getState().style!).pads[i],
+        run: () => pressPad(i),
+      }),
+    ),
+    {
+      id: 'pads-stop',
+      title: 'Stop the Multi Pads',
+      group: 'Play',
+      words: 'multi pad stop',
+      enabled: () => !!getState().style && hasPads(getState().style!.pads),
+      run: () => pads.stopAll(),
+    },
     {
       id: 'metronome',
       title: getState().ui.metronome ? 'Metronome while recording: turn off' : 'Metronome while recording: turn on',
@@ -572,6 +629,29 @@ export function appCommands(): Command[] {
       words: 'song arrange add section part',
       enabled: () => !!getState().style && sectionsOf(getState().style!).length > 0,
       run: () => (goView('song'), request('song:add')),
+    },
+    {
+      id: 'song-clips',
+      title: songMode() === 'clips' ? 'Song as a timeline' : 'Song as clips (pattern chains)',
+      group: 'Song',
+      words: 'clips timeline view pattern chain switch',
+      enabled: hasStyle,
+      run: () => {
+        goView('song');
+        setSongMode(songMode() === 'clips' ? 'timeline' : 'clips');
+      },
+    },
+    {
+      id: 'song-template',
+      title: 'Song template…',
+      group: 'Song',
+      words: 'template arrangement layout intro build drop break outro edm',
+      enabled: () => !!getState().style && sectionsOf(getState().style!).length > 0,
+      run: () => {
+        goView('song');
+        setSongMode('clips');
+        request('clips:template');
+      },
     },
     {
       id: 'song-play',

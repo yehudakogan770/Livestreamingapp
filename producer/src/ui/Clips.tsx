@@ -48,6 +48,7 @@ import { usePosition, stopAll } from './TopBar';
 import { sectionName } from './sectionNames';
 import { soundDef } from '../audio/bank';
 import { ArrangeTemplate } from './ArrangeTemplate';
+import { useRequest } from '../app/requests';
 import { ExportSong, PartTempo, SongModeSwitch, formatTime } from './Song';
 import { Resample } from './Resample';
 import { useCompactParts } from './layout';
@@ -106,6 +107,8 @@ export function Clips({ style }: { style: Style }) {
   const [loop, setLoop] = useState(transport.loopSong);
   const [menu, setMenu] = useState(false);
   const [template, setTemplate] = useState(false);
+  // "Song template…" from the command search.
+  useRequest('clips:template', () => setTemplate(true));
   const [resample, setResample] = useState(false);
   const [chain, setChain] = useState('');
   const scroller = useRef<HTMLDivElement>(null);

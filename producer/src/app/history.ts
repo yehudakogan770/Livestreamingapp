@@ -124,6 +124,7 @@ export function changeList(before: Style | null, after: Style): string[] {
   if (json(before.groove) !== json(after.groove)) out.push('Groove changed');
   if (json(before.scale) !== json(after.scale)) out.push('Scale lock changed');
   if (json(before.live) !== json(after.live)) out.push('Play live setup changed');
+  if (json(before.pads) !== json(after.pads)) out.push('Multi Pads changed');
   if (json(before.source) !== json(after.source) || before.keyboard !== after.keyboard || before.notes !== after.notes) out.push('Settings changed');
   return out;
 }

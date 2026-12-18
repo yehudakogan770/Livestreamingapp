@@ -210,6 +210,13 @@ export class Transport {
   /** Song mode: the song second playing started from. */
   private songFrom = 0;
 
+  /**
+   * Practice (app/practice.ts): the song played in song mode in place of the
+   * style's own, and the song tick it stops at (null: its end). Its audio
+   * tracks are left out.
+   */
+  private practice: { song: SongPart[]; end: number | null } | null = null;
+
   /** Told when sounds could not be loaded (no internet, never kept on this device); the sample sets missing. */
   onSoundsMissing: ((missing: string[]) => void) | null = null;
 
@@ -269,7 +276,7 @@ export class Transport {
   private sendSongTiming(next = false) {
     const style = this.style;
     const t: SongTiming | null =
-      this.mode === 'song' && this.state !== 'stopped' && this.ctx && style
+      this.mode === 'song' && this.state !== 'stopped' && this.ctx && style && !this.practice
         ? {
             ctx: this.ctx,
             style,
@@ -366,7 +373,7 @@ export class Transport {
 
   /** Load the style's song into song mode's lists. */
   private loadSong(style: Style) {
-    this.song = songOf(style);
+    this.song = this.practice?.song ?? songOf(style);
     const all = withSongTracks(style);
     this.songStyle = all;
     // Each part's groove (swing, feel) is heard, not written: applied here.
@@ -374,7 +381,30 @@ export class Transport {
     this.songList = glideTimed(all, grooveTimed(all, songNotes(all, this.song)));
     this.songChanges = songChordChanges(style, this.song);
     this.songTempos = songTempoMap(style, this.song);
-    this.songLen = songBars(this.song) * barTicks(style);
+    this.songLen = this.practiceLength(style);
+  }
+
+  /** Song mode's length: the whole song, or up to where practice stops it. */
+  private practiceLength(style: Style): number {
+    const all = songBars(this.song) * barTicks(style);
+    const end = this.practice?.end;
+    return end !== null && end !== undefined ? Math.max(0, Math.min(all, end)) : all;
+  }
+
+  /**
+   * Practice: play `song` (null: the style's own again) in song mode, and
+   * stop at song tick `end` (null: its end). Takes effect from the next
+   * playSong.
+   */
+  setPractice(song: SongPart[] | null, end: number | null = null) {
+    this.practice = song ? { song, end } : null;
+  }
+
+  /** Practice's "Wait for me": move where the song stops while it plays (later only, so nothing scheduled is lost). */
+  setPracticeEnd(end: number | null) {
+    if (!this.practice) return;
+    this.practice.end = end;
+    if (this.mode === 'song' && this.style) this.songLen = Math.max(this.songTo, this.practiceLength(this.style));
   }
 
   /** Index of the first song note starting at or after `tick`. */
@@ -488,7 +518,8 @@ export class Transport {
     if (!total) return;
     const bar = barTicks(style);
     const from = Math.max(0, Math.min(total - 1, Math.floor(Number.isFinite(fromBar) ? fromBar : 0)));
-    this.songTo = from * bar;
+    // Practice may start inside a bar (a chord change on its third beat).
+    this.songTo = this.practice && Number.isFinite(fromBar) ? Math.round(Math.max(0, Math.min(total, fromBar)) * bar) : from * bar;
     const t0 = this.ctx!.currentTime + 0.06;
     // Count-in clicks: whole bars at the tempo of the bar playing starts from.
     const bars = Math.max(0, Math.min(4, Math.round(countIn)));

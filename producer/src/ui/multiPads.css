@@ -1,0 +1,230 @@
+/* The Multi Pad maker (MultiPads.tsx) and Play live's pads. */
+
+.mpad {
+  width: min(1000px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  gap: 12px;
+}
+.mpad__head,
+.mpad__foot,
+.mpad__mhead,
+.mpad__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mpad__foot {
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.mpad__name {
+  width: 220px;
+  min-width: 0;
+}
+.mpad__hint {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.mpad__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.mpad__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.mpad__card[data-making] {
+  border-color: var(--line-2);
+}
+.mpad__pad {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 92px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+.mpad__pad:hover:not(:disabled) {
+  background: var(--panel-3, #33333a);
+}
+.mpad__pad:disabled {
+  cursor: default;
+  border-style: dashed;
+  background: transparent;
+}
+.mpad__pad[aria-pressed='true'] {
+  border-color: #4f8f52;
+  background: var(--psr-tab, var(--accent));
+}
+.mpad__num {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.mpad__pad[aria-pressed='true'] .mpad__num,
+.mpad__pad[aria-pressed='true'] .mpad__meta {
+  color: #e6efe2;
+}
+.mpad__pname {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+}
+.mpad__meta {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.mpad__rename,
+.mpad__sound {
+  width: 100%;
+  min-width: 0;
+}
+.mpad__sound {
+  justify-content: flex-start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mpad__row {
+  flex-wrap: wrap;
+}
+.mpad__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mpad__vol {
+  width: 100%;
+}
+.mpad__make {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--psr-win, var(--panel-2));
+}
+.mpad__from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+}
+.mpad__search {
+  flex: 1 1 200px;
+}
+.mpad__search .input {
+  width: 100%;
+}
+.mpad__loops {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mpad__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.mpad__loop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.mpad__loop:last-child {
+  border-bottom: none;
+}
+.mpad__lname {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Play live's Pads tab. */
+.lc__late {
+  order: 1;
+}
+.lc__pad {
+  height: 52px;
+}
+.lc__pad[data-empty] {
+  border-style: dashed;
+}
+.lc__pad[aria-pressed='true'] {
+  border-color: #4f8f52;
+  background: var(--psr-tab, var(--accent));
+  color: #fff;
+}
+.lc__padname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .mpad__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mpad__name {
+    width: 140px;
+  }
+}
+@media (max-height: 600px) {
+  .mpad {
+    width: calc(100vw - 12px);
+    max-height: calc(100dvh - 12px);
+    padding: 10px;
+    gap: 8px;
+  }
+  .mpad__pad {
+    min-height: 48px;
+    padding: 5px 8px;
+  }
+  .mpad__card[data-empty] .mpad__pad {
+    min-height: 60px;
+  }
+  .mpad__card:not([data-empty]) .mpad__meta {
+    display: none;
+  }
+  .mpad__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .mpad__card {
+    gap: 5px;
+    padding: 6px;
+  }
+  .mpad__card .input,
+  .mpad__card .btn {
+    height: 26px;
+  }
+  .mpad__foot {
+    padding-top: 6px;
+  }
+}

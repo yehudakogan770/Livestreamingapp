@@ -38,3 +38,8 @@ export function useSongMode(): SongMode {
     () => mode,
   );
 }
+
+/** The way the Song page shows the song now (for the command search). */
+export function songMode(): SongMode {
+  return mode;
+}
