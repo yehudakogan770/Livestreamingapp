@@ -5,6 +5,8 @@
 //   Voices  Right 1, Right 2 and Left: on or off, sound, volume, octave.
 //   Memory  Registration Memory 1–8 (with Memory) and the set list.
 //   Setup   Split point (from a list or the keys), Full Keyboard, Chord Fingering.
+//   Pads    The style's four Multi Pads and Stop (ui/MultiPads.tsx makes them).
+// Practice (ui/Practice.tsx) opens from the Play tab.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LivePart, LiveVoice, SectionId, Style } from '../model';
@@ -23,12 +25,15 @@ import { tap } from './tempo';
 import { ArpSwitch } from './Helpers';
 import { DEFAULT_ARP } from '../theory/arp';
 import { arpSettingsChanged } from '../play/input';
+import { LivePads } from './MultiPads';
+import { openDialog } from './dialogs';
 
-type Tab = 'play' | 'voices' | 'memory' | 'setup';
+type Tab = 'play' | 'voices' | 'memory' | 'setup' | 'pads';
 const TABS: [Tab, string][] = [
   ['play', 'Play'],
   ['voices', 'Voices'],
   ['memory', 'Memory'],
+  ['pads', 'Pads'],
   ['setup', 'Setup'],
 ];
 const TAB_KEY = 'lumora.producer.liveTab';
@@ -195,6 +200,11 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           OTS Link
         </button>
         <MemoryButton wide />
+      </div>
+      <div className="lc__row lc__grid">
+        <button className="btn lc__btn lc__w12" onClick={() => openDialog({ kind: 'practice' })} title="Practice chords: the chord to play next, where the left hand plays it, and a score">
+          Practice chords…
+        </button>
       </div>
     </div>
   );
@@ -527,6 +537,7 @@ export function LiveConsole({ style, pos, startMain, onOffline }: { style: Style
         {tab === 'voices' && <VoicesTab style={style} />}
         {tab === 'memory' && <MemoryTab style={style} />}
         {tab === 'setup' && <SetupTab style={style} onOffline={onOffline} />}
+        {tab === 'pads' && <LivePads style={style} onMake={() => openDialog({ kind: 'pads' })} />}
       </div>
     </section>
   );

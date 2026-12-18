@@ -20,7 +20,9 @@ export type AppDialog =
   | { kind: 'voices' }
   | { kind: 'from-song' }
   | { kind: 'describe' }
-  | { kind: 'resample'; track: string | null; section?: SectionId | 'song' };
+  | { kind: 'resample'; track: string | null; section?: SectionId | 'song' }
+  | { kind: 'pads' }
+  | { kind: 'practice' };
 
 let current: AppDialog | null = null;
 const listeners = new Set<() => void>();
