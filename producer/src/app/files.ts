@@ -12,6 +12,7 @@ import { setSynthTempo } from '../audio/synth/patch';
 import { keyTone, toneRing } from '../audio/drumParams';
 import { parseKeyboardVoice } from '../audio/keyboardVoice';
 import { styleToSty, readSty } from '../formats/sty';
+import { isKst, readKst } from '../formats/kst';
 import { styleToMidi, importMidi, notesToMidi, type SoundMatch, type TimedNote } from '../formats/midi';
 import { songChordChanges, songMarkers, songNotes, songOf, songTempoMap, songTicks, tempoSeconds } from './song';
 import { encodeWav } from '../formats/wav';
@@ -887,6 +888,13 @@ export async function openFile(file: File): Promise<Opened> {
     // A copy: opening the same file twice never overwrites the first.
     return { style: { ...style, id: newId('s'), updated: Date.now() }, notes: [] };
   }
+  // Ketron styles: by name, or a MIDI file with Ketron's section markers.
+  if (lower.endsWith('.kst') || (/\.(mid|midi)$/.test(lower) && isKst(bytes))) {
+    const res = readKst(bytes, name, { voiceFor: (m, part) => soundFor(m, part.startsWith('rhythm')) });
+    for (const t of res.style.tracks) if (!t.voice) t.voice = soundFor({ program: 0, msb: 0, lsb: 0 }, t.part.startsWith('rhythm'));
+    const n = Object.keys(res.style.sections).length;
+    return { style: res.style, notes: [`Opened the Ketron style: ${n} ${n === 1 ? 'section' : 'sections'}, ${res.style.tracks.length} parts, written over C.`, ...res.warnings] };
+  }
   if (/\.(sty|prs|bcs|sst|fps|pst|pcs)$/.test(lower)) {
     const res = readSty(bytes, { voiceFor: (m, part) => soundFor(m, part.startsWith('rhythm')) });
     const style = { ...res.style, id: newId('s'), name: res.style.name || name, created: Date.now(), updated: Date.now() };
@@ -894,7 +902,7 @@ export async function openFile(file: File): Promise<Opened> {
     return { style, notes: res.warnings };
   }
   if (/\.(mid|midi|kar)$/.test(lower)) return { style: midiToStyle(importMidi(bytes), name), notes: [] };
-  throw new Error('Lumora Producer opens its own projects (.lumbeat), Yamaha styles (.sty) and MIDI files (.mid).');
+  throw new Error('Lumora Producer opens its own projects (.lumbeat), Yamaha styles (.sty), Ketron styles (.kst) and MIDI files (.mid).');
 }
 
 /**

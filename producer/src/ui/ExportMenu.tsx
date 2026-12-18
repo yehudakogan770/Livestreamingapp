@@ -18,6 +18,7 @@ import {
   stemsFileName,
 } from '../app/files';
 import { saveVersion } from '../store/history';
+import { openDialog } from './dialogs';
 
 /** One way to save the style out, for the menu and the command search. */
 export interface ExportItem {
@@ -153,6 +154,17 @@ export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; on
           <span>{item.hint}</span>
         </button>
       ))}
+      <button
+        role="menuitem"
+        disabled={busy}
+        onClick={() => {
+          onClose();
+          openDialog({ kind: 'sheet' });
+        }}
+      >
+        Sheet music…
+        <span>Any part as notation, with the chords: print it, save a PDF, or save MusicXML for notation apps.</span>
+      </button>
     </div>
   );
 }

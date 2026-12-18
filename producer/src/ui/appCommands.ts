@@ -125,7 +125,7 @@ async function start(style: Style) {
 export function pickFile() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.lumbeat,.json,.sty,.prs,.bcs,.sst,.mid,.midi,.kar';
+  input.accept = '.lumbeat,.json,.sty,.prs,.bcs,.sst,.kst,.mid,.midi,.kar';
   input.onchange = async () => {
     const f = input.files?.[0];
     if (!f) return;
@@ -884,6 +884,36 @@ export function appCommands(): Command[] {
         )
       : []),
     {
+      id: 'sheet-music',
+      title: 'Sheet music…',
+      group: 'Files',
+      words: 'notation score staff notes lead sheet print read chords treble bass drum',
+      enabled: hasStyle,
+      run: () => openDialog({ kind: 'sheet', section: getState().ui.section }),
+    },
+    {
+      id: 'sheet-print',
+      title: 'Print sheet music or save it as a PDF…',
+      group: 'Files',
+      words: 'sheet music notation score print pdf paper',
+      enabled: hasStyle,
+      run: () => {
+        if (shownDialog()?.kind !== 'sheet') openDialog({ kind: 'sheet', section: getState().ui.section });
+        request('sheet:print');
+      },
+    },
+    {
+      id: 'sheet-musicxml',
+      title: 'Save sheet music as MusicXML',
+      group: 'Files',
+      words: 'sheet music notation score musicxml musescore sibelius finale dorico export',
+      enabled: hasStyle,
+      run: () => {
+        if (shownDialog()?.kind !== 'sheet') openDialog({ kind: 'sheet', section: getState().ui.section });
+        request('sheet:musicxml');
+      },
+    },
+    {
       id: 'save-template',
       title: 'Save as template…',
       group: 'Files',
@@ -910,7 +940,14 @@ export function appCommands(): Command[] {
       words: 'stem splitter separate drums bass remix sample song audio',
       run: () => openDialog({ kind: 'stems' }),
     },
-    { id: 'open-file', title: 'Open a file…', group: 'Library', words: 'open import sty midi lumbeat', run: pickFile },
+    { id: 'open-file', title: 'Open a file…', group: 'Library', words: 'open import sty midi lumbeat kst ketron', run: pickFile },
+    {
+      id: 'open-ketron',
+      title: 'Open a Ketron style (.kst)…',
+      group: 'Library',
+      words: 'ketron kst audya sd event import convert style yamaha',
+      run: pickFile,
+    },
     {
       id: 'midi-song',
       title: 'MIDI song to style…',

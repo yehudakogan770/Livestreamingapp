@@ -503,6 +503,43 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   same low notes (an 808 that is both) split between the two. The stems add
   back up to the song exactly. Songs are split up to 10 minutes.
 
+## Sheet music and Ketron styles (2026-12-18)
+
+- **Sheet music** (Save as… → Sheet music…; command search "Sheet music",
+  "Print sheet music", "MusicXML"): any part of a section, or of the whole
+  song as the keyboard plays it, as notation on a white page. Treble, bass or
+  grand staff (Auto picks from the notes' range), a drum staff for drum parts
+  (kick and pedal hi-hat stems down, the rest stems up, x heads for cymbals),
+  or "Chords only" for a lead sheet with slashes. Key and time signature
+  (6/8 and other compound meters beamed in threes), chord symbols over each
+  change, a boxed mark at each section, bar numbers, ties, rests and beams
+  by the beat, accidentals spelled for the key. Quantize is Auto (the
+  coarsest grid that keeps the rhythm) or 1/4 to 1/32. A cursor follows
+  playback; in the song, clicking a bar plays from it. Print or save PDF
+  uses the browser's print dialog (Letter and A4); MusicXML opens in
+  MuseScore, Finale, Sibelius, Dorico and Logic. The glyphs are drawn by
+  Lumora, so there is no music font to load and it works offline.
+  `theory/sheet.ts`, `app/sheetSource.ts`, `ui/sheetDraw.ts`,
+  `ui/Sheet.tsx`, `formats/musicxml.ts`.
+- **Ketron styles** (Open, or command search "Ketron"): a Ketron `.KST`
+  (SD-series, Midjay, EVENT user styles) opens as a style: Arranger A–D →
+  Main A–D, Fill A–D, Intro 1–3, Ending 1–3 and the Break; bass, chord,
+  guitar, pad, drum and phrase channels → Lumora's parts with their volume,
+  pan and reverb; written over C major, like Yamaha's CMaj7 source. It saves
+  as a Yamaha `.sty` from there. Checked on 15 public Ketron styles (12 SD
+  factory styles and 3 EVENT user styles): every section and note comes
+  across, and the `.sty` round trip keeps every note. EVENT styles play
+  their arrangements from audio, so only their intros, endings and break
+  open (the app says so). Minor and seventh takes (empty in every file seen)
+  and extra breaks are left out with a note. `formats/kst.ts`.
+- Not shipped: Korg Pa styles (`.STY` in SET folders, `.BKS`) and Ketron
+  `.PRS`. No public description of the formats and no sample files could be
+  found to check a reader against, so they stay out until one can be.
+- Tests: `theory/sheet.test.ts`, `ui/sheetDraw.test.ts`,
+  `formats/musicxml.test.ts`, `formats/kst.test.ts` (22 tests, a few
+  seconds; set `KST_DIR` to a folder of `.KST` files to also read real
+  ones).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -608,10 +645,13 @@ S about a day, M a few days, L a week or more.
     plays (owner's queue, item 15).
 17. **Korg and Ketron style import** (L): open Korg Pa and Ketron styles and
     save them as Yamaha `.sty`; only VArranger-type editors do this today,
-    and the formats are not published.
+    and the formats are not published. Ketron `.KST` done (see "Sheet music
+    and Ketron styles"); Korg Pa and Ketron `.PRS` wait for format details
+    and sample files to check against.
 18. **Collaboration** (L): share a link, comment on a bar, and work on one
     project with another person, as BandLab does (needs a privacy notice).
 19. **Sheet music and lead sheets** (M): print a song's chords and melody,
-    as Band-in-a-Box and Logic do.
+    as Band-in-a-Box and Logic do. Done (any part, print or PDF, and
+    MusicXML).
 20. **Plugins in the Windows app** (L): host VST3 instruments and effects
     (the Studio app's `crates/vst3-host` could be reused).
