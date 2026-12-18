@@ -27,6 +27,7 @@ import { fitSongToTracks, repairSongTracks } from '../app/songTracks';
 import { repairArp } from '../theory/arp';
 import { repairGroove } from '../theory/groove';
 import { repairScaleLock } from '../theory/scales';
+import { repairStarter } from '../app/reroll';
 import { repairAudioTracks } from '../app/audioTracks';
 import { readProjectAudio, type ProjectAudio } from '../store/audioStore';
 import { migrateVoice, soundDef } from '../audio/bank';
@@ -411,6 +412,8 @@ export function repairStyle(x: unknown): Style | null {
   const audioTracks = repairAudioTracks(x.audioTracks);
   // The mixer's shared delay and master section are optional too.
   const mixer = repairMixer(x.mixer);
+  // A song starter's brief (Describe a beat, templates) is optional too.
+  const starter = repairStarter(x.starter);
   return {
     v: 1,
     id: safeId(x.id, new Set(), 's'),
@@ -432,6 +435,7 @@ export function repairStyle(x: unknown): Style | null {
     ...(audioTracks?.length ? { audioTracks } : {}),
     ...(songTracks?.length ? { songTracks } : {}),
     ...(mixer ? { mixer } : {}),
+    ...(starter ? { starter } : {}),
   };
 }
 

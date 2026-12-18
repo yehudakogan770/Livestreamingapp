@@ -20,6 +20,7 @@ import { usePhone } from './layout';
 import { RecordOptions } from './RecordOptions';
 import { Dialog } from './Dialog';
 import { clampTempo, tap, typedTempo } from './tempo';
+import { CaptureButton } from './Capture';
 
 export function usePosition() {
   const [, force] = useState(0);
@@ -153,6 +154,7 @@ function PlayButtons({ showPos = true }: { showPos?: boolean }) {
           <I.Rec />
         </button>
       )}
+      {(ui.view === 'create' || ui.view === 'keyboard') && <CaptureButton />}
       {showPos && (
         <span className="pos hide-phone" aria-label="Bar and beat">
           {playing ? where : '1.1'}

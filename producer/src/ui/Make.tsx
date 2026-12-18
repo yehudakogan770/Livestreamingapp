@@ -26,6 +26,7 @@ import { RecordOptions } from './RecordOptions';
 import { StepEdit, onStepEditRequest, takeStepEditRequest } from './StepEdit';
 import { SectionProgression } from './Helpers';
 import { useRequest } from '../app/requests';
+import { PerfPads } from './PerfPads';
 
 const DEFAULT_BARS: Partial<Record<SectionId, number>> = { fillA: 1, fillB: 1, fillC: 1, fillD: 1, break: 1 };
 
@@ -378,7 +379,7 @@ function Lane({ style, track, onPick }: { style: Style; track: Track; onPick: ()
 function Lower() {
   const { style, ui } = useApp();
   const phone = usePhone();
-  const [tab, setTab] = useState<'step' | 'edit' | 'play' | 'mix'>(() => (takeStepEditRequest() ? 'step' : 'edit'));
+  const [tab, setTab] = useState<'step' | 'edit' | 'play' | 'mix' | 'fx'>(() => (takeStepEditRequest() ? 'step' : 'edit'));
   // The Style Creator's StepEdit button: show Step edit.
   useEffect(
     () =>
@@ -401,6 +402,7 @@ function Lower() {
   useRequest('make:tab:mix', () => setTab('mix'));
   useRequest('make:tab:edit', () => setTab('edit'));
   useRequest('make:tab:step', () => setTab('step'));
+  useRequest('make:tab:fx', () => setTab('fx'));
   useRequest('make:panel:keys', () => showPanel('keys'));
   useRequest('make:panel:drums', () => showPanel('drums'));
   useRequest('make:panel:guitar', () => showPanel('guitar'));
@@ -428,6 +430,15 @@ function Lower() {
         <button className="tab" role="tab" aria-selected={tab === 'mix'} onClick={() => setTab('mix')}>
           Mix
         </button>
+        <button
+          className="tab"
+          role="tab"
+          aria-selected={tab === 'fx'}
+          title="Performance effects on the whole mix: repeat, sweeps, tape stop, gate, throws"
+          onClick={() => setTab('fx')}
+        >
+          {phone ? 'FX' : 'FX pads'}
+        </button>
         {!phone && (
           <>
             <span className="bar__grow" />
@@ -440,6 +451,8 @@ function Lower() {
       <div className="lower__body">
         {tab === 'mix' && style ? (
           <Mixer style={style} />
+        ) : tab === 'fx' ? (
+          <PerfPads writeOption />
         ) : !track || !style?.sections[ui.section] ? (
           <p className="hint" style={{ padding: 12 }}>
             Start the section, then choose a part to record into or draw in.

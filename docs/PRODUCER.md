@@ -281,6 +281,37 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   `play/jam.ts`, `app/songTracks.ts`. Pressed while the style plays, the Jam
   starts at the next section.
 
+## Capture, note tools, FX pads and keep-and-reroll (2026-12-18)
+
+- **Capture:** Producer always listens to what you play (computer keys,
+  on-screen keys and pads, a MIDI keyboard, Play live's hands), recording or
+  not. Capture (top bar, Play live, or Alt+C) turns the last take into notes
+  in the part you choose: it finds the loop length (1 to 16 bars), places the
+  last full round on the bar grid, tidies the timing if you like, repeats it
+  to fill the section and lengthens the section when the loop is longer. One
+  undo step. Played while stopped, it is timed from the first note at the
+  style's tempo (`app/capture.ts`, `play/capture.ts`).
+- **Ghost notes:** the note editor's Ghost button shows other parts faintly
+  behind the part you edit; choose which, and switch to one with Edit.
+- **Note tools:** the note editor's Tools button: chop, split, legato,
+  strum (up, down, turn about), flam, randomize velocity and timing within
+  limits, fill a scale run, invert (in key when Scale lock is on) and
+  reverse. They work on the chosen notes, or all; each is one undo step
+  (`app/noteTools.ts`).
+- **FX pads:** in Make (FX pads tab) and Play live (FX pads tab): beat
+  repeat 1/4 to 1/32, gate, low-pass and high-pass sweeps, tape stop, reverb
+  throw and echo throw, on the whole mix, locked to the beat. Hold a pad, or
+  switch on Latch. With "Write to automation", sweeps and reverb throws
+  played while a section loops are written into every part's automation
+  (one undo step); the rest play live only (`play/perfFx.ts`,
+  `play/perfPads.ts`, `audio/perfDsp.ts`, `app/perfAutomation.ts`).
+- **Keep and reroll:** a beat made by Describe a beat or a built-in template
+  opens Keep and reroll: keep the parts you like and reroll the rest. Each
+  rerolled part gets another take (pattern, voicing and sound, unless you
+  keep the sounds) from a beat of the same family and feel, in the same key
+  and song; a take never leaves a part silent where it played. Back undoes
+  a roll. Also in the command search (`app/reroll.ts`).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -339,13 +370,14 @@ S about a day, M a few days, L a week or more.
    queue, item 10).
 5. **Capture MIDI** (S): keep the last minutes played on the keys or pads
    without pressing record, and drop them into the part. Live, Logic, FL
-   and MPC have it.
+   and MPC have it. Done.
 6. **Ghost notes and piano-roll tools** (S): show the other parts faintly in
    the note editor (click one to switch part), plus "chop", "strum" and
-   "flip" helpers as in FL's piano roll.
+   "flip" helpers as in FL's piano roll. Done (switch part from the Ghost
+   notes panel).
 7. **Performance pads** (M): stutter, beat repeat, filter sweep, tape stop
    and gate on pads in Play live and while recording, locked to the beat, as
-   on Koala, Maschine and MPC.
+   on Koala, Maschine and MPC. Done.
 8. **Mega Voice guitars** (M): write guitar parts that use the keyboard's
    Mega Voice velocity layers (strum, mute, slide, noises), with a guitar
    pattern picker, so exported styles sound like Yamaha's own.
@@ -363,7 +395,7 @@ S about a day, M a few days, L a week or more.
     3.6.
 13. **Song starter: keep and reroll** (S): Describe a beat and templates
     already start a whole idea; add locking a part and rerolling the others,
-    as Splice Stacks and BandLab SongStarter do.
+    as Splice Stacks and BandLab SongStarter do. Done.
 14. **Vocal pitch correction** (M): an AutoPitch-style effect on audio
     tracks (key and scale from the style), as BandLab, FL and Logic have.
 15. **Chord Looper and Section Reset** (S): the PSR-SX720's live helpers in

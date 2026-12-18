@@ -8,6 +8,7 @@
 import type { ArpSettings } from './theory/arp';
 import type { Groove } from './theory/groove';
 import type { ScaleLock } from './theory/scales';
+import type { BeatBrief } from './app/describe';
 
 /** Ticks a quarter note (Yamaha styles use 1920; 480 converts exactly to it). */
 export const PPQ = 480;
@@ -556,6 +557,23 @@ export interface Style {
    * styles made before them have none (audio/mixFx.ts).
    */
   mixer?: MixerFx;
+  /**
+   * Made by "Describe a beat" or an EDM template: its brief, for keeping
+   * some parts and rerolling the rest (app/reroll.ts). Optional: other
+   * styles have none.
+   */
+  starter?: StarterInfo;
+}
+
+/** A song starter's brief and its rerolls so far (app/reroll.ts). */
+export interface StarterInfo {
+  brief: BeatBrief;
+  /** The last roll (0: as first made). */
+  roll: number;
+  /** The beat each rerolled part's take came from (its id). */
+  from?: Partial<Record<PartId, string>>;
+  /** The parts kept at the last reroll. */
+  keep?: PartId[];
 }
 
 // ---- Play live: the keyboard's own voices and memories ---------------------------

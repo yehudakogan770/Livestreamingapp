@@ -15,6 +15,9 @@ import { Describe } from './Describe';
 import { Resample } from './Resample';
 import { saveStyle } from '../store/library';
 import { openStyle } from '../store/state';
+import { CaptureDialog } from './Capture';
+import { RerollDialog } from './Reroll';
+import { openDialog } from './dialogs';
 
 export function DialogHost() {
   const d = useAppDialog();
@@ -49,6 +52,10 @@ export function DialogHost() {
       return <MatchSong onClose={close} />;
     case 'resample':
       return <Resample track={d.track} section={d.section} onClose={close} />;
+    case 'capture':
+      return <CaptureDialog onClose={close} />;
+    case 'reroll':
+      return <RerollDialog onClose={close} />;
     case 'describe':
       return (
         <Describe
@@ -57,7 +64,11 @@ export function DialogHost() {
             close();
             void saveStyle(s)
               .catch(() => {})
-              .then(() => openStyle(s));
+              .then(() => {
+                openStyle(s);
+                // Song starter: keep the parts you like, reroll the rest.
+                openDialog({ kind: 'reroll' });
+              });
           }}
         />
       );

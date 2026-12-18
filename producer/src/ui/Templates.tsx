@@ -10,6 +10,7 @@ import { getState, openStyle, toast } from '../store/state';
 import { useFavorites } from '../store/favorites';
 import { formatKeys } from '../app/commands';
 import { Dialog } from './Dialog';
+import { openDialog } from './dialogs';
 import { StarButton } from './StarButton';
 import * as I from './icons';
 import './history.css';
@@ -54,6 +55,8 @@ export function Templates({ onClose }: { onClose: () => void }) {
       const s = make();
       await start(s);
       onClose();
+      // An EDM template is a song starter: keep the parts you like, reroll the rest.
+      if (s.starter) openDialog({ kind: 'reroll' });
     } catch {
       toast('That template could not be opened.');
     } finally {

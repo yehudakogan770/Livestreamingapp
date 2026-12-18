@@ -12,6 +12,7 @@ import type { SoundEngine } from '../audio/types';
 import type { MeterReading } from '../audio/channelFx';
 import { LiveMaster, type LiveReading } from '../audio/mastering/live';
 import { bypassSettings, chainSettings } from '../audio/mastering/mastering';
+import { perfFx } from './perfFx';
 
 /** Which side of a comparison is heard. */
 export type Listen = 'mastered' | 'original';
@@ -60,7 +61,7 @@ class MasterBus {
 
   /** Use `ctx` (the transport's), with `engine` playing into `input`. */
   attach(ctx: AudioContext, engineOf: () => SoundEngine | null): AudioNode {
-    if (this.ctx === ctx && this.live) return this.live.input;
+    if (this.ctx === ctx && this.live) return this.fxInput ?? this.live.input;
     this.ctx = ctx;
     this.live = new LiveMaster(ctx);
     void this.live.ready.then(() => {
@@ -68,12 +69,15 @@ class MasterBus {
       this.apply();
       this.emit();
     });
-    return this.live.input;
+    // The performance pads' effects come first (play/perfFx.ts), then mastering.
+    this.fxInput = perfFx.attach(ctx, this.live.input);
+    return this.fxInput;
   }
+  private fxInput: AudioNode | null = null;
 
-  /** Where `ctx`'s sound goes to be heard: the mastering input for the transport's context, else the speakers. */
+  /** Where `ctx`'s sound goes to be heard: the master's input (performance effects, then mastering) for the transport's context, else the speakers. */
   input(ctx: BaseAudioContext): AudioNode {
-    return this.live && this.ctx === ctx ? this.live.input : ctx.destination;
+    return this.live && this.ctx === ctx ? (this.fxInput ?? this.live.input) : ctx.destination;
   }
 
   /** The open style's mastering (none: off). */

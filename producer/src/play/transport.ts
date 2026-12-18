@@ -42,6 +42,7 @@ import { playKey } from '../app/layers';
 import { bendsOf, glideChains, glideTimed, glides, type GlideStep } from '../app/glide';
 import type { NoteExtra } from '../audio/types';
 import { withSongTracks } from '../app/songTracks';
+import { captureMemory } from './capture';
 
 /**
  * What plays while a Jam records (play/jam.ts): each pass of a section and
@@ -187,6 +188,10 @@ export class Transport {
 
   /** A Jam recording what is played (play/jam.ts); null: none. */
   jam: JamTap | null = null;
+
+  /** Capture MIDI (play/capture.ts): the playing's run (one each Play) and the ticks of its passes before this one. */
+  private run = 0;
+  private runTicks = 0;
 
   /** Recording: into which track; notes given back to the app on key up. */
   recTrack: string | null = null;
@@ -493,6 +498,7 @@ export class Transport {
     this.songFrom = tempoSeconds(this.songTempos, this.songTo);
     this.songStart = begin - this.songFrom;
     this.songTempo = 0;
+    this.run++;
     midiOut.started(begin);
     this.songCursor = this.firstNoteFrom(this.songTo);
     this.songShown = -1;
@@ -617,6 +623,8 @@ export class Transport {
     this.sectionTickSec = tickSeconds(this.style.tempo);
     this.section = section;
     this.next = null;
+    this.run++;
+    this.runTicks = 0;
     if (isMain(section)) this.main = section;
     if (this.fadeArmed) this.startFade('in');
     const t0 = this.ctx!.currentTime + 0.06;
@@ -814,11 +822,13 @@ export class Transport {
     const at = this.passStart + atTick * tickSec;
     this.stopSounding(at);
     this.passStart = at;
+    this.runTicks += atTick;
     this.advance();
   }
 
   private endOfPass(len: number, tickSec: number) {
     this.passStart += len * tickSec;
+    this.runTicks += len;
     this.advance();
   }
 
@@ -1037,12 +1047,12 @@ export class Transport {
     const at = this.ctx!.currentTime;
     const handle = engine.noteOn(channel, voice, p, v, at);
     const jam = this.jam;
-    if (!jam) return handle;
-    // A Jam is recording: the note is kept when its key is let go.
+    // Kept when its key is let go: by Capture MIDI, and by a Jam while one records.
     return {
       stop: (when: number) => {
         handle.stop(when);
-        jam.note(channel, voice, p, v, at, when, false);
+        this.capture(channel, p, v, at, when);
+        jam?.note(channel, voice, p, v, at, when, false);
       },
     };
   }
@@ -1100,6 +1110,7 @@ export class Transport {
     }
     const p = Math.max(0, Math.min(127, pitch));
     engine.noteOn(channel, voice, p, Math.max(1, Math.min(127, velocity)), when).stop(when + dur);
+    this.capture(channel, p, Math.max(1, Math.min(127, velocity)), when, when + dur, false);
     this.jam?.note(channel, voice, p, Math.max(1, Math.min(127, velocity)), when, when + dur, true);
   }
 
@@ -1121,7 +1132,33 @@ export class Transport {
     return tickSeconds(this.style?.tempo ?? 120);
   }
 
+  /**
+   * Capture MIDI keeps every note played (`source`: the part or hand), with
+   * its place on the bar grid of the playing, or its time while stopped.
+   */
+  private capture(source: string, pitch: number, velocity: number, at: number, upAt: number, compensate = true) {
+    const style = this.style;
+    const ctx = this.ctx;
+    if (!style || !ctx) return;
+    // What was heard was late by the output's latency: the player played to that.
+    const t = at - (compensate ? (ctx.outputLatency || 0) + (ctx.baseLatency || 0) : 0);
+    const held = Math.max(0.01, upAt - at);
+    let tickSec = tickSeconds(style.tempo);
+    let run: number | null = null;
+    let tick = 0;
+    if (this.state !== 'stopped' && this.mode === 'section' && this.section) {
+      run = this.run;
+      tick = this.runTicks + (t - this.passStart) / tickSec;
+    } else if (this.state === 'playing' && this.mode === 'song') {
+      run = this.run;
+      tick = tempoTick(this.songTempos, t - this.songStart);
+      tickSec = tickSeconds(tempoAt(this.songTempos, Math.max(0, tick)));
+    }
+    captureMemory.add({ source, pitch, velocity, run, tick, ticks: held / tickSec, at: t, held, tickSec, section: run === null ? null : this.section });
+  }
+
   private recordNote(track: Track, h: Held, upAt: number, compensate = true) {
+    this.capture(track.id, h.pitch, h.velocity, h.at, upAt, compensate);
     const style = this.style;
     const ctx = this.ctx;
     if (!style || !ctx || this.mode === 'song' || this.recTrack !== track.id || this.state !== 'playing' || !this.section) return;

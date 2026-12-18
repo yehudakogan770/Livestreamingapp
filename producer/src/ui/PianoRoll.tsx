@@ -64,6 +64,8 @@ import { canGlide, glideChains, glideMs, glides } from '../app/glide';
 import { layersOf, playKey } from '../app/layers';
 import { registerCommands } from '../app/commands';
 import { useRequest } from '../app/requests';
+import type { Edited } from '../app/selection';
+import { GhostIcon, GhostPanel, NoteToolsPanel, ToolsIcon, ghostTracks, noteTool, readGhosts, writeGhosts, type GhostSettings } from './NoteTools';
 
 const KEYS_W = 64;
 const DRUM_KEYS_W = 96;
@@ -144,7 +146,13 @@ export function PianoRoll({ track }: { track: Track }) {
     writeFlag('producer.automationLane', on);
   };
   const [hasClip, setHasClip] = useState(!!clipboard);
-  const [pop, setPop] = useState<'quantize' | 'humanize' | 'more' | 'arp' | 'scale' | 'groove' | 'roll' | 'glide' | null>(null);
+  const [pop, setPop] = useState<'quantize' | 'humanize' | 'more' | 'arp' | 'scale' | 'groove' | 'roll' | 'glide' | 'tools' | 'ghosts' | null>(null);
+  // Ghost notes: other parts of the section shown faintly behind this one's (kept on this device).
+  const [ghosts, setGhostsState] = useState<GhostSettings>(readGhosts);
+  const setGhosts = (g: GhostSettings) => {
+    setGhostsState(g);
+    writeGhosts(g);
+  };
   // Drums: a drag along a row paints a roll (the Roll panel's settings).
   const [painting, setPaintingState] = useState(false);
   // A drum key whose sound and layers are being chosen (right-click or double-click its name).
@@ -180,6 +188,7 @@ export function PianoRoll({ track }: { track: Track }) {
     return list;
   }, [drums, notes]);
   const rowOf = (p: number) => rows.indexOf(p);
+  const ghostList = ghostTracks(style!, track, ghosts);
 
   // Scroll to the notes (or around middle C) when opened.
   const [scroll, setScroll] = useState(() => {
@@ -214,6 +223,16 @@ export function PianoRoll({ track }: { track: Track }) {
   const step = ui.grid > 0 ? ui.grid : PPQ / 4;
 
   const write = (fn: (ns: Note[]) => Note[], merge?: string) => setNotes(getState().ui.section, track.id, fn, merge);
+  /** A note tool (NoteTools.tsx): one change; its notes chosen afterwards when notes were chosen (or `select`). */
+  const applyTool = (fn: (ns: Note[]) => Edited, select = count > 0) => {
+    let ids = new Set<string>();
+    write((ns) => {
+      const r = fn(ns);
+      ids = r.ids;
+      return r.notes;
+    });
+    setSel(select ? ids : new Set());
+  };
 
   // ---- The tools (each one change, one undo step) ----------------------------
 
@@ -335,6 +354,12 @@ export function PianoRoll({ track }: { track: Track }) {
     all() {
       setSel(new Set(notes.map((n) => n.id)));
     },
+    /** A note tool with its last settings, on the chosen notes (or all). */
+    tool(id: Parameters<typeof noteTool>[0]) {
+      if (!notes.length) return;
+      const lock = style!.scale ? { root: style!.scale.root, scale: style!.scale.scale } : null;
+      applyTool(noteTool(id, { ids: chosen, len, tempo: style!.tempo, scale: drums ? null : lock }));
+    },
     none() {
       setSel(new Set());
       setSelectMode(false);
@@ -344,6 +369,8 @@ export function PianoRoll({ track }: { track: Track }) {
   // Asked for by the command search: the Roll and Glide panels, a drum key's layers (the chosen note's key, else the most played).
   useRequest('roll:roll', () => drums && setPop('roll'));
   useRequest('roll:glide', () => !drums && setPop('glide'));
+  useRequest('roll:tools', () => setPop('tools'));
+  useRequest('roll:ghosts', () => setPop('ghosts'));
   useRequest('roll:layers', () => {
     if (!drums) return;
     const counts = new Map<number, number>();
@@ -495,6 +522,29 @@ export function PianoRoll({ track }: { track: Track }) {
             run: () => live.current.zoomRows(-1),
           },
           { id: 'roll-none', title: 'Stop choosing notes', group: g, keys: ['Esc'], bind: false, searchable: false },
+          ...(
+            [
+              ['chop', 'Chop notes into steps', 'chop slice cut stutter split grid'],
+              ['split', 'Split notes into equal parts', 'split halves cut divide'],
+              ['flam', 'Flam: a grace note before each', 'flam grace double drag'],
+              ['randomize', 'Randomize velocity and timing', 'random velocity timing loose vary humanize'],
+              ['reverse', 'Reverse notes', 'reverse backwards retrograde flip'],
+              ...(r.drums
+                ? []
+                : [
+                    ['legato', 'Legato: each note to the next', 'legato connect tie sustain lengthen'],
+                    ['strum', 'Strum chords', 'strum guitar spread arpeggio roll'],
+                    ['invert', 'Invert notes (upside down)', 'invert flip mirror upside'],
+                  ]),
+            ] as [Parameters<typeof noteTool>[0], string, string][]
+          ).map(([id, title, words]) => ({
+            id: `roll-${id}`,
+            title: `${title} (chosen, or all)`,
+            group: g,
+            words: `note tools ${words}`,
+            enabled: () => live.current.notes > 0,
+            run: () => live.current.act.tool(id),
+          })),
         ];
       }),
     [],
@@ -570,6 +620,18 @@ export function PianoRoll({ track }: { track: Track }) {
       }
     }
     gridLines(g, h);
+    // Ghost notes: the other parts chosen, faint, behind this part's.
+    for (const gt of ghostList) {
+      g.fillStyle = PART_COLOR[gt.part];
+      g.globalAlpha = 0.24;
+      for (const n of sec.notes[gt.id] ?? []) {
+        const r = rowOf(n.pitch);
+        if (r < 0 || r < firstRow - 1 || r > last + 1 || n.start + n.length < from || n.start > from + span) continue;
+        const nx = x(n.start);
+        g.fillRect(nx, y(r) + 2, Math.max(3, x(n.start + n.length) - nx) - 1, rowH - 5);
+      }
+    }
+    g.globalAlpha = 1;
     // Notes.
     const color = PART_COLOR[track.part];
     for (const n of notes) {
@@ -1186,6 +1248,22 @@ export function PianoRoll({ track }: { track: Track }) {
                 >
                   <GrooveIcon />
                 </button>
+                <span className="rbar__sep" />
+                {tool(
+                  'Note tools: chop, legato, strum, flam, randomize, scale run, invert, reverse',
+                  <ToolsIcon />,
+                  () => setPop(pop === 'tools' ? null : 'tools'),
+                  notes.length > 0 || !drums,
+                )}
+                <button
+                  className="btn rbar__btn"
+                  aria-pressed={ghosts.on}
+                  aria-label="Ghost notes"
+                  title={ghosts.on ? 'Ghost notes are on: other parts show faintly' : 'Ghost notes: show other parts faintly'}
+                  onClick={() => setPop(pop === 'ghosts' ? null : 'ghosts')}
+                >
+                  <GhostIcon />
+                </button>
                 {count > 0 && <span className="rbar__count">{count} chosen</span>}
               </>
             )}
@@ -1274,6 +1352,12 @@ export function PianoRoll({ track }: { track: Track }) {
             <button role="menuitem" onClick={() => setPop('groove')}>
               Groove…
             </button>
+            <button role="menuitem" onClick={() => setPop('tools')}>
+              Note tools…
+            </button>
+            <button role="menuitem" onClick={() => setPop('ghosts')}>
+              Ghost notes…
+            </button>
             <button
               role="menuitem"
               onClick={() => {
@@ -1316,6 +1400,20 @@ export function PianoRoll({ track }: { track: Track }) {
         )}
         {pop === 'scale' && !drums && <ScalePanel style={style!} count={count} onFit={act.fitScale} onClose={() => setPop(null)} />}
         {pop === 'groove' && <GroovePanel style={style!} track={track} onClose={() => setPop(null)} />}
+        {pop === 'tools' && (
+          <NoteToolsPanel
+            style={style!}
+            drums={drums}
+            notes={notes}
+            chosen={chosen}
+            len={len}
+            view={{ from, to: Math.min(len, from + span) }}
+            scale={lock ? { root: lock.root, scale: lock.scale } : null}
+            apply={applyTool}
+            onClose={() => setPop(null)}
+          />
+        )}
+        {pop === 'ghosts' && <GhostPanel style={style!} track={track} ghosts={ghosts} setGhosts={setGhosts} onClose={() => setPop(null)} />}
         {pop === 'roll' && drums && (
           <RollPanel
             painting={painting}

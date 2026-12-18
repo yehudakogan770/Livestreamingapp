@@ -1,0 +1,337 @@
+/* FX pads (PerfPads.tsx), Capture (Capture.tsx), Keep and reroll (Reroll.tsx)
+   and the note editor's Tools and Ghost notes panels (NoteTools.tsx). */
+
+/* ---- FX pads ---------------------------------------------------------------- */
+.fxpads {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  padding: 10px 12px;
+}
+.fxpads__grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: minmax(52px, 1fr);
+  gap: 8px;
+}
+.fxpad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  -webkit-user-select: none;
+}
+.fxpad:hover {
+  background: #33333a;
+}
+.fxpad[aria-pressed='true'] {
+  background: #45283a;
+  border-color: var(--accent);
+}
+.fxpad__big {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.fxpad__small {
+  color: var(--ink-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+/* A thin mark of the pad's family along its top edge. */
+.fxpad[data-kind='repeat'] {
+  border-top: 2px solid #8a6fd6;
+}
+.fxpad[data-kind='gate'],
+.fxpad[data-kind='tape'] {
+  border-top: 2px solid #d98f3e;
+}
+.fxpad[data-kind='lowpass'],
+.fxpad[data-kind='highpass'] {
+  border-top: 2px solid #4d8fd6;
+}
+.fxpad[data-kind='reverb'],
+.fxpad[data-kind='echo'] {
+  border-top: 2px solid #3fa59a;
+}
+.fxpads__set {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.fxpads__opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.fxpads__opt select.input {
+  height: 26px;
+  padding: 0 4px;
+  color: var(--ink);
+}
+.fxpads[data-compact='true'] {
+  padding: 6px 8px;
+  gap: 6px;
+}
+.fxpads[data-compact='true'] .fxpads__grid {
+  grid-auto-rows: minmax(36px, 1fr);
+  gap: 6px;
+}
+.fxpads[data-compact='true'] .fxpad__small {
+  display: none;
+}
+@media (max-width: 700px) {
+  .fxpads {
+    padding: 6px 8px;
+  }
+  .fxpads__grid {
+    gap: 6px;
+    grid-auto-rows: minmax(44px, 1fr);
+  }
+  .fxpad__big {
+    font-size: 13px;
+  }
+}
+@media (max-height: 500px) {
+  .fxpads__grid {
+    grid-auto-rows: minmax(36px, 1fr);
+  }
+  .fxpad__small {
+    display: none;
+  }
+  .fxpads__set {
+    gap: 4px 8px;
+  }
+  .fxpads__opt {
+    gap: 4px;
+    font-size: 11px;
+  }
+}
+/* Short, wide screens (a phone held sideways): one row of pads above the settings. */
+@media (max-height: 500px) and (min-width: 601px) {
+  .fxpads .fxpads__grid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  .fxpads .fxpad__big {
+    font-size: 12px;
+  }
+}
+
+/* ---- Capture ------------------------------------------------------------------ */
+.capture {
+  width: min(620px, calc(100vw - 32px));
+}
+.capture__preview {
+  height: 96px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.capture__preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.capture__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.capture__opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+/* ---- Keep and reroll ------------------------------------------------------------ */
+.reroll {
+  width: min(600px, calc(100vw - 32px));
+}
+.reroll__parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.reroll__part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+.reroll__part[data-kept='true'] {
+  border-color: var(--line-2);
+  background: #2f2a31;
+}
+.reroll__swatch {
+  flex: none;
+  width: 4px;
+  align-self: stretch;
+  border-radius: 1px;
+}
+.reroll__name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.reroll__name span {
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reroll__opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.reroll__foot {
+  flex-wrap: wrap;
+}
+@media (max-width: 560px) {
+  .reroll__parts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A phone held sideways: the whole dialog fits without scrolling. */
+@media (max-height: 500px) {
+  .reroll {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+  .reroll__about {
+    display: none;
+  }
+  .reroll__parts {
+    gap: 4px;
+  }
+  .reroll__part {
+    padding: 2px 6px;
+  }
+  .reroll__part .btn--small {
+    height: 28px;
+  }
+}
+
+/* ---- Note tools and ghost notes -------------------------------------------------- */
+.ntools {
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  gap: 6px;
+}
+.rbar__panel.ntools--tools {
+  width: min(440px, calc(100% - 12px));
+}
+@media (max-width: 700px) {
+  .rbar__panel.ntools--tools {
+    width: auto;
+  }
+}
+.ntools__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ntools__row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.ntools__row > select.input {
+  height: 26px;
+  min-width: 0;
+}
+.ntools__name {
+  color: var(--ink);
+}
+.ntools__pair,
+.ntools__stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ntools__stack {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.ntools__num {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ntools__num input[type='range'] {
+  width: 96px;
+  min-width: 0;
+}
+.ntools__num output {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  min-width: 40px;
+}
+.ntools__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ntools__check--head {
+  color: var(--ink);
+}
+.ntools .ntools__vel {
+  width: 56px;
+  height: 26px;
+  padding: 0 6px;
+  flex: none;
+}
+.ntools__ghosts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ntools__ghost {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ntools__swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}

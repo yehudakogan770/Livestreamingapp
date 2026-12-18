@@ -117,6 +117,18 @@ describe('the mixing, resampling and editor commands', () => {
     expect(searchCommands(list, '808 slide')[0]!.id).toBe('glide-panel');
   });
 
+  it('lists capture, FX pads, note tools, ghost notes and reroll, found by their everyday words', async () => {
+    const { appCommands } = await import('../ui/appCommands');
+    const list = appCommands();
+    const ids = list.map((c) => c.id);
+    for (const id of ['capture', 'fx-pads', 'fx-off', 'note-tools', 'ghost-notes', 'reroll']) expect(ids, id).toContain(id);
+    expect(list.find((c) => c.id === 'capture')!.keys).toEqual(['Alt+C']);
+    expect(searchCommands(list, 'stutter')[0]!.id).toBe('fx-pads');
+    expect(searchCommands(list, 'legato').map((c) => c.id)).toContain('note-tools');
+    expect(searchCommands(list, 'ghost')[0]!.id).toBe('ghost-notes');
+    expect(searchCommands(list, 'reroll')[0]!.id).toBe('reroll');
+  });
+
   it('turns note repeat on and off', async () => {
     const { appCommands } = await import('../ui/appCommands');
     const { repeatSettings } = await import('../play/noteRepeat');

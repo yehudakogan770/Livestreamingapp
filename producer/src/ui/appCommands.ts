@@ -19,6 +19,8 @@ import { openDialog, shownDialog, closeDialog } from './dialogs';
 import { startRecording, stopAll } from './TopBar';
 import { sectionName } from './sectionNames';
 import { openError } from './Library';
+import { openCapture } from './Capture';
+import { perfPads } from '../play/perfPads';
 
 const hasStyle = () => !!getState().style;
 const view = () => getState().ui.view;
@@ -232,6 +234,31 @@ export function appCommands(): Command[] {
         toast(on ? `Note repeat on (${repeatSettings().rate}). Hold a pad or drum key.` : 'Note repeat off.');
       },
     },
+    {
+      id: 'capture',
+      title: 'Capture what I just played…',
+      group: 'Play',
+      words: 'capture midi take keep played recover retro loop notes',
+      keys: ['Alt+C'],
+      enabled: hasStyle,
+      run: openCapture,
+    },
+    {
+      id: 'fx-pads',
+      title: 'FX pads: repeat, sweeps, tape stop, gate, throws',
+      group: 'Play',
+      words: 'fx pads performance stutter beat repeat filter sweep low-pass high-pass tape stop gate reverb echo throw',
+      enabled: hasStyle,
+      run: () => (view() === 'live' ? request('live:fx') : inMakeScreen('make:tab:fx')),
+    },
+    {
+      id: 'fx-off',
+      title: 'Turn every FX pad off',
+      group: 'Play',
+      words: 'fx pads off stop effects',
+      enabled: () => perfPads.anyOn(),
+      run: () => perfPads.allOff(),
+    },
     { id: 'panic', title: 'Stop every sound', group: 'Play', words: 'panic silence all notes off', run: () => (padRepeat.allOff(), transport.silence()) },
     {
       id: 'metronome',
@@ -417,6 +444,30 @@ export function appCommands(): Command[] {
       words: 'layers stack kick clap drum key sound',
       enabled: () => isDrums(chosenTrack()),
       run: () => inEditor('roll:layers'),
+    },
+    {
+      id: 'note-tools',
+      title: 'Note tools: chop, legato, strum, flam, randomize…',
+      group: 'Make',
+      words: 'chop split legato strum flam randomize random velocity timing scale run fill invert reverse flip piano roll helpers',
+      enabled: hasStyle,
+      run: () => inEditor('roll:tools'),
+    },
+    {
+      id: 'ghost-notes',
+      title: 'Ghost notes: show other parts in the editor',
+      group: 'Make',
+      words: 'ghost notes other parts faint overlay see',
+      enabled: hasStyle,
+      run: () => inEditor('roll:ghosts'),
+    },
+    {
+      id: 'reroll',
+      title: 'Keep and reroll parts…',
+      group: 'Make',
+      words: 'song starter reroll regenerate lock keep parts another take variation shuffle',
+      enabled: () => !!getState().style?.starter,
+      run: () => openDialog({ kind: 'reroll' }),
     },
     { id: 'step-edit', title: 'Step edit', group: 'Make', words: 'step rec event list', enabled: hasStyle, run: () => inMakeScreen('make:tab:step') },
     ...PANELS.map(

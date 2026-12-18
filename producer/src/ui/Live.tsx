@@ -29,6 +29,9 @@ import { OfflineSoundsDialog } from './OfflineSounds';
 import { Keyboard as KeysIcon, Stop as StopIcon } from './icons';
 import { usePhoneSideways } from './layout';
 import { JamButton } from './Jam';
+import { CaptureButton } from './Capture';
+import { PerfPads } from './PerfPads';
+import { useRequest } from '../app/requests';
 
 function media(q: string) {
   const subscribe = (l: () => void) => {
@@ -110,6 +113,12 @@ export function Live() {
   const sideways = usePhoneSideways();
   const [keys, setKeys] = useState(keysShown);
   const [offline, setOffline] = useState(false);
+  // The FX pads in place of the keys (performance effects on the whole mix).
+  const [fx, setFx] = useState(false);
+  useRequest('live:fx', () => {
+    setFx(true);
+    setKeys(true);
+  });
 
   useEffect(() => {
     transport.loopOne = false;
@@ -227,22 +236,43 @@ export function Live() {
   const more = <LiveConsole style={style} pos={pos} startMain={act.startMain} onOffline={() => setOffline(true)} />;
 
   // A phone held sideways: the tabs go in the keys' bar, so the keys get the row they took.
-  const keysTab = ui.panel !== 'chords';
+  const keysTab = !fx && ui.panel !== 'chords';
   const inBar = sideways && keysTab;
   const tabs = (
     <div className={inBar ? 'live__ktabs' : 'tabs'} role="tablist">
-      <button className="tab" role="tab" aria-selected={keysTab} onClick={() => setUi({ panel: 'keys', arranger: true })}>
+      <button
+        className="tab"
+        role="tab"
+        aria-selected={keysTab}
+        onClick={() => {
+          setFx(false);
+          setUi({ panel: 'keys', arranger: true });
+        }}
+      >
         Keyboard
       </button>
-      <button className="tab" role="tab" aria-selected={!keysTab} onClick={() => setUi({ panel: 'chords' })}>
+      <button
+        className="tab"
+        role="tab"
+        aria-selected={!fx && !keysTab}
+        onClick={() => {
+          setFx(false);
+          setUi({ panel: 'chords' });
+        }}
+      >
         Chord buttons
+      </button>
+      <button className="tab" role="tab" aria-selected={fx} onClick={() => setFx(true)}>
+        FX pads
       </button>
     </div>
   );
   const lower = showKeys && (
     <div className="lower live__lower" data-flat={inBar || undefined}>
       {!inBar && tabs}
-      <div className="lower__body">{!keysTab ? <ChordsPanel /> : panel ? <LiveKeys panel={panel} lead={inBar ? tabs : undefined} /> : null}</div>
+      <div className="lower__body">
+        {fx ? <PerfPads compact={short} /> : !keysTab ? <ChordsPanel /> : panel ? <LiveKeys panel={panel} lead={inBar ? tabs : undefined} /> : null}
+      </div>
     </div>
   );
 
@@ -257,6 +287,7 @@ export function Live() {
             </div>
             {stopNow}
             <JamButton short />
+            <CaptureButton />
             <button className="btn live__keys" aria-pressed={keys} onClick={toggleKeys} title={keys ? 'Put the keys away' : 'Show the keys'}>
               <KeysIcon />
               Keys
@@ -278,6 +309,7 @@ export function Live() {
             {start}
             {stopNow}
             <JamButton />
+            <CaptureButton label />
             {status}
             {more}
           </div>

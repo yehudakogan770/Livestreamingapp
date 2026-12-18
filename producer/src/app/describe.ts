@@ -605,9 +605,10 @@ function buildUpBreak(style: Style, bars: number): Record<string, Note[]> {
 }
 
 /** A whole style made from `brief`: every section, sounds chosen, a song in its key. */
-export function styleFromBrief(brief: BeatBrief, description = ''): Style {
+export function styleFromBrief(brief: BeatBrief, description = '', made?: GenreDef): Style {
   const p = beatProfile(brief.genre);
-  const def = briefDef(brief);
+  // `made`: the GenreDef to play instead (a reroll's, app/reroll.ts).
+  const def = made ?? briefDef(brief);
   const [kitVel, restVel] = ENERGY_VELOCITY[Math.max(1, Math.min(5, Math.round(brief.energy))) - 1]!;
   const base = STARTER_LEVELS[p.mixOf] ?? STARTER_LEVELS.house ?? {};
   const levels: Partial<Record<PartId, PartLevel>> = {};
@@ -646,6 +647,8 @@ export function styleFromBrief(brief: BeatBrief, description = ''): Style {
   // Play live: the lead sound on the right hand, ready to play over the beat.
   const live = liveSetupOf(style);
   style.live = { ...live, panel: { ...live.panel, right1: { ...live.panel.right1, voice: def.sounds.phrase1 } } };
+  // Its brief, to keep some parts and reroll the rest later.
+  style.starter = { brief: structuredClone(brief), roll: 0 };
   return style;
 }
 
