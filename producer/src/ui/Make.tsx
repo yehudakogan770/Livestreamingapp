@@ -24,6 +24,7 @@ import { useCompactParts, usePhone } from './layout';
 import { SECTION_GROUPS, sectionKey, sectionName, sectionShort } from './sectionNames';
 import { RecordOptions } from './RecordOptions';
 import { StepEdit, onStepEditRequest, takeStepEditRequest } from './StepEdit';
+import { SectionProgression } from './Helpers';
 
 const DEFAULT_BARS: Partial<Record<SectionId, number>> = { fillA: 1, fillB: 1, fillC: 1, fillD: 1, break: 1 };
 
@@ -85,6 +86,7 @@ function Sections({ style, current }: { style: Style; current: SectionId }) {
 function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts: ReactNode }) {
   const sec = style.sections[id];
   const [gen, setGen] = useState(false);
+  const [chords, setChords] = useState(false);
   const [sections, setSections] = useState(false);
   const [human, setHuman] = useState(false);
   const { ui } = useApp();
@@ -135,6 +137,9 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
         <button className="btn btn--small" onClick={() => setGen(true)}>
           {parts ? 'Make parts…' : 'Make parts for me…'}
         </button>
+        <button className="btn btn--small" title="Write a chord progression into this section's chord and bass parts" onClick={() => setChords(true)}>
+          {parts ? 'Chords…' : 'Chord progression…'}
+        </button>
         <button className="btn btn--small" onClick={() => setSections(true)} title="Main B to D, fills, break, intros and endings made from Main A">
           {parts ? 'Sections…' : 'Make sections…'}
         </button>
@@ -170,6 +175,7 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
       </span>
       {parts}
       {gen && <Generate section={id} onClose={() => setGen(false)} />}
+      {chords && <SectionProgression style={style} section={id} onClose={() => setChords(false)} />}
       {makeOwn}
       {human && <Humanize style={style} section={id} trackId={ui.track} onClose={() => setHuman(false)} />}
       {build && <BuildUp section={id} onClose={() => setBuild(false)} />}

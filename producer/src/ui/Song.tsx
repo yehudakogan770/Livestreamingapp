@@ -39,6 +39,7 @@ import { usePosition, stopAll } from './TopBar';
 import * as I from './icons';
 import { useCompactParts } from './layout';
 import { sectionName } from './sectionNames';
+import { SongProgression } from './Helpers';
 
 /** Width of one bar on the timeline (a finger's width, at least). */
 const BAR_W = 52;
@@ -63,6 +64,7 @@ function SongView({ style }: { style: Style }) {
   const song = useMemo(() => songOf(style), [style.song, style.sections, style.source]);
   const chords = useMemo(() => songChords(song, style.source), [song, style.source]);
   const [chart, setChart] = useState(false);
+  const [prog, setProg] = useState(false);
   const starts = useMemo(() => partStarts(song), [song]);
   const total = songBars(song);
   const [sel, setSel] = useState(0);
@@ -230,6 +232,17 @@ function SongView({ style }: { style: Style }) {
         <ChordPicker key={bar} bar={bar} style={style} song={song} own={ownChord(song, starts, bar)} onClose={() => setBar(null)} />
       ) : chart && part ? (
         <ChartImport part={part} index={index} onClose={() => setChart(false)} />
+      ) : prog && part ? (
+        <SongProgression
+          style={style}
+          title={sectionName(part.section)}
+          onClose={() => setProg(false)}
+          onApply={(bars) => {
+            edit((s) => setPartChords(s, index, bars));
+            toast(`${bars.length} bars of chords, repeated over the part's ${Math.max(part.bars, bars.length)} bars.`);
+            setProg(false);
+          }}
+        />
       ) : audioSel && style.audioTracks?.some((t) => t.id === audioSel.track) ? (
         <AudioPanel
           style={style}
@@ -304,6 +317,9 @@ function SongView({ style }: { style: Style }) {
                 </button>
                 <button className="btn" title="Fill this part's chords from a chord chart" onClick={() => setChart(true)}>
                   Chord chart
+                </button>
+                <button className="btn" title="Fill this part's chords from a progression, by mood, in any key" onClick={() => setProg(true)}>
+                  Progression
                 </button>
                 <button
                   className="btn"

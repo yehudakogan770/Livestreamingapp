@@ -23,6 +23,7 @@ import { defaultTracks } from '../store/state';
 import { failedVoices, SoundsMissingError } from '../audio/needed';
 import { delayBusOf, delayRing } from '../audio/mixFx';
 import { sectionName } from '../ui/sectionNames';
+import { grooveTimed } from '../theory/groove';
 import { automationTimeline, expressionEvents, scheduleAutomation, sectionSpans, songSpans, type AutoTimeline } from './automation';
 import { layoutSections } from '../formats/midi';
 import { audioIds, partsWithAudioSolo } from './audioTracks';
@@ -137,13 +138,13 @@ export interface RenderOptions {
  */
 export async function renderWav(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
   const { notes, length } = sectionNotes(style, sections, times);
-  return renderNotes(style, notes, length, opts, 'Sound file', styleClock(style), WAV, undefined, automationTimeline(style, sectionSpans(style, sections, times)));
+  return renderNotes(style, grooveTimed(style, notes), length, opts, 'Sound file', styleClock(style), WAV, undefined, automationTimeline(style, sectionSpans(style, sections, times)));
 }
 
 /** The sound of `sections` (as renderWav) as an MP3 file. */
 export async function renderMp3(style: Style, sections: readonly SectionId[], times = 1, kbps: Mp3Bitrate = 320, opts: RenderOptions = {}): Promise<Blob> {
   const { notes, length } = sectionNotes(style, sections, times);
-  return renderNotes(style, notes, length, opts, 'Sound file', styleClock(style), { kind: 'mp3', kbps }, undefined, automationTimeline(style, sectionSpans(style, sections, times)));
+  return renderNotes(style, grooveTimed(style, notes), length, opts, 'Sound file', styleClock(style), { kind: 'mp3', kbps }, undefined, automationTimeline(style, sectionSpans(style, sections, times)));
 }
 
 /** The whole song (Song mode), every bar in its chord, with its audio tracks, as a WAV file (48 kHz, 24-bit). */
@@ -159,7 +160,7 @@ export async function renderSongMp3(style: Style, song: readonly SongPart[] = so
 async function renderSongFile(style0: Style, song: readonly SongPart[], format: SoundFormat, opts: RenderOptions): Promise<Blob> {
   // A soloed audio track silences the parts not soloed, as when the song plays.
   const style = partsWithAudioSolo(style0);
-  return renderNotes(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound file', songClock(style, song), format, song, automationTimeline(style, songSpans(style, song)));
+  return renderNotes(style, grooveTimed(style, songNotes(style, song)), songTicks(style, song), opts, 'Song sound file', songClock(style, song), format, song, automationTimeline(style, songSpans(style, song)));
 }
 
 /**
@@ -188,13 +189,13 @@ export function songClock(style: Style, song: readonly SongPart[]): TickClock {
  */
 export async function renderStems(style: Style, sections: readonly SectionId[], times = 1, opts: RenderOptions = {}): Promise<Blob> {
   const { notes, length } = sectionNotes(style, sections, times);
-  return renderStemsZip(style, notes, length, opts, 'Sound files', styleClock(style), undefined, automationTimeline(style, sectionSpans(style, sections, times)));
+  return renderStemsZip(style, grooveTimed(style, notes), length, opts, 'Sound files', styleClock(style), undefined, automationTimeline(style, sectionSpans(style, sections, times)));
 }
 
 /** Each part of the whole song as its own WAV file, plus the full mix, in one .zip (see renderStems). */
 export async function renderSongStems(style0: Style, song: readonly SongPart[] = songOf(style0), opts: RenderOptions = {}): Promise<Blob> {
   const style = partsWithAudioSolo(style0);
-  return renderStemsZip(style, songNotes(style, song), songTicks(style, song), opts, 'Song sound files', songClock(style, song), song, automationTimeline(style, songSpans(style, song)));
+  return renderStemsZip(style, grooveTimed(style, songNotes(style, song)), songTicks(style, song), opts, 'Song sound files', songClock(style, song), song, automationTimeline(style, songSpans(style, song)));
 }
 
 /** The file name for the parts' .zip of `style` (song: the whole song's). */

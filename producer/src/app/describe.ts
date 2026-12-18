@@ -15,6 +15,7 @@ import { DEFAULT_MIX, styleFromDef, type GenreDef, type PartLevel } from './arra
 import { BEAT_PROFILES, CRASH_KEY, beatProfile, halfTimeDrums, type BeatProfile } from './beatProfiles';
 import { blankStyle } from './files';
 import { STARTER_LEVELS } from './starterMix';
+import { scaleIdFromName } from '../theory/scales';
 
 export const MOODS = ['dark', 'uplifting', 'emotional', 'aggressive', 'chill', 'groovy'] as const;
 export type Mood = (typeof MOODS)[number];
@@ -639,6 +640,9 @@ export function styleFromBrief(brief: BeatBrief, description = ''): Style {
   const said = description.trim();
   style.notes = `${said ? `“${said}”. ` : ''}${p.def.name}, ${brief.tempo} BPM, ${key}. ${p.def.about}`;
   style.song = briefSong(brief, style);
+  // Scale lock in the beat's key: the editor shades its notes (snapping and folded keys stay off until chosen).
+  const scale = scaleIdFromName(brief.scale);
+  if (scale) style.scale = { root: brief.root, scale, snap: false, fold: false };
   // Play live: the lead sound on the right hand, ready to play over the beat.
   const live = liveSetupOf(style);
   style.live = { ...live, panel: { ...live.panel, right1: { ...live.panel.right1, voice: def.sounds.phrase1 } } };

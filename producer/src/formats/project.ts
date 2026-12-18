@@ -23,6 +23,9 @@ import {
   sectionTicks,
 } from '../model';
 import { repairSong } from '../app/song';
+import { repairArp } from '../theory/arp';
+import { repairGroove } from '../theory/groove';
+import { repairScaleLock } from '../theory/scales';
 import { repairAudioTracks } from '../app/audioTracks';
 import { readProjectAudio, type ProjectAudio } from '../store/audioStore';
 import { migrateVoice, soundDef } from '../audio/bank';
@@ -192,6 +195,7 @@ function repairTrack(x: unknown, used: Set<string>): Track | null {
     solo: bool(x.solo),
     ...repairSff(x),
     ...repairKeySounds(x.keySounds, part),
+    ...repairHelpers(x),
     ...repairFx(x.fx),
   };
 }
@@ -219,6 +223,13 @@ function repairKeySounds(x: unknown, part: PartId): Partial<Track> {
     out[key] = { voice, pitch };
   }
   return Object.keys(out).length ? { keySounds: out } : {};
+}
+
+/** The musical helpers of a track (arpeggiator, groove), left out when missing. */
+function repairHelpers(x: Record<string, unknown>): Partial<Track> {
+  const arp = repairArp(x.arp);
+  const groove = repairGroove(x.groove);
+  return { ...(arp ? { arp } : {}), ...(groove ? { groove } : {}) };
 }
 
 /** The Style Creator's optional SFF settings of a track (left out when missing or invalid). */
@@ -356,6 +367,9 @@ export function repairStyle(x: unknown): Style | null {
   const song = repairSong(x.song);
   // Play live's panel is optional too.
   const live = repairLive(x.live);
+  // The style's groove and Scale lock are optional as well.
+  const groove = repairGroove(x.groove);
+  const scale = repairScaleLock(x.scale);
   // Song mode's audio tracks are optional too (the audio itself travels beside the style: see writeProject).
   const audioTracks = repairAudioTracks(x.audioTracks);
   // The mixer's shared delay and master section are optional too.
@@ -376,6 +390,8 @@ export function repairStyle(x: unknown): Style | null {
     updated: num(x.updated, created, 0, 8.64e15, true),
     ...(song ? { song } : {}),
     ...(live ? { live } : {}),
+    ...(groove ? { groove } : {}),
+    ...(scale ? { scale } : {}),
     ...(audioTracks?.length ? { audioTracks } : {}),
     ...(mixer ? { mixer } : {}),
   };
@@ -407,6 +423,7 @@ function repairPanel(x: unknown): LivePanel {
     fullKeyboard: bool(x.fullKeyboard),
     fingering: typeof x.fingering === 'string' && (FINGERINGS as readonly string[]).includes(x.fingering) ? (x.fingering as Fingering) : d.fingering,
     otsLink: bool(x.otsLink),
+    ...(repairArp(x.arp) ? { arp: repairArp(x.arp) } : {}),
   };
 }
 
