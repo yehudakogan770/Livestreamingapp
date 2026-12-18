@@ -18,6 +18,7 @@ import { categoryFromName, DEFAULT_PROGRAM, DEFAULT_RELEASE } from './categories
 import { drumKeyFor, keyOf, midpointRanges, pickNaming, readName, baseName, type NameHints, type Naming } from './noteNames';
 import { embeddedWavs, extOf, fileKind, LOCKED_MESSAGE, PROJECT_MESSAGE, REGISTRATION_MESSAGE, UNKNOWN_MESSAGE, VOICE_MESSAGE } from './route';
 import { readSf2 } from './sf2';
+import { readRgt, registrationName } from '../rgt';
 import { readSfz } from './sfz';
 import {
   MAX_AUDIO_FILE,
@@ -213,7 +214,7 @@ export async function analyzeFiles(input: InputFile[], options: AnalyzeOptions =
         step();
         break;
       case 'registration':
-        out.skipped.push({ path: f.path, reason: REGISTRATION_MESSAGE });
+        out.skipped.push({ path: f.path, reason: await registrationReason(f) });
         step();
         break;
       case 'voice':
@@ -546,4 +547,17 @@ function sfzInstrument(path: string, text: string, items: Map<string, Item>): { 
     used,
     notes,
   };
+}
+
+/** Why a registration bank isn't imported, with the names of its registrations when the file can be read. */
+async function registrationReason(f: { bytes(): Promise<Uint8Array> }): Promise<string> {
+  try {
+    const names = readRgt(await f.bytes())
+      .registrations.map(registrationName)
+      .filter((n): n is string => !!n);
+    if (names.length) return `Registrations: ${names.join(', ')}. ${REGISTRATION_MESSAGE}`;
+  } catch {
+    // Not a bank Lumora can read: the plain message.
+  }
+  return REGISTRATION_MESSAGE;
 }

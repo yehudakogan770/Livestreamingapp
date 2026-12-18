@@ -556,6 +556,43 @@ export interface Style {
    * styles made before them have none (audio/mixFx.ts).
    */
   mixer?: MixerFx;
+  /**
+   * The style's Multi Pad bank (four pads, as on the keyboard). Optional:
+   * styles made before the Multi Pad maker have none (app/multiPad.ts).
+   */
+  pads?: MultiPadBank;
+}
+
+// ---- Multi Pads ----------------------------------------------------------------
+
+/** Pads in a Multi Pad bank, as on Yamaha arranger keyboards. */
+export const PAD_COUNT = 4;
+
+/**
+ * One Multi Pad: a short phrase played by a pad. Its notes are written over
+ * C Maj7 (as Yamaha writes pads, and as Lumora's loops are), in ticks from
+ * its start (PPQ), and it lasts `length` ticks (whole beats).
+ */
+export interface MultiPad {
+  name: string;
+  notes: Note[];
+  length: number;
+  /** The sound it plays with (a kit for a drum pad). */
+  voice: string;
+  /** How its notes follow the chord when Chord Match is on ('fixed': a drum pad, never moved). */
+  follow: Follow;
+  /** Repeat: plays over and over until stopped; off, it plays once. */
+  repeat: boolean;
+  /** Chord Match: its notes move to the chord the left hand holds. */
+  chordMatch: boolean;
+  /** 0–1. */
+  volume: number;
+}
+
+/** A Multi Pad bank: a name and four pads (null: an empty pad). */
+export interface MultiPadBank {
+  name: string;
+  pads: (MultiPad | null)[];
 }
 
 // ---- Play live: the keyboard's own voices and memories ---------------------------

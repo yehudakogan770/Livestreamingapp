@@ -188,6 +188,8 @@ export interface KeyBedProps {
   isLeft?: (p: number) => boolean;
   /** A mark on this white key (the split point). */
   mark?: number | null;
+  /** Keys to play (practice): the finger for each (5 = little finger … 1 = thumb), null for the others. */
+  finger?: (p: number) => number | null;
   onDown: (p: number, velocity: number) => void;
   onUp: (p: number) => void;
   className: string;
@@ -200,7 +202,7 @@ export interface KeyBedProps {
  * takes the pointer, and the key under it is found where it is now, so a
  * finger sliding off one key onto the next plays the next.
  */
-export function KeyBed({ keys, name, isDown, isLeft, mark, onDown, onUp, className, boxRef, children }: KeyBedProps) {
+export function KeyBed({ keys, name, isDown, isLeft, mark, finger, onDown, onUp, className, boxRef, children }: KeyBedProps) {
   const fingers = useRef(new Map<number, number | null>());
   const held = (p: number, except: number) => {
     for (const [id, q] of fingers.current) if (id !== except && q === p) return true;
@@ -255,11 +257,18 @@ export function KeyBed({ keys, name, isDown, isLeft, mark, onDown, onUp, classNa
       {whites.map((p) => {
         const black = p + 1;
         const hasBlack = isBlack(black) && last !== undefined && black < last;
+        const f = finger?.(p) ?? null;
+        const fb = hasBlack ? (finger?.(black) ?? null) : null;
         return (
-          <div key={p} className="key" data-pitch={p} data-down={isDown(p)} data-left={!!isLeft?.(p)} aria-label={name(p)}>
+          <div key={p} className="key" data-pitch={p} data-down={isDown(p)} data-left={!!isLeft?.(p)} data-target={f !== null || undefined} aria-label={name(p)}>
+            {f !== null && <span className="key__finger">{f}</span>}
             {p % 12 === 0 && <span className="key__label">{name(p)}</span>}
             {mark === p && <span className="kb__split" title="Split point" />}
-            {hasBlack && <div className="key key--black" data-pitch={black} data-down={isDown(black)} data-left={!!isLeft?.(black)} aria-label={name(black)} />}
+            {hasBlack && (
+              <div className="key key--black" data-pitch={black} data-down={isDown(black)} data-left={!!isLeft?.(black)} data-target={fb !== null || undefined} aria-label={name(black)}>
+                {fb !== null && <span className="key__finger">{fb}</span>}
+              </div>
+            )}
           </div>
         );
       })}

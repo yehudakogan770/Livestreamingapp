@@ -28,6 +28,7 @@ import { repairArp } from '../theory/arp';
 import { repairGroove } from '../theory/groove';
 import { repairScaleLock } from '../theory/scales';
 import { repairAudioTracks } from '../app/audioTracks';
+import { repairPads } from '../app/multiPad';
 import { readProjectAudio, type ProjectAudio } from '../store/audioStore';
 import { migrateVoice, soundDef } from '../audio/bank';
 import { repairDrumSetup } from '../audio/drumParams';
@@ -411,6 +412,8 @@ export function repairStyle(x: unknown): Style | null {
   const audioTracks = repairAudioTracks(x.audioTracks);
   // The mixer's shared delay and master section are optional too.
   const mixer = repairMixer(x.mixer);
+  // The Multi Pad bank is optional too.
+  const pads = repairPads(x.pads);
   return {
     v: 1,
     id: safeId(x.id, new Set(), 's'),
@@ -432,6 +435,7 @@ export function repairStyle(x: unknown): Style | null {
     ...(audioTracks?.length ? { audioTracks } : {}),
     ...(songTracks?.length ? { songTracks } : {}),
     ...(mixer ? { mixer } : {}),
+    ...(pads ? { pads } : {}),
   };
 }
 

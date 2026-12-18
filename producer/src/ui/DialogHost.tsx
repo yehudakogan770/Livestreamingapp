@@ -13,6 +13,8 @@ import { KeyboardVoicesDialog } from './KeyboardVoices';
 import { MatchSong } from './MatchSong';
 import { Describe } from './Describe';
 import { Resample } from './Resample';
+import { MultiPads } from './MultiPads';
+import { Practice } from './Practice';
 import { saveStyle } from '../store/library';
 import { openStyle } from '../store/state';
 
@@ -49,6 +51,10 @@ export function DialogHost() {
       return <MatchSong onClose={close} />;
     case 'resample':
       return <Resample track={d.track} section={d.section} onClose={close} />;
+    case 'pads':
+      return <MultiPads onClose={close} />;
+    case 'practice':
+      return <Practice onClose={close} />;
     case 'describe':
       return (
         <Describe

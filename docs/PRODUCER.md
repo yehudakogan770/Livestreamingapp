@@ -281,6 +281,43 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   `play/jam.ts`, `app/songTracks.ts`. Pressed while the style plays, the Jam
   starts at the next section.
 
+## Multi Pads, practice and registration banks (2026-12-18)
+
+- **Multi Pads:** Multi Pads… (command search, or Edit pads… on Play live's
+  Pads tab). Four pads, each made from bars of a part or from a loop of the
+  library, with a name, a sound, Once or Repeat, Chord Match and a level.
+  Pads play in Play live (Pads tab, or "Play Multi Pad 1–4" in command
+  search): they start on the next beat while the style plays, a repeating pad
+  stops when pressed again, Chord Match follows the left-hand chord. Saved
+  with the style (`app/multiPad.ts`, `play/multiPad.ts`).
+- **.pad files:** "Open a pad bank (.pad)…" reads a bank saved on the
+  keyboard (pad names, Chord Match, Repeat, notes and voices).
+  "Save for the keyboard (.pad)" turns on only after the user opened a bank
+  saved on their own keyboard: Lumora learns that bank's layout (resolution,
+  track order, text events, channels, voice and setup events) and writes the
+  same layout with the new pads (`formats/multipad.ts`,
+  `store/padLayout.ts`). Confirmed from the published Tyros/PSR
+  descriptions: a format-1 SMF with a text track ("CM", "RP", pad names) and
+  one track per pad. Not confirmed for the PSR-SX720 (its exact header bytes,
+  resolution and prefix), which is why the writer copies a real bank instead
+  of inventing one; a bank it can't safely copy (system exclusive, a prefix,
+  unknown events) is read but not learned.
+- **Practice chords:** Practice… on Play live's Play tab, or command search.
+  The song, a progression in any key or typed chords, the chord chart of the
+  section, a count-in, the chord now and next, where the left hand plays it
+  (keys, fingers 5–1 and the computer keys) on the on-screen keyboard, what
+  you hold, and a score (on time, late, missed, best run). "Wait for me"
+  stops at each chord until it is played (computer keys, on-screen keys or
+  MIDI). `app/practice.ts`, `ui/Practice.tsx`.
+- **Registration banks (.rgt):** confirmed and checked byte for byte on 670
+  real Tyros banks: the container ("SpfF"/"RGST" header, eight registrations
+  with their names, "FEnd"). Lumora reads a bank to list its registration
+  names when one is dropped on Import sounds (`formats/rgt.ts`). Hidden until
+  confirmed: writing banks for the PSR-SX720/SX920/Genos (their header bytes
+  and the settings inside each registration differ by model and are not
+  published) and Playlist (.upl) export (format not published). A bank and a
+  playlist saved on the owner's SX720 would let both be finished.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -307,12 +344,14 @@ Then, all approved:
 7. Reference track compare at matched loudness. Done.
 8. Arrangement templates (EDM song layout from your sections). Done.
 9. Live jam recorder (record playing with the style, fix afterwards). Done.
-10. Yamaha registration and playlist export.
-11. Yamaha Multi Pad maker (.pad).
+10. Yamaha registration and playlist export. Done in part: registration banks
+    are read; writing banks and playlists for the SX720 is hidden until a
+    bank and a playlist saved on it confirm the format.
+11. Yamaha Multi Pad maker (.pad). Done.
 12. Templates and favorites. Done.
 13. Shortcuts sheet and quick command search. Done.
 14. Version history for every beat. Done.
-15. Practice/learn mode (chords and fingering as the style plays).
+15. Practice/learn mode (chords and fingering as the style plays). Done.
 Skipped by the owner: Yamaha Expansion pack export via Expansion Manager.
 
 ## Researched next (Dec 18)

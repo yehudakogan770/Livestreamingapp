@@ -377,6 +377,13 @@ export function computerOctave() {
   return octave;
 }
 
+/** The computer key that plays note `pc` (0 = C … 11 = B) at the octave chosen now ("A", "W", …). */
+export function computerKeyFor(pc: number): string {
+  const off = ((Math.round(pc) % 12) + 12) % 12;
+  const code = Object.keys(KEYMAP).find((c) => KEYMAP[c] === off) ?? '';
+  return code === 'Semicolon' ? ';' : code.replace(/^Key/, '');
+}
+
 /** Handle a key of the computer keyboard; true when it was a note (or octave) key. */
 export function computerKey(e: KeyboardEvent, isDown: boolean): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
