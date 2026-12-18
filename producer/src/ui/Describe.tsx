@@ -1,9 +1,10 @@
 // "Describe a beat": type a few words, see what was understood as settings
 // that can each be changed, and make a whole style from them (a new style:
-// nothing already made is touched). Read by rules on this device: works
-// offline.
+// nothing already made is touched). Read on this device by Lumora's own word
+// model and the rules together (brain/words): works offline. Words it doesn't
+// know can be taught (TeachWord.tsx).
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Style } from '../model';
 import { PARTS, PART_NAMES } from '../model';
 import { SOUNDS } from '../audio/bank';
@@ -17,12 +18,15 @@ import {
   SCALE_NAMES,
   beatChoices,
   briefSounds,
-  parseBeat,
   styleFromBrief,
   type BeatBrief,
 } from '../app/describe';
 import { beatProfile } from '../app/beatProfiles';
+import { loadWords } from '../brain/words/load';
+import type { WordModel } from '../brain/words/model';
+import { understandBeat } from '../brain/words/understand';
 import { Dialog } from './Dialog';
+import { TeachWords, useTaughtWords } from './TeachWord';
 import './describe.css';
 
 const ENERGY_NAMES = ['1 Gentle', '2 Relaxed', '3 Steady', '4 Driving', '5 Peak'];
@@ -40,7 +44,16 @@ export function Describe({ onMake, onClose }: { onMake: (style: Style) => void; 
   const [text, setText] = useState('');
   /** Changes made to the settings by hand (they stay until the words set that setting again). */
   const [edits, setEdits] = useState<Partial<BeatBrief>>({});
-  const parsed = useMemo(() => parseBeat(text), [text]);
+  const [model, setModel] = useState<WordModel | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadWords().then((m) => live && setModel(m));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const taught = useTaughtWords();
+  const parsed = useMemo(() => understandBeat(text, model, taught), [text, model, taught]);
   const brief: BeatBrief = { ...parsed.brief, ...edits };
   const heard = (k: keyof BeatBrief) => (k in edits ? undefined : parsed.heard[k] ? 'true' : undefined);
   const set = (change: Partial<BeatBrief>) => setEdits((e) => ({ ...e, ...change }));
@@ -48,7 +61,7 @@ export function Describe({ onMake, onClose }: { onMake: (style: Style) => void; 
   const profile = beatProfile(brief.genre);
 
   const changeText = (value: string) => {
-    const next = parseBeat(value);
+    const next = understandBeat(value, model, taught);
     // Words that now set a setting take it back from a change made by hand.
     setEdits((e) => {
       const out = { ...e };
@@ -236,9 +249,10 @@ export function Describe({ onMake, onClose }: { onMake: (style: Style) => void; 
 
       <p className="hint">
         {text.trim()
-          ? `Outlined settings come from your words; the rest are picked to suit them.${parsed.unused.length ? ` Not used: ${parsed.unused.join(', ')}.` : ''}`
+          ? 'Outlined settings come from your words; the rest are picked to suit them.'
           : 'Name a kind of beat, a tempo, a key, a mood or sounds. Every section is made, from intro to ending, as a new style.'}
       </p>
+      {text.trim() && <TeachWords unknown={parsed.unknown} />}
       <div className="dialog__foot">
         <button className="btn" onClick={onClose}>
           Cancel

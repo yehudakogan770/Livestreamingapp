@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Style } from '../model';
 import { Describe } from './Describe';
 
@@ -25,11 +25,20 @@ describe('Describe a beat', () => {
     expect(s.song!.some((p) => p.section.startsWith('ending'))).toBe(false);
   });
 
-  it('lists words it did not use and offers examples when empty', () => {
+  it('offers examples, lists words it does not know and learns them', async () => {
     render(<Describe onMake={() => {}} onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'uplifting trance' }));
     expect((screen.getByLabelText('Describe your beat') as HTMLTextAreaElement).value).toBe('uplifting trance');
     fireEvent.change(screen.getByLabelText('Describe your beat'), { target: { value: 'trance with kazoo' } });
-    expect(screen.getByText(/Not used: kazoo/)).toBeTruthy();
+    expect(screen.getByText(/doesn't know yet/)).toBeTruthy();
+    // Teach it: from then on "kazoo" means brass.
+    fireEvent.click(screen.getByRole('button', { name: 'kazoo' }));
+    fireEvent.change(screen.getByRole('group', { name: 'Teach “kazoo”' }).querySelector('select')!, { target: { value: 'sound:brass' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Teach' }));
+    await waitFor(() => expect(screen.getByText('Brass')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'kazoo' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Your words (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Forget “kazoo”' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'kazoo' })).toBeTruthy());
   });
 });
