@@ -109,3 +109,15 @@ export const ArrowRight = () => (
     <path d="M5 3.5v9L12 8z" fill="currentColor" />
   </svg>
 );
+export const Search = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <circle {...p} cx="7" cy="7" r="4.5" />
+    <path {...p} d="m10.4 10.4 3.6 3.6" />
+  </svg>
+);
+export const History = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" />
+    <path {...p} d="M2.3 2.2v2.6h2.6M8 5v3.2l2.2 1.4" />
+  </svg>
+);

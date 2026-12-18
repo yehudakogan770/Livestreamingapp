@@ -188,6 +188,48 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   drum's name in the drum editor). They play in the app and in sound files;
   the keyboard style plays the main sound, and the export menu says so.
 
+## Shortcuts, command search, version history, templates and favorites (2026-12-18)
+
+- **Command search:** Ctrl+K (Cmd+K on a Mac or iPad), the search button in
+  the top bar and the library, or "Search commands" under More on a touch
+  screen. Type a few letters of anything the app does (Mixer, Sampler, Loops
+  & FX, Humanize, Build-up, Add a part to the song, every Save as file, a
+  section or a part by name) and press Enter; each command shows its
+  shortcut, and the last ones used come first (`app/commands.ts`,
+  `ui/appCommands.ts`, `ui/CommandSearch.tsx`). Screens add their own while
+  they show (the note editor's), and a command for another screen switches
+  to it first (`app/requests.ts`).
+- **Shortcuts sheet:** press ? (or "Keyboard shortcuts" under More). Space
+  plays and stops, Shift+R records, Ctrl+Z / Ctrl+Shift+Z (Ctrl+Y) undo and
+  redo, Ctrl+S saves and keeps a version, Ctrl+Shift+S opens Save as,
+  Ctrl+Shift+H History, Alt+1–5 the screens and the library, [ and ] the
+  sections, Alt+Up/Down the parts, Alt+M the Mixer, Alt+N the editor; in the
+  note editor = and − zoom across (new zoom buttons too), Shift with them
+  the rows, plus the editor's own copy, paste, duplicate, delete, nudge and
+  quantize keys. None is a letter the computer keys play notes on, and they
+  wait while you type in a box.
+- **Version history:** a copy of the open style is kept on the device
+  (IndexedDB `lumora-producer-history`, never uploaded) on Ctrl+S and after
+  saving a file, after every 3 minutes of edits, when it is opened and
+  closed, and before a restore; at most 50 a style (saved ones kept longest).
+  The History dialog (More, Ctrl+Shift+H, or History on a style in the
+  library) lists them with the library's own earlier versions, the time and
+  what changed ("Tempo 124 → 128; Bass: 8 notes added"); a version shows its
+  sections and parts, can be heard, restored (one Undo brings back what you
+  had) or saved as a copy (`app/history.ts`, `store/history.ts`,
+  `ui/History.tsx`).
+- **Templates:** "New from a template" (library, More, search) has House 124,
+  Future bass 150, Dubstep 140, Trap 140 and Techno 132, each a whole style
+  with an intro, build-up, drop, break and ending laid out in Song. "Save as
+  template" keeps the open style as your own, with its notes or as a layout
+  only (IndexedDB `lumora-producer-templates`; recordings are left out)
+  (`app/templates.ts`, `store/templates.ts`, `ui/Templates.tsx`).
+- **Favorites:** star sounds and kits (Voice Selection's Favorites tab),
+  loops and FX (a Favorites filter in Loops & FX), your styles (an All /
+  Favorites switch in the library), starting styles (listed first under
+  Favorites) and templates (listed first). Kept on the device
+  (`store/favorites.ts`).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -216,8 +258,8 @@ Then, all approved:
 9. Live jam recorder (record playing with the style, fix afterwards).
 10. Yamaha registration and playlist export.
 11. Yamaha Multi Pad maker (.pad).
-12. Templates and favorites.
-13. Shortcuts sheet and quick command search.
-14. Version history for every beat.
+12. Templates and favorites. Done.
+13. Shortcuts sheet and quick command search. Done.
+14. Version history for every beat. Done.
 15. Practice/learn mode (chords and fingering as the style plays).
 Skipped by the owner: Yamaha Expansion pack export via Expansion Manager.

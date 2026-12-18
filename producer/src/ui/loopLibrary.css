@@ -240,3 +240,17 @@
     display: none;
   }
 }
+
+/* Favorites: the Favorites filter (the star is .star-btn, producer.css). */
+.lib__opt--fav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lib__opt--fav svg {
+  width: 13px;
+  height: 13px;
+}
+.lib__opt--fav[aria-checked='true'] svg {
+  color: var(--warn);
+}

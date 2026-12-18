@@ -1,0 +1,50 @@
+// The app-wide dialogs, opened from anywhere (the top bar, the More sheet,
+// the library, the command search, a shortcut) and shown by DialogHost.
+// One at a time: opening one closes the one before.
+
+import { useSyncExternalStore } from 'react';
+
+export type AppDialog =
+  | { kind: 'commands' }
+  | { kind: 'shortcuts' }
+  | { kind: 'history'; styleId?: string; name?: string }
+  | { kind: 'templates' }
+  | { kind: 'save-template' }
+  | { kind: 'sampler' }
+  | { kind: 'loops'; tab?: 'loops' | 'fx' }
+  | { kind: 'designer' }
+  | { kind: 'import' }
+  | { kind: 'my-sounds' }
+  | { kind: 'offline' }
+  | { kind: 'voices' }
+  | { kind: 'from-song' }
+  | { kind: 'describe' };
+
+let current: AppDialog | null = null;
+const listeners = new Set<() => void>();
+
+export function openDialog(d: AppDialog): void {
+  current = d;
+  for (const l of listeners) l();
+}
+
+export function closeDialog(): void {
+  if (!current) return;
+  current = null;
+  for (const l of listeners) l();
+}
+
+export function shownDialog(): AppDialog | null {
+  return current;
+}
+
+export function useAppDialog(): AppDialog | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => current,
+    () => current,
+  );
+}

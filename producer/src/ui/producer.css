@@ -3823,6 +3823,12 @@ select.keysize {
   gap: 2px;
   margin-right: 4px;
 }
+.rbar__zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+}
 .rbar__pages > span {
   min-width: 84px;
   text-align: center;
@@ -4516,4 +4522,100 @@ select.keysize {
 .rg__panel {
   width: min(400px, calc(100% - 12px));
   white-space: normal;
+}
+
+/* A favorite's star (loops, FX, styles, templates). */
+.star-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.star-btn svg {
+  width: 15px;
+  height: 15px;
+}
+.star-btn:hover {
+  color: var(--ink);
+  background: var(--panel-2);
+}
+.star-btn[aria-pressed='true'] {
+  color: var(--warn);
+}
+@media (pointer: coarse) {
+  .star-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* The More sheet's first row: search, history, templates, shortcuts. */
+.sheet__tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.sheet__tools .btn {
+  justify-content: flex-start;
+}
+.sheet__tools .btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.sheet__key {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+@media (pointer: coarse) {
+  .sheet__tools .btn {
+    height: 40px;
+  }
+}
+
+/* A starting style in the library, with its star. */
+.genre-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.genre-wrap .genre {
+  padding-right: 34px;
+}
+.genre-wrap .star-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+@media (hover: hover) {
+  .genre-wrap .star-btn[aria-pressed='false'] {
+    opacity: 0;
+  }
+  .genre-wrap:hover .star-btn,
+  .genre-wrap .star-btn:focus-visible {
+    opacity: 1;
+  }
+}
+@media (pointer: coarse) {
+  .genre-wrap .star-btn {
+    top: 0;
+    right: 0;
+    height: 36px;
+    width: 36px;
+  }
+  .genre-wrap .genre {
+    padding-right: 38px;
+  }
+}
+.lib__topbtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }

@@ -2,13 +2,10 @@
 // play / record, the chord being played, undo, and saving out. On a phone it
 // is two rows, with tempo, beat and the keyboard under "More".
 
-import { OfflineSoundsDialog } from './OfflineSounds';
-import { ImportSounds } from './ImportSounds';
 import { MidiOutSettings } from './MidiOutSettings';
-import { KeyboardVoicesDialog } from './KeyboardVoices';
-import { OpenSoundDesigner } from './SoundDesignerLazy';
-import { OpenSampler } from './SamplerLazy';
-import { OpenLoopLibrary } from './LoopLibraryLazy';
+import { openDialog, type AppDialog } from './dialogs';
+import { useRequest } from '../app/requests';
+import { formatKeys } from '../app/commands';
 import { isDesktop, updateChecker } from '../app/platform';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
@@ -23,7 +20,6 @@ import { usePhone } from './layout';
 import { RecordOptions } from './RecordOptions';
 import { Dialog } from './Dialog';
 import { clampTempo, tap, typedTempo } from './tempo';
-import { MatchSong } from './MatchSong';
 
 export function usePosition() {
   const [, force] = useState(0);
@@ -328,10 +324,10 @@ function UndoRedo() {
   const { canUndo, canRedo } = useApp();
   return (
     <>
-      <button className="btn btn--ghost btn--icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
+      <button className="btn btn--ghost btn--icon" aria-label="Undo" title={`Undo (${formatKeys('Mod+Z')})`} disabled={!canUndo} onClick={undo}>
         <I.Undo />
       </button>
-      <button className="btn btn--ghost btn--icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={redo}>
+      <button className="btn btn--ghost btn--icon" aria-label="Redo" title={`Redo (${formatKeys('Mod+Shift+Z')})`} disabled={!canRedo} onClick={redo}>
         <I.Redo />
       </button>
     </>
@@ -364,13 +360,20 @@ export function TopBar() {
   const chord = useChordName();
   const [exporting, setExporting] = useState(false);
   const [more, setMore] = useState(false);
-  const [offline, setOffline] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [voices, setVoices] = useState(false);
-  const [designer, setDesigner] = useState(false);
-  const [sampler, setSampler] = useState(false);
-  const [library, setLibrary] = useState(false);
-  const [fromSong, setFromSong] = useState(false);
+  // Asked for by a shortcut or the command search.
+  useRequest('topbar:more', () => {
+    setExporting(false);
+    setMore(true);
+  });
+  useRequest('topbar:export', () => {
+    setMore(false);
+    setExporting(true);
+  });
+  /** Open an app-wide dialog from the More sheet (which closes). */
+  const show = (d: AppDialog) => {
+    setMore(false);
+    openDialog(d);
+  };
   const exportBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const width = useWidth(bar);
@@ -400,7 +403,7 @@ export function TopBar() {
       ref={exportBtn}
       className={iconSave ? 'btn btn--primary btn--icon' : 'btn btn--primary'}
       aria-label="Save as"
-      title="Save as"
+      title={`Save as (${formatKeys('Mod+Shift+S')})`}
       aria-haspopup="menu"
       aria-expanded={exporting}
       onClick={() => setExporting((v) => !v)}
@@ -433,6 +436,29 @@ export function TopBar() {
       <div className="sheet__head">
         <h2>{style.name}</h2>
         <Saved />
+      </div>
+      <div className="sheet__tools">
+        <button className="btn" onClick={() => show({ kind: 'commands' })}>
+          <I.Search />
+          Search commands
+          {!phone && <span className="sheet__key">{formatKeys('Mod+K')}</span>}
+        </button>
+        <button className="btn" onClick={() => show({ kind: 'history' })}>
+          <I.History />
+          Version history
+        </button>
+        <button className="btn" onClick={() => show({ kind: 'save-template' })}>
+          Save as template
+        </button>
+        <button className="btn" onClick={() => show({ kind: 'templates' })}>
+          New from a template
+        </button>
+        {!phone && (
+          <button className="btn" onClick={() => show({ kind: 'shortcuts' })}>
+            Keyboard shortcuts
+            <span className="sheet__key">?</span>
+          </button>
+        )}
       </div>
       {(!tempoInBar || !beatInBar || !tapInBar) && (
         <div className="sheet__grid">
@@ -470,70 +496,27 @@ export function TopBar() {
         </button>
       )}
       {!isDesktop && (
-        <button
-          className="btn"
-          onClick={() => {
-            setMore(false);
-            setOffline(true);
-          }}
-        >
+        <button className="btn" onClick={() => show({ kind: 'offline' })}>
           Keep all sounds for offline
         </button>
       )}
-      <button
-        className="btn"
-        onClick={() => {
-          setMore(false);
-          setImporting(true);
-        }}
-      >
+      <button className="btn" onClick={() => show({ kind: 'import' })}>
         Import purchased sounds and styles
       </button>
-      <button
-        className="btn"
-        onClick={() => {
-          setMore(false);
-          setFromSong(true);
-        }}
-      >
+      <button className="btn" onClick={() => show({ kind: 'from-song' })}>
         Make a beat from a song
       </button>
       <MidiOutSettings />
-      <button
-        className="btn"
-        onClick={() => {
-          setMore(false);
-          setVoices(true);
-        }}
-      >
+      <button className="btn" onClick={() => show({ kind: 'voices' })}>
         Voices on my keyboard
       </button>
-      <button
-        className="btn"
-        onClick={() => {
-          setMore(false);
-          setDesigner(true);
-        }}
-      >
+      <button className="btn" onClick={() => show({ kind: 'designer' })}>
         Sound Designer
       </button>
-      <button
-        className="btn"
-        title="Record or open a sound, slice it, and play it as an instrument or a kit"
-        onClick={() => {
-          setMore(false);
-          setSampler(true);
-        }}
-      >
+      <button className="btn" title="Record or open a sound, slice it, and play it as an instrument or a kit" onClick={() => show({ kind: 'sampler' })}>
         Sampler
       </button>
-      <button
-        className="btn"
-        onClick={() => {
-          setMore(false);
-          setLibrary(true);
-        }}
-      >
+      <button className="btn" onClick={() => show({ kind: 'loops', tab: 'loops' })}>
         Loops &amp; FX library
       </button>
       <button className="btn btn--ghost" onClick={() => setMore(false)}>
@@ -541,18 +524,6 @@ export function TopBar() {
       </button>
     </Dialog>
   );
-  const offlineSheet = (
-    <>
-      {offline && <OfflineSoundsDialog onClose={() => setOffline(false)} />}
-      {importing && <ImportSounds onClose={() => setImporting(false)} />}
-      {voices && <KeyboardVoicesDialog onClose={() => setVoices(false)} />}
-      {designer && <OpenSoundDesigner onClose={() => setDesigner(false)} />}
-      {sampler && <OpenSampler onClose={() => setSampler(false)} />}
-      {library && <OpenLoopLibrary onClose={() => setLibrary(false)} />}
-      {fromSong && <MatchSong onClose={() => setFromSong(false)} />}
-    </>
-  );
-
   if (phone) {
     return (
       <header className="bar bar--phone" ref={bar}>
@@ -571,7 +542,6 @@ export function TopBar() {
         </div>
         {exporting && <ExportMenu anchor={exportBtn.current} onClose={() => setExporting(false)} />}
         {more && sheet}
-        {offlineSheet}
       </header>
     );
   }
@@ -594,17 +564,17 @@ export function TopBar() {
       <UndoRedo />
       {!folded && <Keyboard />}
       {!folded && (
-        <button className="btn btn--ghost" title="Make your own synth sounds" onClick={() => setDesigner(true)}>
+        <button className="btn btn--ghost" title="Make your own synth sounds" onClick={() => openDialog({ kind: 'designer' })}>
           Sound Designer
         </button>
       )}
       {!folded && (
-        <button className="btn btn--ghost" title="Sample your own sounds and slice recordings" onClick={() => setSampler(true)}>
+        <button className="btn btn--ghost" title="Sample your own sounds and slice recordings" onClick={() => openDialog({ kind: 'sampler' })}>
           Sampler
         </button>
       )}
       {!folded && (
-        <button className="btn btn--ghost" title="Loops and EDM FX to add to the style" onClick={() => setLibrary(true)}>
+        <button className="btn btn--ghost" title="Loops and EDM FX to add to the style" onClick={() => openDialog({ kind: 'loops', tab: 'loops' })}>
           Loops &amp; FX
         </button>
       )}
@@ -620,10 +590,17 @@ export function TopBar() {
           <I.Panic />
         </button>
       )}
+      <button
+        className="btn btn--ghost btn--icon"
+        aria-label="Search commands"
+        title={`Search commands (${formatKeys('Mod+K')})`}
+        onClick={() => openDialog({ kind: 'commands' })}
+      >
+        <I.Search />
+      </button>
       {/* Always there: MIDI out, the Sound Designer, imports and the rest live under More. */}
       {moreBtn}
       {more && sheet}
-      {offlineSheet}
     </header>
   );
 }
