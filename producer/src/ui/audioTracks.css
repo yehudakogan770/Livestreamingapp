@@ -19,6 +19,9 @@
   background: #1f1f23;
   /* Clips are cut at the row's edge; the row's name still sticks to the left while scrolling. */
   overflow: clip;
+  /* The row's name sits at the bottom, so it never covers the name of a clip at bar 1. */
+  display: flex;
+  align-items: flex-end;
 }
 .alane:first-child {
   border-top: 1px solid var(--line);
