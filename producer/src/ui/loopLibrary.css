@@ -254,3 +254,33 @@
 .loops__opt--fav[aria-checked='true'] svg {
   color: var(--warn);
 }
+
+/* The Audio tab (AudioLibrary.tsx): Sampler and Save WAV side by side. */
+.loops__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* Phones held sideways (and other short screens): the filters in one row that scrolls sideways, so the list keeps the height. */
+@media (max-height: 500px) and (max-width: 900px) {
+  .loops__filters {
+    flex-wrap: nowrap;
+    align-items: center;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .loops__filter {
+    flex-wrap: nowrap;
+    flex: none;
+    white-space: nowrap;
+  }
+  .loops__filters .field {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+}

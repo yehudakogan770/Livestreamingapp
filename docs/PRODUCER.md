@@ -540,6 +540,46 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   seconds; set `KST_DIR` to a folder of `.KST` files to also read real
   ones).
 
+## Audio loops and one-shots, and Play live on a phone held sideways (2026-12-18)
+
+- **Audio loops and one-shots** (Loops & FX → Audio; the Sampler's
+  "Loops…"; command search "Audio loops and one-shots"): 189 sounds, 143
+  loops (36 drum loops, 12 top loops, 24 bass, 23 chords and pads, 12 arps,
+  12 leads, 12 vocal-style chops, 12 risers) and 46 one-shots (12 kicks, 6
+  snares, 6 claps, 8 hi-hats, 6 808s, 8 impacts), across the 12 kinds of
+  music. Each has its kind of music, BPM, key (or the 808's note), type and
+  the kit or sound it was made from. They are rendered as audio from the
+  app's own kits, synths, Sound Designer sounds and effects (saturation,
+  sidechain from a ghost kick, delay, reverb and mastering-style glue to a
+  set loudness; one-shots trimmed and peaked at −1 dBFS), and the library
+  says so: they are not recordings of musicians, so they are free to use in
+  anything. Nothing is stored in `docs/`: each is rendered on the device the
+  first time it is played or added (2–4 s for a loop, well under a second
+  for a one-shot) and kept in the audio store (IndexedDB), about 2 MB for a
+  4-bar loop. A loop is rendered twice through and the second pass kept, so
+  its reverb and delay tails wrap round with no seam.
+- They preview at the song's tempo and moved to its key (or "As made"),
+  starting on the next bar. "Add to song" (or a drag onto an audio track or
+  New track) puts warped clips on an audio track from a chosen bar, 1 to 16
+  times; they follow the song's tempo and tempo changes and are transposed
+  to its key (a minor loop in a major song goes to the relative minor).
+  "Open in Sampler" / a drop on Sampler loads one, as heard, to chop and
+  play from the pads; Save WAV saves it as a 24-bit WAV.
+- **Play live on a phone held sideways:** with the clip grid, or the Multi
+  Pads tab, on a short screen, the keys are put away (said once in a
+  message) so the grid has room, and the Keys button brings back compact
+  keys under the grid (the FX pads take their own height). This choice is
+  kept apart from the keys' setting for Sections. Command search "Play live:
+  show or hide the keys". Computers and tablets are unchanged.
+- `library/audio/audioCatalog.ts`, `audioRender.ts`, `audioPlace.ts`,
+  `audioUse.ts`, `libraryAudio.ts`, `ui/AudioLibrary.tsx`,
+  `ui/libraryParts.tsx`, `ui/Live.tsx`.
+- Tests: `library/audio/*.test.ts`, `ui/AudioLibrary.test.tsx`,
+  `ui/LivePadKeys.test.tsx` (21 tests, about 4 seconds).
+- Limits: no live-recorded instruments (guitar, real vocals); vocal-style
+  chops are sung-sound synth patches. Rendered items stay in the audio store
+  until the browser's data is cleared.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -619,7 +659,9 @@ S about a day, M a few days, L a week or more.
    "Mega Voice guitars, clip grid and vocal tuning").
 9. **Recorded loop and one-shot library** (M): vocal chops, top loops and
    one-shots in key and tempo (needs 2 for loops), beside today's note loops
-   and FX. Splice, BandLab and FL Loop Starter are built on this.
+   and FX. Splice, BandLab and FL Loop Starter are built on this. Done as an
+   audio library rendered from Lumora's own sounds (see "Audio loops and
+   one-shots, and Play live on a phone held sideways").
 10. **Session players** (M): an intensity and complexity control per part,
     and "play like" choices (four-on-the-floor, half-time, rolling bass) that
     rewrite the part while it follows the chords, as Logic's Drummer, Bass,

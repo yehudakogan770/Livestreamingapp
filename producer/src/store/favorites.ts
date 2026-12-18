@@ -1,16 +1,17 @@
-// Favorites, starred on this device: sounds and kits, loops, FX, your styles,
+// Favorites, starred on this device: sounds and kits, loops, FX, audio loops and one-shots, your styles,
 // starting styles and templates. Kept in the browser's storage by kind; the
 // pickers show a Favorites filter.
 
 import { useSyncExternalStore } from 'react';
 
-export type FavoriteKind = 'sound' | 'loop' | 'fx' | 'style' | 'genre' | 'template';
+export type FavoriteKind = 'sound' | 'loop' | 'fx' | 'audio' | 'style' | 'genre' | 'template';
 
 /** Sounds keep the key they always had (favorites starred before this stay). */
 const KEYS: Record<FavoriteKind, string> = {
   sound: 'lumora.producer.favoriteVoices',
   loop: 'lumora.producer.favoriteLoops',
   fx: 'lumora.producer.favoriteFx',
+  audio: 'lumora.producer.favoriteAudio',
   style: 'lumora.producer.favoriteStyles',
   genre: 'lumora.producer.favoriteGenres',
   template: 'lumora.producer.favoriteTemplates',

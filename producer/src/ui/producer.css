@@ -2959,6 +2959,14 @@ select.keysize {
 .livegrid--short[data-keys='false'] {
   grid-template-rows: auto minmax(0, 1fr);
 }
+/* The clip grid or the Multi Pads with the keys brought back: the keys smaller, the pads keep most of the height. */
+.livegrid--short[data-padkeys='keys'] {
+  grid-template-rows: auto minmax(0, 1fr) minmax(112px, 34%);
+}
+/* The FX pads there: as tall as they are, no more. */
+.livegrid--short[data-padkeys='fx'] {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
 .live__strip {
   display: flex;
   align-items: stretch;

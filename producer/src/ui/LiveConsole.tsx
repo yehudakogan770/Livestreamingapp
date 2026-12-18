@@ -29,7 +29,7 @@ import { LivePads } from './MultiPads';
 import { openDialog } from './dialogs';
 import { LooperButtons, LooperSetup } from './Looper';
 
-type Tab = 'play' | 'voices' | 'memory' | 'setup' | 'pads';
+export type Tab = 'play' | 'voices' | 'memory' | 'setup' | 'pads';
 const TABS: [Tab, string][] = [
   ['play', 'Play'],
   ['voices', 'Voices'],
@@ -513,9 +513,23 @@ function readTab(): Tab {
   }
 }
 
-export function LiveConsole({ style, pos, startMain, onOffline }: { style: Style; pos: Position; startMain: () => void; onOffline: () => void }) {
+export function LiveConsole({
+  style,
+  pos,
+  startMain,
+  onOffline,
+  onTab,
+}: {
+  style: Style;
+  pos: Position;
+  startMain: () => void;
+  onOffline: () => void;
+  /** Hears which tab shows (Play live gives the Multi Pads room on a short screen). */
+  onTab?: (tab: Tab) => void;
+}) {
   const [tab, setTab] = useState<Tab>(readTab);
   useEffect(() => () => catchNextKey(null), []);
+  useEffect(() => onTab?.(tab), [tab]);
   const choose = (t: Tab) => {
     setTab(t);
     try {

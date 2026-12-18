@@ -6,7 +6,7 @@
 // notation). A loop's key is the key it is heard in first (its preview plays a progression there);
 // in a style it plays in whatever key the chords are.
 
-import { PPQ, type Follow, type PartId } from '../../model';
+import { PPQ, type Chord, type Follow, type PartId } from '../../model';
 import { STRAIGHT, drumNotes, lineNotes, seeded, type Feel, type Groove } from '../../theory/notation';
 
 export const LOOP_TYPES = ['drums', 'kick', 'top', 'percussion', 'bass', 'chords', 'arp', 'synth'] as const;
@@ -915,4 +915,22 @@ export function keyName(k: LoopKey): string {
 /** Short form for tight spaces: "Am", "F#". */
 export function keyShort(k: LoopKey): string {
   return `${NOTE[((k.root % 12) + 12) % 12]}${k.minor ? 'm' : ''}`;
+}
+
+/** Four bars of chords in `key`: i–VI–III–VII in a minor key, I–V–vi–IV in a major one. */
+export function progression(key: LoopKey): Chord[] {
+  const r = (n: number) => (((key.root + n) % 12) + 12) % 12;
+  return key.minor
+    ? [
+        { root: r(0), type: 'min' },
+        { root: r(8), type: 'maj' },
+        { root: r(3), type: 'maj' },
+        { root: r(10), type: 'maj' },
+      ]
+    : [
+        { root: r(0), type: 'maj' },
+        { root: r(7), type: 'maj' },
+        { root: r(9), type: 'min' },
+        { root: r(5), type: 'maj' },
+      ];
 }

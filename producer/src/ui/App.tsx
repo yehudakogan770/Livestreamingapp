@@ -19,6 +19,7 @@ import { updateInstaller } from '../app/platform';
 // The keyboard display's look for every screen (after every other style sheet).
 import './psr.css';
 import { startFxSync } from '../library/fxSync';
+import { startLibraryAudio } from '../library/audio/libraryAudio';
 import { allCommands, commandForKey, isEnabled, registerCommands } from '../app/commands';
 import { appCommands } from './appCommands';
 import { DialogHost } from './DialogHost';
@@ -31,6 +32,7 @@ const REPEATS = new Set(['undo', 'redo', 'prev-part', 'next-part']);
 
 // The EDM FX library's sounds follow the open style's tempo.
 startFxSync();
+startLibraryAudio();
 
 export function App() {
   const { style, ui } = useApp();

@@ -273,6 +273,17 @@ export function appCommands(): Command[] {
       },
     },
     {
+      id: 'live-keys',
+      title: 'Play live: show or hide the keys',
+      group: 'Play',
+      words: 'keys keyboard piano hide show put away phone sideways landscape room grid pads',
+      enabled: hasStyle,
+      run: () => {
+        goView('live');
+        request('live:keys');
+      },
+    },
+    {
       id: 'clip-grid-stop',
       title: 'Stop all clips',
       group: 'Play',
@@ -813,8 +824,15 @@ export function appCommands(): Command[] {
       id: 'loops',
       title: 'Loops & FX library',
       group: 'Sounds and tools',
-      words: 'loops library browse',
+      words: 'loops library browse midi note loops',
       run: () => openDialog({ kind: 'loops', tab: 'loops' }),
+    },
+    {
+      id: 'audio-loops',
+      title: 'Audio loops and one-shots',
+      group: 'Sounds and tools',
+      words: 'audio loops samples sample pack one-shots one shots drum loop top loop vocal chop vox 808 kick snare clap hat impact riser wav splice warp',
+      run: () => openDialog({ kind: 'loops', tab: 'audio' }),
     },
     {
       id: 'fx',

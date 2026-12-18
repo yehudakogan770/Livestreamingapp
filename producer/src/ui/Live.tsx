@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { SectionId, Style } from '../model';
 import { LIVE_PARTS, SECTIONS, liveSetupOf, trackVoices } from '../model';
-import { getState, setLive, setUi, useApp } from '../store/state';
+import { getState, setLive, setUi, toast, useApp } from '../store/state';
 import { transport, type Position } from '../play/transport';
 import { connectMidi, hands, midi, onSyncStart, setHandsOn } from '../play/input';
 import { otsForSection, recallOts } from '../play/panel';
@@ -23,7 +23,7 @@ import { preloadVoices } from '../audio/needed';
 import { usePosition, useChordName } from './TopBar';
 import { ChordsPanel } from './PlayPanels';
 import { LiveKeys } from './LiveKeys';
-import { LiveConsole } from './LiveConsole';
+import { LiveConsole, type Tab as ConsoleTab } from './LiveConsole';
 import { SECTION_GROUPS, sectionName, sectionShort } from './sectionNames';
 import { OfflineSoundsDialog } from './OfflineSounds';
 import { Keyboard as KeysIcon, Stop as StopIcon } from './icons';
@@ -53,6 +53,9 @@ const useShortScreen = media('(max-width: 700px), (max-height: 600px)');
 const useWideShort = media('(max-height: 600px) and (min-width: 600px)');
 
 const KEYS_KEY = 'producer-live-keys';
+/** The keys with the clip grid or the Multi Pads on a short screen: put away unless asked for. */
+const PAD_KEYS_KEY = 'producer-live-keys-pads';
+const PAD_TOLD_KEY = 'producer-live-keys-pads-told';
 const GRID_KEY = 'producer-live-grid';
 function gridShown(): boolean {
   try {
@@ -66,6 +69,20 @@ function keysShown(): boolean {
     return localStorage.getItem(KEYS_KEY) !== 'hidden';
   } catch {
     return true;
+  }
+}
+function padKeysShown(): boolean {
+  try {
+    return localStorage.getItem(PAD_KEYS_KEY) === 'shown';
+  } catch {
+    return false;
+  }
+}
+function keep(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Not kept: the default next time.
   }
 }
 
@@ -123,12 +140,17 @@ export function Live() {
   const wideShort = useWideShort();
   const sideways = usePhoneSideways();
   const [keys, setKeys] = useState(keysShown);
+  // With the clip grid or the Multi Pads on a short screen (a phone held sideways), the keys are
+  // put away so the pads have the room; Keys brings them back, smaller (kept apart from `keys`).
+  const [padKeys, setPadKeys] = useState(padKeysShown);
+  const [consoleTab, setConsoleTab] = useState<ConsoleTab | null>(null);
   const [offline, setOffline] = useState(false);
   // The FX pads in place of the keys (performance effects on the whole mix).
   const [fx, setFx] = useState(false);
   useRequest('live:fx', () => {
     setFx(true);
     setKeys(true);
+    setPadKeys(true);
   });
   // The clip grid in place of the section buttons (ClipGrid.tsx).
   const [grid, setGridState] = useState(gridShown);
@@ -186,16 +208,37 @@ export function Live() {
     onSyncStart(act ? act.startMain : null);
   });
 
-  if (!style || !act) return null;
-  const showKeys = !short || keys;
+  const padMode = short && (grid || consoleTab === 'pads');
+  const keysOn = padMode ? padKeys : keys;
   const toggleKeys = () => {
-    setKeys(!keys);
-    try {
-      localStorage.setItem(KEYS_KEY, keys ? 'hidden' : 'shown');
-    } catch {
-      // Not kept: the keys show next time.
+    if (!short) {
+      toast('On this screen the keys stay under the pads.');
+      return;
+    }
+    if (padMode) {
+      setPadKeys(!padKeys);
+      keep(PAD_KEYS_KEY, padKeys ? 'hidden' : 'shown');
+    } else {
+      setKeys(!keys);
+      keep(KEYS_KEY, keys ? 'hidden' : 'shown');
     }
   };
+  useRequest('live:keys', toggleKeys);
+  // The first time the keys are put away for the pads, say so (and how to bring them back).
+  const hidFor = padMode && !padKeys && keys ? (grid ? 'the clip grid' : 'the Multi Pads') : null;
+  useEffect(() => {
+    if (!hidFor) return;
+    try {
+      if (localStorage.getItem(PAD_TOLD_KEY)) return;
+      localStorage.setItem(PAD_TOLD_KEY, '1');
+    } catch {
+      return;
+    }
+    toast(`The keys are put away to give ${hidFor} room. Tap Keys to bring them back.`);
+  }, [hidFor]);
+
+  if (!style || !act) return null;
+  const showKeys = !short || keysOn;
 
   /** The grid starts with the scene playing last, else the first Main (or Intro). */
   const gridStart = () => {
@@ -298,7 +341,7 @@ export function Live() {
     </div>
   );
 
-  const more = <LiveConsole style={style} pos={pos} startMain={act.startMain} onOffline={() => setOffline(true)} />;
+  const more = <LiveConsole style={style} pos={pos} startMain={act.startMain} onOffline={() => setOffline(true)} onTab={setConsoleTab} />;
 
   // A phone held sideways: the tabs go in the keys' bar, so the keys get the row they took.
   const keysTab = !fx && ui.panel !== 'chords';
@@ -342,7 +385,12 @@ export function Live() {
   );
 
   return (
-    <div className={short ? 'livegrid livegrid--short' : 'livegrid'} data-keys={showKeys} data-bigkeys={(sideways && showKeys && keysTab) || undefined}>
+    <div
+      className={short ? 'livegrid livegrid--short' : 'livegrid'}
+      data-keys={showKeys}
+      data-bigkeys={(sideways && showKeys && keysTab && !padMode) || undefined}
+      data-padkeys={padMode && showKeys ? (fx ? 'fx' : 'keys') : undefined}
+    >
       {short ? (
         <>
           <div className="live__strip">
@@ -353,7 +401,14 @@ export function Live() {
             {stopNow}
             <JamButton short />
             <CaptureButton />
-            <button className="btn live__keys" aria-pressed={keys} onClick={toggleKeys} title={keys ? 'Put the keys away' : 'Show the keys'}>
+            <button
+              className="btn live__keys"
+              aria-pressed={keysOn}
+              onClick={toggleKeys}
+              title={
+                keysOn ? 'Put the keys away' : padMode ? `Show the keys (put away to give ${grid ? 'the clip grid' : 'the Multi Pads'} room)` : 'Show the keys'
+              }
+            >
               <KeysIcon />
               Keys
             </button>

@@ -71,7 +71,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Synth with wavetables and macros                                             | ✅  |  ✅  |  ✅   |    ◐    |   ◐    |  ❌   |    ✅    | ✅  |   ◐    |  ❌  |   ❌    |    ◐     |     ✅     |
 | Sample your own sounds, slice a recording, keep it as an instrument or kit   | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ❌  |   ❌    |    ◐     |     ✅     |
 | Layer 2–3 sounds on one drum key                                             | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
-| Loop and FX library                                                          | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |   ◐   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ◐      |
+| Loop and FX library                                                          | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |   ◐   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Loops follow the song's key and chords                                       |  ◐  |  ◐   |  ✅   |    ◐    |   ✅   |  ❌   |    ◐     |  ◐  |   ✅   |  ✅  |   ✅    |    ✅    |     ✅     |
 | Audio stretched to the song's tempo (warping)                                | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Split a finished song into stems                                             | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ❌     |
@@ -134,8 +134,12 @@ Marks explained where they are not obvious:
 
 - **Lumora, loop library:** the loops (12 kinds of EDM, drums to leads) are
   written as notes, so they follow the song's tempo and chords and can be
-  edited, and the FX library has risers and impacts; there are no recorded
-  audio loops (vocals, guitar, top loops) yet.
+  edited, and the FX library has risers and impacts. Beside them, 189 audio
+  loops and one-shots (drum, top, bass, chord, arp, lead, vocal-style and
+  riser loops; kicks, snares, claps, hats, 808s, impacts) are rendered from
+  Lumora's own sounds and effects, warp to the song's tempo and key, and go
+  on audio tracks or into the Sampler. There are no live-recorded
+  instruments or real vocals, as Splice's catalog has.
 - **Lumora, warping:** audio clips warp to the song's tempo and tempo
   changes (tempo and beats read on the device, warp markers, Beats, Tones
   and Complex modes, transpose without changing length), and the Sampler

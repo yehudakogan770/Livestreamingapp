@@ -12,7 +12,7 @@ export type AppDialog =
   | { kind: 'templates' }
   | { kind: 'save-template' }
   | { kind: 'sampler' }
-  | { kind: 'loops'; tab?: 'loops' | 'fx' }
+  | { kind: 'loops'; tab?: 'loops' | 'audio' | 'fx' }
   | { kind: 'designer' }
   | { kind: 'import' }
   | { kind: 'my-sounds' }

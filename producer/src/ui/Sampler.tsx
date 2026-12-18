@@ -37,6 +37,7 @@ import { FIT_BARS, barsSeconds, fitToBars, nearestBars } from '../audio/sampling
 import { WARP_MODES, WARP_MODE_HINTS, WARP_MODE_NAMES } from '../app/warp';
 import type { WarpMode } from '../model';
 import { useDialog } from './Dialog';
+import { OpenLoopLibrary } from './LoopLibraryLazy';
 import * as I from './icons';
 import { Choice, Knob, Panel, Switch, Tabs } from './sdControls';
 import { EnvView, FilterView } from './sdViews';
@@ -157,6 +158,7 @@ export function Sampler({ onClose, start, kit: startKit, onSaved, recording: han
   const [closing, setClosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stemsOpen, setStemsOpen] = useState(false);
+  const [loopsOpen, setLoopsOpen] = useState(false);
   const [dropping, setDropping] = useState(false);
   /** Fit to bars: open, its bar count, tempo and mode, and whether it is stretching. */
   const [fit, setFit] = useState<{ bars: number; bpm: number; mode: WarpMode; working: boolean } | null>(null);
@@ -783,6 +785,15 @@ export function Sampler({ onClose, start, kit: startKit, onSaved, recording: han
             title="Split a song into drums, bass and everything else, and sample one"
           >
             Stems…
+          </button>
+          <button
+            className="btn btn--small"
+            disabled={busy || recording}
+            onClick={() => setLoopsOpen(true)}
+            aria-label="Audio loops and one-shots…"
+            title="Sample an audio loop or one-shot of the library, at the song's tempo and key"
+          >
+            Loops…
           </button>
           {canRecord() && rec.state === 'off' && (
             <button className="btn btn--small" onClick={() => void openRec()} title="Record from a microphone or line input">
@@ -1672,6 +1683,16 @@ export function Sampler({ onClose, start, kit: startKit, onSaved, recording: han
       }}
     >
       {top}
+      {loopsOpen && (
+        <OpenLoopLibrary
+          tab="audio"
+          onClose={() => setLoopsOpen(false)}
+          onPickAudio={(clip, name) => {
+            setLoopsOpen(false);
+            load(clip, name, false);
+          }}
+        />
+      )}
       {stemsOpen && (
         <SplitStems
           from="sampler"

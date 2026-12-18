@@ -59,6 +59,18 @@ export async function decodeAudio(bytes: Uint8Array): Promise<AudioBuffer> {
   return decodeContext().decodeAudioData(copy);
 }
 
+/**
+ * Makes audio that is not on this device when it can (the audio library renders its loops and
+ * one-shots again: library/audio/audioRender.ts). Returns the file's bytes, already kept in the
+ * audio store, or null for audio it does not know.
+ */
+export type AudioMaker = (id: string) => Promise<Uint8Array | null>;
+let maker: AudioMaker | null = null;
+
+export function setAudioMaker(m: AudioMaker | null) {
+  maker = m;
+}
+
 /** Keep audio decoded elsewhere (a take just recorded, a file just imported): no need to read it back. */
 export function keepLoaded(id: string, buffer: AudioBuffer) {
   loaded.set(id, { buffer, peaks: peaksOf(buffer) });
@@ -76,11 +88,12 @@ export function loadAudio(id: string): Promise<LoadedAudio | null> {
   p = (async () => {
     try {
       const stored = await audioStore().get(id);
-      if (!stored) {
+      const bytes = stored?.bytes ?? (maker ? await maker(id) : null);
+      if (!bytes) {
         states.set(id, 'missing');
         return null;
       }
-      const buffer = await decodeAudio(stored.bytes);
+      const buffer = await decodeAudio(bytes);
       const a = { buffer, peaks: peaksOf(buffer) };
       loaded.set(id, a);
       states.set(id, 'ready');
