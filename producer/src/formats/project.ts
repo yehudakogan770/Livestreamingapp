@@ -12,6 +12,7 @@ import {
   FINGERINGS,
   KEYBOARDS,
   OTS_COUNT,
+  AUTO_PARAMS,
   PARTS,
   PART_NAMES,
   REGISTRATION_COUNT,
@@ -25,9 +26,13 @@ import { repairSong } from '../app/song';
 import { repairArp } from '../theory/arp';
 import { repairGroove } from '../theory/groove';
 import { repairScaleLock } from '../theory/scales';
+import { repairAudioTracks } from '../app/audioTracks';
+import { readProjectAudio, type ProjectAudio } from '../store/audioStore';
 import { migrateVoice, soundDef } from '../audio/bank';
 import { repairDrumSetup } from '../audio/drumParams';
+import { renameDuckSource, repairMixer, repairTrackFx } from '../audio/mixFx';
 import type {
+  AutoPoint,
   Chord,
   ChordType,
   Fingering,
@@ -46,6 +51,7 @@ import type {
   SectionId,
   Style,
   Track,
+  TrackAutomation,
 } from '../model';
 
 export const PROJECT_APP = 'lumora-producer';
@@ -57,15 +63,21 @@ export const PROJECT_MIME = 'application/json';
  * The project file's bytes. `synths`: copies of the Sound Designer sounds
  * ("My sounds") the style uses, so it plays the same on another device
  * (store/stylePatches.ts); imported recordings stay on the device.
+ * `audio`: the song's audio tracks' recordings and sound files
+ * (store/audioStore.ts), so the song plays whole on another device.
  */
-export function writeProject(style: Style, synths: readonly unknown[] = []): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify({ app: PROJECT_APP, v: PROJECT_VERSION, style, ...(synths.length ? { synths } : {}) }));
+export function writeProject(style: Style, synths: readonly unknown[] = [], audio: readonly ProjectAudio[] = []): Uint8Array {
+  return new TextEncoder().encode(
+    JSON.stringify({ app: PROJECT_APP, v: PROJECT_VERSION, style, ...(synths.length ? { synths } : {}), ...(audio.length ? { audio } : {}) }),
+  );
 }
 
 /** A project file read: the style, and the made sounds it carries (unchecked: userPatches.ts repairs each when kept). */
 export interface ProjectFile {
   style: Style;
   synths: unknown[];
+  /** The audio tracks' audio it carries (checked for shape; the bytes are base64). */
+  audio: ProjectAudio[];
 }
 
 /**
@@ -98,12 +110,12 @@ export function readProjectFile(input: Uint8Array | string): ProjectFile | null 
   if ('style' in parsed && isObject(parsed.style)) {
     const style = repairStyle(parsed.style);
     const synths = synthsOf(parsed);
-    return style && { style, synths: synths.length ? synths : synthsOf(parsed.style) };
+    return style && { style, synths: synths.length ? synths : synthsOf(parsed.style), audio: readProjectAudio(parsed.audio) };
   }
   // A bare style: only when it has something of a style in it.
   if ('tracks' in parsed || 'sections' in parsed) {
     const style = repairStyle(parsed);
-    return style && { style, synths: synthsOf(parsed) };
+    return style && { style, synths: synthsOf(parsed), audio: [] };
   }
   return null;
 }
@@ -184,7 +196,14 @@ function repairTrack(x: unknown, used: Set<string>): Track | null {
     ...repairSff(x),
     ...repairKeySounds(x.keySounds, part),
     ...repairHelpers(x),
+    ...repairFx(x.fx),
   };
+}
+
+/** The mixer's effects of a track (left out when it has none). */
+function repairFx(x: unknown): Partial<Track> {
+  const fx = repairTrackFx(x);
+  return fx ? { fx } : {};
 }
 
 /**
@@ -259,6 +278,38 @@ function repairNotes(x: unknown, sectionLength: number): Note[] {
   return out.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
 }
 
+/** Most points kept in one lane. */
+const MAX_POINTS = 4096;
+
+/** A section's automation lanes (optional: none, or nothing usable, gives undefined). */
+function repairAutomation(x: unknown, noteKey: Map<string, string>, tracks: readonly Track[], length: number): Record<string, TrackAutomation> | undefined {
+  if (!isObject(x)) return undefined;
+  const out: Record<string, TrackAutomation> = {};
+  for (const t of tracks) {
+    const key = noteKey.get(t.id);
+    const lanes = key !== undefined && Object.prototype.hasOwnProperty.call(x, key) ? x[key] : undefined;
+    if (!isObject(lanes)) continue;
+    const own: TrackAutomation = {};
+    for (const param of AUTO_PARAMS) {
+      const list = lanes[param];
+      if (!Array.isArray(list)) continue;
+      const points: AutoPoint[] = [];
+      for (const p of list.slice(0, MAX_POINTS)) {
+        if (!isObject(p)) continue;
+        const tick = num(p.tick, NaN, 0, length, true);
+        const value = num(p.value, NaN, 0, 1);
+        if (!Number.isFinite(tick) || !Number.isFinite(value)) continue;
+        const curve = num(p.curve, 0, -1, 1);
+        points.push(curve ? { tick, value, curve } : { tick, value });
+      }
+      points.sort((a, b) => a.tick - b.tick);
+      if (points.length) own[param] = points;
+    }
+    if (Object.keys(own).length) out[t.id] = own;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /**
  * A clean, valid style from anything (a parsed file, a stored record). Null
  * only when `x` isn't an object at all.
@@ -274,6 +325,7 @@ export function repairStyle(x: unknown): Style | null {
   const tracks: Track[] = [];
   // Each kept track's key in the file's notes (none for a track whose id had to be replaced).
   const noteKey = new Map<string, string>();
+  const renamed = new Map<string, string>();
   if (Array.isArray(x.tracks)) {
     for (const t of x.tracks) {
       if (tracks.length >= MAX_TRACKS) break;
@@ -281,8 +333,12 @@ export function repairStyle(x: unknown): Style | null {
       if (!r) continue;
       tracks.push(r);
       if (isObject(t) && typeof t.id === 'string' && t.id.trim() === r.id) noteKey.set(r.id, t.id);
+      else if (isObject(t) && typeof t.id === 'string') renamed.set(t.id.trim(), r.id);
     }
   }
+  // A sidechain naming a track whose id had to change follows it (unless another track kept that id).
+  for (const t of tracks) renamed.delete(t.id);
+  if (renamed.size) for (let i = 0; i < tracks.length; i++) if (tracks[i]!.fx) tracks[i] = { ...tracks[i]!, fx: renameDuckSource(tracks[i]!.fx, renamed) };
 
   const sections: Partial<Record<SectionId, Section>> = {};
   if (isObject(x.sections)) {
@@ -299,7 +355,8 @@ export function repairStyle(x: unknown): Style | null {
         const own = key !== undefined && Object.prototype.hasOwnProperty.call(notesIn, key) ? notesIn[key] : undefined;
         notes[t.id] = repairNotes(own, length);
       }
-      sections[id] = { bars, notes };
+      const automation = repairAutomation(s.automation, noteKey, tracks, length);
+      sections[id] = automation ? { bars, notes, automation } : { bars, notes };
     }
   }
 
@@ -313,6 +370,10 @@ export function repairStyle(x: unknown): Style | null {
   // The style's groove and Scale lock are optional as well.
   const groove = repairGroove(x.groove);
   const scale = repairScaleLock(x.scale);
+  // Song mode's audio tracks are optional too (the audio itself travels beside the style: see writeProject).
+  const audioTracks = repairAudioTracks(x.audioTracks);
+  // The mixer's shared delay and master section are optional too.
+  const mixer = repairMixer(x.mixer);
   return {
     v: 1,
     id: safeId(x.id, new Set(), 's'),
@@ -331,6 +392,8 @@ export function repairStyle(x: unknown): Style | null {
     ...(live ? { live } : {}),
     ...(groove ? { groove } : {}),
     ...(scale ? { scale } : {}),
+    ...(audioTracks?.length ? { audioTracks } : {}),
+    ...(mixer ? { mixer } : {}),
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inScale, isMinorScale, repairScaleLock, scaleNotes, scalePitchClasses, scaleTitle, snapToScale, SCALE_IDS, SCALE_STEPS } from './scales';
+import { scaleIdFromName, inScale, isMinorScale, repairScaleLock, scaleNotes, scalePitchClasses, scaleTitle, snapToScale, SCALE_IDS, SCALE_STEPS } from './scales';
 
 describe('scales', () => {
   it('lists every scale from its root, within an octave, rising', () => {
@@ -50,6 +50,13 @@ describe('scales', () => {
     expect(isMinorScale('minor')).toBe(true);
     expect(isMinorScale('dorian')).toBe(true);
     expect(isMinorScale('mixolydian')).toBe(false);
+  });
+
+  it('reads scale names', () => {
+    expect(scaleIdFromName('harmonic minor')).toBe('harmonicMinor');
+    expect(scaleIdFromName('Dorian')).toBe('dorian');
+    expect(scaleIdFromName('minor')).toBe('minor');
+    expect(scaleIdFromName('klingon')).toBeNull();
   });
 
   it('repairs a stored Scale lock', () => {

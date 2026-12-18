@@ -6,6 +6,7 @@
 
 import type { Note, Section } from '../model';
 import { newId } from '../model';
+import { resizeAutomation } from './automation';
 
 /** The notes of one track for a section going from `from` to `to` bars, `bar` ticks each. */
 export function resizeNotes(notes: Note[], from: number, to: number, bar: number): Note[] {
@@ -29,5 +30,7 @@ export function resizeSection(sec: Section, bars: number, bar: number): Section 
   if (bars === sec.bars) return sec;
   const notes: Record<string, Note[]> = {};
   for (const [track, ns] of Object.entries(sec.notes)) notes[track] = resizeNotes(ns, sec.bars, bars, bar);
-  return { ...sec, bars, notes };
+  const automation = resizeAutomation(sec.automation, sec.bars, bars, bar);
+  const { automation: _old, ...rest } = sec;
+  return automation ? { ...rest, bars, notes, automation } : { ...rest, bars, notes };
 }

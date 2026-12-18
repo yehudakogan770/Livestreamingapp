@@ -131,6 +131,12 @@ export function scaleTitle(root: number, scale: ScaleId): string {
   return `${NOTE_NAMES[mod12(root)]} ${SCALE_NAMES[scale].toLowerCase()}`;
 }
 
+/** The scale a name means ("harmonic minor", "Dorian", "minorPentatonic"), or null. */
+export function scaleIdFromName(name: string): ScaleId | null {
+  const key = name.toLowerCase().replace(/[^a-z]/g, '');
+  return SCALE_IDS.find((id) => id.toLowerCase() === key) ?? null;
+}
+
 /** A clean Scale lock from anything stored, or undefined when there is none. */
 export function repairScaleLock(x: unknown): ScaleLock | undefined {
   if (!x || typeof x !== 'object') return undefined;

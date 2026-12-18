@@ -20,6 +20,7 @@ import { usePhone } from './layout';
 import { RecordOptions } from './RecordOptions';
 import { Dialog } from './Dialog';
 import { clampTempo, tap, typedTempo } from './tempo';
+import { MatchSong } from './MatchSong';
 
 export function usePosition() {
   const [, force] = useState(0);
@@ -364,6 +365,7 @@ export function TopBar() {
   const [importing, setImporting] = useState(false);
   const [voices, setVoices] = useState(false);
   const [designer, setDesigner] = useState(false);
+  const [fromSong, setFromSong] = useState(false);
   const exportBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const width = useWidth(bar);
@@ -482,6 +484,15 @@ export function TopBar() {
       >
         Import purchased sounds and styles
       </button>
+      <button
+        className="btn"
+        onClick={() => {
+          setMore(false);
+          setFromSong(true);
+        }}
+      >
+        Make a beat from a song
+      </button>
       <MidiOutSettings />
       <button
         className="btn"
@@ -512,6 +523,7 @@ export function TopBar() {
       {importing && <ImportSounds onClose={() => setImporting(false)} />}
       {voices && <KeyboardVoicesDialog onClose={() => setVoices(false)} />}
       {designer && <OpenSoundDesigner onClose={() => setDesigner(false)} />}
+      {fromSong && <MatchSong onClose={() => setFromSong(false)} />}
     </>
   );
 
