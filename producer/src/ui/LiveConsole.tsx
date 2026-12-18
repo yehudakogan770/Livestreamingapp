@@ -156,14 +156,14 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           Sync Stop
         </button>
         <button
-          className="btn lc__btn lc__w6"
+          className="btn lc__btn lc__w4 lc__late"
           aria-pressed={pos.fade !== null}
           title={playing ? 'Fade out over five seconds, then stop' : 'Fade in: the next start fades in over five seconds'}
           onClick={() => transport.fadeButton()}
         >
           {pos.fade === 'out' ? 'Fading out' : pos.fade === 'in' ? 'Fading in' : playing ? 'Fade Out' : 'Fade In'}
         </button>
-        <button className="btn lc__btn lc__w6" onClick={onTap} title="Tap Tempo: tap the beat. While stopped, a bar of taps starts the style.">
+        <button className="btn lc__btn lc__w4 lc__late" onClick={onTap} title="Tap Tempo: tap the beat. While stopped, a bar of taps starts the style.">
           Tap <span className="lc__num">{style.tempo}</span>
         </button>
         <button
@@ -173,6 +173,9 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           onClick={() => h.setSustainButton(!h.sustainButton)}
         >
           Sustain
+        </button>
+        <button className="btn lc__btn lc__w4 lc__late" onClick={() => openDialog({ kind: 'practice' })} title="Practice chords: the chord to play next, where the left hand plays it, and a score">
+          Practice…
         </button>
       </div>
       <div className="lc__row lc__grid" role="group" aria-label="One Touch Setting">
@@ -200,11 +203,6 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           OTS Link
         </button>
         <MemoryButton wide />
-      </div>
-      <div className="lc__row lc__grid">
-        <button className="btn lc__btn lc__w12" onClick={() => openDialog({ kind: 'practice' })} title="Practice chords: the chord to play next, where the left hand plays it, and a score">
-          Practice chords…
-        </button>
       </div>
     </div>
   );

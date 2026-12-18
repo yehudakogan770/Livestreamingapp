@@ -167,8 +167,8 @@
 }
 
 /* Play live's Pads tab. */
-.lc__w12 {
-  grid-column: span 12;
+.lc__late {
+  order: 1;
 }
 .lc__pad {
   height: 52px;
@@ -203,11 +203,28 @@
     gap: 8px;
   }
   .mpad__pad {
+    min-height: 48px;
+    padding: 5px 8px;
+  }
+  .mpad__card[data-empty] .mpad__pad {
     min-height: 60px;
-    padding: 6px 8px;
+  }
+  .mpad__card:not([data-empty]) .mpad__meta {
+    display: none;
   }
   .mpad__grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
+  }
+  .mpad__card {
+    gap: 5px;
+    padding: 6px;
+  }
+  .mpad__card .input,
+  .mpad__card .btn {
+    height: 26px;
+  }
+  .mpad__foot {
+    padding-top: 6px;
   }
 }

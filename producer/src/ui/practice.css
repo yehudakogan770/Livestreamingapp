@@ -254,8 +254,8 @@
   .prac {
     height: calc(100dvh - 12px);
     width: calc(100vw - 12px);
-    padding: 8px 10px;
-    gap: 6px;
+    padding: 6px 10px;
+    gap: 5px;
   }
   .prac__head h2 {
     font-size: 14px;
@@ -287,7 +287,19 @@
     display: none;
   }
   .prac__side {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
+  }
+  .prac__score {
+    grid-column: auto;
+  }
+  .prac__side .prac__status {
+    min-height: 0;
+    font-size: 12px;
+  }
+  .prac__counts {
+    gap: 0 8px;
+    font-size: 11px;
   }
   .prac__chart {
     max-height: 44px;
