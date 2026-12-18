@@ -1153,6 +1153,25 @@ export function PianoRoll({ track }: { track: Track }) {
     </>
   );
 
+  // The toolbar's panels (tools, roll, glide, helpers) fit the room under the
+  // toolbar, or open above it when there is more room there (a tablet's short editor).
+  const rbarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rbarRef.current;
+    if (!el) return;
+    const fit = () => {
+      const r = el.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom - 8;
+      const above = r.top - 8;
+      const up = below < 320 && above > below;
+      el.dataset.up = up ? 'true' : 'false';
+      el.style.setProperty('--room', `${Math.max(160, up ? above : below)}px`);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  });
+
   return (
     <div
       className="roll"
@@ -1168,7 +1187,7 @@ export function PianoRoll({ track }: { track: Track }) {
         setScroll((s) => Math.max(0, Math.min(maxScroll, s + e.deltaY)));
       }}
     >
-      <div className="rbar" role="toolbar" aria-label="Edit notes" data-choosing={choosingBar}>
+      <div className="rbar" ref={rbarRef} role="toolbar" aria-label="Edit notes" data-choosing={choosingBar}>
         {choosingBar ? (
           <>
             <button className="btn rbar__btn" aria-label="Stop choosing" title="Stop choosing (Esc)" onClick={act.none}>

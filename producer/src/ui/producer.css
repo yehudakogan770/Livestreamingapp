@@ -750,6 +750,7 @@ select.input {
   position: absolute;
   z-index: 30;
   min-width: 260px;
+  overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--line-2);
   border-radius: 8px;
@@ -3876,6 +3877,8 @@ select.keysize {
 .rbar__panel {
   position: absolute;
   z-index: 30;
+  max-height: var(--room, 70vh);
+  overflow-y: auto;
   border: 1px solid var(--line-2);
   border-radius: 8px;
   background: var(--panel-2);
@@ -3888,6 +3891,10 @@ select.keysize {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.rbar[data-up='true'] .rbar__panel {
+  top: auto;
+  bottom: calc(100% + 2px);
 }
 .rbar__row {
   display: grid;
@@ -3973,7 +3980,12 @@ select.keysize {
     top: auto;
     bottom: 8px;
     width: auto;
+    max-height: calc(100dvh - 16px);
     padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .rbar[data-up] .rbar__panel {
+    top: auto;
+    bottom: 8px;
   }
 }
 
@@ -4417,6 +4429,10 @@ select.keysize {
     right: 8px;
     max-height: calc(100dvh - 16px);
     overflow-y: auto;
+  }
+  .rbar[data-up] .rbar__panel {
+    top: auto;
+    bottom: 8px;
   }
 }
 
