@@ -38,6 +38,18 @@ describe('reading a song', () => {
     expect(a.drums.steps.openHat[14]).toBeGreaterThan(0);
   });
 
+  it('reads the drum groove from the drums alone when it has them (a stem)', async () => {
+    const pattern = { kick: 'x.....x...x.....', clap: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' };
+    const song = testSong({ bpm: 124, bars: 12, pattern });
+    const drums = testSong({ bpm: 124, bars: 12, pattern, chords: false });
+    const a = await analyzeSong(song.audio, () => {}, { drums: drums.audio });
+    expect(Math.abs(a.bpm - 124)).toBeLessThanOrEqual(1);
+    expect(hits(a.drums.steps.kick)).toBe('x.....x...x.....');
+    expect(hits(a.drums.steps.clap.map((v, i) => v || a.drums.steps.snare[i]!))).toBe('....x.......x...');
+    // Chords still come from the whole song.
+    expect(a.key.name).toBe('A minor');
+  });
+
   it('tells sections apart by their energy', async () => {
     // Chords alone for 8 bars, then the full beat.
     const quiet = testSong({ bpm: 126, bars: 8, drums: false });

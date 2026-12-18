@@ -44,6 +44,7 @@ import { MicInput, alignTake, audioInputs, recordSettings, saveRecordSettings, t
 import { transport, type SongTiming } from '../play/transport';
 import { encodeWav } from '../formats/wav';
 import * as I from './icons';
+import { openDialog } from './dialogs';
 import './audioTracks.css';
 
 /** Height of an audio track's row on the timeline. */
@@ -340,6 +341,13 @@ export function AudioLanes({
           </button>
           <button className="btn" onClick={() => fileInput.current?.click()} title="Open a sound file (WAV, MP3, OGG, FLAC) onto the song">
             Open sound file
+          </button>
+          <button
+            className="btn"
+            onClick={() => openDialog({ kind: 'stems', from: 'tracks' })}
+            title="Split a song into drums, bass and everything else, each on its own track"
+          >
+            Split stems…
           </button>
           <div className="alanes__snap" role="group" aria-label="Snap clips to">
             <span>Snap</span>

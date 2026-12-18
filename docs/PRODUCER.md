@@ -318,6 +318,44 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   published) and Playlist (.upl) export (format not published). A bank and a
   playlist saved on the owner's SX720 would let both be finished.
 
+## Stem splitter (2026-12-18)
+
+- **Split stems…** (the audio tracks' bar on Song, Stems… in the Sampler,
+  command search): open or drop a song and it is split on the device into
+  **Drums**, **Bass** and **Everything else**, with progress and Cancel.
+  Listen to each, add all three as audio tracks (one track each, from the
+  song's start), open one in the Sampler to chop and play, or save it as a
+  WAV. The song is never uploaded. `brain/stems/`, `ui/SplitStems.tsx`.
+- **Lumora's own model** (`brain/weights/stems.bin`, 620 KB): a mask network
+  on 96 frequency bands with ±8 frames of context, the side (stereo) share
+  and a long average, trained here on about 12,000 made-up mixes played with
+  the app's own sounds and a sung-voice synth (`producer/tools/brain/stems`,
+  details in its README). No downloaded weights, no outside data. A 3-minute
+  song splits in about 25 s in a Worker on a busy 4-core cloud machine.
+- **Measured** on 60 held-out test mixes that use only sounds and kits the
+  model never learned from (median SDR, dB; higher is better):
+
+  | | Drums | Bass | Everything else | Vocals (hidden) |
+  |---|---|---|---|---|
+  | Lumora's model (as shipped) | 5.0 | 5.6 | 10.8 | 7.4 |
+  | Plain DSP (harmonic/percussive split, low band for bass) | 0.7 | 2.8 | 7.8 | – |
+  | Best possible with 96-band masks (from the true stems) | 8.6 | 9.8 | 14.3 | 12.1 |
+
+  "Make a beat from a song" now reads the drum groove from the drums stem:
+  on 24 test songs with known grooves, kick F1 0.64 → 0.75 and hi-hats
+  0.68 → 0.77 (snare/clap 0.35 → 0.36, tempo the same). Reading the bass
+  from the bass stem made it worse (0.47 → 0.37), so the bass is still read
+  from the whole song.
+- **Honest limits:** vocals are not offered as their own stem: the model only
+  heard made-up singing, so its 7.4 dB says nothing about real singers; they
+  stay in Everything else. The numbers are on made-up mixes (no real
+  multitrack songs with a clean license were reachable here); heavily
+  mastered real songs will bleed more. At about 5 dB the drums and bass are
+  good for chopping hits and loops and for remixing, not studio-clean: some
+  of the other instruments come through quietly. A kick and a bass on the
+  same low notes (an 808 that is both) split between the two. The stems add
+  back up to the song exactly. Songs are split up to 10 minutes.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -362,7 +400,8 @@ MPC, Yamaha's tools, Band-in-a-Box and the arranger style editors have that
 Lumora Producer still lacks, ranked for an EDM producer on a PSR-SX720. Size:
 S about a day, M a few days, L a week or more.
 
-1. **Stem splitter** (L): split a finished song into drums, bass, vocals and
+1. **Stem splitter** (L, done Dec 18 for drums, bass and everything else;
+   vocals still to come): split a finished song into drums, bass, vocals and
    other on the device. FL, Live, Logic, BandLab, Maschine, MPC and
    Band-in-a-Box all have it now; it feeds the Sampler (chop a vocal) and
    makes "Make a beat from a song" hear each instrument cleanly.

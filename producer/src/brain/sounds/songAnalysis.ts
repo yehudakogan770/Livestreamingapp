@@ -864,7 +864,13 @@ export function findSections(barEnergy: number[], barKick: number[]): SongSectio
  * Everything about a song (mono, at ANALYSIS_RATE). Reports progress as it
  * goes; a four-minute song takes a few seconds.
  */
-export async function analyzeSong(x: Float32Array, progress: Progress = () => {}): Promise<SongAnalysis> {
+/** The song's drums and bass apart (from the stem splitter), mono at ANALYSIS_RATE, to read each groove from. */
+export interface SongStems {
+  drums?: Float32Array;
+  bass?: Float32Array;
+}
+
+export async function analyzeSong(x: Float32Array, progress: Progress = () => {}, stems: SongStems = {}): Promise<SongAnalysis> {
   const duration = x.length / ANALYSIS_RATE;
   progress(0, 'Listening');
   const f = await frameFeatures(x, progress, 0, 0.55);
@@ -935,7 +941,9 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   // Drums on the 16th grid, bar by bar.
   const firstBeat = barStarts[0] ?? 0;
   const grid = sixteenths(beatTimes.slice(firstBeat));
-  const { hits, offsets } = stepHits(f, grid);
+  // The drum hits from the drums alone when they are there (nothing else attacks in them).
+  const fd = stems.drums ? await frameFeatures(stems.drums, () => {}, 0, 0) : f;
+  const { hits, offsets } = stepHits(fd, grid);
   const barKick = barStarts.map((_, b) => {
     let n = 0;
     for (let s = 0; s < 16; s++) if (hits.kick[b * 16 + s]! > 0) n++;
@@ -956,7 +964,8 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   progress(0.9, 'Reading the bass');
   await pause();
   const mainBars = main.s ? barsOf(main.s) : [];
-  const bass = bassGroove(f, p, grid, mainBars, chords, drums);
+  const fb = stems.bass ? await frameFeatures(stems.bass, () => {}, 0, 0) : f;
+  const bass = bassGroove(fb, p, grid, mainBars, chords, drums);
   const character = characterOf(f, grid, mainBars, drums);
   progress(1, 'Done');
   return {
