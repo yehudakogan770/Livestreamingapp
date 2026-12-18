@@ -314,3 +314,69 @@ Then, all approved:
 14. Version history for every beat. Done.
 15. Practice/learn mode (chords and fingering as the style plays).
 Skipped by the owner: Yamaha Expansion pack export via Expansion Manager.
+
+## Researched next (Dec 18)
+
+From the competitor research of 2026-12-18 (`docs/COMPETITORS-PRODUCER.md`):
+what FL Studio, Ableton Live, Logic Pro, BandLab, Splice, Koala, Maschine,
+MPC, Yamaha's tools, Band-in-a-Box and the arranger style editors have that
+Lumora Producer still lacks, ranked for an EDM producer on a PSR-SX720. Size:
+S about a day, M a few days, L a week or more.
+
+1. **Stem splitter** (L): split a finished song into drums, bass, vocals and
+   other on the device. FL, Live, Logic, BandLab, Maschine, MPC and
+   Band-in-a-Box all have it now; it feeds the Sampler (chop a vocal) and
+   makes "Make a beat from a song" hear each instrument cleanly.
+2. **Warping / time-stretch** (L): audio tracks, recorded loops and
+   acapellas stretched to the song's tempo and tempo changes, with pitch kept
+   (and pitch shift without tempo change). Every DAW has it; today an audio
+   clip plays at its own speed.
+3. **Multi Pad maker** (M): write Yamaha Multi Pads (`.pad`) from a part, a
+   loop or a riser, so EDM hits and phrases play from the keyboard's pads
+   (owner's queue, item 11).
+4. **Registration and playlist export** (M): save Play live's Registration
+   Memory and the set list as `.rgt` and a playlist for the keyboard (owner's
+   queue, item 10).
+5. **Capture MIDI** (S): keep the last minutes played on the keys or pads
+   without pressing record, and drop them into the part. Live, Logic, FL
+   and MPC have it.
+6. **Ghost notes and piano-roll tools** (S): show the other parts faintly in
+   the note editor (click one to switch part), plus "chop", "strum" and
+   "flip" helpers as in FL's piano roll.
+7. **Performance pads** (M): stutter, beat repeat, filter sweep, tape stop
+   and gate on pads in Play live and while recording, locked to the beat, as
+   on Koala, Maschine and MPC.
+8. **Mega Voice guitars** (M): write guitar parts that use the keyboard's
+   Mega Voice velocity layers (strum, mute, slide, noises), with a guitar
+   pattern picker, so exported styles sound like Yamaha's own.
+9. **Recorded loop and one-shot library** (M): vocal chops, top loops and
+   one-shots in key and tempo (needs 2 for loops), beside today's note loops
+   and FX. Splice, BandLab and FL Loop Starter are built on this.
+10. **Session players** (M): an intensity and complexity control per part,
+    and "play like" choices (four-on-the-floor, half-time, rolling bass) that
+    rewrite the part while it follows the chords, as Logic's Drummer, Bass,
+    Keyboard and Synth Players do.
+11. **MIDI song to style** (M): split a MIDI song's sections into Main A–D,
+    fills, intro and ending, as Yamaha's MIDI Song to Style and Korg Pa do.
+12. **Clip launching grid** (M): a grid of section and part clips to launch
+    live, with follow actions, as in Live, Logic Live Loops, Maschine and MPC
+    3.6.
+13. **Song starter: keep and reroll** (S): Describe a beat and templates
+    already start a whole idea; add locking a part and rerolling the others,
+    as Splice Stacks and BandLab SongStarter do.
+14. **Vocal pitch correction** (M): an AutoPitch-style effect on audio
+    tracks (key and scale from the style), as BandLab, FL and Logic have.
+15. **Chord Looper and Section Reset** (S): the PSR-SX720's live helpers in
+    Play live: record a chord loop to play over, and jump back to the
+    downbeat.
+16. **Practice and learn mode** (M): chords and fingering shown as the style
+    plays (owner's queue, item 15).
+17. **Korg and Ketron style import** (L): open Korg Pa and Ketron styles and
+    save them as Yamaha `.sty`; only VArranger-type editors do this today,
+    and the formats are not published.
+18. **Collaboration** (L): share a link, comment on a bar, and work on one
+    project with another person, as BandLab does (needs a privacy notice).
+19. **Sheet music and lead sheets** (M): print a song's chords and melody,
+    as Band-in-a-Box and Logic do.
+20. **Plugins in the Windows app** (L): host VST3 instruments and effects
+    (the Studio app's `crates/vst3-host` could be reused).

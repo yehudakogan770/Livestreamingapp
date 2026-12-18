@@ -1,145 +1,211 @@
 # Lumora Producer and its competitors
 
-What the beat makers, mobile music apps and arranger-style tools people
-compare offer in December 2026, how Lumora Producer compares, and where it
-is honestly behind. Marks for other products are as their public material
-describes them (vendor pages, manuals and release notes), and may miss
-features sold as add-ons or in higher editions. Lumora Producer's marks are
-for what ships and is tested today (`producer/src/**/*.test.ts` and the
-screen checks); anything not good enough yet is hidden in the app and marked
-❌ here.
+What the DAWs, beat makers, sample tools and arranger-keyboard tools an EDM
+producer with a Yamaha arranger would compare offer in December 2026, how
+Lumora Producer compares, and where it is honestly behind. Researched again on
+2026-12-18 after the Dec 17–18 additions (sampler, loops and FX, mixer and
+sidechain, automation and build-ups, mastering, reference compare, resample,
+drum rolls, note repeat, 808 glide, layered drum keys, Clips view, song
+templates, Jam recorder, command search, version history, templates and
+favorites, and the on-device AI).
+
+Marks for other products are as their public material describes them (vendor
+pages, manuals, release notes and reviews), and may miss features sold as
+add-ons or in higher editions; a mark with a paid add-on or a top edition is
+still ✅, and the notes say so where it matters. Lumora Producer's marks are
+for what ships and is tested today (`producer/src/**/*.test.ts` and the screen
+checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 ✅ has it ◐ partly, or another way ❌ does not
 
 ## The tools
 
-| Short name | Product                     | What it is                                                                                 |
-| ---------- | --------------------------- | ------------------------------------------------------------------------------------------ |
-| BandLab    | BandLab (web, iOS, Android) | Free online DAW with a social network, loops and collaboration                             |
-| FLM        | FL Studio Mobile            | Image-Line's DAW for phones and tablets, paid                                              |
-| GB         | GarageBand for iOS          | Apple's free DAW on iPhone and iPad (Smart Instruments, Drummer, Live Loops)               |
-| Koala      | Koala Sampler               | Sampler and beat maker for phones and tablets, paid                                        |
-| Yamaha     | Yamaha's own tools          | The Style Creator inside the PSR-SX/Genos keyboards, Rhythm Pad, Yamaha Expansion Manager  |
-| BiaB       | Band-in-a-Box 2026          | PG Music's arranger: type chords, get a full band; StyleMaker for its own styles; paid     |
-| SWXT       | Style Works XT              | Windows editor for Yamaha style files (CASM, section and channel editing), paid            |
-| **Lumora** | **Lumora Producer**         | Free web app (installable, works offline) for beats and Yamaha styles, phones to computers |
+| Short name | Product                               | What it is                                                                                                                       |
+| ---------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| FL         | FL Studio 2025 (and FL Studio Mobile) | Image-Line's DAW: Channel Rack, piano roll, Loop Starter, stem separation, Gopher help assistant; paid                           |
+| Live       | Ableton Live 12.3 (Suite)             | Session/Arrangement DAW: MIDI generators and transformations, scale awareness, stem separation, Splice browser; paid             |
+| Logic      | Logic Pro 12 (Mac and iPad)           | Apple's DAW: Session Players (Drummer, Bass, Keyboard, Synth), Chord ID, Stem Splitter, Mastering Assistant; paid                |
+| BandLab    | BandLab (web, iOS, Android)           | Free online DAW with SongStarter, Splitter, AutoPitch, Sampler, free mastering and collaboration                                 |
+| Splice     | Splice (Create / Stacks, Splice app)  | Sample subscription; Create builds "Stacks" of matching loops in key and tempo; paid                                             |
+| Koala      | Koala Sampler                         | Sampler and beat maker for phones and tablets (now also a Mac plugin); paid                                                      |
+| Maschine   | Maschine 3 (Native Instruments)       | Pad-based beat maker software with hardware; stem separation (iZotope), user chords; paid                                        |
+| MPC        | Akai MPC 3.x (desktop and standalone) | Sampler and sequencer; clip launching (3.6), stems (paid Pro Pack), retrospective record; paid                                   |
+| Yamaha     | Yamaha's own tools                    | Style Creator and Multi Pad Creator on the PSR-SX720, Yamaha Expansion Manager, MIDI Song to Style, Chord Tracker, Smart Pianist |
+| BiaB       | Band-in-a-Box 2025                    | PG Music's arranger: type chords, get RealTracks; Audio Chord Wizard, Stem Splitter, StyleMaker; paid                            |
+| Editors    | Arranger style editors                | Style Works XT, StyleMagic, VArranger (reads Yamaha, Korg, Ketron, Roland styles); paid                                          |
+| Korg/Ket   | Korg Pa / Ketron tools                | On-keyboard style record and edit on Korg Pa5X and Ketron EVENT, and Pa Manager on the computer                                  |
+| **Lumora** | **Lumora Producer**                   | Free web app and Windows app (works offline) for EDM beats and Yamaha styles                                                     |
 
 ## Summary
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 37    |
-| ◐ Partly, or another way | 2     |
-| ❌ Not yet               | 12    |
+| ✅ Lumora has it         | 41    |
+| ◐ Partly, or another way | 7     |
+| ❌ Not yet               | 14    |
 
-Built in this round (now ✅): a velocity lane under the note and drum
-editors (drag one bar, sweep across many, or scale the chosen notes
-together), selection editing (box select, press-and-hold on touch, copy,
-cut, paste, duplicate, move on the grid, transpose by semitone or octave,
-nudge, quantize to any keyboard size with strength, humanize timing and
-velocity, each one undo step, with keyboard shortcuts), every chord type the
-keyboard plays in a grouped chord picker with slash bass notes, two chords
-in a bar (the change on beat 3), typing chord names, and pasting a whole
-chord chart (`| C | Am | F G | G7 |`) into a song part.
+Since the last table (Dec 11), these moved to ✅: per-part effects and
+automation, sampling and slicing, recorded audio tracks, MP3, tempo changes in
+a song, mastering, reference compare, resample, drum rolls and note repeat,
+808 glide, layered drum keys, pattern chains (Clips view), song templates, the
+Jam recorder, command search and version history, and the on-device AI
+(describe a beat, make a beat from a song, teach a word, sounds like this,
+vary the drums).
 
 ## Feature matrix
 
-| Feature                                                                     | BandLab | FLM | GB  | Koala | Yamaha | BiaB | SWXT | **Lumora** |
-| --------------------------------------------------------------------------- | :-----: | :-: | :-: | :---: | :----: | :--: | :--: | :--------: |
-| **Where it runs**                                                           |         |     |     |       |        |      |      |            |
-| Phones                                                                      |   ✅    | ✅  | ✅  |  ✅   |   ❌   |  ◐   |  ❌  |     ✅     |
-| Tablets                                                                     |   ✅    | ✅  | ✅  |  ✅   |   ❌   |  ◐   |  ❌  |     ✅     |
-| Computers (any browser)                                                     |   ✅    | ❌  | ❌  |  ❌   |   ❌   |  ❌  |  ❌  |     ✅     |
-| Works offline                                                               |    ◐    | ✅  | ✅  |  ✅   |   ✅   |  ✅  |  ✅  |     ✅     |
-| Free                                                                        |   ✅    | ❌  | ✅  |  ❌   |   ✅   |  ❌  |  ❌  |     ✅     |
-| Library kept on the device, earlier versions of each project                |    ◐    |  ◐  |  ◐  |   ◐   |   ❌   |  ◐   |  ❌  |     ✅     |
-| Library synced across devices through an account                            |   ✅    |  ◐  |  ◐  |  ❌   |   ❌   |  ❌  |  ❌  |     ✅     |
-| **Sounds**                                                                  |         |     |     |       |        |      |      |            |
-| Recorded instruments and drum kits built in                                 |   ✅    | ✅  | ✅  |   ◐   |   ✅   |  ✅  |  ❌  |     ✅     |
-| General MIDI set (all 128 sounds and kits) plus studio and EDM sounds       |   ❌    |  ◐  | ❌  |  ❌   |   ✅   |  ✅  |  ❌  |     ✅     |
-| A different sound on any single drum key                                    |    ◐    | ✅  | ❌  |  ✅   |   ◐    |  ❌  |  ❌  |     ✅     |
-| Sample your own sounds, slice a recording                                   |    ◐    | ✅  |  ◐  |  ✅   |   ◐    |  ❌  |  ❌  |     ❌     |
-| Effects per track (EQ, compressor, delay) and automation                    |   ✅    | ✅  | ✅  |  ✅   |   ◐    |  ◐   |  ❌  |     ◐      |
-| Recorded audio tracks (voice, guitar)                                       |   ✅    | ✅  | ✅  |  ✅   |   ◐    |  ✅  |  ❌  |     ❌     |
-| Large loop and sample library                                               |   ✅    | ✅  | ✅  |   ◐   |   ❌   |  ✅  |  ❌  |     ❌     |
-| **Making beats and parts**                                                  |         |     |     |       |        |      |      |            |
-| Piano roll for instruments, drum grid by named drum                         |   ✅    | ✅  | ✅  |   ◐   |   ❌   |  ◐   |  ◐   |     ✅     |
-| Velocity lane: drag one, sweep many, scale chosen notes                     |    ◐    | ✅  |  ◐  |  ❌   |   ❌   |  ◐   |  ◐   |     ✅     |
-| Box select, copy, paste, duplicate, transpose, nudge, one undo step each    |   ✅    | ✅  |  ◐  |   ◐   |   ❌   |  ◐   |  ◐   |     ✅     |
-| Quantize (straight, triplet, swing; strength) and humanize                  |    ◐    | ✅  |  ◐  |  ✅   |   ✅   |  ◐   |  ◐   |     ✅     |
-| Loop recording with count-in, overdub and tidy timing                       |   ✅    | ✅  | ✅  |  ✅   |   ✅   |  ❌  |  ❌  |     ✅     |
-| On-screen piano, drum pads, a drawn drum kit, guitar strum, chord buttons   |    ◐    |  ◐  | ✅  |   ◐   |   ❌   |  ❌  |  ❌  |     ✅     |
-| A USB/Bluetooth MIDI keyboard as input                                      |   ✅    | ✅  | ✅  |  ✅   |   ✅   |  ✅  |  ❌  |     ✅     |
-| Starter beats for 30 kinds of music, and parts made for you                 |    ◐    |  ◐  | ✅  |  ❌   |   ◐    |  ✅  |  ❌  |     ✅     |
-| **Styles for an arranger keyboard**                                         |         |     |     |       |        |      |      |            |
-| All 15 style sections (Intro 1–3, Main A–D, Fills, Break, Ending 1–3)       |   ❌    | ❌  | ❌  |  ❌   |   ✅   |  ❌  |  ✅  |     ✅     |
-| 8 parts following the left hand's chord (NTR/NTT, CMaj7 source)             |   ❌    | ❌  |  ◐  |  ❌   |   ✅   |  ✅  |  ✅  |     ✅     |
-| SFF settings: High Key, Note Limit, retrigger, drum setup                   |   ❌    | ❌  | ❌  |  ❌   |   ✅   |  ❌  |  ✅  |     ✅     |
-| Style Creator pages as on the keyboard (Basic, Assembly, Channel, SFF Edit) |   ❌    | ❌  | ❌  |  ❌   |   ✅   |  ❌  |  ◐   |     ✅     |
-| Chord reading: Fingered, On Bass, Single Finger, AI Fingered                |   ❌    | ❌  | ❌  |  ❌   |   ✅   |  ❌  |  ❌  |     ✅     |
-| Every Yamaha chord type (34) plus slash chords                              |   ❌    | ❌  |  ◐  |  ❌   |   ✅   |  ✅  |  ✅  |     ✅     |
-| Saves a Yamaha style (.sty with CASM) for the keyboard                      |   ❌    | ❌  | ❌  |  ❌   |   ✅   |  ❌  |  ✅  |     ✅     |
-| Opens Yamaha styles (.sty)                                                  |   ❌    | ❌  | ❌  |  ❌   |   ✅   |  ◐   |  ✅  |     ✅     |
-| Sounds chosen to match a chosen keyboard model on export                    |   ❌    | ❌  | ❌  |  ❌   |   ✅   |  ❌  |  ◐   |     ✅     |
-| Sound packs for Yamaha Expansion Manager                                    |   ❌    | ❌  | ❌  |  ❌   |   ✅   |  ❌  |  ❌  |     ◐      |
-| Other keyboards' formats (Korg, Roland, Ketron)                             |   ❌    | ❌  | ❌  |  ❌   |   ❌   |  ◐   |  ❌  |     ❌     |
-| **Songs**                                                                   |         |     |     |       |        |      |      |            |
-| Song timeline built from sections                                           |   ✅    | ✅  | ✅  |  ✅   |   ◐    |  ✅  |  ❌  |     ✅     |
-| A chord for every bar, all parts following it                               |   ❌    | ❌  |  ◐  |  ❌   |   ◐    |  ✅  |  ❌  |     ✅     |
-| Two chords in a bar (and more, on beats)                                    |   ❌    | ❌  | ❌  |  ❌   |   ◐    |  ✅  |  ❌  |     ✅     |
-| Type chord names, paste a chord chart                                       |   ❌    | ❌  | ❌  |  ❌   |   ❌   |  ✅  |  ❌  |     ✅     |
-| Tempo changes inside the song                                               |   ✅    | ✅  |  ◐  |  ❌   |   ✅   |  ✅  |  ❌  |     ❌     |
-| Sheet music / lead sheet                                                    |   ❌    | ❌  | ❌  |  ❌   |   ◐    |  ✅  |  ❌  |     ❌     |
-| Real-player audio tracks and soloists generated from chords                 |   ❌    | ❌  |  ◐  |  ❌   |   ❌   |  ✅  |  ❌  |     ❌     |
-| **Playing live**                                                            |         |     |     |       |        |      |      |            |
-| Play a style like the keyboard: intro, fills at the bar line, break, ending |   ❌    | ❌  |  ◐  |  ❌   |   ✅   |  ◐   |  ◐   |     ✅     |
-| Sync start, tap tempo, split point, left-hand chords                        |   ❌    | ❌  | ❌  |  ❌   |   ✅   |  ❌  |  ❌  |     ✅     |
-| Clip launching / live loops                                                 |    ◐    | ❌  | ✅  |  ✅   |   ❌   |  ❌  |  ❌  |     ❌     |
-| **Export and sharing**                                                      |         |     |     |       |        |      |      |            |
-| MIDI file                                                                   |   ✅    | ✅  | ❌  |   ◐   |   ✅   |  ✅  |  ✅  |     ✅     |
-| WAV in high quality (48 kHz, 24-bit)                                        |   ✅    | ✅  |  ◐  |  ✅   |   ◐    |  ✅  |  ❌  |     ✅     |
-| Each part as its own WAV (stems)                                            |   ✅    | ✅  | ❌  |  ✅   |   ❌   |  ✅  |  ❌  |     ✅     |
-| MP3 / AAC                                                                   |   ✅    | ✅  | ✅  |  ✅   |   ❌   |  ✅  |  ❌  |     ❌     |
-| Project backup file to open on another device                               |   ✅    | ✅  | ✅  |  ✅   |   ◐    |  ✅  |  ✅  |     ✅     |
-| Publish, comment, collaborate on one project                                |   ✅    | ❌  |  ◐  |  ❌   |   ❌   |  ❌  |  ❌  |     ❌     |
-| Stem separation (split a finished song into instruments)                    |   ✅    | ❌  | ❌  |  ✅   |   ❌   |  ◐   |  ❌  |     ❌     |
-| Mastering                                                                   |   ✅    |  ◐  | ❌  |  ❌   |   ❌   |  ❌  |  ❌  |     ❌     |
+| Feature                                                                      | FL  | Live | Logic | BandLab | Splice | Koala | Maschine | MPC | Yamaha | BiaB | Editors | Korg/Ket | **Lumora** |
+| ---------------------------------------------------------------------------- | :-: | :--: | :---: | :-----: | :----: | :---: | :------: | :-: | :----: | :--: | :-----: | :------: | :--------: |
+| **Where it runs**                                                            |     |      |       |         |        |       |          |     |        |      |         |          |            |
+| In a web browser, nothing to install                                         | ❌  |  ❌  |  ❌   |   ✅    |   ◐    |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Windows computer app                                                         | ✅  |  ✅  |  ❌   |    ◐    |   ✅   |  ❌   |    ✅    | ✅  |   ✅   |  ✅  |   ✅    |    ✅    |     ✅     |
+| Tablets and phones                                                           |  ◐  |  ◐   |   ◐   |   ✅    |   ✅   |  ✅   |    ❌    |  ◐  |   ◐    |  ◐   |   ❌    |    ❌    |     ✅     |
+| Works offline                                                                | ✅  |  ✅  |  ✅   |    ◐    |   ◐    |  ✅   |    ✅    | ✅  |   ✅   |  ✅  |   ✅    |    ✅    |     ✅     |
+| Free                                                                         | ❌  |  ❌  |  ❌   |   ✅    |   ❌   |  ❌   |    ❌    |  ◐  |   ✅   |  ❌  |   ❌    |    ◐     |     ✅     |
+| Library synced through an account, earlier versions of each project          |  ◐  |  ◐   |   ◐   |   ✅    |   ◐    |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| **Sounds and samples**                                                       |     |      |       |         |        |       |          |     |        |      |         |          |            |
+| Recorded instruments and drum kits built in                                  | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |   ◐   |    ✅    | ✅  |   ✅   |  ✅  |   ❌    |    ✅    |     ✅     |
+| Synth with wavetables and macros                                             | ✅  |  ✅  |  ✅   |    ◐    |   ◐    |  ❌   |    ✅    | ✅  |   ◐    |  ❌  |   ❌    |    ◐     |     ✅     |
+| Sample your own sounds, slice a recording, keep it as an instrument or kit   | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ❌  |   ❌    |    ◐     |     ✅     |
+| Layer 2–3 sounds on one drum key                                             | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Loop and FX library                                                          | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |   ◐   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ◐      |
+| Loops follow the song's key and chords                                       |  ◐  |  ◐   |  ✅   |    ◐    |   ✅   |  ❌   |    ◐     |  ◐  |   ✅   |  ✅  |   ✅    |    ✅    |     ✅     |
+| Audio stretched to the song's tempo (warping)                                | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ◐      |
+| Split a finished song into stems                                             | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ❌     |
+| Find sounds like this one, tag your own sounds                               | ✅  |  ✅  |   ◐   |    ◐    |   ✅   |  ❌   |    ◐     | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Plugins (VST3/AU)                                                            | ✅  |  ✅  |  ✅   |   ❌    |   ◐    |   ◐   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ❌     |
+| **Making beats and parts**                                                   |     |      |       |         |        |       |          |     |        |      |         |          |            |
+| Piano roll and drum grid, velocity lane, selection editing                   | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |   ◐   |    ✅    | ✅  |   ◐    |  ◐   |    ◐    |    ◐     |     ✅     |
+| Other parts shown faintly in the piano roll (ghost notes)                    | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
+| Scale lock, chord progressions, arpeggiator, groove and swing                | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |   ◐   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
+| Generate and transform notes (new variations, fills, humanize)               |  ◐  |  ✅  |   ◐   |   ❌    |   ◐    |  ❌   |    ◐     |  ◐  |   ❌   |  ✅  |   ❌    |    ❌    |     ✅     |
+| Drum rolls and note repeat on pads                                           | ✅  |  ✅  |   ◐   |   ❌    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| 808 glide between notes                                                      | ✅  |  ✅  |   ◐   |    ◐    |   ❌   |  ❌   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Capture MIDI (keep what you just played without pressing record)             | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
+| Loop recording with count-in and overdub; a USB/Bluetooth MIDI keyboard      | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ✅   |  ✅  |   ❌    |    ✅    |     ✅     |
+| Performance FX pads (stutter, beat repeat, filter, tape stop)                |  ◐  |  ✅  |   ◐   |   ❌    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
+| **Help from the app**                                                        |     |      |       |         |        |       |          |     |        |      |         |          |            |
+| Song or loop starter (a whole idea from a few choices)                       | ✅  |  ◐   |   ◐   |   ✅    |   ✅   |  ❌   |    ◐     | ❌  |   ◐    |  ✅  |   ❌    |    ❌    |     ✅     |
+| Describe a beat in words and get it                                          | ❌  |  ❌  |  ❌   |    ◐    |   ◐    |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
+| Chords (and a beat) read from an audio song                                  | ❌  |  ◐   |  ✅   |    ◐    |   ◐    |  ❌   |    ❌    | ❌  |   ✅   |  ✅  |   ❌    |    ❌    |     ✅     |
+| Players that follow a chord track with intensity and complexity controls     | ❌  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ◐      |
+| Real-player audio parts (recorded musicians following your chords)           | ❌  |  ❌  |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ❌    |     ❌     |
+| Search every command; shortcuts sheet                                        | ✅  |  ◐   |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Help assistant that answers questions about the app                          | ✅  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
+| **Mixing and finishing**                                                     |     |      |       |         |        |       |          |     |        |      |         |          |            |
+| Effects per part (EQ, compressor, delay), sidechain pump                     | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ◐   |   ❌    |    ◐     |     ✅     |
+| Automation and EDM build-ups                                                 | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
+| Recorded audio tracks (voice, guitar)                                        | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
+| Vocal pitch correction                                                       | ✅  |  ❌  |  ✅   |   ✅    |   ❌   |   ◐   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ◐     |     ❌     |
+| One-click mastering to a loudness target                                     |  ◐  |  ❌  |  ✅   |   ✅    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Compare with a reference song at matched loudness                            | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Resample a part or the mix into a new sound                                  | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
+| **Songs and playing live**                                                   |     |      |       |         |        |       |          |     |        |      |         |          |            |
+| Song timeline from sections, pattern chains                                  | ✅  |  ✅  |  ✅   |   ✅    |   ◐    |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
+| EDM song layout from your own sections                                       |  ◐  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
+| A chord for every bar, two in a bar, paste a chord chart                     | ❌  |  ❌  |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
+| Tempo changes inside the song                                                | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ❌   |    ◐     | ✅  |   ✅   |  ✅  |   ❌    |    ✅    |     ✅     |
+| Clip launching grid for live sets                                            |  ◐  |  ✅  |  ✅   |   ❌    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ◐      |
+| Record a jam with the style, then fix it as song blocks                      |  ◐  |  ◐   |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ◐    |  ❌  |   ❌    |    ◐     |     ✅     |
+| Sheet music and lead sheets                                                  | ❌  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ❌     |
+| Collaborate on one project, comments, publish                                |  ◐  |  ❌  |  ❌   |   ✅    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
+| **Styles for an arranger keyboard**                                          |     |      |       |         |        |       |          |     |        |      |         |          |            |
+| All 15 Yamaha style sections, 8 parts following the left hand (NTR/NTT)      | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |   ✅    |    ◐     |     ✅     |
+| Style Creator pages as on the keyboard; SFF settings, drum setup             | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ❌    |     ✅     |
+| Saves and opens Yamaha styles (.sty with CASM)                               | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |   ✅    |    ❌    |     ✅     |
+| Turn a MIDI song into a style                                                | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |    ◐    |    ✅    |     ◐      |
+| Sounds matched to the chosen keyboard model on export                        | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ✅     |
+| Guitar parts written for Mega Voices (strums, mutes, slides, noises)         | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ◐     |     ❌     |
+| Opens Korg Pa or Ketron styles                                               | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ✅    |    ✅    |     ❌     |
+| Multi Pads (.pad) for the keyboard                                           | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ❌     |
+| Registrations and playlists for the keyboard (.rgt)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ◐      |
+| Sound packs for Yamaha Expansion Manager                                     | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |   ❌    |    ❌    |     ◐      |
+| Keyboard live helpers (Chord Looper, Section Reset)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |   ❌    |    ◐     |     ❌     |
+| Play a style like the keyboard: intro, fills, break, ending, sync start, OTS | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |    ◐    |    ✅    |     ✅     |
+| Plays the real keyboard's sounds over MIDI                                   | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ✅    | ✅  |   ✅   |  ✅  |    ◐    |    ✅    |     ✅     |
+| **Export and sharing**                                                       |     |      |       |         |        |       |          |     |        |      |         |          |            |
+| MIDI, WAV (48 kHz, 24-bit), MP3, each part as its own WAV                    | ✅  |  ✅  |  ✅   |   ✅    |   ◐    |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |    ◐    |    ◐     |     ✅     |
+| Project backup file to open on another device                                | ✅  |  ✅  |  ✅   |   ✅    |   ◐    |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ✅    |    ✅    |     ✅     |
 
 Marks explained where they are not obvious:
 
-- **Yamaha, phones:** the Style Creator is only on the keyboard; Yamaha's
-  phone apps (Rhythm Pad, Smart Pianist) play but do not write styles.
-- **Lumora, effects:** a shared reverb, volume and pan per part and a master
-  limiter; no per-track EQ, compressor or automation yet.
-- **Lumora, Expansion Manager packs:** lossless sound packs are built with
-  `producer/tools`, and installed through Yamaha Expansion Manager; there is
-  no button for it in the app yet.
-- **BiaB, phones and tablets:** the iPad and iPhone apps play songs made on
-  the computer, with fewer editing tools.
-- **GB, chords:** Smart Instruments and Drummer follow a chord strip, but
-  there are no arranger styles and no chord track for the whole song.
-
-## Gaps, most important first
-
-1. **Tempo changes inside a song** (a slower intro, a faster last chorus):
-   needs a tempo for each song part, honored by the player and the exports.
-2. **Recorded audio tracks** (singing or a guitar over the beat).
-3. **Effects per part** (EQ, compressor, delay) and **automation**.
-4. **Sampling** your own sounds and slicing a recording, as Koala and FLM do.
-5. **MP3 export** for quick sharing.
-6. **Sheet music** and **lead sheets** from a song, as Band-in-a-Box prints.
-7. **Expansion Manager packs** from a button in the app (they are built by
-   tools today).
-8. **Other keyboards' formats** (Korg, Roland, Ketron) and **stem
-   separation**.
+- **Lumora, loop library:** the loops (12 kinds of EDM, drums to leads) are
+  written as notes, so they follow the song's tempo and chords and can be
+  edited, and the FX library has risers and impacts; there are no recorded
+  audio loops (vocals, guitar, top loops) yet.
+- **Lumora, warping:** sliced recordings play from the Sampler's pads at any
+  tempo (each slice on the beat, like REX files), but an audio track or a
+  whole loop is never stretched to the song's tempo.
+- **Lumora, players that follow chords:** every style part follows the chord
+  track the way the keyboard's do, and "Make parts for me" writes them; there
+  is no per-player intensity or complexity knob as in Logic's Session Players.
+- **Lumora, clip launching:** Play live switches sections at the bar line
+  like the keyboard; the Clips view is for building the song, not a grid of
+  clips to launch.
+- **Lumora, MIDI song to style:** a MIDI file opens into a section, and "Make
+  a beat from a song" builds a whole style from audio; there is no
+  step that splits a MIDI song's verse and chorus into Main A–D and fills.
+- **Lumora, registrations:** Registration Memory 1–8 and One Touch Settings
+  work inside Play live; they are not saved as a keyboard `.rgt` file.
+- **Lumora, Expansion Manager:** the Sampler writes a keyboard sound pack
+  (WAVs with loop points) to install through Yamaha Expansion Manager; there
+  is no `.ppf` export (the owner skipped it).
+- **Yamaha, tablets and phones:** the Style Creator is only on the keyboard;
+  Chord Tracker and Smart Pianist read chords and play along but do not write
+  styles.
+- **Yamaha, warping:** Audio Styles and Audio Link Multi Pads follow tempo on
+  the keyboard; Expansion Manager can turn REX files into styles.
+- **FL, mastering:** Maximus and the Emphasis limiter (All Plugins Edition),
+  no one-click target. **Live** and **Maschine** have no mastering assistant.
+- **MPC and Koala, stems:** MPC's stems need the paid Pro Pack (free with the
+  MPC Live III).
+- **Live, capture:** Capture MIDI; **Logic**, Capture Recording; **FL**, Score
+  Logger; **MPC**, Retrospective Record.
+- **Logic, Session Players:** Drummer, Bass, Keyboard and (Logic 12) Synth
+  Player follow the Chord Track; Chord ID reads chords from audio or MIDI.
+- **Editors:** VArranger reads Yamaha, Korg, Ketron and Roland styles;
+  StyleMagic and Style Works XT edit Yamaha styles with CASM.
+- **Korg/Ket:** Korg Pa keyboards can turn a MIDI file into a style on the
+  instrument; Pa Manager edits styles and exports them as MIDI.
 
 ## What Lumora Producer has that none of them do together
 
-- A real Yamaha style (all 15 sections, 8 parts, CASM) made on a phone,
-  tablet or computer, saved for the PSR-SX720 and played back with the same
-  chord following, chord reading and SFF settings the keyboard uses.
-- The keyboard's Style Creator pages on the screen, and a modern editor
-  (piano roll, velocity lane, selection editing) for the same style.
-- A whole song with a chord in every bar, two in a bar where the chart has
-  them, pasted from a chord chart, then exported as a WAV, stems or MIDI.
-- Free, with no account needed, and it works offline.
+- A real Yamaha style (all 15 sections, 8 parts, CASM) made in a browser or
+  the Windows app, with EDM tools a DAW has (sidechain, build-ups, 808 glide,
+  drum rolls, mastering), saved for the PSR-SX720.
+- Describe a beat in a few words, or open a song, and get a whole style on the
+  device, offline, with no account.
+- A whole song with a chord in every bar, an EDM layout from your own
+  sections, mastered to a loudness target and compared with a reference song.
+- Free.
+
+## Gaps
+
+The ranked list of what to build next is in `docs/PRODUCER.md`, under
+"Researched next (Dec 18)".
+
+## Sources (checked 2026-12-18)
+
+- FL Studio 2025: image-line.com/fl-studio-news/fl-studio-2025-whats-new-2,
+  image-line.com/fl-studio-news/fl-studio-2025-2, FL Studio piano roll manual
+  (ghost notes, scale shading).
+- Ableton Live 12 and 12.3: ableton.com/en/blog/live-12-3-is-here,
+  ableton.com/en/live/all-new-features, help.ableton.com Keys and Scales FAQ.
+- Logic Pro 11 and 12: apple.com newsroom (May 2024, Session Players and Stem
+  Splitter), support.apple.com Logic Pro 12 release notes, cdm.link Logic Pro
+  12 hands-on (Synth Player, Chord ID).
+- BandLab: App Store listing, blog.bandlab.com membership page, MusicTech on
+  BandLab mastering.
+- Splice: splice.com/blog (Create mode, Stacks from your own loop),
+  splice.com/innovation/timeline.
+- Koala Sampler: synthanatomy.com (plugins, Oct 2026), RouteNote (AUv3).
+- Maschine 3: native-instruments.com/products/maschine-3, Sound On Sound,
+  MusicRadar (3.1 user chords).
+- MPC 3.6 and Force 3.5: synthanatomy.com (Oct 2025), Sound On Sound (MPC
+  Live III), MusicRadar.
+- Yamaha: PSR-SX720 product pages, Yamaha Expansion Manager owner's manual,
+  PSR-SX920/SX720 Reference Manual, MIDI Song to Style, Chord Tracker and
+  Smart Pianist pages.
+- Band-in-a-Box 2025: pgmusic.com 2025 manuals (Stem Splitter, RealTracks).
+- Style editors: VArranger (KVR), PSR Tutorial and Yamaha Musicians forums,
+  Korg Pa Manager changelog, korg.com Pa5X.
