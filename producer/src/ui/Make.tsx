@@ -17,6 +17,8 @@ import { Generate } from './Generate';
 import { Humanize, MakeSections } from './MakeSections';
 import { MADE_FROM, hasNotes } from '../app/variations';
 import { BuildUp } from './BuildUp';
+import { VaryDrums } from './VaryDrums';
+import { hasDrums } from '../brain/beats/vary';
 import * as I from './icons';
 import { useCompactParts, usePhone } from './layout';
 import { SECTION_GROUPS, sectionKey, sectionName, sectionShort } from './sectionNames';
@@ -88,6 +90,7 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
   const { ui } = useApp();
   const makeOwn = sections && <MakeSections style={style} initial={id} onClose={() => setSections(false)} />;
   const [build, setBuild] = useState(false);
+  const [vary, setVary] = useState(false);
   if (!sec) {
     const others = SECTIONS.filter((s) => style.sections[s]);
     return (
@@ -141,6 +144,15 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
         <button className="btn btn--small" title="A build-up into the drop: filter sweep, snare roll, riser, silence and impact" onClick={() => setBuild(true)}>
           Build-up…
         </button>
+        {hasDrums(style, id) && (
+          <button
+            className="btn btn--small"
+            title="Change the drums: more like this, less busy, busier, hit harder, or like your own beats"
+            onClick={() => setVary(true)}
+          >
+            Vary…
+          </button>
+        )}
         <span className="bar__grow" />
         <button
           className={parts ? 'btn btn--ghost btn--icon' : 'btn btn--small btn--ghost'}
@@ -161,6 +173,7 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
       {makeOwn}
       {human && <Humanize style={style} section={id} trackId={ui.track} onClose={() => setHuman(false)} />}
       {build && <BuildUp section={id} onClose={() => setBuild(false)} />}
+      {vary && <VaryDrums section={id} onClose={() => setVary(false)} />}
     </div>
   );
 }

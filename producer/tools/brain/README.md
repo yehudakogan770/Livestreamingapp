@@ -134,3 +134,35 @@ So when sounds are imported, a sound is only tagged when:
 - the model is at least 60% sure.
 
 A lone hit only becomes a drum at 80% sure, and only for a clear drum: never "percussion". Every tag shows as "Sounds like …" and can be changed.
+
+## The beat model (`brain/beats`)
+
+### What it counts
+
+- For each drum role (kick, snare, clap, hat, open hat, cymbal, tom, percussion) and each sixteenth of the bar, it counts how hard the hit is: none, soft, medium or hard.
+- Each count is taken in context. The contexts go from broad to exact:
+  1. the role;
+  2. plus its place in the bar;
+  3. plus the hit just before it, and whether the kick plays on that step;
+  4. plus the two hits before it.
+- Each exact context is counted over the broader one before it (back-off), so a rare context still gets a sensible answer.
+
+### What it learns from
+
+- **Its starting knowledge:** every starter style, plus every EDM kind of beat that Describe a beat makes. It builds this on the device in about half a second the first time. There is no file to ship.
+- **On the device:** the person's saved styles from the library. That means the styles changed after they were made, newest first, up to 60.
+- **The open style itself:** it counts too, so "More like this" stays close to the song.
+
+### In the app
+
+"Vary…" in the section header changes that section's drums:
+
+| Button | What it does |
+|---|---|
+| More like this | Draws about a quarter of the steps again; keeps the hits it is sure of. |
+| Less busy | Takes out about 30% of the hits, the least likely and least important first. The kick and snare it is sure of stay. |
+| Busier | Adds about 30% more hits where the model most expects them (hats and percussion first). |
+| Hit harder | Plays every hit harder, and the beats hardest. |
+| Sound like my beats | Writes each bar again from the person's own beats: the likeliest of 12 tries, about as busy as the bar was. |
+
+Notes that sit off the grid (triplets, swing) are always left as they were. Every change is one undo step.
