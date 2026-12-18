@@ -76,7 +76,8 @@ function readSettings(style: Pick<Style, 'song' | 'scale'> | null): Settings {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null') as Partial<Settings> | null;
     if (!raw || typeof raw !== 'object') return d;
     return {
-      kind: raw.kind === 'song' || raw.kind === 'progression' || raw.kind === 'typed' ? (raw.kind === 'song' && !style?.song?.length ? d.kind : raw.kind) : d.kind,
+      kind:
+        raw.kind === 'song' || raw.kind === 'progression' || raw.kind === 'typed' ? (raw.kind === 'song' && !style?.song?.length ? d.kind : raw.kind) : d.kind,
       progression: typeof raw.progression === 'string' && PROGRESSIONS.some((p) => p.id === raw.progression) ? raw.progression : d.progression,
       root: typeof raw.root === 'number' && raw.root >= 0 && raw.root < 12 ? Math.round(raw.root) : d.root,
       mode: raw.mode === 'major' || raw.mode === 'minor' ? raw.mode : d.mode,
@@ -144,7 +145,19 @@ export function Practice({ onClose }: { onClose: () => void }) {
     () => (style ? practiceChart(style, sourceOf(settings, section)) : { song: [], chords: [], length: 0 }),
     // The chart is made again when its settings, or the style's song and sections, change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [style?.song, style?.sections, style?.beatsPerBar, style?.source, settings.kind, settings.progression, settings.root, settings.mode, settings.typed, settings.section, settings.times],
+    [
+      style?.song,
+      style?.sections,
+      style?.beatsPerBar,
+      style?.source,
+      settings.kind,
+      settings.progression,
+      settings.root,
+      settings.mode,
+      settings.typed,
+      settings.section,
+      settings.times,
+    ],
   );
   const voicings = useMemo(() => {
     const out: number[][] = [];
@@ -349,7 +362,8 @@ export function Practice({ onClose }: { onClose: () => void }) {
   else if (counting) status = `Count-in: ${Math.ceil(-tick / PPQ)}`;
   else if (phase === 'playing') status = focus > idx ? `Get ready: ${target?.name}` : right ? 'Right' : 'Play this chord';
   else if (phase === 'done') status = 'Finished';
-  else status = settings.wait ? 'Press Start, then play the first chord: the style waits for you.' : 'Press Start: a count-in, then play each chord as it comes.';
+  else
+    status = settings.wait ? 'Press Start, then play the first chord: the style waits for you.' : 'Press Start: a count-in, then play each chord as it comes.';
 
   return (
     <Dialog label="Practice chords" onClose={onClose} className="dialog prac">
@@ -386,14 +400,26 @@ export function Practice({ onClose }: { onClose: () => void }) {
             <label className="field">
               <span>Key</span>
               <span className="prac__pair">
-                <select className="input" value={settings.root} disabled={running} aria-label="Key note" onChange={(e) => set({ root: Number(e.target.value) })}>
+                <select
+                  className="input"
+                  value={settings.root}
+                  disabled={running}
+                  aria-label="Key note"
+                  onChange={(e) => set({ root: Number(e.target.value) })}
+                >
                   {NOTE_NAMES.map((n, i) => (
                     <option key={n} value={i}>
                       {n}
                     </option>
                   ))}
                 </select>
-                <select className="input" value={settings.mode} disabled={running} aria-label="Major or minor" onChange={(e) => set({ mode: e.target.value as KeyMode })}>
+                <select
+                  className="input"
+                  value={settings.mode}
+                  disabled={running}
+                  aria-label="Major or minor"
+                  onChange={(e) => set({ mode: e.target.value as KeyMode })}
+                >
                   <option value="minor">minor</option>
                   <option value="major">major</option>
                 </select>
@@ -483,7 +509,9 @@ export function Practice({ onClose }: { onClose: () => void }) {
           <div className="prac__next">
             <span className="prac__label">Then</span>
             <span className="prac__chord prac__chord--small">{next && focus === idx ? next.name : (shownChart.chords[focus + 1]?.name ?? '—')}</span>
-            <span className="prac__status">{beatsToNext !== null && focus === idx && running ? `in ${beatsToNext} beat${beatsToNext === 1 ? '' : 's'}` : ''}</span>
+            <span className="prac__status">
+              {beatsToNext !== null && focus === idx && running ? `in ${beatsToNext} beat${beatsToNext === 1 ? '' : 's'}` : ''}
+            </span>
           </div>
           <div className="prac__held">
             <span className="prac__label">You hold</span>
@@ -496,7 +524,9 @@ export function Practice({ onClose }: { onClose: () => void }) {
             <span className="prac__chord prac__chord--small">{score && score.judged ? `${score.percent}%` : '—'}</span>
             <span className="prac__counts">
               <span data-r="onTime">{score?.onTime ?? 0} on time</span>
-              <span data-r="late">{score?.late ?? 0} {settings.wait ? 'after a retry' : 'late'}</span>
+              <span data-r="late">
+                {score?.late ?? 0} {settings.wait ? 'after a retry' : 'late'}
+              </span>
               <span data-r="missed">{score?.missed ?? 0} missed</span>
               <span>
                 Best run {score?.best ?? 0} of {shownChart.chords.length}
@@ -514,7 +544,19 @@ export function Practice({ onClose }: { onClose: () => void }) {
 }
 
 /** The chart: each chord with its bar, the one playing marked, each judged one colored. */
-function ChordChart({ chart, results, idx, bar, beatsPerBar }: { chart: PracticeChart; results: (string | null)[] | null; idx: number; bar: number; beatsPerBar: number }) {
+function ChordChart({
+  chart,
+  results,
+  idx,
+  bar,
+  beatsPerBar,
+}: {
+  chart: PracticeChart;
+  results: (string | null)[] | null;
+  idx: number;
+  bar: number;
+  beatsPerBar: number;
+}) {
   const box = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const el = box.current?.querySelector<HTMLElement>('[aria-current="true"]');
@@ -557,7 +599,9 @@ function PracticeKeys({ split, fullKeyboard, target, fingers }: { split: number;
     <div className="prac__keys">
       <div className="prac__kbar">
         <span className="hint">
-          {fullKeyboard ? 'Full keyboard: chords are read from every key.' : `Left hand up to ${yamahaName(split)}. Numbers are fingers: 5 is the little finger, 1 the thumb.`}
+          {fullKeyboard
+            ? 'Full keyboard: chords are read from every key.'
+            : `Left hand up to ${yamahaName(split)}. Numbers are fingers: 5 is the little finger, 1 the thumb.`}
         </span>
         <span className="bar__grow" />
         <KeySizeChoice compact={phone} />

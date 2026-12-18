@@ -197,7 +197,10 @@ export function readPadBank(bytes: Uint8Array, name: string, voiceFor: (m: Sound
   }
   if (!sawCm || !sawRp) throw new PadFormatError('This Multi Pad file isn’t one Lumora Producer can read.');
 
-  const padTracks = file.tracks.map((_, i) => i).filter((i) => i !== textTrack).slice(0, PAD_COUNT);
+  const padTracks = file.tracks
+    .map((_, i) => i)
+    .filter((i) => i !== textTrack)
+    .slice(0, PAD_COUNT);
   const reasons: string[] = [];
   if (at > 0) reasons.push('it starts with data of the keyboard’s own');
   if (file.chunks.length) reasons.push('it has data after the MIDI part');

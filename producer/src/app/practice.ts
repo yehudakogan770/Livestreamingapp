@@ -91,7 +91,14 @@ export function practiceChart(style: Style, source: ChartSource): PracticeChart 
     // The same chord again goes on: one chord to play.
     if (last && sameNotes(last.chord, c.chord)) continue;
     if (last) last.end = c.tick;
-    chords.push({ tick: c.tick, end: length, bar: Math.floor(c.tick / bar), beat: Math.round((c.tick % bar) / beat), chord: c.chord, name: exactName(c.chord) });
+    chords.push({
+      tick: c.tick,
+      end: length,
+      bar: Math.floor(c.tick / bar),
+      beat: Math.round((c.tick % bar) / beat),
+      chord: c.chord,
+      name: exactName(c.chord),
+    });
   }
   return { song, chords, length };
 }
@@ -134,7 +141,8 @@ export function leftHandTones(chord: Chord): number[] {
  * chord before), else the one nearest the middle of the left hand.
  */
 export function leftHandVoicing(chord: Chord, split: number, prev: readonly number[] | null = null): number[] {
-  const pcs = leftHandTones(chord);
+  // In key order, so each turn of the list stacks up as one close shape.
+  const pcs = leftHandTones(chord).sort((a, b) => a - b);
   if (!pcs.length) return [];
   const top = Math.max(24, Math.min(96, Math.round(split)));
   const candidates: number[][] = [];
@@ -171,7 +179,8 @@ export function leftHandFingers(notes: readonly number[]): number[] {
   if (n === 1) return [3];
   const gap = (i: number) => notes[i + 1]! - notes[i]!;
   if (n === 2) return gap(0) <= 2 ? [2, 1] : [5, 1];
-  if (n === 3) return gap(0) > gap(1) ? [5, 2, 1] : [5, 3, 1];
+  // A fourth or more under the middle note: the 2nd finger reaches it (5-2-1).
+  if (n === 3) return gap(0) >= 5 ? [5, 2, 1] : [5, 3, 1];
   if (n === 4) return gap(0) <= 2 ? [5, 4, 2, 1] : [5, 3, 2, 1];
   return [5, 4, 3, 2, 1].slice(0, n);
 }

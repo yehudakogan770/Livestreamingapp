@@ -17,7 +17,7 @@ import { download, soundFor, soundMatch } from '../app/files';
 import { PadFormatError, readPadBank, writePadBank } from '../formats/multipad';
 import { forgetPadLayout, learnPadLayout, learnedPadLayout, onPadLayout } from '../store/padLayout';
 import type { SoundMatch } from '../formats/midi';
-import type { Loop, LoopType } from '../library/loops/loopCatalog';
+import { GENRE_NAMES, LOOP_TYPES, LOOP_TYPE_NAMES, allLoops, keyShort, type Loop, type LoopType } from '../library/loops/loopCatalog';
 import { Dialog } from './Dialog';
 import { SoundPicker, soundName } from './SoundPicker';
 import { sectionName } from './sectionNames';
@@ -240,7 +240,11 @@ function PadCard({
       >
         <span className="mpad__num">Pad {i + 1}</span>
         <span className="mpad__pname">{pad ? pad.name : 'Empty'}</span>
-        <span className="mpad__meta">{pad ? `${padLengthText(pad, beatsPerBar)} · ${pad.repeat ? 'Repeat' : 'Once'}${pad.chordMatch ? ' · Chord match' : ''}` : 'Make it from a part or a loop'}</span>
+        <span className="mpad__meta">
+          {pad
+            ? `${padLengthText(pad, beatsPerBar)} · ${pad.repeat ? 'Repeat' : 'Once'}${pad.chordMatch ? ' · Chord match' : ''}`
+            : 'Make it from a part or a loop'}
+        </span>
       </button>
       {pad && (
         <>
@@ -414,22 +418,12 @@ function FromPart({ style, index, onPut }: { style: Style; index: number; onPut:
 }
 
 function FromLoop({ onPut }: { onPut: (p: MultiPad) => void }) {
-  const [lib, setLib] = useState<typeof import('../library/loops/loopCatalog') | null>(null);
   const [type, setType] = useState<LoopType | ''>('');
   const [q, setQ] = useState('');
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let live = true;
-    void import('../library/loops/loopCatalog').then((m) => live && setLib(m));
-    return () => {
-      live = false;
-    };
-  }, []);
-  if (!lib) return <p className="hint">Loading the loops…</p>;
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const loops: Loop[] = lib
-    .allLoops()
-    .filter((l) => (!type || l.type === type) && words.every((w) => `${l.name} ${lib.GENRE_NAMES[l.genre]} ${l.tags.join(' ')}`.toLowerCase().includes(w)))
+  const loops: Loop[] = allLoops()
+    .filter((l) => (!type || l.type === type) && words.every((w) => `${l.name} ${GENRE_NAMES[l.genre]} ${l.tags.join(' ')}`.toLowerCase().includes(w)))
     .slice(0, 200);
   return (
     <div className="mpad__loops">
@@ -438,9 +432,9 @@ function FromLoop({ onPut }: { onPut: (p: MultiPad) => void }) {
           <span>Kind</span>
           <select className="input" value={type} onChange={(e) => setType(e.target.value as LoopType | '')}>
             <option value="">Every kind</option>
-            {lib.LOOP_TYPES.map((t) => (
+            {LOOP_TYPES.map((t) => (
               <option key={t} value={t}>
-                {lib.LOOP_TYPE_NAMES[t]}
+                {LOOP_TYPE_NAMES[t]}
               </option>
             ))}
           </select>
@@ -455,7 +449,7 @@ function FromLoop({ onPut }: { onPut: (p: MultiPad) => void }) {
           <div key={l.id} className="mpad__loop" role="listitem">
             <span className="mpad__lname">{l.name}</span>
             <span className="hint">
-              {lib.GENRE_NAMES[l.genre]} · {l.bars} bar{l.bars === 1 ? '' : 's'} · {lib.keyShort(l.key)}
+              {GENRE_NAMES[l.genre]} · {l.bars} bar{l.bars === 1 ? '' : 's'} · {keyShort(l.key)}
             </span>
             <button className="btn btn--small" onClick={() => onPut(padFromLoop(l))}>
               Use
@@ -484,7 +478,11 @@ export function LivePads({ style, onMake }: { style: Style; onMake: () => void }
               data-empty={!pad || undefined}
               disabled={!pad}
               aria-pressed={pads.isPlaying(i)}
-              title={pad ? `${pad.name}: ${pad.repeat ? 'repeats until pressed again' : 'plays once'}${pad.chordMatch ? ', follows the chord' : ''}` : `Pad ${i + 1}: empty`}
+              title={
+                pad
+                  ? `${pad.name}: ${pad.repeat ? 'repeats until pressed again' : 'plays once'}${pad.chordMatch ? ', follows the chord' : ''}`
+                  : `Pad ${i + 1}: empty`
+              }
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 e.preventDefault();

@@ -137,5 +137,9 @@ export function registrationName(groups: readonly RgtGroup[] | null): string | n
   const g = groups?.find((x) => x.type === 1);
   if (!g) return null;
   // Latin-1, as the keyboards write names.
-  return String.fromCharCode(...g.data).replace(/\0+$/, '').trim() || null;
+  return (
+    String.fromCharCode(...g.data)
+      .replace(/\0+$/, '')
+      .trim() || null
+  );
 }
