@@ -9,7 +9,8 @@ import { addSection, change, closeStyle, getState, openStyle, redo, removeSectio
 import { saveStyle } from '../store/library';
 import { saveVersion } from '../store/history';
 import { transport } from '../play/transport';
-import { padRepeat } from '../play/noteRepeat';
+import { padRepeat, repeatSettings, setRepeat } from '../play/noteRepeat';
+import { MASTERING_PRESETS } from '../audio/mastering/mastering';
 import { request } from '../app/requests';
 import { blankStyle, openFile, sectionsOf } from '../app/files';
 import { isDesktop } from '../app/platform';
@@ -30,6 +31,21 @@ export function goView(v: View) {
   stopAll();
   transport.loopOne = v === 'create' || v === 'keyboard';
   setUi({ view: v });
+}
+
+/** The part chosen in Make. */
+function chosenTrack() {
+  const { style, ui } = getState();
+  return style?.tracks.find((t) => t.id === ui.track);
+}
+
+const isDrums = (t: { part: string } | undefined) => !!t && t.part.startsWith('rhythm');
+
+/** The note editor of the chosen part, then ask it for `what` (its Roll panel…). */
+function inEditor(what: string) {
+  goView('create');
+  request('make:tab:edit');
+  request(what);
 }
 
 /** Make, then ask it for `what` (its Mixer tab, the Humanize dialog…). */
@@ -204,6 +220,18 @@ export function appCommands(): Command[] {
       },
       run: () => (getState().ui.rec !== 'off' ? stopAll() : void startRecording()),
     },
+    {
+      id: 'note-repeat',
+      title: 'Note repeat on or off',
+      group: 'Play',
+      words: 'repeat pads mpc roll hold',
+      keys: ['Alt+P'],
+      run: () => {
+        const on = !repeatSettings().on;
+        setRepeat({ on });
+        toast(on ? `Note repeat on (${repeatSettings().rate}). Hold a pad or drum key.` : 'Note repeat off.');
+      },
+    },
     { id: 'panic', title: 'Stop every sound', group: 'Play', words: 'panic silence all notes off', run: () => (padRepeat.allOff(), transport.silence()) },
     {
       id: 'metronome',
@@ -303,6 +331,92 @@ export function appCommands(): Command[] {
       keys: ['Alt+N'],
       enabled: hasStyle,
       run: () => inMakeScreen('make:tab:edit'),
+    },
+    {
+      id: 'mastering',
+      title: 'Mastering',
+      group: 'Make',
+      words: 'master loudness lufs limiter finish loud',
+      keys: ['Alt+Shift+M'],
+      enabled: hasStyle,
+      run: () => (inMakeScreen('make:tab:mix'), request('mixer:mastering')),
+    },
+    ...MASTERING_PRESETS.map(
+      (p): Command => ({
+        id: `master-${p.id}`,
+        title: `Master: ${p.name}`,
+        group: 'Make',
+        words: 'mastering preset loudness lufs',
+        enabled: hasStyle,
+        run: () => {
+          inMakeScreen('make:tab:mix');
+          request('mixer:mastering');
+          request(`mastering:preset:${p.id}`);
+        },
+      }),
+    ),
+    {
+      id: 'reference',
+      title: 'Compare with a reference track',
+      group: 'Make',
+      words: 'reference compare a/b loudness master song',
+      enabled: hasStyle,
+      run: () => (inMakeScreen('make:tab:mix'), request('mixer:reference')),
+    },
+    {
+      id: 'resample-part',
+      title: 'Resample the chosen part…',
+      group: 'Make',
+      words: 'resample bounce render print audio track freeze',
+      keys: ['Alt+R'],
+      enabled: () => hasStyle() && !!chosenTrack(),
+      run: () => openDialog({ kind: 'resample', track: chosenTrack()!.id }),
+    },
+    {
+      id: 'resample-mix',
+      title: 'Resample the mix of this section…',
+      group: 'Make',
+      words: 'resample bounce render print audio whole mix section',
+      keys: ['Alt+Shift+R'],
+      enabled: hasStyle,
+      run: () => openDialog({ kind: 'resample', track: null }),
+    },
+    {
+      id: 'resample-song',
+      title: 'Resample the whole song…',
+      group: 'Make',
+      words: 'resample bounce render print audio whole mix song',
+      enabled: () => !!getState().style && sectionsOf(getState().style!).length > 0,
+      run: () => openDialog({ kind: 'resample', track: null, section: 'song' }),
+    },
+    {
+      id: 'roll-panel',
+      title: 'Drum roll',
+      group: 'Make',
+      words: 'roll ratchet repeat snare hats fill',
+      keys: ['Alt+L'],
+      enabled: () => isDrums(chosenTrack()),
+      run: () => inEditor('roll:roll'),
+    },
+    {
+      id: 'glide-panel',
+      title: 'Glide on the chosen part',
+      group: 'Make',
+      words: 'glide slide portamento 808 bass legato',
+      keys: ['Alt+G'],
+      enabled: () => {
+        const t = chosenTrack();
+        return !!t && !isDrums(t);
+      },
+      run: () => inEditor('roll:glide'),
+    },
+    {
+      id: 'key-layers',
+      title: 'Layer a drum key',
+      group: 'Make',
+      words: 'layers stack kick clap drum key sound',
+      enabled: () => isDrums(chosenTrack()),
+      run: () => inEditor('roll:layers'),
     },
     { id: 'step-edit', title: 'Step edit', group: 'Make', words: 'step rec event list', enabled: hasStyle, run: () => inMakeScreen('make:tab:step') },
     ...PANELS.map(

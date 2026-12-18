@@ -90,6 +90,45 @@ describe('shortcuts', () => {
   });
 });
 
+describe('the mixing, resampling and editor commands', () => {
+  it('lists mastering (and each preset), reference, resample, note repeat, roll, glide and layers', async () => {
+    const { appCommands } = await import('../ui/appCommands');
+    const { MASTERING_PRESETS } = await import('../audio/mastering/mastering');
+    const ids = appCommands().map((c) => c.id);
+    for (const id of [
+      'mastering',
+      'reference',
+      'resample-part',
+      'resample-mix',
+      'resample-song',
+      'note-repeat',
+      'roll-panel',
+      'glide-panel',
+      'key-layers',
+      'sampler',
+      'loops',
+      'fx',
+    ])
+      expect(ids, id).toContain(id);
+    for (const p of MASTERING_PRESETS) expect(ids).toContain(`master-${p.id}`);
+    const list = appCommands();
+    expect(searchCommands(list, 'master')[0]!.id).toBe('mastering');
+    expect(searchCommands(list, 'bounce').map((c) => c.id)).toContain('resample-part');
+    expect(searchCommands(list, '808 slide')[0]!.id).toBe('glide-panel');
+  });
+
+  it('turns note repeat on and off', async () => {
+    const { appCommands } = await import('../ui/appCommands');
+    const { repeatSettings } = await import('../play/noteRepeat');
+    const cmd = appCommands().find((c) => c.id === 'note-repeat')!;
+    const was = repeatSettings().on;
+    cmd.run!();
+    expect(repeatSettings().on).toBe(!was);
+    cmd.run!();
+    expect(repeatSettings().on).toBe(was);
+  });
+});
+
 describe('the command search', () => {
   const list: Command[] = [
     { id: 'mixer', title: 'Mixer', group: 'Make', words: 'mix volume pan eq', run: () => {} },

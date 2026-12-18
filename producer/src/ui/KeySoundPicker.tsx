@@ -18,6 +18,8 @@ import { LAYER_DELAY, LAYER_TUNE, MAX_LAYERS, layersOf, playKey } from '../app/l
 import * as I from './icons';
 import { transport } from '../play/transport';
 import { soundName } from './SoundPicker';
+import { StarButton } from './StarButton';
+import { useFavorites } from '../store/favorites';
 
 export const KITS = SOUNDS.filter((s) => s.drums);
 // Imported kits join (and leave) the list in place, so every user sees them.
@@ -88,47 +90,61 @@ function KitKeys({
 }) {
   const keys = useKitKeys(kit);
   const groups = useMemo(() => kitGroups(keys, kit), [keys, kit]);
-  const byCategory = useMemo(() => kitsByCategory(), []);
+  // Starred kits first (the star is the one the Sound picker sets).
+  const starred = useFavorites('sound');
+  const byCategory = useMemo(() => {
+    const favs = KITS.filter((k) => starred.includes(k.id));
+    const all = kitsByCategory();
+    return favs.length ? ([['Favorites', favs], ...all] as typeof all) : all;
+  }, [starred]);
   // The chosen kit in view (a phone shows the kits in a row).
   const kits = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    kits.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    kits.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   }, []);
   return (
-    <div className="sounds">
-      <div ref={kits} className="sounds__cats" role="listbox" aria-label="Kits">
-        {byCategory.map(([c, list]) => (
-          <div key={c} role="group" aria-label={c} className="keysound__group">
-            <h3>{c}</h3>
-            {list.map((k) => (
-              <button key={k.id} role="option" aria-selected={k.id === kit} onClick={() => setKit(k.id)}>
-                {k.name}
-              </button>
-            ))}
-          </div>
-        ))}
+    <>
+      <div className="keysound__kit">
+        <span>
+          Kit: <b>{soundName(kit)}</b>
+        </span>
+        <StarButton kind="sound" id={kit} name={soundName(kit)} />
       </div>
-      <div className="sounds__list keysound__keys" role="listbox" aria-label={`Keys of the ${soundName(kit)}`}>
-        {groups.map(([c, ps]) => (
-          <div key={c} className="keysound__group">
-            <h3>{c}</h3>
-            {ps.map((p) => (
-              <button
-                key={p}
-                role="option"
-                aria-selected={p === chosen}
-                onClick={() => {
-                  onChoose(p);
-                  void auditionKey(track, kit, p);
-                }}
-              >
-                {kitKeyName(kit, p)}
-              </button>
-            ))}
-          </div>
-        ))}
+      <div className="sounds">
+        <div ref={kits} className="sounds__cats" role="listbox" aria-label="Kits">
+          {byCategory.map(([c, list]) => (
+            <div key={c} role="group" aria-label={c} className="keysound__group">
+              <h3>{c}</h3>
+              {list.map((k) => (
+                <button key={k.id} role="option" aria-selected={k.id === kit} onClick={() => setKit(k.id)}>
+                  {k.name}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="sounds__list keysound__keys" role="listbox" aria-label={`Keys of the ${soundName(kit)}`}>
+          {groups.map(([c, ps]) => (
+            <div key={c} className="keysound__group">
+              <h3>{c}</h3>
+              {ps.map((p) => (
+                <button
+                  key={p}
+                  role="option"
+                  aria-selected={p === chosen}
+                  onClick={() => {
+                    onChoose(p);
+                    void auditionKey(track, kit, p);
+                  }}
+                >
+                  {kitKeyName(kit, p)}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -143,7 +159,17 @@ async function auditionLayered(track: Track, pitch: number) {
 /** A new layer starts a little under the main sound, in tune, on time. */
 const NEW_LAYER = { level: 0.8, tune: 0, delay: 0 };
 
-export function KeySoundPicker({ track: given, pitch, onClose, layersFirst = false }: { track: Track; pitch: number; onClose: () => void; layersFirst?: boolean }) {
+export function KeySoundPicker({
+  track: given,
+  pitch,
+  onClose,
+  layersFirst = false,
+}: {
+  track: Track;
+  pitch: number;
+  onClose: () => void;
+  layersFirst?: boolean;
+}) {
   // The track as it is now (layers change while the window is open).
   const { style } = useApp();
   const track = style?.tracks.find((t) => t.id === given.id) ?? given;
@@ -230,7 +256,11 @@ export function KeySoundPicker({ track: given, pitch, onClose, layersFirst = fal
             return (
               <div key={i} className="layers__row" role="listitem">
                 <span className="layers__num">{i + 2}</span>
-                <button className="layers__name layers__pick" title="Choose this layer’s sound" onClick={() => setPicking({ index: i, kit: migrateVoice(l.voice), key: l.pitch })}>
+                <button
+                  className="layers__name layers__pick"
+                  title="Choose this layer’s sound"
+                  onClick={() => setPicking({ index: i, kit: migrateVoice(l.voice), key: l.pitch })}
+                >
                   <b>{keySoundLabel(l)}</b>
                   <span className="hint">Change</span>
                 </button>

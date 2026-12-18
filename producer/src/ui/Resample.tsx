@@ -18,8 +18,8 @@ export interface ResampleProps {
   onClose: () => void;
   /** The part chosen to start with (null or left out: the whole mix). */
   track?: string | null;
-  /** The section chosen to start with (left out: the one open). */
-  section?: SectionId;
+  /** The section chosen to start with, or the whole song (left out: the one open). */
+  section?: SectionId | 'song';
 }
 
 type Dest = 'track' | 'sampler';
@@ -30,6 +30,7 @@ export function Resample({ onClose, track = null, section }: ResampleProps) {
   const [what, setWhat] = useState<string>(track ?? 'mix');
   const [range, setRange] = useState<string>(() => {
     const s = section ?? ui.section;
+    if (s === 'song') return 'song';
     return sections.includes(s) ? s : (sections[0] ?? 'song');
   });
   const [fx, setFx] = useState<ResampleFx>('baked');

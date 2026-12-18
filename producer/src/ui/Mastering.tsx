@@ -11,6 +11,7 @@
 // balance (lows, mids, highs) of both side by side.
 
 import { useEffect, useRef, useState } from 'react';
+import { onRequest, takeRequest } from '../app/requests';
 import type { MasteringFx, MasteringPreset, MixerFx, Style } from '../model';
 import { change, getState, toast } from '../store/state';
 import { transport } from '../play/transport';
@@ -226,6 +227,20 @@ export function MasteringPanel({ style }: { style: Style }) {
     await measure();
     setBusy(false);
   };
+  // A preset asked for by the command search ("Master: EDM loud").
+  const chooseNow = useRef(choose);
+  chooseNow.current = choose;
+  useEffect(() => {
+    const offs = MASTERING_PRESETS.map((p) => {
+      const what = `mastering:preset:${p.id}`;
+      const take = () => {
+        if (takeRequest(what)) void chooseNow.current(p.id as Exclude<MasteringPreset, 'custom'>);
+      };
+      take();
+      return onRequest(what, take);
+    });
+    return () => offs.forEach((off) => off());
+  }, []);
   const again = async () => {
     setBusy(true);
     await measure();

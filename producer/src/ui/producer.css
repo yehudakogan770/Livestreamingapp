@@ -595,6 +595,17 @@ select.input {
   font-weight: 600;
   color: var(--ink-3);
 }
+.keysound__kit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 6px;
+  color: var(--ink-2);
+}
+.keysound__kit b {
+  color: var(--ink);
+  font-weight: 600;
+}
 .keysound .dialog__foot {
   align-items: center;
 }

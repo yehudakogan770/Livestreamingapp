@@ -43,6 +43,7 @@ import {
 import { Knob, Power, type KnobSpec } from './mixerControls';
 import { MasteringPanel, MasteringSlot, ReferencePanel } from './Mastering';
 import { Resample } from './Resample';
+import { useRequest } from '../app/requests';
 import './mixer.css';
 
 type TrackTab = 'eq' | 'drive' | 'comp' | 'duck';
@@ -108,6 +109,9 @@ export function Mixer({ style }: { style: Style }) {
   const [open, setOpen] = useState<Open>(null);
   /** Resample open (a track id, or null for the whole mix). */
   const [resample, setResample] = useState<{ track: string | null } | null>(null);
+  // Asked for by the command search.
+  useRequest('mixer:mastering', () => setOpen({ kind: 'master', tab: 'mastering' }));
+  useRequest('mixer:reference', () => setOpen({ kind: 'master', tab: 'reference' }));
   const openTrack = open?.kind === 'track' ? style.tracks.find((t) => t.id === open.id) : undefined;
   const shown = open?.kind === 'track' && !openTrack ? null : open;
   return (
@@ -156,10 +160,30 @@ export function Mixer({ style }: { style: Style }) {
 }
 
 /** An insert's place on a strip: its on/off lamp and its name (opens it). */
-function Slot({ label, on, used, onToggle, onOpen, title }: { label: string; on: boolean; used: boolean; onToggle: () => void; onOpen: () => void; title: string }) {
+function Slot({
+  label,
+  on,
+  used,
+  onToggle,
+  onOpen,
+  title,
+}: {
+  label: string;
+  on: boolean;
+  used: boolean;
+  onToggle: () => void;
+  onOpen: () => void;
+  title: string;
+}) {
   return (
     <span className="mxr-slot" data-on={on} data-used={used}>
-      <button className="mxr-slot__lamp" aria-pressed={on} aria-label={`${title} on`} title={`${title}: ${on ? 'on (click to bypass)' : 'off'}`} onClick={onToggle} />
+      <button
+        className="mxr-slot__lamp"
+        aria-pressed={on}
+        aria-label={`${title} on`}
+        title={`${title}: ${on ? 'on (click to bypass)' : 'off'}`}
+        onClick={onToggle}
+      />
       <button className="mxr-slot__name" title={`Edit ${title}`} onClick={onOpen}>
         {label}
       </button>
@@ -167,11 +191,38 @@ function Slot({ label, on, used, onToggle, onOpen, title }: { label: string; on:
   );
 }
 
-function Row({ label, value, min, max, shown, onChange, onReset, aria }: { label: string; value: number; min: number; max: number; shown: string; onChange: (v: number) => void; onReset?: () => void; aria: string }) {
+function Row({
+  label,
+  value,
+  min,
+  max,
+  shown,
+  onChange,
+  onReset,
+  aria,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  shown: string;
+  onChange: (v: number) => void;
+  onReset?: () => void;
+  aria: string;
+}) {
   return (
     <label className="mix__row">
       <span>{label}</span>
-      <input type="range" min={min} max={max} step={0.01} value={value} aria-label={aria} onChange={(e) => onChange(Number(e.target.value))} onDoubleClick={onReset} />
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={0.01}
+        value={value}
+        aria-label={aria}
+        onChange={(e) => onChange(Number(e.target.value))}
+        onDoubleClick={onReset}
+      />
       <output>{shown}</output>
     </label>
   );
@@ -205,9 +256,30 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
       </div>
       <div className="mxr-slots" role="group" aria-label={`${track.name} effects`}>
         <Slot label="EQ" title="EQ" on={!!fx.eq?.on} used={eqActive(fx.eq)} onToggle={() => toggle('eq', FLAT_EQ)} onOpen={() => onOpen('eq')} />
-        <Slot label="Drive" title="Drive" on={!!fx.drive?.on} used={!!fx.drive?.on} onToggle={() => toggle('drive', driveOf(undefined))} onOpen={() => onOpen('drive')} />
-        <Slot label="Compressor" title="Compressor" on={!!fx.comp?.on} used={!!fx.comp?.on} onToggle={() => toggle('comp', compOf(undefined))} onOpen={() => onOpen('comp')} />
-        <Slot label="Pump" title="Sidechain pump" on={!!fx.duck?.on} used={!!fx.duck?.on} onToggle={() => toggle('duck', DEFAULT_DUCK)} onOpen={() => onOpen('duck')} />
+        <Slot
+          label="Drive"
+          title="Drive"
+          on={!!fx.drive?.on}
+          used={!!fx.drive?.on}
+          onToggle={() => toggle('drive', driveOf(undefined))}
+          onOpen={() => onOpen('drive')}
+        />
+        <Slot
+          label="Compressor"
+          title="Compressor"
+          on={!!fx.comp?.on}
+          used={!!fx.comp?.on}
+          onToggle={() => toggle('comp', compOf(undefined))}
+          onOpen={() => onOpen('comp')}
+        />
+        <Slot
+          label="Pump"
+          title="Sidechain pump"
+          on={!!fx.duck?.on}
+          used={!!fx.duck?.on}
+          onToggle={() => toggle('duck', DEFAULT_DUCK)}
+          onOpen={() => onOpen('duck')}
+        />
       </div>
       <Row
         label="Volume"
@@ -372,7 +444,25 @@ const S = {
 
 // ---- Editors ---------------------------------------------------------------------------
 
-function Editor({ color, title, tabs, tab, onTab, tools, onClose, children }: { color: string; title: string; tabs: { id: string; label: string; on?: boolean }[]; tab: string; onTab: (id: string) => void; tools?: ReactNode; onClose: () => void; children: ReactNode }) {
+function Editor({
+  color,
+  title,
+  tabs,
+  tab,
+  onTab,
+  tools,
+  onClose,
+  children,
+}: {
+  color: string;
+  title: string;
+  tabs: { id: string; label: string; on?: boolean }[];
+  tab: string;
+  onTab: (id: string) => void;
+  tools?: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
     <section className="mxr__edit" aria-label={`${title} effects`}>
       <header className="mxr-ed__head">
@@ -380,7 +470,15 @@ function Editor({ color, title, tabs, tab, onTab, tools, onClose, children }: { 
         <strong className="mxr-ed__title">{title}</strong>
         <div className="seg" role="tablist" aria-label="Effect">
           {tabs.map((t) => (
-            <button key={t.id} className="seg__btn mxr-ed__tab" role="tab" aria-selected={t.id === tab} aria-checked={t.id === tab} data-on={t.on} onClick={() => onTab(t.id)}>
+            <button
+              key={t.id}
+              className="seg__btn mxr-ed__tab"
+              role="tab"
+              aria-selected={t.id === tab}
+              aria-checked={t.id === tab}
+              data-on={t.on}
+              onClick={() => onTab(t.id)}
+            >
               <span className="mxr-ed__lamp" aria-hidden="true" />
               {t.label}
             </button>
@@ -436,7 +534,10 @@ function TrackEditor({
       <option value="clear">Clear all effects</option>
     </select>
   );
-  const tabs = TRACK_TABS.map((t) => ({ ...t, on: !!(t.id === 'eq' ? fx.eq?.on : t.id === 'drive' ? fx.drive?.on : t.id === 'comp' ? fx.comp?.on : fx.duck?.on) }));
+  const tabs = TRACK_TABS.map((t) => ({
+    ...t,
+    on: !!(t.id === 'eq' ? fx.eq?.on : t.id === 'drive' ? fx.drive?.on : t.id === 'comp' ? fx.comp?.on : fx.duck?.on),
+  }));
   return (
     <Editor
       color={color}
@@ -456,8 +557,18 @@ function TrackEditor({
     >
       {tab === 'eq' && <EqPanel eq={eqOf(fx.eq)} color={color} onChange={(eq, k) => setFx(track, (f) => ({ ...f, eq }), k && merge(k))} />}
       {tab === 'drive' && <DrivePanel drive={driveOf(fx.drive)} color={color} onChange={(drive, k) => setFx(track, (f) => ({ ...f, drive }), k && merge(k))} />}
-      {tab === 'comp' && <CompPanel comp={compOf(fx.comp)} color={color} label="Compressor" onChange={(comp, k) => setFx(track, (f) => ({ ...f, comp }), k && merge(k))} />}
-      {tab === 'duck' && <DuckPanel style={style} track={track} duck={duckOf(fx.duck)} color={color} onChange={(duck, k) => setFx(track, (f) => ({ ...f, duck }), k && merge(k))} />}
+      {tab === 'comp' && (
+        <CompPanel comp={compOf(fx.comp)} color={color} label="Compressor" onChange={(comp, k) => setFx(track, (f) => ({ ...f, comp }), k && merge(k))} />
+      )}
+      {tab === 'duck' && (
+        <DuckPanel
+          style={style}
+          track={track}
+          duck={duckOf(fx.duck)}
+          color={color}
+          onChange={(duck, k) => setFx(track, (f) => ({ ...f, duck }), k && merge(k))}
+        />
+      )}
     </Editor>
   );
 }
@@ -591,7 +702,9 @@ function DrivePanel({ drive, color, onChange }: { drive: DriveFx; color: string;
       <div className="mxr-fx__side">
         <Power on={drive.on} label="Drive" onChange={(on) => onChange({ ...drive, on })} />
       </div>
-      <p className="hint mxr-fx__about">Warm saturation: more harmonics and a fuller, louder-sounding part at the same level. Mix blends it with the clean sound.</p>
+      <p className="hint mxr-fx__about">
+        Warm saturation: more harmonics and a fuller, louder-sounding part at the same level. Mix blends it with the clean sound.
+      </p>
       <div className="mxr-knobs">
         <div className="mxr-knobs__group">
           <Knob label="Drive" value={drive.amount} spec={S.pct} color={color} onChange={(v) => onChange({ ...drive, on: true, amount: v }, 'amount')} />
@@ -771,7 +884,12 @@ function DelayPanel({ style, bus, onChange }: { style: Style; bus: DelayBusFx; o
             </button>
           ))}
         </div>
-        <button className="mxr-power" aria-pressed={bus.pingPong} onClick={() => onChange({ ...bus, pingPong: !bus.pingPong })} title="Echoes alternate left and right">
+        <button
+          className="mxr-power"
+          aria-pressed={bus.pingPong}
+          onClick={() => onChange({ ...bus, pingPong: !bus.pingPong })}
+          title="Echoes alternate left and right"
+        >
           <span className="mxr-power__lamp" aria-hidden="true" />
           Ping-pong
         </button>
@@ -783,8 +901,20 @@ function DelayPanel({ style, bus, onChange }: { style: Style; bus: DelayBusFx; o
       <div className="mxr-knobs">
         <div className="mxr-knobs__group">
           <Knob label="Feedback" value={bus.feedback} spec={S.feedback} color={color} onChange={(v) => onChange({ ...bus, feedback: v }, 'feedback')} />
-          <Knob label="Low cut" value={bus.lowCut} spec={S.delayLowCut} color={color} onChange={(v) => onChange({ ...bus, lowCut: Math.min(v, bus.highCut) }, 'lowCut')} />
-          <Knob label="High cut" value={bus.highCut} spec={S.delayHighCut} color={color} onChange={(v) => onChange({ ...bus, highCut: Math.max(v, bus.lowCut) }, 'highCut')} />
+          <Knob
+            label="Low cut"
+            value={bus.lowCut}
+            spec={S.delayLowCut}
+            color={color}
+            onChange={(v) => onChange({ ...bus, lowCut: Math.min(v, bus.highCut) }, 'lowCut')}
+          />
+          <Knob
+            label="High cut"
+            value={bus.highCut}
+            spec={S.delayHighCut}
+            color={color}
+            onChange={(v) => onChange({ ...bus, highCut: Math.max(v, bus.lowCut) }, 'highCut')}
+          />
         </div>
       </div>
     </div>

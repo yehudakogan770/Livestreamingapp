@@ -63,6 +63,7 @@ import { paintRoll, rollTicks } from '../theory/roll';
 import { canGlide, glideChains, glideMs, glides } from '../app/glide';
 import { layersOf, playKey } from '../app/layers';
 import { registerCommands } from '../app/commands';
+import { useRequest } from '../app/requests';
 
 const KEYS_W = 64;
 const DRUM_KEYS_W = 96;
@@ -148,6 +149,7 @@ export function PianoRoll({ track }: { track: Track }) {
   const [painting, setPaintingState] = useState(false);
   // A drum key whose sound and layers are being chosen (right-click or double-click its name).
   const [keyPick, setKeyPick] = useState<number | null>(null);
+  const [keyLayers, setKeyLayersFirst] = useState(false);
   const setPainting = (on: boolean) => {
     setPaintingState(on);
     if (on) setSelectMode(false);
@@ -338,6 +340,21 @@ export function PianoRoll({ track }: { track: Track }) {
       setSelectMode(false);
     },
   };
+
+  // Asked for by the command search: the Roll and Glide panels, a drum key's layers (the chosen note's key, else the most played).
+  useRequest('roll:roll', () => drums && setPop('roll'));
+  useRequest('roll:glide', () => !drums && setPop('glide'));
+  useRequest('roll:layers', () => {
+    if (!drums) return;
+    const counts = new Map<number, number>();
+    for (const n of notes) counts.set(n.pitch, (counts.get(n.pitch) ?? 0) + 1);
+    const picked = notes.find((n) => chosen.has(n.id))?.pitch;
+    const most = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const p = picked ?? most ?? rows[0];
+    if (p === undefined) return;
+    setKeyLayersFirst(true);
+    setKeyPick(p);
+  });
 
   // The note editor's commands, for the command search and the shortcuts sheet (its own key handler below runs the keys).
   const live = useRef({ act, count, hasClip, zoom, zoomRows, shown, bars: sec.bars, notes: notes.length, step, drums });
@@ -922,7 +939,10 @@ export function PianoRoll({ track }: { track: Track }) {
     if (px < keysW) {
       // A drum's name: its sound and layers.
       const p = rows[rowAt(py)];
-      if (drums && p !== undefined) setKeyPick(p);
+      if (drums && p !== undefined) {
+        setKeyLayersFirst(false);
+        setKeyPick(p);
+      }
       return;
     }
     const hit = hitNote(px, py);
@@ -1356,7 +1376,7 @@ export function PianoRoll({ track }: { track: Track }) {
         />
       </div>
       {autoOpen && <AutomationLane track={track} keysW={keysW} from={from} span={span} />}
-      {keyPick !== null && <KeySoundPicker track={track} pitch={keyPick} onClose={() => setKeyPick(null)} />}
+      {keyPick !== null && <KeySoundPicker track={track} pitch={keyPick} layersFirst={keyLayers} onClose={() => setKeyPick(null)} />}
     </div>
   );
 }

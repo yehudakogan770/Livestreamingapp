@@ -227,6 +227,15 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   the rows, plus the editor's own copy, paste, duplicate, delete, nudge and
   quantize keys. None is a letter the computer keys play notes on, and they
   wait while you type in a box.
+- **Mixing, resampling and editor commands:** the search also opens
+  Mastering (Alt+Shift+M) and masters with a preset ("Master: EDM loud",
+  Clean, Warm, Streaming), Compare with a reference track, Resample the
+  chosen part (Alt+R), the section's mix (Alt+Shift+R) or the whole song,
+  turns Note repeat on and off (Alt+P), and opens the editor's Drum roll
+  (Alt+L, drum parts), Glide (Alt+G, other parts) and a drum key's Layers
+  (the chosen note's key, else the one played most). The drum key's sound
+  window stars its kit (kept with the Sound picker's favorites) and lists
+  starred kits first.
 - **Version history:** a copy of the open style is kept on the device
   (IndexedDB `lumora-producer-history`, never uploaded) on Ctrl+S and after
   saving a file, after every 3 minutes of edits, when it is opened and

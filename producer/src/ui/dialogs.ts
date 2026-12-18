@@ -3,6 +3,7 @@
 // One at a time: opening one closes the one before.
 
 import { useSyncExternalStore } from 'react';
+import type { SectionId } from '../model';
 
 export type AppDialog =
   | { kind: 'commands' }
@@ -18,7 +19,8 @@ export type AppDialog =
   | { kind: 'offline' }
   | { kind: 'voices' }
   | { kind: 'from-song' }
-  | { kind: 'describe' };
+  | { kind: 'describe' }
+  | { kind: 'resample'; track: string | null; section?: SectionId | 'song' };
 
 let current: AppDialog | null = null;
 const listeners = new Set<() => void>();
