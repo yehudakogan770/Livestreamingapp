@@ -25,7 +25,9 @@ import {
   userSoundSpace,
   type UserLoaded,
 } from '../audio/userBank';
-import { DEFAULT_PROGRAM } from '../formats/sounds/categories';
+import { categoryFromName, DEFAULT_PROGRAM } from '../formats/sounds/categories';
+import { hearInstrument, loadSounds } from '../brain/sounds/hearInstrument';
+import { CLASS_CATEGORY, isDrumClass, SOUND_CLASS_NAMES } from '../brain/sounds/soundModel';
 import { analyzeFiles, message, type Analysis, type FoundStyle } from '../formats/sounds/importer';
 import { noteName, type Naming } from '../formats/sounds/noteNames';
 import { ENCODED_EXTENSIONS, STYLE_EXTENSIONS } from '../formats/sounds/route';
@@ -170,6 +172,8 @@ interface Row {
   on: boolean;
   /** The category it was read as (its program is kept while it stays there). */
   readAs: PsrCategory;
+  /** What it sounded like, where its name didn't say ("Strings"). */
+  heard?: string;
 }
 
 interface StyleRow {
@@ -189,6 +193,27 @@ function rowsOf(a: Analysis): Row[] {
     on: true,
     readAs: inst.category,
   }));
+}
+
+/**
+ * Rows whose names don't say what they are, listened to (brain/sounds): the
+ * category it sounds like, and a lone hit that sounds like a drum read as one.
+ * Only a sure answer changes anything; it can be changed by hand as before.
+ */
+async function tagByEar(rows: Row[], update: (key: string, p: Partial<Row>) => void): Promise<void> {
+  const unnamed = rows.filter((r) => !r.drums && !categoryFromName(r.inst.name) && !categoryFromName(r.inst.source.replace(/\.[a-z0-9]+$/i, '')));
+  if (!unnamed.length) return;
+  const m = await loadSounds();
+  if (!m) return;
+  for (const r of unnamed) {
+    const h = await hearInstrument(m, r.inst).catch(() => null);
+    if (!h || h.sure < 0.6) continue;
+    const name = SOUND_CLASS_NAMES[h.kind];
+    if (isDrumClass(h.kind)) {
+      // "Percussion" also covers pitched hits (a triangle, a whistle): only a clear drum turns a sound into a kit.
+      if (h.kind !== 'perc' && r.inst.samples.length === 1 && h.sure >= 0.8) update(r.key, { drums: true, category: 'Perc & Drum', heard: name });
+    } else update(r.key, { category: CLASS_CATEGORY[h.kind], heard: name });
+  }
 }
 
 /** The instrument as the person set it up. */
@@ -375,7 +400,11 @@ function ImportPage({ onShowMine }: { onShowMine: () => void }) {
     setProgress({ done: 0, total: files.length });
     try {
       const a = await analyzeFiles(files, { progress: (done, total) => setProgress({ done, total }) });
-      setRows(rowsOf(a));
+      const found = rowsOf(a);
+      setRows(found);
+      void tagByEar(found, (key, patch) =>
+        setRows((rs) => rs.map((r) => (r.key === key && r.category === r.readAs && r.drums === r.inst.drums ? { ...r, ...patch } : r))),
+      );
       setStyles(a.styles.map((style) => ({ style, on: true })));
       setSkipped(a.skipped);
       setNotes(a.notes);
@@ -643,6 +672,7 @@ function FoundRow({ row, open, onOpen, onChange }: { row: Row; open: boolean; on
         <span className="isd__value isd__info">
           {row.drums ? `${kit.length} keys` : rangeText(lo, hi, false, naming)}
           {layers > 1 ? ` · ${layers} layers` : ''} · {formatBytes(instrumentBytes(row.inst))}
+          {row.heard ? ` · Sounds like ${row.heard.toLowerCase()}` : ''}
         </span>
         <button className="isd__icon" aria-label={`Play ${row.name}`} onClick={() => void playKeys(loaded(), phrase(row.drums, kit, lo, hi), release)}>
           <Play />

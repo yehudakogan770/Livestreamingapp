@@ -67,6 +67,12 @@ function db(): SoundStore {
   return (store ??= indexedDbStore());
 }
 
+/** An imported sound's regions and samples, as kept (for listening to it: brain/sounds). */
+export async function userSoundAudio(id: string): Promise<Pick<Instrument, 'regions' | 'samples'> | undefined> {
+  const m = await db().get(id);
+  return m && { regions: m.regions, samples: await db().samples(m.sampleKeys) };
+}
+
 function info(m: UserSoundMeta): UserSoundInfo {
   return {
     id: m.id,

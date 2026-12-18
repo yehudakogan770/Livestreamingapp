@@ -3886,6 +3886,31 @@ select.keysize {
   height: 76px;
   border-top: 1px solid var(--line-2);
 }
+/* The automation lane: its parameter and tools, then the lane over the same bars as the notes. */
+.roll__auto {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-2);
+}
+.auto__bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.auto__param {
+  width: auto;
+  max-width: 220px;
+  height: 26px;
+  margin-right: 6px;
+}
+.auto__lane {
+  position: relative;
+  height: 96px;
+}
 @media (pointer: coarse) {
   .rbar__btn {
     width: 32px;
@@ -3904,6 +3929,9 @@ select.keysize {
   }
   .roll__vel {
     height: 60px;
+  }
+  .auto__lane {
+    height: 72px;
   }
   .rbar__panel {
     position: fixed;
@@ -4284,4 +4312,41 @@ select.keysize {
   .roll__vel {
     height: 48px;
   }
+}
+
+/* Build-up and drop (BuildUp.tsx). */
+.buildup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.buildup__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.buildup__set {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+}
+.buildup__set legend {
+  padding: 0 4px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.buildup__parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 4px 10px;
+}
+.buildup__color {
+  flex: none;
+  width: 4px;
+  height: 14px;
+  border-radius: 1px;
 }

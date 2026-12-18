@@ -1,0 +1,47 @@
+/* Teach a word: the words not understood, what one means, and the words taught. */
+
+.teach {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.teach__unknown,
+.teach__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.teach__unknown > span {
+  color: var(--ink-2);
+}
+.teach__unknown .btn[aria-pressed='true'] {
+  border-color: var(--accent-2);
+}
+.teach__form label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.teach__form select {
+  max-width: 260px;
+}
+.teach__taught ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+}
+.teach__taught li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.teach__taught b {
+  color: var(--ink);
+  font-weight: 500;
+}

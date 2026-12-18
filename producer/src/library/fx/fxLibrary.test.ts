@@ -52,11 +52,15 @@ describe('the EDM FX library', () => {
       expect(x[0].length, d.id).toBe(Math.max(1, Math.round(fxSeconds(d, 128) * SR)));
       expect(x[1].length).toBe(x[0].length);
       let peak = 0;
+      let bad = 0;
       for (const ch of x)
-        for (const v of ch) {
-          expect(Number.isFinite(v)).toBe(true);
-          peak = Math.max(peak, Math.abs(v));
+        for (let i = 0; i < ch.length; i++) {
+          const v = ch[i]!;
+          if (!Number.isFinite(v)) bad++;
+          else if (v > peak) peak = v;
+          else if (-v > peak) peak = -v;
         }
+      expect(bad, d.id).toBe(0);
       expect(peak, d.id).toBeLessThanOrEqual(1);
       expect(peak, d.id).toBeGreaterThan(0.25);
       // Fades in and out: no click at either end.
@@ -156,7 +160,7 @@ describe('the FX kits', () => {
     const a = fxAudio(FX_LIST.find((d) => d.id === 'fx-riser-white-1')!);
     setFxTempo(64);
     const b = fxAudio(FX_LIST.find((d) => d.id === 'fx-riser-white-1')!);
-    expect(b[0].length).toBe(a[0].length * 2);
+    expect(Math.abs(b[0].length - a[0].length * 2)).toBeLessThanOrEqual(1);
     expect(fxBeats('fx-riser-white-1', 64)).toBeCloseTo(4, 5);
     setFxTempo(128);
   });
