@@ -3,13 +3,14 @@
 // style to the library a moment later.
 
 import { useSyncExternalStore } from 'react';
-import type { KeySound, LivePanel, LiveSetup, Note, PartId, Section, SectionId, Style, Track } from '../model';
+import type { KeyLayer, KeySound, LivePanel, LiveSetup, Note, PartId, Section, SectionId, Style, Track } from '../model';
 import { PARTS, PART_NAMES, barTicks, liveSetupOf, newId } from '../model';
 import { resizeSection } from '../app/sectionLength';
 import { saveStyle } from './library';
 import { migrateVoice } from '../audio/bank';
 import { NEEDS_INTERNET } from '../audio/needed';
 import { transport } from '../play/transport';
+import { withLayers } from '../app/layers';
 
 export type View = 'create' | 'keyboard' | 'song' | 'live' | 'library';
 export type Panel = 'keys' | 'drums' | 'guitar' | 'chords';
@@ -266,6 +267,22 @@ export function setKeySound(id: string, key: number, sound: KeySound | null) {
       return Object.keys(map).length ? { ...rest, keySounds: map } : rest;
     }),
   }));
+}
+
+/** Drum key `key` of track `id` layers `layers` over its own sound (none: the key plain again). Changes with the same `merge` are one undo step. */
+export function setKeyLayers(id: string, key: number, layers: readonly KeyLayer[], merge?: string) {
+  change(
+    (s) => ({
+      ...s,
+      tracks: s.tracks.map((t) => {
+        if (t.id !== id) return t;
+        const map = withLayers(t, key, layers);
+        const { keyLayers: _l, ...rest } = t;
+        return map ? { ...rest, keyLayers: map } : rest;
+      }),
+    }),
+    merge,
+  );
 }
 
 /** Add a section (empty, or a copy of another). */

@@ -31,12 +31,15 @@ import { readProjectAudio, type ProjectAudio } from '../store/audioStore';
 import { migrateVoice, soundDef } from '../audio/bank';
 import { repairDrumSetup } from '../audio/drumParams';
 import { renameDuckSource, repairMixer, repairTrackFx } from '../audio/mixFx';
+import { cleanLayer, MAX_LAYERS } from '../app/layers';
+import { glideMs } from '../app/glide';
 import type {
   AutoPoint,
   Chord,
   ChordType,
   Fingering,
   Follow,
+  KeyLayer,
   KeySound,
   KeyboardId,
   LivePanel,
@@ -195,6 +198,8 @@ function repairTrack(x: unknown, used: Set<string>): Track | null {
     solo: bool(x.solo),
     ...repairSff(x),
     ...repairKeySounds(x.keySounds, part),
+    ...repairKeyLayers(x.keyLayers, part),
+    ...repairGlide(x.glide, part),
     ...repairHelpers(x),
     ...repairFx(x.fx),
   };
@@ -223,6 +228,32 @@ function repairKeySounds(x: unknown, part: PartId): Partial<Track> {
     out[key] = { voice, pitch };
   }
   return Object.keys(out).length ? { keySounds: out } : {};
+}
+
+/** A drum part's layered keys: up to MAX_LAYERS sounds of drum kits on keys 0–127, values in range; anything else left out. */
+function repairKeyLayers(x: unknown, part: PartId): Partial<Track> {
+  if (!isObject(x) || (part !== 'rhythm1' && part !== 'rhythm2')) return {};
+  const out: Record<number, KeyLayer[]> = {};
+  for (const [k, v] of Object.entries(x)) {
+    const key = Number(k);
+    if (!Number.isInteger(key) || key < 0 || key > 127 || !Array.isArray(v)) continue;
+    const list: KeyLayer[] = [];
+    for (const l of v.slice(0, MAX_LAYERS)) {
+      if (!isObject(l) || typeof l.voice !== 'string') continue;
+      const voice = migrateVoice(l.voice.trim().slice(0, 100));
+      const pitch = l.pitch;
+      if (!soundDef(voice)?.drums || typeof pitch !== 'number' || !Number.isInteger(pitch) || pitch < 0 || pitch > 127) continue;
+      list.push(cleanLayer({ voice, pitch, level: num(l.level, 1, 0, 1), tune: num(l.tune, 0, -24, 24), delay: num(l.delay, 0, 0, 100) }));
+    }
+    if (list.length) out[key] = list;
+  }
+  return Object.keys(out).length ? { keyLayers: out } : {};
+}
+
+/** A part's glide (never on drums), left out when missing. */
+function repairGlide(x: unknown, part: PartId): Partial<Track> {
+  if (!isObject(x) || part === 'rhythm1' || part === 'rhythm2') return {};
+  return { glide: { on: bool(x.on), time: glideMs(num(x.time, NaN, 0, 100000)) } };
 }
 
 /** The musical helpers of a track (arpeggiator, groove), left out when missing. */
@@ -273,6 +304,7 @@ function repairNotes(x: unknown, sectionLength: number): Note[] {
       start,
       length: num(n.length, 120, 1, sectionLength, true),
       velocity: num(n.velocity, 100, 1, 127, true),
+      ...(typeof n.slide === 'number' && n.slide > 0 ? { slide: glideMs(n.slide) } : {}),
     });
   }
   return out.sort((a, b) => a.start - b.start || a.pitch - b.pitch);

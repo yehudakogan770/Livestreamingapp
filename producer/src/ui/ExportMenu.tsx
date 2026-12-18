@@ -4,7 +4,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { KEYBOARDS } from '../model';
 import { getState, toast } from '../store/state';
-import { download, fileName, renderMp3, renderStems, renderWav, saveMidi, saveProject, saveSty, sectionsOf, stemsFileName } from '../app/files';
+import {
+  download,
+  fileName,
+  keyboardFileNotes,
+  renderMp3,
+  renderStems,
+  renderWav,
+  saveMidi,
+  saveProject,
+  saveSty,
+  sectionsOf,
+  stemsFileName,
+} from '../app/files';
 
 export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -25,6 +37,10 @@ export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; on
   if (!style) return null;
   const r = anchor?.getBoundingClientRect();
   const empty = sectionsOf(style).length === 0;
+  // What the keyboard plays differently (glides, layered keys).
+  const differs = keyboardFileNotes(style);
+  // "On the keyboard: glides play as plain notes, …; layered drum keys play their main sound."
+  const onKeyboard = `On the keyboard: ${differs.map((n) => n.charAt(0).toLowerCase() + n.slice(1).replace(/\.$/, '')).join('; ')}.`;
   const run = (fn: () => void | Promise<void>) => async () => {
     try {
       setBusy(true);
@@ -39,9 +55,19 @@ export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; on
   };
   return (
     <div ref={ref} className="menu" role="menu" style={{ top: (r?.bottom ?? 46) + 4, right: Math.max(8, window.innerWidth - (r?.right ?? 0)) }}>
-      <button role="menuitem" disabled={empty || busy} onClick={run(() => saveSty(style))}>
+      <button
+        role="menuitem"
+        disabled={empty || busy}
+        onClick={run(() => {
+          saveSty(style);
+          if (differs.length) toast(`Saved. ${onKeyboard}`);
+        })}
+      >
         Style for my keyboard (.sty)
-        <span>For the {KEYBOARDS[style.keyboard]}: copy it to a USB stick and open it under Style on the keyboard.</span>
+        <span>
+          For the {KEYBOARDS[style.keyboard]}: copy it to a USB stick and open it under Style on the keyboard.
+          {differs.length > 0 && ` ${onKeyboard}`}
+        </span>
       </button>
       <button role="menuitem" disabled={empty || busy} onClick={run(() => saveMidi(style, 'all'))}>
         MIDI file (.mid)
@@ -69,7 +95,9 @@ export function ExportMenu({ anchor, onClose }: { anchor: HTMLElement | null; on
           })}
         >
           MP3 file, {kbps} kbps (.mp3)
-          <span>{kbps === 320 ? 'Every section, each Main twice, at the best MP3 quality.' : 'Every section, each Main twice, in a smaller file, quick to send.'}</span>
+          <span>
+            {kbps === 320 ? 'Every section, each Main twice, at the best MP3 quality.' : 'Every section, each Main twice, in a smaller file, quick to send.'}
+          </span>
         </button>
       ))}
       <button

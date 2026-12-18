@@ -153,6 +153,13 @@ export interface Note {
   length: number;
   /** 1–127. */
   velocity: number;
+  /**
+   * 808 glide: milliseconds this note takes to slide into the next note of
+   * its part (held until the next note starts). None: no slide of its own
+   * (the part's Glide may still slide it into a note it overlaps). Lumora
+   * only: on the keyboard it plays as a plain note held to the next one.
+   */
+  slide?: number;
 }
 
 /** How a part follows the chord (Yamaha's NTR / NTT, simplified to what matters when writing). */
@@ -219,6 +226,37 @@ export interface Track {
    * effects have none and play as they always did (audio/mixFx.ts).
    */
   fx?: TrackFx;
+  /**
+   * 808 glide for the whole part (app/glide.ts): on, it plays one note at a
+   * time and a note slides into the next one it overlaps, in `time` ms.
+   * Lumora only: on the keyboard the notes play one after another.
+   */
+  glide?: GlideSettings;
+  /**
+   * A drum part's layered keys, by MIDI pitch: up to two more sounds played
+   * with the key's own (two kicks, a clap on the snare), each with its own
+   * level, tuning and delay (app/layers.ts). Lumora only: a style saved for
+   * the keyboard plays the key's main sound.
+   */
+  keyLayers?: Record<number, KeyLayer[]>;
+}
+
+/** A part's glide: on or off, and how long a slide takes (ms). */
+export interface GlideSettings {
+  on: boolean;
+  time: number;
+}
+
+/** One more sound on a drum key: key `pitch` of kit `voice`, with its level, tuning and delay. */
+export interface KeyLayer {
+  voice: string;
+  pitch: number;
+  /** 0–1 (1: as loud as the key's main sound). */
+  level: number;
+  /** Semitones up or down (−24 … +24, in tenths). */
+  tune: number;
+  /** Milliseconds after the main sound (0–100: a flam, a thicker hit). */
+  delay: number;
 }
 
 // ---- The mixer's effects (Lumora only) ---------------------------------------------
@@ -357,12 +395,13 @@ export function soundAt(track: Pick<Track, 'voice' | 'keySounds' | 'follow'>, pi
   return own ?? { voice: track.voice, pitch };
 }
 
-/** Every sound `tracks` play (their sounds and the sounds of their keys), each once: what to load before playing. */
-export function trackVoices(tracks: readonly Pick<Track, 'voice' | 'keySounds'>[]): string[] {
+/** Every sound `tracks` play (their sounds, the sounds of their keys and of the keys' layers), each once: what to load before playing. */
+export function trackVoices(tracks: readonly (Pick<Track, 'voice' | 'keySounds'> & Partial<Pick<Track, 'keyLayers'>>)[]): string[] {
   const out = new Set<string>();
   for (const t of tracks) {
     out.add(t.voice);
     for (const k of Object.values(t.keySounds ?? {})) out.add(k.voice);
+    for (const ls of Object.values(t.keyLayers ?? {})) for (const l of ls) out.add(l.voice);
   }
   return [...out];
 }

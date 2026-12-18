@@ -13,6 +13,7 @@ import { isDesktop, updateChecker } from '../app/platform';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { barTicks, KEYBOARDS, type KeyboardId } from '../model';
 import { change, closeStyle, redo, setUi, undo, useApp, getState, toast, type View } from '../store/state';
+import { padRepeat } from '../play/noteRepeat';
 import { transport } from '../play/transport';
 import { onKeys } from '../play/input';
 import { exactName } from '../theory/chordSpec';
@@ -450,7 +451,7 @@ export function TopBar() {
         <span>The keyboard it is made for</span>
         <Keyboard />
       </label>
-      <button className="btn" onClick={() => transport.silence()}>
+      <button className="btn" onClick={() => (padRepeat.allOff(), transport.silence())}>
         <I.Panic />
         Stop every sound
       </button>
@@ -610,7 +611,12 @@ export function TopBar() {
       {saveAs}
       {exporting && <ExportMenu anchor={exportBtn.current} onClose={() => setExporting(false)} />}
       {!folded && (
-        <button className="btn btn--ghost btn--icon" aria-label="Stop every sound" title="Stop every sound" onClick={() => transport.silence()}>
+        <button
+          className="btn btn--ghost btn--icon"
+          aria-label="Stop every sound"
+          title="Stop every sound"
+          onClick={() => (padRepeat.allOff(), transport.silence())}
+        >
           <I.Panic />
         </button>
       )}

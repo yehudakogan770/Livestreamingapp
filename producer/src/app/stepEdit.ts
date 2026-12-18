@@ -10,6 +10,7 @@ import type { Note } from '../model';
 import { PPQ, newId } from '../model';
 import { drumKeyName } from '../audio/drums';
 import { kitKeyName } from '../audio/kits/keyNames';
+import { paintRoll, type RollSettings } from '../theory/roll';
 
 // ---- Positions and names -----------------------------------------------------
 
@@ -301,6 +302,31 @@ export function enterStep(
   }
   const ids = added.map((n) => n.id);
   return { notes: [...kept, ...added], step: { from: pos, to: Math.min(end, pos + o.length), added: ids, tied: [], ids } };
+}
+
+/**
+ * Drums played with a roll on: each key played rolls through the whole
+ * step (its hits at the roll's rate, with its velocity ramp), replacing
+ * that key's hits there. The next step goes one step later.
+ */
+export function rollStep(
+  notes: readonly Note[],
+  pos: number,
+  played: readonly { pitch: number }[],
+  o: Pick<StepOptions, 'length'>,
+  end: number,
+  roll: RollSettings,
+): { notes: Note[]; step: Step } | null {
+  if (pos >= end || played.length === 0) return null;
+  const to = Math.min(end, pos + o.length);
+  let out: Note[] = [...notes];
+  const added: string[] = [];
+  for (const pitch of new Set(played.map((p) => p.pitch))) {
+    const r = paintRoll(out, pitch, pos, to, roll, end);
+    out = r.notes;
+    added.push(...r.ids);
+  }
+  return { notes: out, step: { from: pos, to, added, tied: [], ids: [] } };
 }
 
 /** A rest: nothing entered, the next step goes one step later. */

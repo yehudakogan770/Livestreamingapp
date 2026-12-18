@@ -30,6 +30,11 @@ import { audioIds, partsWithAudioSolo } from './audioTracks';
 import { addBuffers, audioStemName, loadSongAudio, renderAudioTracks, type SongAudio } from './audioMix';
 import { encodeMp3, type Mp3Bitrate } from './mp3';
 import { adoptAudio, packAudio } from '../store/audioStore';
+import { bendsOf, glideTimed, keyboardGlides, plainTimed, type GlideStep } from './glide';
+import { LAYER_DELAY, layersOf, playKey } from './layers';
+
+/** A note laid out in time, with its glide's slides when it starts one (app/glide.ts). */
+type GlidedNote = TimedNote & { steps?: GlideStep[] };
 
 /** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
 export const soundMatch = (id: string): SoundMatch | undefined => {
@@ -57,7 +62,25 @@ export function download(bytes: Uint8Array | Blob, name: string, type = 'applica
 }
 
 export function saveSty(style: Style) {
-  download(styleToSty(style, lookup), fileName(style, '.sty'), 'audio/midi');
+  download(styBytes(style), fileName(style, '.sty'), 'audio/midi');
+}
+
+/** The style for the keyboard (.sty): glides as plain notes (a keyboard style can't slide), each layered key's main sound. */
+export function styBytes(style: Style): Uint8Array {
+  return styleToSty(keyboardGlides(style), lookup);
+}
+
+/**
+ * What a file for the keyboard (.sty, MIDI) plays differently from Lumora:
+ * glides as plain notes, layered keys as their main sound. Empty when
+ * nothing differs.
+ */
+export function keyboardFileNotes(style: Style): string[] {
+  const out: string[] = [];
+  const gliding = style.tracks.some((t) => !t.part.startsWith('rhythm') && (t.glide?.on || Object.values(style.sections).some((s) => s?.notes[t.id]?.some((n) => (n.slide ?? 0) > 0))));
+  if (gliding) out.push('Glides play as plain notes, each held to the next.');
+  if (style.tracks.some((t) => t.follow === 'fixed' && Object.values(t.keyLayers ?? {}).some((l) => l.length))) out.push('Layered drum keys play their main sound.');
+  return out;
 }
 
 export function saveMidi(style: Style, sections: readonly SectionId[] | 'all') {
@@ -68,7 +91,7 @@ export function saveMidi(style: Style, sections: readonly SectionId[] | 'all') {
 export function sectionsMidi(style: Style, sections: readonly SectionId[] | 'all'): Uint8Array {
   const spans = layoutSections(style, sections).map((s) => ({ section: s.id, start: s.start, length: s.length }));
   const timeline = automationTimeline(style, spans);
-  return styleToMidi(style, sections, lookup, { channels: 'gm', extra: (t, ch) => expressionEvents(timeline, t.id, ch, 1) });
+  return styleToMidi(keyboardGlides(style), sections, lookup, { channels: 'gm', extra: (t, ch) => expressionEvents(timeline, t.id, ch, 1) });
 }
 
 /**
@@ -104,7 +127,7 @@ export function sectionNotes(style: Style, sections: readonly SectionId[], times
         if (!(n.start >= 0) || n.start >= len) continue;
         const velocity = noteVelocity(t, n.pitch, n.velocity);
         const length = Math.min(Math.max(1, n.length), len - n.start);
-        if (velocity > 0) notes.push({ track: t.id, pitch: n.pitch, velocity, start: at + n.start, length });
+        if (velocity > 0) notes.push({ track: t.id, pitch: n.pitch, velocity, start: at + n.start, length, ...(n.slide ? { slide: n.slide } : {}) });
       }
     at += len;
   }
@@ -279,7 +302,7 @@ function abortError(): Error {
 export function songMidi(style: Style, song: readonly SongPart[] = songOf(style)): Uint8Array {
   const markers = songMarkers(style, song).map((m) => ({ tick: m.tick, text: sectionName(m.section) }));
   const timeline = automationTimeline(style, songSpans(style, song));
-  return notesToMidi(style, songNotes(style, song), markers, songTicks(style, song), lookup, {
+  return notesToMidi(style, plainTimed(style, songNotes(style, song)), markers, songTicks(style, song), lookup, {
     channels: 'gm',
     extra: (t, ch) => expressionEvents(timeline, t.id, ch, 1),
     tempos: songTempoMap(style, song).map((t) => ({ tick: t.tick, tempo: t.tempo })),
@@ -548,6 +571,8 @@ export async function renderBuffer(
   timeline: AutoTimeline = new Map(),
 ): Promise<AudioBuffer> {
   const { onProgress, signal } = opts;
+  // A gliding part's slides become one note with bends (app/glide.ts).
+  notes = glideTimed(style, notes);
   const rate = RENDER_RATE;
   const dur = (n: Pick<TimedNote, 'start' | 'length'>) => clock(n.start + n.length) - clock(n.start);
   // Synth presets' tempo delays and synced LFOs at the style's tempo.
@@ -577,13 +602,15 @@ export async function renderBuffer(
     const t = tracks.get(n.track);
     const sound = t ? soundAt(t, n.pitch) : null;
     const echoes = echo.tracks.has(n.track) ? echo.ring : 0;
+    // A layered key's later layers start up to LAYER_DELAY ms after it.
+    const late = t && layersOf(t, n.pitch).length ? LAYER_DELAY / 1000 : 0;
     if (!sound || !soundDef(sound.voice)?.drums) return { at, until: at + dur(n) + RELEASE_RING + Math.max(REVERB_RING, echoes) };
     const key = `${sound.voice} ${sound.pitch} ${n.velocity}`;
     let ring = rings.get(key);
     if (ring === undefined) rings.set(key, (ring = Math.min(DRUM_RING, (noteRing(probe, sound.voice, sound.pitch, n.velocity) ?? DRUM_RING) + 0.05)));
     // Drum Setup: a key pitched down rings longer (its echo, the DSP, rings on too: counted with the reverb's tail).
     const tone = t ? keyTone(t, n.pitch) : undefined;
-    return { at, until: at + toneRing(tone, ring) + Math.max(REVERB_RING, echoes) + (tone?.variation ? 2 : 0) };
+    return { at, until: at + late + toneRing(tone, ring) + Math.max(REVERB_RING, echoes) + (tone?.variation ? 2 : 0) };
   });
   const pieces =
     typeof OfflineAudioContext.prototype.suspend === 'function' ? renderPieces(frames, rate, spans, pieceCount(seconds)) : [{ from: 0, keep: 0, to: frames }];
@@ -714,9 +741,12 @@ export function playNotes(engine: SoundEngine, style: Style, notes: readonly Tim
       }
       continue;
     }
-    const sound = soundAt(t, n.pitch);
     const at = clock(n.start);
-    engine.play(t.id, sound.voice, sound.pitch, n.velocity, lead + at, Math.max(0.02, clock(n.start + n.length) - at), keyTone(t, n.pitch));
+    const dur = Math.max(0.02, clock(n.start + n.length) - at);
+    const steps = (n as GlidedNote).steps;
+    const extra = steps?.length ? { bends: bendsOf(n.pitch, steps.map((st) => ({ at: lead + clock(st.start), pitch: st.pitch, ms: st.ms })), lead + at + dur) } : undefined;
+    // A drum key plays its layers too (app/layers.ts).
+    playKey(engine, t, n.pitch, n.velocity, lead + at, dur, extra);
   }
 }
 

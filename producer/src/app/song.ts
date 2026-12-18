@@ -411,6 +411,8 @@ export interface SongNote {
   velocity: number;
   start: number;
   length: number;
+  /** 808 glide: ms it slides into the next note of its part (Note.slide). */
+  slide?: number;
 }
 
 /** Where each part starts, as a marker for exports (ticks from the song's start). */
@@ -461,9 +463,10 @@ export function songNotes(style: Style, song: readonly SongPart[] = songOf(style
           const velocity = noteVelocity(track, n.pitch, n.velocity);
           if (velocity === 0) continue;
           if (track.follow === 'fixed') {
-            out.push({ track: track.id, pitch: n.pitch, velocity, start: s, length: e - s });
+            out.push({ track: track.id, pitch: n.pitch, velocity, start: s, length: e - s, ...(n.slide ? { slide: n.slide } : {}) });
             continue;
           }
+          const before = out.length;
           // Split at each chord change the note crosses, refitting to the new chord (RTR: or stopping, or going to the root).
           const fit = trackFit(track);
           const rtr = track.rtr ?? 'retrigger';
@@ -486,6 +489,8 @@ export function songNotes(style: Style, song: readonly SongPart[] = songOf(style
             } else last = null;
             segStart = segEnd;
           }
+          // A slide goes from the note's last piece into the next note (app/glide.ts).
+          if (n.slide && last && out.length > before && last.start + last.length === e) last.slide = n.slide;
         }
       }
     }

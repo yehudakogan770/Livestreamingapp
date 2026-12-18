@@ -26,7 +26,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Note, Track } from '../model';
-import { PART_COLOR, PPQ, newId, sectionTicks, barTicks, soundAt } from '../model';
+import { PART_COLOR, PPQ, newId, sectionTicks, barTicks, soundAt, tickSeconds } from '../model';
 import { getState, setNotes, useApp } from '../store/state';
 import { transport } from '../play/transport';
 import { context, isBlack, pitchName, useCanvasSize, useFrames } from './canvas';
@@ -57,6 +57,11 @@ import { grooveFor } from '../theory/groove';
 import { inScale, snapToScale } from '../theory/scales';
 import { ArpIcon, ArpPanel, GrooveIcon, GroovePanel, ScaleIcon, ScalePanel } from './Helpers';
 import { AutomationLane } from './AutomationLane';
+import { GlidePanel, RollPanel, rollSettings } from './RollGlide';
+import { KeySoundPicker } from './KeySoundPicker';
+import { paintRoll, rollTicks } from '../theory/roll';
+import { canGlide, glideChains, glideMs, glides } from '../app/glide';
+import { layersOf, playKey } from '../app/layers';
 
 const KEYS_W = 64;
 const DRUM_KEYS_W = 96;
@@ -71,6 +76,7 @@ type Drag =
   | { kind: 'move'; ids: Set<string>; fromTick: number; fromRow: number; orig: Note[]; key: string }
   | { kind: 'size'; id: string; orig: Note }
   | { kind: 'new'; id: string; start: number }
+  | { kind: 'roll'; pitch: number; from: number; orig: Note[]; key: string }
   | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; base: Set<string> };
 
 /** Copied notes, shared by every part and section (paste a bass line into another section). */
@@ -136,7 +142,18 @@ export function PianoRoll({ track }: { track: Track }) {
     writeFlag('producer.automationLane', on);
   };
   const [hasClip, setHasClip] = useState(!!clipboard);
-  const [pop, setPop] = useState<'quantize' | 'humanize' | 'more' | 'arp' | 'scale' | 'groove' | null>(null);
+  const [pop, setPop] = useState<'quantize' | 'humanize' | 'more' | 'arp' | 'scale' | 'groove' | 'roll' | 'glide' | null>(null);
+  // Drums: a drag along a row paints a roll (the Roll panel's settings).
+  const [painting, setPaintingState] = useState(false);
+  // A drum key whose sound and layers are being chosen (right-click or double-click its name).
+  const [keyPick, setKeyPick] = useState<number | null>(null);
+  const setPainting = (on: boolean) => {
+    setPaintingState(on);
+    if (on) setSelectMode(false);
+  };
+  // A part that glides: its slides, drawn between the notes.
+  const gliding = !drums && canGlide(track) && glides(track, notes);
+  const chains = useMemo(() => (gliding ? glideChains(notes, track.glide) : []), [gliding, notes, track.glide]);
   // Scale lock (not on drums): its rows shaded, and notes drawn or moved snapped to it.
   const lock = drums ? null : (style!.scale ?? null);
   const snapping = !!lock?.snap;
@@ -269,6 +286,41 @@ export function PianoRoll({ track }: { track: Track }) {
       const ticks = Math.round((tools.timingMs * style!.tempo * PPQ) / 60000);
       write((ns) => humanizeChosen(ns, chosen, ticks, tools.velocity, len, Date.now() % 100000));
     },
+    /** Each drum with chosen hits rolls from its first chosen hit to one step past its last. */
+    rollChosen() {
+      if (!count || !drums) return;
+      const r = rollSettings();
+      const step = rollTicks(r.rate);
+      const picked = notes.filter((n) => chosen.has(n.id));
+      const ids = new Set<string>();
+      write((ns) => {
+        let out = ns;
+        for (const pitch of new Set(picked.map((n) => n.pitch))) {
+          const hits = picked.filter((n) => n.pitch === pitch);
+          const a = Math.min(...hits.map((n) => n.start));
+          const b = Math.max(...hits.map((n) => n.start)) + Math.max(step, ui.grid || step);
+          const made = paintRoll(out, pitch, a, b, r, len);
+          out = made.notes;
+          made.ids.forEach((id) => ids.add(id));
+        }
+        return out;
+      });
+      setSel(ids);
+    },
+    /** The chosen notes slide into the next note in `ms` (null: they don't). */
+    slide(ms: number | null) {
+      if (!count) return;
+      write((ns) =>
+        ns.map((n) => {
+          if (!chosen.has(n.id)) return n;
+          if (ms === null) {
+            const { slide: _s, ...rest } = n;
+            return rest;
+          }
+          return { ...n, slide: glideMs(ms) };
+        }),
+      );
+    },
     all() {
       setSel(new Set(notes.map((n) => n.id)));
     },
@@ -340,7 +392,8 @@ export function PianoRoll({ track }: { track: Track }) {
         g.textBaseline = 'middle';
         // A key set to another kit's sound (an FX from the library, the 808's kick) is named for that sound.
         const own = drums ? soundAt(track, p) : null;
-        g.fillText(own ? kitKeyName(own.voice, own.pitch) : pitchName(p), 6, ry + rowH / 2, keysW - 10);
+        const layers = drums ? layersOf(track, p).length : 0;
+        g.fillText(own ? `${kitKeyName(own.voice, own.pitch)}${layers ? ` +${layers}` : ''}` : pitchName(p), 6, ry + rowH / 2, keysW - 10);
       }
     }
     gridLines(g, h);
@@ -360,6 +413,28 @@ export function PianoRoll({ track }: { track: Track }) {
         g.strokeStyle = '#ffffff';
         g.lineWidth = 1.5;
         g.strokeRect(nx + 0.75, ny + 0.75, nw - 2.5, rowH - 4.5);
+      }
+    }
+    // Glides: a line from each note into the note it slides to, over the slide's time.
+    if (chains.length) {
+      const msTicks = (ms: number) => ms / 1000 / tickSeconds(style!.tempo);
+      g.strokeStyle = 'rgba(236, 236, 239, 0.75)';
+      g.lineWidth = 1.5;
+      for (const c of chains) {
+        if (!c.steps) continue;
+        let prev = c.pitch;
+        for (const st of c.steps) {
+          const r0 = rowOf(prev);
+          const r1 = rowOf(st.pitch);
+          prev = st.pitch;
+          if (r0 < 0 || r1 < 0 || st.start + msTicks(st.ms) < from || st.start > from + span) continue;
+          const x0 = x(st.start);
+          const x1 = Math.max(x0 + 3, x(st.start + msTicks(st.ms)));
+          g.beginPath();
+          g.moveTo(x0, y(r0) + rowH / 2);
+          g.lineTo(x1, y(r1) + rowH / 2);
+          g.stroke();
+        }
       }
     }
     const d = drag.current;
@@ -470,7 +545,8 @@ export function PianoRoll({ track }: { track: Track }) {
   const preview = (pitch: number, velocity: number) => {
     void transport.start().then((engine) => {
       const ctx = transport.ctx!;
-      engine.play(track.id, track.voice, pitch, velocity, ctx.currentTime, 0.25);
+      // A drum key with its own sound and layers is heard as it plays.
+      playKey(engine, track, pitch, velocity, ctx.currentTime, 0.25);
     });
   };
 
@@ -505,6 +581,20 @@ export function PianoRoll({ track }: { track: Track }) {
     tapped.current = null;
     tappedEmpty.current = null;
     clearTimeout(hold.current);
+    if (drums && painting && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      // Painting a roll: from this step of the row, as far as the drag goes.
+      const pitch = rows[rowAt(py)];
+      if (pitch === undefined) return;
+      const start = snapDown(Math.max(0, Math.min(len - 1, tAt(px))));
+      const key = `roll-${newId()}`;
+      const orig = notes;
+      drag.current = { kind: 'roll', pitch, from: start, orig, key };
+      const r = paintRoll(orig, pitch, start, start + rollTicks(rollSettings().rate), rollSettings(), len);
+      write(() => r.notes, key);
+      setSel(new Set());
+      preview(pitch, r.notes.find((n) => n.id === r.ids[0])?.velocity ?? 100);
+      return;
+    }
     const choosing = selectMode;
     const hit = hitNote(px, py);
     if (hit) {
@@ -588,7 +678,7 @@ export function PianoRoll({ track }: { track: Track }) {
     clearTimeout(hold.current);
     if (!d) {
       const hit = px > keysW ? hitNote(px, py) : null;
-      ref.current!.style.cursor = hit?.edge ? 'ew-resize' : hit ? 'grab' : selectMode ? 'crosshair' : 'default';
+      ref.current!.style.cursor = drums && painting && px > keysW ? 'crosshair' : hit?.edge ? 'ew-resize' : hit ? 'grab' : selectMode ? 'crosshair' : 'default';
       return;
     }
     if (d.kind === 'box') {
@@ -606,6 +696,17 @@ export function PianoRoll({ track }: { track: Track }) {
         127,
       );
       setSel(new Set([...d.base, ...boxed]));
+      return;
+    }
+    if (d.kind === 'roll') {
+      const r = rollSettings();
+      const step = rollTicks(r.rate);
+      const t = tAt(px);
+      // Right: up to the step the pointer is in; left: back from the first step.
+      const a = t < d.from ? d.from - Math.ceil((d.from - t) / step) * step : d.from;
+      const b = t < d.from ? d.from + step : d.from + Math.max(1, Math.ceil((t - d.from) / step)) * step;
+      const made = paintRoll(d.orig, d.pitch, a, b, r, len);
+      write(() => made.notes, d.key);
       return;
     }
     if (d.kind === 'new' || d.kind === 'size') {
@@ -662,6 +763,12 @@ export function PianoRoll({ track }: { track: Track }) {
   const remove = (e: React.MouseEvent) => {
     e.preventDefault();
     const [px, py] = local(e);
+    if (px < keysW) {
+      // A drum's name: its sound and layers.
+      const p = rows[rowAt(py)];
+      if (drums && p !== undefined) setKeyPick(p);
+      return;
+    }
     const hit = hitNote(px, py);
     if (hit) write((ns) => ns.filter((n) => n.id !== hit.note.id));
   };
@@ -781,6 +888,32 @@ export function PianoRoll({ track }: { track: Track }) {
     ) : null;
 
   const choosingBar = phone && (count > 0 || selectMode);
+  const rollGlide = (
+    <>
+      {drums && (
+        <button
+          className="btn rbar__btn"
+          aria-pressed={painting}
+          aria-label="Drum roll"
+          title={painting ? 'Painting rolls: drag along a drum’s row' : 'Drum roll: 1/8 to 1/32, straight or triplet, with a velocity ramp'}
+          onClick={() => setPop(pop === 'roll' ? null : 'roll')}
+        >
+          <E.Roll />
+        </button>
+      )}
+      {!drums && (
+        <button
+          className="btn rbar__btn"
+          aria-pressed={gliding}
+          aria-label="Glide"
+          title="Glide: notes slide into the next (808 slides)"
+          onClick={() => setPop(pop === 'glide' ? null : 'glide')}
+        >
+          <E.Glide />
+        </button>
+      )}
+    </>
+  );
 
   return (
     <div
@@ -815,13 +948,17 @@ export function PianoRoll({ track }: { track: Track }) {
               aria-pressed={selectMode}
               aria-label="Select"
               title="Select: taps choose notes, a drag draws a box (Shift- or Ctrl-drag does it anytime)"
-              onClick={() => setSelectMode(!selectMode)}
+              onClick={() => {
+                setSelectMode(!selectMode);
+                setPaintingState(false);
+              }}
             >
               <E.Select />
             </button>
             {phone ? (
               <>
                 {tool('Paste', <E.Paste />, act.paste, hasClip)}
+                {rollGlide}
                 {tool(
                   'Select all',
                   <E.SelectAll />,
@@ -841,6 +978,7 @@ export function PianoRoll({ track }: { track: Track }) {
                 {tool('Quantize', <E.Quantize />, () => setPop(pop === 'quantize' ? null : 'quantize'), count > 0, 'Q applies the last settings')}
                 {tool('Humanize', <E.Humanize />, () => setPop(pop === 'humanize' ? null : 'humanize'), count > 0)}
                 <span className="rbar__sep" />
+                {rollGlide}
                 {!drums && tool('Arpeggiate', <ArpIcon />, () => setPop(pop === 'arp' ? null : 'arp'), count > 0)}
                 {!drums && (
                   <button
@@ -928,6 +1066,15 @@ export function PianoRoll({ track }: { track: Track }) {
             <button role="menuitem" disabled={!count} onClick={() => setPop('humanize')}>
               Humanize…
             </button>
+            {drums ? (
+              <button role="menuitem" onClick={() => setPop('roll')}>
+                Drum roll…
+              </button>
+            ) : (
+              <button role="menuitem" onClick={() => setPop('glide')}>
+                Glide…
+              </button>
+            )}
             {!drums && (
               <button role="menuitem" disabled={!count} onClick={() => setPop('arp')}>
                 Arpeggiate…
@@ -983,6 +1130,27 @@ export function PianoRoll({ track }: { track: Track }) {
         )}
         {pop === 'scale' && !drums && <ScalePanel style={style!} count={count} onFit={act.fitScale} onClose={() => setPop(null)} />}
         {pop === 'groove' && <GroovePanel style={style!} track={track} onClose={() => setPop(null)} />}
+        {pop === 'roll' && drums && (
+          <RollPanel
+            painting={painting}
+            setPainting={setPainting}
+            count={count}
+            onRollChosen={() => {
+              act.rollChosen();
+              setPop(null);
+            }}
+            onClose={() => setPop(null)}
+          />
+        )}
+        {pop === 'glide' && !drums && (
+          <GlidePanel
+            track={track}
+            count={count}
+            slid={notes.filter((n) => chosen.has(n.id) && (n.slide ?? 0) > 0).length}
+            onSlide={act.slide}
+            onClose={() => setPop(null)}
+          />
+        )}
         {(pop === 'quantize' || pop === 'humanize') && (
           <ToolPanel
             kind={pop}
@@ -1022,6 +1190,7 @@ export function PianoRoll({ track }: { track: Track }) {
         />
       </div>
       {autoOpen && <AutomationLane track={track} keysW={keysW} from={from} span={span} />}
+      {keyPick !== null && <KeySoundPicker track={track} pitch={keyPick} onClose={() => setKeyPick(null)} />}
     </div>
   );
 }

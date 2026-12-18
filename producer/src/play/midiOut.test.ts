@@ -215,6 +215,31 @@ describe('wrapEngine', () => {
     expect(data.some((d) => (d[0]! & 15) === 10)).toBe(false);
   });
 
+  it('play through the keyboard: a glide plays each pitch it reaches, and a drum key\'s layer is not sent', () => {
+    const { m, out, advance } = setup({ playThrough: true });
+    const tracks = [track('bass', 's-edm-808'), track('rhythm1', 's-kit-standard')];
+    const { engine, played } = fakeEngine();
+    const e = m.wrapEngine(engine, (id) => tracks.find((t) => t.id === id));
+    e.play('bass', 's-edm-808', 36, 100, 0.1, 0.8, undefined, { bends: [{ at: 0.4, semis: 7, time: 0.1 }] });
+    e.play('rhythm1', 's-kit-standard', 38, 110, 0.1, 0.1);
+    e.play('rhythm1', 's-kit-808', 39, 110, 0.11, 0.1, undefined, { layer: true, gain: 0.5 });
+    advance(1200);
+    const data = out.sent.map((s) => s.data);
+    // The bass: 36 until the slide, then 43 to the end.
+    expect(data).toContainEqual([0x9a, 36, 100]);
+    expect(data).toContainEqual([0x8a, 36, 64]);
+    expect(data).toContainEqual([0x9a, 43, 100]);
+    expect(data).toContainEqual([0x8a, 43, 64]);
+    const on36 = out.sent.find((s) => s.data[0] === 0x9a && s.data[1] === 36)!;
+    const off36 = out.sent.find((s) => s.data[0] === 0x8a && s.data[1] === 36)!;
+    const on43 = out.sent.find((s) => s.data[0] === 0x9a && s.data[1] === 43)!;
+    expect(off36.at).toBeLessThanOrEqual(on43.at!);
+    expect(on43.at! - on36.at!).toBeCloseTo(300, -1);
+    // The snare once (its layer only in Lumora's own sound, which is off here).
+    expect(data.filter((d) => d[0] === 0x98)).toEqual([[0x98, 38, 110]]);
+    expect(played).toEqual([]);
+  });
+
   it('plays the nearest built-in sound when no keyboard is connected', () => {
     const { m, out } = setup({ output: '' });
     const kv = keyboardVoiceId({ msb: 8, lsb: 2, program: 48, kind: 'Strings' });

@@ -17,7 +17,7 @@
 // the keyboard as well, timed on the audio clock.
 
 import { PART_CHANNEL, type PartId, type Track } from '../model';
-import type { NoteHandle, SoundEngine, SoundInfo, TrackMix } from '../audio/types';
+import type { NoteExtra, NoteHandle, SoundEngine, SoundInfo, TrackMix } from '../audio/types';
 import type { KeyTone } from '../audio/drumParams';
 import { soundDef } from '../audio/bank';
 import { parseKeyboardVoice, type KeyboardVoiceRef } from '../audio/keyboardVoice';
@@ -616,11 +616,12 @@ export class MidiOut {
     if (tempo) this.tempo = tempo;
     if (this.settings.output) void this.connect();
     const mixes = new Map<string, TrackMix>();
-    const start = (trackId: string, sound: string, pitch: number, velocity: number, when: number, tone?: KeyTone): NoteHandle => {
+    const start = (trackId: string, sound: string, pitch: number, velocity: number, when: number, tone?: KeyTone, extra?: NoteExtra): NoteHandle => {
       const track = trackOf(trackId);
       const r = this.route(track, sound);
-      const local = r.local ? engine.noteOn(trackId, sound, pitch, velocity, when, tone) : null;
-      if (!r.voice || !track) return local ?? { stop() {} };
+      const local = r.local ? engine.noteOn(trackId, sound, pitch, velocity, when, tone, extra) : null;
+      // A drum key's extra layers are Lumora's own: the keyboard plays the key once, with its main sound.
+      if (!r.voice || !track || extra?.layer) return local ?? { stop() {} };
       const channel = PART_CHANNEL[track.part];
       const m = mixes.get(trackId) ?? track;
       this.selectVoice(channel, r.voice, m);
@@ -629,6 +630,24 @@ export class MidiOut {
       // A drum key with a sound of its own plays the kit's own sound on that key on the keyboard.
       const key = writtenKey(track, sound, pitch);
       const midi = this.note(channel, key, velocity, this.perfTime(when));
+      // A glide: the keyboard can't slide, so it plays each pitch the slide reaches, one after another.
+      const steps = (extra?.bends ?? []).filter((b) => b.at > when).sort((a, b) => a.at - b.at);
+      if (steps.length) {
+        midi.stop(this.perfTime(steps[0]!.at));
+        const notes = steps.map((b, i) => {
+          const n = this.note(channel, Math.max(0, Math.min(127, Math.round(key + b.semis))), velocity, this.perfTime(b.at));
+          const next = steps[i + 1];
+          if (next) n.stop(this.perfTime(next.at));
+          return n;
+        });
+        return {
+          stop: (at: number) => {
+            local?.stop(at);
+            midi.stop(this.perfTime(at));
+            for (const n of notes) n.stop(this.perfTime(at));
+          },
+        };
+      }
       return {
         stop: (at: number) => {
           local?.stop(at);
@@ -640,10 +659,10 @@ export class MidiOut {
       ctx: engine.ctx,
       sounds: (): SoundInfo[] => engine.sounds(),
       sound: (id) => engine.sound(id),
-      noteOn: (track, sound, pitch, velocity, when, tone) => start(track, sound, pitch, velocity, when, tone),
-      play: (track, sound, pitch, velocity, when, duration, tone) => {
+      noteOn: (track, sound, pitch, velocity, when, tone, extra) => start(track, sound, pitch, velocity, when, tone, extra),
+      play: (track, sound, pitch, velocity, when, duration, tone, extra) => {
         const len = Math.max(Number.isFinite(duration) ? duration : 0, 0.005);
-        start(track, sound, pitch, velocity, when, tone).stop(when + len);
+        start(track, sound, pitch, velocity, when, tone, extra).stop(when + len);
       },
       mix: (track, m) => {
         engine.mix(track, m);

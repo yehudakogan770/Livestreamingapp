@@ -16,7 +16,6 @@ import type { NoteHandle, SoundEngine, TrackMix } from '../audio/types';
 import { createEngine } from '../audio/engine';
 import { setSynthTempo } from '../audio/synth/patch';
 import { midiOut } from './midiOut';
-import { keyTone } from '../audio/drumParams';
 import { failedVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
 import { rootInOctave, trackFit } from '../theory/transpose';
 import { fitExact } from '../theory/follow';
@@ -38,6 +37,9 @@ import { FADE_SECONDS, fadeLevel, type FadeState } from './fade';
 import { grooveFor, grooveNote, grooveTimed } from '../theory/groove';
 import { automationTimeline, resetAutomation, scheduleAutomation, songSpans } from '../app/automation';
 import { audioSolo } from '../app/audioTracks';
+import { playKey } from '../app/layers';
+import { bendsOf, glideChains, glideTimed, glides, type GlideStep } from '../app/glide';
+import type { NoteExtra } from '../audio/types';
 
 /**
  * Song mode's clock for the audio tracks (play/audioPlayback.ts) and the
@@ -100,7 +102,12 @@ interface Sounding {
   written: number;
   velocity: number;
   end: number;
+  /** A glide: the notes it slides into (as written) and when, on the audio clock. */
+  steps?: { at: number; written: number; ms: number }[];
 }
+
+/** A part's notes as heard in a section: grooved, and its glides worked out (app/glide.ts). */
+type Heard = (Note & { steps?: GlideStep[] })[];
 
 interface Held {
   pitch: number;
@@ -142,7 +149,7 @@ export class Transport {
   loopSong = false;
   /** Song mode: the song being played, its notes (fitted to the chords), its chord changes and its tempo map. */
   private song: SongPart[] = [];
-  private songList: SongNote[] = [];
+  private songList: (SongNote & { steps?: GlideStep[] })[] = [];
   private songChanges: { tick: number; chord: Chord }[] = [];
   private songTempos: TempoChange[] = [];
   /** Song mode: the next note of `songList` to schedule. */
@@ -328,7 +335,8 @@ export class Transport {
   private loadSong(style: Style) {
     this.song = songOf(style);
     // Each part's groove (swing, feel) is heard, not written: applied here.
-    this.songList = grooveTimed(style, songNotes(style, this.song));
+    // A gliding part's slides become one note with bends (app/glide.ts).
+    this.songList = glideTimed(style, grooveTimed(style, songNotes(style, this.song)));
     this.songChanges = songChordChanges(style, this.song);
     this.songTempos = songTempoMap(style, this.song);
     this.songLen = songBars(this.song) * barTicks(style);
@@ -499,8 +507,18 @@ export class Transport {
           }
           const when = this.songStart + tempoSeconds(map, n.start);
           const dur = Math.max(0.02, tempoSeconds(map, n.start + n.length) - (when - this.songStart));
-          const sound = soundAt(track, n.pitch);
-          const handle = engine.noteOn(track.id, sound.voice, sound.pitch, n.velocity, when, keyTone(track, n.pitch));
+          const start = this.songStart;
+          const extra: NoteExtra | undefined = n.steps
+            ? {
+                bends: bendsOf(
+                  n.pitch,
+                  n.steps.map((st) => ({ at: start + tempoSeconds(map, st.start), pitch: st.pitch, ms: st.ms })),
+                  when + dur,
+                ),
+              }
+            : undefined;
+          // A drum key plays its layers too (app/layers.ts).
+          const handle = playKey(engine, track, n.pitch, n.velocity, when, undefined, extra);
           handle.stop(when + dur);
           this.sounding.push({ handle, track, written: n.pitch, velocity: n.velocity, end: when + dur });
         }
@@ -650,12 +668,23 @@ export class Transport {
       // RTR: Stop lets the note end here; Retrigger To Root starts it again on the new root.
       const rtr = s.track.rtr ?? 'retrigger';
       if (rtr === 'stop') continue;
-      const fitted = this.fit(s.written, s.track);
+      // A glide: the pitch it has slid to by now, and the slides still to come (fitted to the new chord).
+      const reached = s.steps?.filter((st) => st.at <= now).pop();
+      const written = reached?.written ?? s.written;
+      const ahead = s.steps?.filter((st) => st.at > now);
+      const fitted = this.fit(written, s.track);
       const pitch = fitted !== null && rtr === 'retriggerToRoot' && !this.recTrack ? rootInOctave(fitted, this.chord) : fitted;
       if (pitch === null || s.end - now < 0.03) continue;
-      const handle = this.engine.noteOn(s.track.id, s.track.voice, pitch, s.velocity, now + 0.005);
+      const bends = ahead?.length
+        ? bendsOf(
+            pitch,
+            ahead.map((st) => ({ at: st.at, pitch: this.fit(st.written, s.track), ms: st.ms })),
+            s.end,
+          )
+        : [];
+      const handle = this.engine.noteOn(s.track.id, s.track.voice, pitch, s.velocity, now + 0.005, undefined, bends.length ? { bends } : undefined);
       handle.stop(s.end);
-      keep.push({ ...s, handle });
+      keep.push({ ...s, handle, written, ...(ahead?.length ? { steps: ahead } : { steps: undefined }) });
     }
     this.sounding = keep;
     this.emit();
@@ -815,10 +844,8 @@ export class Transport {
       // The part being recorded is heard as it is played, not played back as well (unless overdubbing it).
       const notes = sec.notes[track.id];
       if (!notes) continue;
-      // The part's groove moves each note as it is heard (the notes stay as written).
-      const groove = grooveFor(style, track);
-      for (const written of notes) {
-        const n = groove ? grooveNote(written, groove, bar) : written;
+      // The part's groove moves each note as it is heard (the notes stay as written); a glide joins notes into slides.
+      for (const n of this.heard(style, track, notes, bar)) {
         if (n.start < from || n.start >= to) continue;
         const pitch = this.fit(n.pitch, track);
         const velocity = noteVelocity(track, n.pitch, n.velocity);
@@ -826,13 +853,37 @@ export class Transport {
         const when = this.passStart + n.start * tickSec;
         // A note is cut at the section's end (left from a longer section, a bar removed).
         const dur = Math.max(0.02, Math.min(n.length, len - n.start) * tickSec);
-        const sound = soundAt(track, pitch);
-        const handle = engine.noteOn(track.id, sound.voice, sound.pitch, velocity, when, keyTone(track, pitch));
+        const steps = n.steps?.filter((st) => st.start < len).map((st) => ({ at: this.passStart + st.start * tickSec, written: st.pitch, ms: st.ms }));
+        const extra: NoteExtra | undefined = steps?.length
+          ? {
+              bends: bendsOf(
+                pitch,
+                steps.map((st) => ({ at: st.at, pitch: this.fit(st.written, track), ms: st.ms })),
+                when + dur,
+              ),
+            }
+          : undefined;
+        // A drum key plays its layers too (app/layers.ts).
+        const handle = playKey(engine, track, pitch, velocity, when, undefined, extra);
         handle.stop(when + dur);
-        this.sounding.push({ handle, track, written: n.pitch, velocity, end: when + dur });
+        this.sounding.push({ handle, track, written: n.pitch, velocity, end: when + dur, ...(steps?.length ? { steps } : {}) });
       }
     }
   }
+
+  /** A part's notes of a section as heard: grooved, and with its glides worked out (kept until the notes or settings change). */
+  private heard(style: Style, track: Track, notes: Note[], bar: number): Heard {
+    const groove = grooveFor(style, track);
+    const gliding = glides(track, notes);
+    if (!groove && !gliding) return notes;
+    const kept = this.heardCache.get(notes);
+    if (kept && kept.groove === groove && kept.glide === track.glide && kept.bar === bar) return kept.out;
+    const grooved = groove ? notes.map((n) => grooveNote(n, groove, bar)) : notes;
+    const out: Heard = gliding ? glideChains(grooved, track.glide) : grooved;
+    this.heardCache.set(notes, { groove, glide: track.glide, bar, out });
+    return out;
+  }
+  private heardCache = new WeakMap<Note[], { groove: unknown; glide: Track['glide']; bar: number; out: Heard }>();
 
   private scheduleClicks(style: Style, now: number, until: number) {
     if (!this.metronome || (!this.recTrack && !this.clickAlways) || this.state !== 'playing' || this.mode === 'song') return;
@@ -957,8 +1008,7 @@ export class Transport {
     const engine = await this.start();
     const at = this.ctx!.currentTime;
     this.held.get(pitch)?.handle.stop(at);
-    const sound = soundAt(track, pitch);
-    const handle = engine.noteOn(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), at, keyTone(track, pitch));
+    const handle = playKey(engine, track, pitch, noteVelocity(track, pitch, velocity), at);
     this.held.set(pitch, { pitch, velocity, at, handle });
   }
 
@@ -975,8 +1025,7 @@ export class Transport {
   async hit(track: Track, pitch: number, velocity: number) {
     const engine = await this.start();
     const at = this.ctx!.currentTime;
-    const sound = soundAt(track, pitch);
-    engine.play(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), at, 0.5, keyTone(track, pitch));
+    playKey(engine, track, pitch, noteVelocity(track, pitch, velocity), at, 0.5);
     this.recordNote(track, { pitch, velocity, at, handle: { stop() {} } }, at + 0.05);
   }
 
@@ -985,8 +1034,7 @@ export class Transport {
   /** An arpeggiator step on `track`: sounds at `when` (audio clock) for `dur` seconds; recorded while recording. */
   async arpNote(track: Track, pitch: number, velocity: number, when: number, dur: number) {
     const engine = await this.start();
-    const sound = soundAt(track, pitch);
-    const handle = engine.noteOn(track.id, sound.voice, sound.pitch, noteVelocity(track, pitch, velocity), when, keyTone(track, pitch));
+    const handle = playKey(engine, track, pitch, noteVelocity(track, pitch, velocity), when);
     handle.stop(when + dur);
     // Heard exactly when scheduled: recorded there (no allowance for a player's lag).
     this.recordNote(track, { pitch, velocity, at: when, handle }, when + dur, false);

@@ -675,6 +675,8 @@ export interface TimedNote {
   velocity: number;
   start: number;
   length: number;
+  /** 808 glide: ms it slides into the next note of its part (Note.slide). */
+  slide?: number;
 }
 
 /**

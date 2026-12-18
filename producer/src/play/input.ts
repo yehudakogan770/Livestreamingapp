@@ -11,6 +11,7 @@ import { detectChord } from '../theory/chords';
 import { transport } from './transport';
 import { HAND_CHANNEL, Hands, handOf } from './live';
 import { LiveArp } from './liveArp';
+import { padRepeat, repeating } from './noteRepeat';
 
 /** Play live's hands, playing through the transport. */
 export const hands = new Hands({
@@ -65,6 +66,8 @@ export const handsArp = new LiveArp({
 /** Keys that went to an arpeggiator, so their key-up goes there too. */
 const toTrackArp = new Set<number>();
 const toHandsArp = new Set<number>();
+/** Drum keys held with note repeat on, so their key-up stops the repeats. */
+const toRepeat = new Set<number>();
 
 /** Settings changed on screen: Latch turned off lets go of what isn't held; the arpeggiator turned off stops. */
 export function arpSettingsChanged() {
@@ -200,7 +203,10 @@ export function noteDown(pitch: number, velocity: number) {
     return;
   }
   const t = r.track();
-  if (t && trackArpOn(t)) {
+  if (t && repeating(t)) {
+    toRepeat.add(pitch);
+    padRepeat.down(t, pitch, velocity);
+  } else if (t && trackArpOn(t)) {
     toTrackArp.add(pitch);
     void transport.start().then(() => trackArp.down(pitch, velocity));
   } else if (t) void transport.keyDown(t, pitch, velocity);
@@ -218,6 +224,11 @@ export function noteUp(pitch: number) {
   down.delete(pitch);
   if (toHandsArp.delete(pitch)) {
     void transport.start().then(() => handsArp.up(pitch));
+    emit();
+    return;
+  }
+  if (toRepeat.delete(pitch)) {
+    padRepeat.up(pitch);
     emit();
     return;
   }

@@ -39,6 +39,29 @@ export interface SoundInfo {
   tags: string[];
 }
 
+/**
+ * A pitch slide on a note already sounding (808 glide): from `at` (audio
+ * clock seconds) the note moves to `semis` semitones from its own pitch
+ * over `time` seconds.
+ */
+export interface NoteBend {
+  at: number;
+  semis: number;
+  time: number;
+}
+
+/** What else a note does: slides, its own tuning and level (a drum key's layer). */
+export interface NoteExtra {
+  /** Slides to other pitches while it sounds, in time order (app/glide.ts). */
+  bends?: readonly NoteBend[];
+  /** Cents up (or down) from its pitch. */
+  cents?: number;
+  /** Its level, times the velocity's (0–1; a layer's level). */
+  gain?: number;
+  /** A layer of a drum key: never chokes another hit and starts no sidechain duck of its own. */
+  layer?: boolean;
+}
+
 /** A note that is sounding, to stop later. */
 export interface NoteHandle {
   stop(when: number): void;
@@ -64,9 +87,9 @@ export interface SoundEngine {
    * (ctx seconds). `tone`: the Drum Setup of the drum key played (keyTone in
    * audio/drumParams.ts), when it has one.
    */
-  noteOn(track: string, sound: string, pitch: number, velocity: number, when: number, tone?: KeyTone): NoteHandle;
+  noteOn(track: string, sound: string, pitch: number, velocity: number, when: number, tone?: KeyTone, extra?: NoteExtra): NoteHandle;
   /** A note of known length (scheduled playback). */
-  play(track: string, sound: string, pitch: number, velocity: number, when: number, duration: number, tone?: KeyTone): void;
+  play(track: string, sound: string, pitch: number, velocity: number, when: number, duration: number, tone?: KeyTone, extra?: NoteExtra): void;
   /** Set a track's mix (made on first use with defaults). */
   mix(track: string, m: TrackMix): void;
   /** Main volume 0–1. */

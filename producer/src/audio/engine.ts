@@ -18,7 +18,7 @@ import type { SoundFx } from './sampled';
 import { requestSound, sampleState } from './sampler';
 import { synthFxInput } from './synth/fx';
 import type { SynthFx } from './synth/patch';
-import type { NoteHandle, SoundEngine, SoundInfo, TrackMix } from './types';
+import type { NoteBend, NoteExtra, NoteHandle, SoundEngine, SoundInfo, TrackMix } from './types';
 import { Voice, clamp, impulseBuffer } from './voice';
 import { createAutoNodes, pitchCents, type AutoNodes } from './automation';
 import { DelayBus, FxChain, Meter } from './channelFx';
@@ -148,6 +148,40 @@ export function noteRing(ctx: BaseAudioContext, soundId: string, pitch: number, 
     return voice.oneShotEnd ?? voice.naturalEnd;
   } finally {
     voice.dispose();
+  }
+}
+
+/**
+ * Slide a note's pitch (808 glide): every source that carries the pitch
+ * (the samples, a synth's oscillators; not its slow LFOs) moves in cents
+ * from where it is to each bend's pitch, a straight line in cents (an even
+ * slide to the ear). A sound that ends by itself lasts as long as its
+ * lowest pitch lets it.
+ */
+export function bend(voice: Voice, t: number, bends: readonly NoteBend[]) {
+  const list = bends.filter((b) => Number.isFinite(b.at) && Number.isFinite(b.semis) && b.at >= t).sort((a, b) => a.at - b.at);
+  if (!list.length) return;
+  for (const src of voice.sources) {
+    const osc = 'frequency' in src ? (src as OscillatorNode) : null;
+    if (osc && osc.frequency.value < 20) continue;
+    const det = (src as Partial<AudioBufferSourceNode>).detune;
+    if (!det) continue;
+    const base = det.value;
+    let now = base;
+    det.setValueAtTime(base, t);
+    for (const b of list) {
+      const to = base + b.semis * 100;
+      det.setValueAtTime(now, b.at);
+      det.linearRampToValueAtTime(to, b.at + Math.max(0.001, b.time));
+      now = to;
+    }
+  }
+  const low = Math.min(0, ...list.map((b) => b.semis));
+  if (low < 0) {
+    // Lower is slower: a sample played down rings on longer.
+    const stretch = 2 ** (-low / 12);
+    if (voice.oneShotEnd !== undefined) voice.oneShotEnd = t + (voice.oneShotEnd - t) * stretch;
+    if (voice.naturalEnd !== undefined) voice.naturalEnd = t + (voice.naturalEnd - t) * stretch;
   }
 }
 
@@ -405,7 +439,16 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     live = live.filter((l) => l.end > now - 1);
   }
 
-  function start(track: string, soundId: string, pitch: number, velocity: number, when: number, duration?: number, tone?: KeyTone): NoteHandle {
+  function start(
+    track: string,
+    soundId: string,
+    pitch: number,
+    velocity: number,
+    when: number,
+    duration?: number,
+    tone?: KeyTone,
+    extra?: NoteExtra,
+  ): NoteHandle {
     const d = soundDef(soundId) ?? soundDef(FALLBACK);
     if (!d) return SILENT;
     if (!soundReady(d)) {
@@ -421,7 +464,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     prune(ctx.currentTime);
 
     const gain = ctx.createGain();
-    const level = d.level * velocityGain(vel);
+    const level = d.level * velocityGain(vel) * clamp(extra?.gain ?? 1, 0, 2);
+    if (level <= 0) return SILENT;
     gain.gain.value = level;
     const voice = new Voice(ctx, gain, t, duration);
     let made = false;
@@ -435,8 +479,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       voice.dispose();
       return SILENT;
     }
-    // The track's Pitch lane (automation): the hit plays at the pitch the lane has where it starts.
-    const cents = pitchCents(s.auto, t);
+    // The track's Pitch lane (automation): the hit plays at the pitch the lane has where it starts; a layer's tuning adds to it.
+    const cents = pitchCents(s.auto, t) + (Number.isFinite(extra?.cents) ? extra!.cents! : 0);
     if (cents) {
       for (const src of voice.sources) {
         const det = 'buffer' in src ? (src as AudioBufferSourceNode).detune : undefined;
@@ -446,15 +490,18 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       if (voice.oneShotEnd !== undefined) voice.oneShotEnd = t + (voice.oneShotEnd - t) / rate;
       if (voice.naturalEnd !== undefined) voice.naturalEnd = t + (voice.naturalEnd - t) / rate;
     }
+    if (extra?.bends?.length) bend(voice, t, extra.bends);
     const ins = d.insert?.();
     const into = ins ? insertInput(s, ins) : d.fx ? fxInput(s, d.fx) : s.input;
     // A drum key's Drum Setup (pitch, filter, envelope, pan, sends, alternate group) shapes the hit.
     // With the mixer's effects on the track, the whole hit goes through them (and its share past the reverb is not split off).
-    const shaped = tone ? shapeHit(voice, gain, tone, { into, fader: s.fader, pan: s.pan, master: masterGain, reverbIn, track, origin, whole: s.chain.active }) : null;
+    const shaped = tone
+      ? shapeHit(voice, gain, tone, { into, fader: s.fader, pan: s.pan, master: masterGain, reverbIn, track, origin, whole: s.chain.active })
+      : null;
     if (!shaped) gain.connect(into);
 
     // Alternate groups: the Yamaha layout's for the recipe kits (surdo too), the drum map's for the others.
-    const exclusive = d.drums ? (isRecipeKit(d.id) ? recipeKitAltGroup(key) : EXCLUSIVE[key]) : undefined;
+    const exclusive = d.drums && !extra?.layer ? (isRecipeKit(d.id) ? recipeKitAltGroup(key) : EXCLUSIVE[key]) : undefined;
     const l: Live = {
       voice,
       gain,
@@ -463,7 +510,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       start: t,
       end: Infinity,
       oneShot: voice.oneShotEnd !== undefined,
-      ducks: duckFrom(track, isKick(d, key), t),
+      ducks: extra?.layer ? [] : duckFrom(track, isKick(d, key), t),
       exclusive,
       fadedAt: Infinity,
       released: Infinity,
@@ -524,12 +571,12 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       // Imported sounds come and go while the engine runs: look them up in the live list too.
       return soundById.get(id) ?? SOUNDS.find((s) => s.id === id) ?? keyboardVoiceInfo(id);
     },
-    noteOn(track, sound, pitch, velocity, when, tone) {
-      return start(track, sound, pitch, velocity, when, undefined, tone);
+    noteOn(track, sound, pitch, velocity, when, tone, extra) {
+      return start(track, sound, pitch, velocity, when, undefined, tone, extra);
     },
-    play(track, sound, pitch, velocity, when, duration, tone) {
+    play(track, sound, pitch, velocity, when, duration, tone, extra) {
       const len = Math.max(Number.isFinite(duration) ? duration : 0, 0.005);
-      start(track, sound, pitch, velocity, when, len, tone).stop(when + len);
+      start(track, sound, pitch, velocity, when, len, tone, extra).stop(when + len);
     },
     mix(track, m) {
       strip(track, m);

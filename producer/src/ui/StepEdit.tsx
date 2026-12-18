@@ -33,6 +33,7 @@ import {
   nudgeField,
   pasteEvents,
   restStep,
+  rollStep,
   setField,
   stepTicks,
   tieStep,
@@ -49,6 +50,8 @@ import { useCompactParts, useTouch } from './layout';
 import { useCanvasSize } from './canvas';
 import { KeyBed, keysFrom, whitesThatFit } from './Keyboard';
 import { sectionName } from './sectionNames';
+import { ROLL_RAMPS, ROLL_RAMP_NAMES, ROLL_RATES, type RollRate } from '../theory/roll';
+import { rollSettings, setRollSettings, useRollSettings } from './RollGlide';
 import './stepEdit.css';
 
 // ---- Opening Step edit from elsewhere (the Style Creator's StepEdit button) --------
@@ -84,8 +87,10 @@ interface Settings {
   gate: string;
   keys: boolean | null;
   low: number;
+  /** Drums: each hit entered rolls through its step at this rate ('off': a single hit). */
+  roll: RollRate | 'off';
 }
-let settings: Settings = { base: '1/8', dotted: false, triplet: false, velocity: 'f', gate: 'Normal', keys: null, low: 48 };
+let settings: Settings = { base: '1/8', dotted: false, triplet: false, velocity: 'f', gate: 'Normal', keys: null, low: 48, roll: 'off' };
 interface Place {
   cursor: string;
   pos: number;
@@ -264,7 +269,10 @@ function Editor({ style, section, track }: { style: Style; section: SectionId; t
 
   const enter = (played: { pitch: number; velocity: number }[]) => {
     const s = step.current;
-    const r = enterStep(s.notes(), s.pos, played, s.opts, s.end);
+    const r =
+      drums && opts.roll !== 'off'
+        ? rollStep(s.notes(), s.pos, played, s.opts, s.end, { ...rollSettings(), rate: opts.roll })
+        : enterStep(s.notes(), s.pos, played, s.opts, s.end);
     if (!r) return atEnd();
     pushStep(r.step, r.notes);
   };
@@ -455,6 +463,7 @@ function Editor({ style, section, track }: { style: Style; section: SectionId; t
       onTie={tie}
       onBack={back}
       canBack={steps.length > 0}
+      drums={drums}
     />
   );
 
@@ -761,7 +770,9 @@ function StepPanel({
   onTie,
   onBack,
   canBack,
+  drums,
 }: {
+  drums: boolean;
   compact: boolean;
   rec: boolean;
   setRec: (v: boolean) => void;
@@ -778,6 +789,8 @@ function StepPanel({
   const vel = VELOCITIES.find((v) => v.id === opts.velocity) ?? VELOCITIES[0]!;
   const gate = GATES.find((g) => g.id === opts.gate) ?? GATES[0]!;
   const set = (p: Partial<Settings>) => setOpts((o) => ({ ...o, ...p }));
+  const roll = useRollSettings();
+  const rollItems = ['off', ...ROLL_RATES] as const;
   const actions = (
     <>
       <button className="stp__btn" onClick={onRest} disabled={atEnd} title="A rest: the step position moves on one step">
@@ -819,6 +832,35 @@ function StepPanel({
             </option>
           ))}
         </select>
+        {drums && (
+          <select
+            className="stp__sel"
+            aria-label="Roll"
+            title="Each hit rolls through its step"
+            value={opts.roll}
+            onChange={(e) => set({ roll: e.target.value as Settings['roll'] })}
+          >
+            {rollItems.map((r) => (
+              <option key={r} value={r}>
+                {r === 'off' ? 'No roll' : `Roll ${r}`}
+              </option>
+            ))}
+          </select>
+        )}
+        {drums && opts.roll !== 'off' && (
+          <select
+            className="stp__sel"
+            aria-label="Roll velocity"
+            value={roll.ramp}
+            onChange={(e) => setRollSettings({ ramp: e.target.value as typeof roll.ramp })}
+          >
+            {ROLL_RAMPS.map((r) => (
+              <option key={r} value={r}>
+                {ROLL_RAMP_NAMES[r]}
+              </option>
+            ))}
+          </select>
+        )}
         {actions}
       </>
     );
@@ -855,11 +897,25 @@ function StepPanel({
         onChange={(v) => set({ velocity: v })}
       />
       <Cycle label="Gate time" items={GATES.map((g) => g.id)} value={gate.id} show={`${gate.id}  ${gate.percent}%`} onChange={(g) => set({ gate: g })} />
+      {drums && (
+        <Cycle<RollRate | 'off'>
+          label="Roll"
+          items={rollItems}
+          value={opts.roll}
+          show={opts.roll === 'off' ? 'Off' : opts.roll}
+          onChange={(r) => set({ roll: r })}
+        />
+      )}
+      {drums && opts.roll !== 'off' && (
+        <Cycle label="Roll velocity" items={ROLL_RAMPS} value={roll.ramp} show={ROLL_RAMP_NAMES[roll.ramp]} onChange={(r) => setRollSettings({ ramp: r })} />
+      )}
       <div className="stp__acts">{actions}</div>
       <p className="stp__hint">
-        {rec
-          ? 'Play a note or chord: keys A–K (Z / X: octave), the keys below or a USB keyboard.'
-          : 'Turn on Step Rec, then play notes to enter them step by step.'}
+        {rec && drums && opts.roll !== 'off'
+          ? `Play a drum: it rolls through the step at ${opts.roll}, ${ROLL_RAMP_NAMES[roll.ramp].toLowerCase()}.`
+          : rec
+            ? 'Play a note or chord: keys A–K (Z / X: octave), the keys below or a USB keyboard.'
+            : 'Turn on Step Rec, then play notes to enter them step by step.'}
       </p>
     </div>
   );

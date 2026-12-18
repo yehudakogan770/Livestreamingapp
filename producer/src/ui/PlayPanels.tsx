@@ -21,6 +21,33 @@ import { soundName } from './SoundPicker';
 import { ArpSwitch, ScaleKeyBed, setScaleLock, setTrackArp } from './Helpers';
 import { arpOf } from '../theory/arp';
 import { scaleNotes, scaleTitle } from '../theory/scales';
+import { onRepeatChange, padRepeat, repeatSettings, repeating, setRepeat } from '../play/noteRepeat';
+import { ROLL_RATES, ROLL_RATE_NAMES, type RollRate } from '../theory/roll';
+import { layersOf } from '../app/layers';
+
+/** Note repeat for the pads and drum keys: on or off, and its rate. */
+export function RepeatControl() {
+  const r = useSyncExternalStore(onRepeatChange, repeatSettings);
+  return (
+    <span className="pads__repeat">
+      <button
+        className="btn btn--small"
+        aria-pressed={r.on}
+        title="Note repeat: a held pad or drum key strikes again and again, on the beat"
+        onClick={() => setRepeat({ on: !r.on })}
+      >
+        Repeat
+      </button>
+      <select className="input input--small" aria-label="Note repeat rate" value={r.rate} onChange={(e) => setRepeat({ rate: e.target.value as RollRate })}>
+        {ROLL_RATES.map((id) => (
+          <option key={id} value={id}>
+            {ROLL_RATE_NAMES[id]}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
 
 let keysVersion = 0;
 const keysSub = (l: () => void) =>
@@ -156,10 +183,22 @@ export function PadsPanel({ track }: { track: Track }) {
     hold.current = null;
   };
   useEffect(() => endHold, []);
+  // Pads held with note repeat on, by pointer: let go, they stop.
+  const repeats = useRef(new Map<number, number>());
+  useEffect(() => () => repeats.current.forEach((p) => padRepeat.up(p)), []);
   const strike = (e: React.PointerEvent, p: number) => {
     e.preventDefault();
     if (choosing) {
       setPicking(p);
+      return;
+    }
+    if (repeating(track)) {
+      setHit(p);
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const dx = Math.abs(e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+      const dy = Math.abs(e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      repeats.current.set(e.pointerId, p);
+      padRepeat.down(track, p, Math.round(127 - Math.min(1, Math.hypot(dx, dy)) * 50));
       return;
     }
     setHit(p);
@@ -176,6 +215,12 @@ export function PadsPanel({ track }: { track: Track }) {
   };
   const letGo = (e: React.PointerEvent) => {
     if (hold.current?.pointer === e.pointerId) endHold();
+    const p = repeats.current.get(e.pointerId);
+    if (p !== undefined) {
+      repeats.current.delete(e.pointerId);
+      padRepeat.up(p);
+      setHit((h) => (h === p ? null : h));
+    }
   };
   if (!drums) {
     return (
@@ -206,6 +251,7 @@ export function PadsPanel({ track }: { track: Track }) {
         </button>
       ))}
       <span className="bar__grow" />
+      {!choosing && <RepeatControl />}
       {choosing && !phone && <span className="hint">Tap a pad to choose its sound.</span>}
       <button
         className="btn btn--small pads__choose"
@@ -235,13 +281,14 @@ export function PadsPanel({ track }: { track: Track }) {
       <div className={phone ? 'pads pads--phone' : 'pads pads--below'} data-choosing={choosing} onContextMenu={(e) => e.preventDefault()}>
         {keys.map((k) => {
           const own = track.keySounds?.[k.pitch];
+          const layers = layersOf(track, k.pitch).length;
           return (
             <button
               key={k.pitch}
               className="pad"
               data-group={k.group}
               data-down={hit === k.pitch}
-              data-own={!!own}
+              data-own={!!own || layers > 0}
               aria-label={own ? `${k.name}: ${keySoundLabel(own)}` : k.name}
               onPointerDown={(e) => strike(e, k.pitch)}
               onPointerUp={letGo}
@@ -249,7 +296,12 @@ export function PadsPanel({ track }: { track: Track }) {
               onPointerLeave={letGo}
             >
               <span className="pad__name">{k.name}</span>
-              {own && <span className="pad__sound">{own.pitch === k.pitch ? soundName(own.voice) : keySoundLabel(own)}</span>}
+              {(own || layers > 0) && (
+                <span className="pad__sound">
+                  {own ? (own.pitch === k.pitch ? soundName(own.voice) : keySoundLabel(own)) : ''}
+                  {layers > 0 && `${own ? ' ' : ''}+${layers} layer${layers === 1 ? '' : 's'}`}
+                </span>
+              )}
             </button>
           );
         })}

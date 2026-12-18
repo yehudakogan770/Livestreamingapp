@@ -166,6 +166,28 @@ in the Sampler; never uploaded. They play in parts, songs, WAV/stem renders
 and keyboard packs like imported sounds; the Sampler also writes its own
 keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
 
+## Drum rolls, note repeat, 808 glide and layered keys (2026-12-18)
+
+- **Drum roll:** the Roll button in the drum editor sets the rate (1/8, 1/16,
+  1/32, each straight or triplet) and a velocity ramp (Swell, Flat, Fade,
+  between Softest and Hardest). Turn on "Paint rolls" and drag along a drum's
+  row, or choose hits and press "Roll chosen" to fill between them. Step edit
+  on a drum part has a Roll setting too.
+- **Note repeat:** the Repeat button and rate beside the pads. While it is on,
+  holding a pad, a drum on the kit, a drum key on the computer keyboard or a
+  MIDI key repeats it locked to the beat, and recording keeps every hit.
+- **808 glide:** the Glide button in the note editor (bass and other pitched
+  parts). Part glide makes the part one note at a time: overlapping notes
+  slide, at the part's time. A note's own slide (5 ms to 1.5 s) slides into
+  the next note even across a gap. Heard live and in WAV, MP3 and stem files;
+  MIDI out plays each pitch the slide reaches. A keyboard style or MIDI file
+  can't slide, so it gets plain notes, each held to the next.
+- **Layered drum keys:** up to two extra sounds on a drum key, each with its
+  own level, tune (±24 semitones) and delay (up to 100 ms). Set them under
+  Layers in the key's sound window (pads' "Choose sounds", or right-click a
+  drum's name in the drum editor). They play in the app and in sound files;
+  the keyboard style plays the main sound, and the export menu says so.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -184,10 +206,10 @@ headline feature).
 
 Then, all approved:
 1. Pattern chain / clip view (playlist of patterns).
-2. Drum roll / note repeat on pads (1/8–1/32, tempo-synced).
-3. 808 glide (slide between notes).
+2. Drum roll / note repeat on pads (1/8–1/32, tempo-synced). Done.
+3. 808 glide (slide between notes). Done.
 4. Resample any part or the whole beat into a new sound.
-5. Layered drum keys (2–3 sounds per key).
+5. Layered drum keys (2–3 sounds per key). Done.
 6. One-click mastering (streaming, YouTube, club presets).
 7. Reference track compare at matched loudness.
 8. Arrangement templates (EDM song layout from your sections).

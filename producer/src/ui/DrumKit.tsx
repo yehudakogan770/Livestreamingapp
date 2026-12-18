@@ -3,9 +3,10 @@
 // open, the pedal under it), three toms, crash, splash and ride (its bell in
 // the middle). Harder toward the middle of a drum, as on a real one.
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Track } from '../model';
 import { transport } from '../play/transport';
+import { padRepeat, repeating } from '../play/noteRepeat';
 
 interface Zone {
   pitch: number;
@@ -102,14 +103,29 @@ export function DrumKit({ track }: { track: Track }) {
     const d = Math.min(1, Math.hypot((sx - piece.cx) / piece.rx, (sy - piece.cy) / piece.ry));
     const zone = piece.edge && d >= (piece.edgeFrom ?? 0.8) ? piece.edge : piece.center;
     const velocity = piece.kind === 'cymbal' || piece.kind === 'hat' ? Math.round(118 - d * 30) : Math.round(127 - d * 45);
-    void transport.hit(track, zone.pitch, velocity);
+    if (repeating(track)) {
+      // Note repeat: it strikes on the beat until let go.
+      held.current.set(e.pointerId, zone.pitch);
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      padRepeat.down(track, zone.pitch, velocity);
+    } else void transport.hit(track, zone.pitch, velocity);
     const stamp = performance.now();
     setLit((l) => ({ ...l, [piece.id]: stamp }));
     setTimeout(() => setLit((l) => (l[piece.id] === stamp ? { ...l, [piece.id]: 0 } : l)), 140);
   };
 
+  const held = useRef(new Map<number, number>());
+  useEffect(() => () => held.current.forEach((p) => padRepeat.up(p)), []);
+  const letGo = (e: React.PointerEvent) => {
+    const p = held.current.get(e.pointerId);
+    if (p === undefined) return;
+    held.current.delete(e.pointerId);
+    padRepeat.up(p);
+  };
   const hitProps = (p: Piece) => ({
     onPointerDown: (e: React.PointerEvent) => strike(e, p),
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
     role: 'button',
     'aria-label': p.edge ? `${p.name} (${p.center.name} in the middle, ${p.edge.name} at the edge)` : p.name,
     style: { cursor: 'pointer' },

@@ -107,3 +107,15 @@ export const Curve = () => (
     <path {...p} d="M2 13.5C8 13.5 11 9 14 2.5" />
   </svg>
 );
+/** A drum roll: hits closer and closer. */
+export const Roll = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M2 12.5v-3M5.5 12.5v-5M8.5 12.5V6M11 12.5V4.5M13.5 12.5V3" />
+  </svg>
+);
+/** A glide: one note sliding up into the next. */
+export const Glide = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path {...p} d="M1.5 11.5h4c2.5 0 3-7 5.5-7h3.5" />
+  </svg>
+);
