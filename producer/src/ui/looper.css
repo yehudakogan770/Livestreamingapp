@@ -1,0 +1,20 @@
+/* Play live: the Chord Looper's button (Play tab) and its settings row (Setup tab). */
+
+.looper {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.looper__btn[data-state='armed'] {
+  border-color: var(--rec);
+  color: var(--ink);
+}
+.looper__btn[data-state='recording'] {
+  border-color: var(--rec);
+  background: #3a2224;
+  color: #fff;
+}
+.looper__btn[data-state='looping'] {
+  border-color: var(--accent);
+  background: var(--panel-2);
+  color: var(--ink);
+}

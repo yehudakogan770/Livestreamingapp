@@ -1,0 +1,323 @@
+/* Session players: the parts on the left, the chosen part's player on the right. */
+
+.players {
+  width: min(860px, calc(100vw - 32px));
+}
+.players > * {
+  flex-shrink: 0;
+}
+/* The heading row is the window's title bar (as a plain heading is in other windows). */
+.dialog.players > .players__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -18px -18px 0;
+  padding: 8px 18px;
+  border-bottom: 2px solid var(--psr-tab, var(--line-2));
+  background: #0e0f0e;
+}
+.dialog.players .players__head > h2:first-child {
+  margin: 0 4px 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.players__body {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 14px;
+  min-height: 0;
+}
+.players__parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.players__part {
+  display: grid;
+  grid-template-columns: 4px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  width: 100%;
+  padding: 5px 8px 5px 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.players__part:hover {
+  background: #2c2c32;
+}
+.players__part[aria-selected='true'] {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+.players__color {
+  grid-row: 1 / 3;
+  border-radius: 2px;
+}
+.players__name {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.players__who {
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.players__who[data-on='true'] {
+  color: var(--ink-2);
+}
+.players__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.players__none {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0;
+}
+.players__kinds {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.players__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.players__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.players__kind {
+  font-size: 13px;
+}
+.players__styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.players__style {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: #1d1d21;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.players__style:hover {
+  color: var(--ink);
+}
+.players__style[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.players__main {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.players__side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.players__slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.players__slider b {
+  color: var(--ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.players__slider input {
+  width: 100%;
+}
+.players__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.players__readout {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.players__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.players__preview {
+  display: block;
+  width: 100%;
+  height: 64px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #1a1a1d;
+}
+.players__warn {
+  font-size: 12px;
+  color: var(--warn) !important;
+}
+.players__foot {
+  margin-right: auto;
+  align-self: center;
+  font-size: 12px;
+}
+
+/* The XY pad. */
+.xy {
+  display: grid;
+  grid-template-columns: 180px;
+  justify-items: center;
+  gap: 3px;
+}
+.xy__label,
+.xy__axis {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.xy__axis {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+.xy__pad {
+  position: relative;
+  width: 180px;
+  height: 150px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: #1a1a1d;
+  cursor: crosshair;
+  touch-action: none;
+}
+.xy__pad:focus-visible {
+  outline: 1.5px solid var(--accent-2);
+}
+.xy__line {
+  position: absolute;
+  background: #2a2a30;
+  pointer-events: none;
+}
+.xy__line--v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.xy__line--h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+.xy__dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid #f0f0f2;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.xy__pad[data-drag] .xy__dot {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+}
+
+/* A player's tag on its part in Make. */
+.trk__player {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  z-index: 1;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: #26262b;
+  color: var(--ink-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+.trk__player:hover {
+  color: var(--ink);
+  border-color: var(--accent-2);
+}
+.lower__player {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+@media (max-width: 700px), (max-height: 520px) {
+  .players {
+    width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    padding: 12px;
+  }
+  .dialog.players > .players__head {
+    margin: -12px -12px 0;
+    padding: 6px 12px;
+  }
+  .players__body {
+    grid-template-columns: 1fr;
+  }
+  .players__parts {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 4px;
+  }
+  .players__part {
+    min-width: 128px;
+  }
+  .players__foot {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .players__main {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}
+.trk {
+  position: relative;
+}

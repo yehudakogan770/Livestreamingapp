@@ -24,7 +24,9 @@ export type AppDialog =
   | { kind: 'capture' }
   | { kind: 'reroll' }
   | { kind: 'pads' }
-  | { kind: 'practice' };
+  | { kind: 'practice' }
+  | { kind: 'players'; section?: SectionId; track?: string }
+  | { kind: 'midi-song' };
 
 let current: AppDialog | null = null;
 const listeners = new Set<() => void>();

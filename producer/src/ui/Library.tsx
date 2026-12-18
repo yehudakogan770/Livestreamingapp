@@ -168,6 +168,13 @@ export function Library() {
         <button className="btn" onClick={() => setFromSong(true)} title="Open a song or loop: a whole style with its tempo, key, chords and groove">
           Make a beat from a song…
         </button>
+        <button
+          className="btn"
+          onClick={() => openDialog({ kind: 'midi-song' })}
+          title="A MIDI song as a whole style: Main A–D, fills, intro and ending from the song's own parts"
+        >
+          MIDI song to style…
+        </button>
         <button className="btn" onClick={() => picker.current?.click()}>
           Open a file…
         </button>

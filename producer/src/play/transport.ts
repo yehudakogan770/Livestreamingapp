@@ -20,6 +20,7 @@ import { midiOut } from './midiOut';
 import { failedVoices, preloadVoices, sampleIds, voicesReady } from '../audio/needed';
 import { rootInOctave, trackFit } from '../theory/transpose';
 import { fitExact } from '../theory/follow';
+import { sameNotes } from '../theory/chordSpec';
 import {
   changeAt,
   partAt,
@@ -113,9 +114,26 @@ export interface Recorded {
   note: Note;
 }
 
+/**
+ * Chords that play by themselves while the style plays (the Chord Looper,
+ * play/chordLooper.ts): the chord at a tick of the playing's run (ticks
+ * since Play, see Transport.runTick), or null where the left hand's chord
+ * plays.
+ */
+export interface ChordSource {
+  chordAt(runTick: number): Chord | null;
+}
+
 interface Sounding {
   handle: NoteHandle;
   track: Track;
+  /** When it starts (audio clock) and the chord it was fitted to. */
+  at?: number;
+  chord?: Chord;
+  /** The note's tick in the playing's run. */
+  runTick?: number;
+  /** How long it lasts (seconds). */
+  dur?: number;
   /** The note as written (over the source chord) and when it ends. */
   written: number;
   velocity: number;
@@ -188,6 +206,11 @@ export class Transport {
 
   /** A Jam recording what is played (play/jam.ts); null: none. */
   jam: JamTap | null = null;
+
+  /** The Chord Looper's chords (play/chordLooper.ts); null: the left hand's. */
+  chordLoop: ChordSource | null = null;
+  /** Told when Section Reset starts the section again (the tick of the run it restarts at). */
+  private resetListeners = new Set<(runTick: number) => void>();
 
   /** Capture MIDI (play/capture.ts): the playing's run (one each Play) and the ticks of its passes before this one. */
   private run = 0;
@@ -724,8 +747,16 @@ export class Transport {
   }
   private pendingMain: SectionId | null = null;
 
-  /** Changing the chord: sounding notes of the parts that follow it move at once. */
-  setChord(chord: Chord) {
+  /**
+   * Changing the chord: sounding notes of the parts that follow it move at
+   * once. While the Chord Looper plays the chords, a chord from anywhere else
+   * is not taken (as on the keyboard: the left hand is free).
+   */
+  setChord(chord: Chord, from?: 'loop') {
+    if (from !== 'loop' && this.loopPlaying()) {
+      this.emit();
+      return;
+    }
     this.chord = chord;
     if (this.jam && this.ctx) this.jam.chord(chord, this.ctx.currentTime);
     // The song has its own chords: a chord played over it only changes what is shown.
@@ -739,6 +770,21 @@ export class Transport {
     for (const s of this.sounding) {
       if (s.end <= now || s.track.follow === 'fixed') {
         if (s.end > now) keep.push(s);
+        continue;
+      }
+      // Not started yet: it plays at its own time, fitted to the chord it will sound over.
+      if (s.at !== undefined && s.at > now + 0.004 && s.dur !== undefined) {
+        const want = (s.runTick !== undefined ? this.chordLoop?.chordAt(s.runTick) : null) ?? this.chord;
+        if (s.chord && sameNotes(s.chord, want)) {
+          keep.push(s);
+          continue;
+        }
+        s.handle.stop(now + 0.002);
+        const pitch = this.fit(s.written, s.track, want);
+        if (pitch === null) continue;
+        const handle = playKey(this.engine, s.track, pitch, s.velocity, s.at);
+        handle.stop(s.at + s.dur);
+        keep.push({ ...s, handle, chord: want });
         continue;
       }
       s.handle.stop(now + 0.01);
@@ -767,11 +813,75 @@ export class Transport {
     this.emit();
   }
 
-  private fit(pitch: number, track: Track): number | null {
+  private fit(pitch: number, track: Track, chord: Chord = this.chord): number | null {
     if (!this.style || track.follow === 'fixed') return pitch;
     // While recording, parts are written over the source chord: play them as written.
     if (this.recTrack) return pitch;
-    return fitExact(pitch, this.style.source, this.chord, track.follow, trackFit(track));
+    return fitExact(pitch, this.style.source, chord, track.follow, trackFit(track));
+  }
+
+  /** The Chord Looper is playing its chords now. */
+  private loopPlaying(): boolean {
+    if (!this.chordLoop) return false;
+    const t = this.runTick();
+    return t !== null && this.chordLoop.chordAt(t) !== null;
+  }
+
+  /**
+   * Ticks of the playing's run at the audio clock's `at` (now when left
+   * out): from when Play was pressed, through every section and fill played
+   * since. Null when the style isn't playing sections.
+   */
+  runTick(at?: number): number | null {
+    if (!this.ctx || !this.style || this.mode !== 'section' || this.state !== 'playing' || !this.section) return null;
+    return this.runTicks + ((at ?? this.ctx.currentTime) - this.passStart) / tickSeconds(this.style.tempo);
+  }
+
+  /** Which run of playing it is (each Play starts a new one). */
+  runId(): number {
+    return this.run;
+  }
+
+  /** Ticks a bar of the open style. */
+  barTicks(): number {
+    return this.style ? barTicks(this.style) : PPQ * 4;
+  }
+
+  /** Ticks a beat of the open style. */
+  beatTicks(): number {
+    return (PPQ * 4) / (this.style?.beatUnit ?? 4);
+  }
+
+  /** Told when Section Reset starts the section again. */
+  onReset(l: (runTick: number) => void): () => void {
+    this.resetListeners.add(l);
+    return () => this.resetListeners.delete(l);
+  }
+
+  /**
+   * Section Reset: the section playing starts again from its first bar now
+   * (as the keyboard's button does). The run carries on from the next whole
+   * bar, so the Chord Looper and Capture stay on the bar grid.
+   */
+  resetSection(): boolean {
+    const ctx = this.ctx;
+    const style = this.style;
+    if (!ctx || !style || this.mode !== 'section' || this.state !== 'playing' || !this.section) return false;
+    const at = ctx.currentTime + 0.02;
+    const tickSec = tickSeconds(style.tempo);
+    const played = Math.max(0, (at - this.passStart) / tickSec);
+    const bar = barTicks(style);
+    this.stopSounding(at);
+    this.runTicks = Math.ceil((this.runTicks + played) / bar - 1e-6) * bar;
+    this.passStart = at;
+    this.scheduledTo = 0;
+    this.clickedTo = -1;
+    this.jam?.pass(this.section, at, tickSec);
+    this.automate(at);
+    for (const l of this.resetListeners) l(this.runTicks);
+    this.pump();
+    this.emit();
+    return true;
   }
 
   private beatsPerBar() {
@@ -928,7 +1038,10 @@ export class Transport {
       // The part's groove moves each note as it is heard (the notes stay as written); a glide joins notes into slides.
       for (const n of this.heard(style, track, notes, bar)) {
         if (n.start < from || n.start >= to) continue;
-        const pitch = this.fit(n.pitch, track);
+        // The Chord Looper's chord at the note's place in the run, else the left hand's.
+        const runTick = this.runTicks + n.start;
+        const chord = (track.follow !== 'fixed' ? this.chordLoop?.chordAt(runTick) : null) ?? this.chord;
+        const pitch = this.fit(n.pitch, track, chord);
         const velocity = noteVelocity(track, n.pitch, n.velocity);
         if (pitch === null || velocity === 0) continue;
         const when = this.passStart + n.start * tickSec;
@@ -939,7 +1052,7 @@ export class Transport {
           ? {
               bends: bendsOf(
                 pitch,
-                steps.map((st) => ({ at: st.at, pitch: this.fit(st.written, track), ms: st.ms })),
+                steps.map((st) => ({ at: st.at, pitch: this.fit(st.written, track, chord), ms: st.ms })),
                 when + dur,
               ),
             }
@@ -947,7 +1060,16 @@ export class Transport {
         // A drum key plays its layers too (app/layers.ts).
         const handle = playKey(engine, track, pitch, velocity, when, undefined, extra);
         handle.stop(when + dur);
-        this.sounding.push({ handle, track, written: n.pitch, velocity, end: when + dur, ...(steps?.length ? { steps } : {}) });
+        this.sounding.push({
+          handle,
+          track,
+          written: n.pitch,
+          velocity,
+          end: when + dur,
+          ...(steps?.length ? { steps } : {}),
+          // Kept so a chord change before it starts can fit it again at its own time.
+          ...(steps?.length ? {} : { at: when, chord, runTick, dur }),
+        });
       }
     }
   }

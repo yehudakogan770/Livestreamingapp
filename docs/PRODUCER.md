@@ -382,6 +382,46 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   tempo change. A 3-minute stereo song takes about 5 s to warp in Complex or
   Tones (well under a second in Beats); the clip shows its progress.
 
+## Session players, Chord Looper and MIDI song to style (2026-12-18)
+
+- **Session players** (Make, Players… in the section's bar; Song, a part's
+  Players; Alt+Y): a Drummer, Bass player, Keys player or Synth player on
+  any part, in a style (House, Techno, Future bass, Dubstep, Trap, Pop,
+  Ballad) and a way of playing (four on the floor, half-time, rolling or
+  offbeat bass, 808, stabs, chops, arps, acid lines and more; "As the style
+  plays" picks one). An XY pad sets Simple to Complex and Soft to Loud, a
+  slider the fills and variation, and the bass can follow the kick drum
+  (it plays again when the drummer changes). The part is written over the
+  source chord, so it follows the left hand live and the song's chords, and
+  plays again the moment a control moves (one Undo step per drag). The same
+  settings always play the same part; New take plays them another way.
+  Settings are kept per section; Every section puts the player in all of
+  them (simplest in Main A, busiest in Main D, fills in the fills, a thinner
+  intro, a final hit in the ending). Commit to notes keeps the notes for
+  hand editing; parts with a player show a tag in Make. Engine
+  `app/players.ts`, window `ui/Players.tsx`.
+- **Chord Looper and Section Reset** (Play live, Play tab; Alt+O and Alt+B):
+  as on the PSR-SX720 and Genos. Press Chord Looper and the chords you play
+  are recorded from the next bar line (or from the start of the style);
+  press again and they loop from the bar line, leaving the left hand free.
+  In Setup it can record a set 1, 2, 4 or 8 bars instead, and Clear loop
+  forgets it. Chord changes are kept on the nearest beat, and the loop's
+  chords reach the transport ahead of time so notes play in them on the
+  beat. Section Reset starts the section (and the loop) again from bar 1.
+  `play/chordLooper.ts`, `play/looper.ts`, `ui/Looper.tsx`.
+- **MIDI song to style** (Library, or command search): open a standard MIDI
+  file; each channel is guessed as drums, bass, chords, held chords (pad),
+  a phrase, or the tune (left out), and can be changed. The song's chords
+  are read per half bar and its sections are found from markers, or from
+  4-bar phrases with the same instruments and energy; each gets Intro, Main
+  A–D or Ending (the louder, the later the Main). Making the style converts
+  every chord-following note to the source chord (CMaj7) so it plays back
+  as the song had it, cuts each Main to a 2, 4 or 8-bar loop, takes each
+  fill from the bar before its Main, and makes the missing sections from
+  these. `app/midiSong.ts`, `ui/MidiSong.tsx`.
+- Tests: `app/players.test.ts`, `play/chordLooper.test.ts`,
+  `app/midiSong.test.ts` (28 tests, a few seconds).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -459,9 +499,11 @@ S about a day, M a few days, L a week or more.
 10. **Session players** (M): an intensity and complexity control per part,
     and "play like" choices (four-on-the-floor, half-time, rolling bass) that
     rewrite the part while it follows the chords, as Logic's Drummer, Bass,
-    Keyboard and Synth Players do.
+    Keyboard and Synth Players do. Done (see "Session players, Chord Looper
+    and MIDI song to style").
 11. **MIDI song to style** (M): split a MIDI song's sections into Main A–D,
     fills, intro and ending, as Yamaha's MIDI Song to Style and Korg Pa do.
+    Done.
 12. **Clip launching grid** (M): a grid of section and part clips to launch
     live, with follow actions, as in Live, Logic Live Loops, Maschine and MPC
     3.6.
@@ -472,7 +514,7 @@ S about a day, M a few days, L a week or more.
     tracks (key and scale from the style), as BandLab, FL and Logic have.
 15. **Chord Looper and Section Reset** (S): the PSR-SX720's live helpers in
     Play live: record a chord loop to play over, and jump back to the
-    downbeat.
+    downbeat. Done.
 16. **Practice and learn mode** (M): chords and fingering shown as the style
     plays (owner's queue, item 15).
 17. **Korg and Ketron style import** (L): open Korg Pa and Ketron styles and

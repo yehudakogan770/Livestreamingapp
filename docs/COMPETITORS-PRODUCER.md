@@ -40,17 +40,18 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 41    |
-| ◐ Partly, or another way | 7     |
-| ❌ Not yet               | 14    |
+| ✅ Lumora has it         | 45    |
+| ◐ Partly, or another way | 4     |
+| ❌ Not yet               | 13    |
 
 Since the last table (Dec 11), these moved to ✅: per-part effects and
 automation, sampling and slicing, recorded audio tracks, MP3, tempo changes in
 a song, mastering, reference compare, resample, drum rolls and note repeat,
 808 glide, layered drum keys, pattern chains (Clips view), song templates, the
-Jam recorder, command search and version history, and the on-device AI
+Jam recorder, command search and version history, the on-device AI
 (describe a beat, make a beat from a song, teach a word, sounds like this,
-vary the drums).
+vary the drums), warping, Session players, MIDI song to style, and the
+Chord Looper and Section Reset.
 
 ## Feature matrix
 
@@ -88,7 +89,7 @@ vary the drums).
 | Song or loop starter (a whole idea from a few choices)                       | ✅  |  ◐   |   ◐   |   ✅    |   ✅   |  ❌   |    ◐     | ❌  |   ◐    |  ✅  |   ❌    |    ❌    |     ✅     |
 | Describe a beat in words and get it                                          | ❌  |  ❌  |  ❌   |    ◐    |   ◐    |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
 | Chords (and a beat) read from an audio song                                  | ❌  |  ◐   |  ✅   |    ◐    |   ◐    |  ❌   |    ❌    | ❌  |   ✅   |  ✅  |   ❌    |    ❌    |     ✅     |
-| Players that follow a chord track with intensity and complexity controls     | ❌  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ◐      |
+| Players that follow a chord track with intensity and complexity controls     | ❌  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Real-player audio parts (recorded musicians following your chords)           | ❌  |  ❌  |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ❌    |     ❌     |
 | Search every command; shortcuts sheet                                        | ✅  |  ◐   |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Help assistant that answers questions about the app                          | ✅  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
@@ -113,14 +114,14 @@ vary the drums).
 | All 15 Yamaha style sections, 8 parts following the left hand (NTR/NTT)      | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |   ✅    |    ◐     |     ✅     |
 | Style Creator pages as on the keyboard; SFF settings, drum setup             | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ❌    |     ✅     |
 | Saves and opens Yamaha styles (.sty with CASM)                               | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |   ✅    |    ❌    |     ✅     |
-| Turn a MIDI song into a style                                                | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |    ◐    |    ✅    |     ◐      |
+| Turn a MIDI song into a style                                                | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |    ◐    |    ✅    |     ✅     |
 | Sounds matched to the chosen keyboard model on export                        | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ✅     |
 | Guitar parts written for Mega Voices (strums, mutes, slides, noises)         | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ◐     |     ❌     |
 | Opens Korg Pa or Ketron styles                                               | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ✅    |    ✅    |     ❌     |
 | Multi Pads (.pad) for the keyboard                                           | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ❌     |
 | Registrations and playlists for the keyboard (.rgt)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ◐      |
 | Sound packs for Yamaha Expansion Manager                                     | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |   ❌    |    ❌    |     ◐      |
-| Keyboard live helpers (Chord Looper, Section Reset)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |   ❌    |    ◐     |     ❌     |
+| Keyboard live helpers (Chord Looper, Section Reset)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |   ❌    |    ◐     |     ✅     |
 | Play a style like the keyboard: intro, fills, break, ending, sync start, OTS | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |    ◐    |    ✅    |     ✅     |
 | Plays the real keyboard's sounds over MIDI                                   | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ✅    | ✅  |   ✅   |  ✅  |    ◐    |    ✅    |     ✅     |
 | **Export and sharing**                                                       |     |      |       |         |        |       |          |     |        |      |         |          |            |
@@ -139,14 +140,20 @@ Marks explained where they are not obvious:
   fits a sample to N bars; sliced recordings also play from the Sampler's
   pads at any tempo.
 - **Lumora, players that follow chords:** every style part follows the chord
-  track the way the keyboard's do, and "Make parts for me" writes them; there
-  is no per-player intensity or complexity knob as in Logic's Session Players.
+  track the way the keyboard's do, and Session players (Drummer, Bass,
+  Keys and Synth players) write a part in an EDM, pop or ballad style from an
+  XY pad of Simple to Complex and Soft to Loud, a fills amount and
+  follow-the-kick for the bass, playing again live as the controls move,
+  per section, with Commit to notes, as Logic's Session Players do.
 - **Lumora, clip launching:** Play live switches sections at the bar line
   like the keyboard; the Clips view is for building the song, not a grid of
   clips to launch.
-- **Lumora, MIDI song to style:** a MIDI file opens into a section, and "Make
-  a beat from a song" builds a whole style from audio; there is no
-  step that splits a MIDI song's verse and chorus into Main A–D and fills.
+- **Lumora, MIDI song to style:** a MIDI song's channels go to the style's
+  parts (guessed, and changeable), its sections are found from markers or
+  its phrases and become Intro, Main A–D and Ending, fills come from the bar
+  before each Main, and every chord-following note is converted to the
+  source chord, as Yamaha's MIDI Song to Style does; "Make a beat from a
+  song" does the same from audio.
 - **Lumora, registrations:** Registration Memory 1–8 and One Touch Settings
   work inside Play live; they are not saved as a keyboard `.rgt` file.
 - **Lumora, Expansion Manager:** the Sampler writes a keyboard sound pack

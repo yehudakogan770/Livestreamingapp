@@ -27,6 +27,7 @@ import { DEFAULT_ARP } from '../theory/arp';
 import { arpSettingsChanged } from '../play/input';
 import { LivePads } from './MultiPads';
 import { openDialog } from './dialogs';
+import { LooperButtons, LooperSetup } from './Looper';
 
 type Tab = 'play' | 'voices' | 'memory' | 'setup' | 'pads';
 const TABS: [Tab, string][] = [
@@ -133,7 +134,7 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
     <div className="lc__play">
       <div className="lc__row lc__grid">
         <button
-          className="btn lc__btn lc__w4"
+          className="btn lc__btn lc__w3"
           aria-pressed={waiting}
           title="Sync Start: the style starts with your first left-hand chord"
           onClick={() => {
@@ -147,7 +148,7 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           Sync Start
         </button>
         <button
-          className="btn lc__btn lc__w4"
+          className="btn lc__btn lc__w3"
           aria-pressed={h.syncStop}
           disabled={!canSyncStop(setup.panel)}
           title={canSyncStop(setup.panel) ? 'Sync Stop: the style plays while your left hand holds a chord' : 'Sync Stop needs a split keyboard (not AI Full Keyboard)'}
@@ -156,27 +157,28 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           Sync Stop
         </button>
         <button
-          className="btn lc__btn lc__w4 lc__late"
+          className="btn lc__btn lc__w3 lc__late"
           aria-pressed={pos.fade !== null}
           title={playing ? 'Fade out over five seconds, then stop' : 'Fade in: the next start fades in over five seconds'}
           onClick={() => transport.fadeButton()}
         >
           {pos.fade === 'out' ? 'Fading out' : pos.fade === 'in' ? 'Fading in' : playing ? 'Fade Out' : 'Fade In'}
         </button>
-        <button className="btn lc__btn lc__w4 lc__late" onClick={onTap} title="Tap Tempo: tap the beat. While stopped, a bar of taps starts the style.">
+        <button className="btn lc__btn lc__w3 lc__late" onClick={onTap} title="Tap Tempo: tap the beat. While stopped, a bar of taps starts the style.">
           Tap <span className="lc__num">{style.tempo}</span>
         </button>
         <button
-          className="btn lc__btn lc__w4"
+          className="btn lc__btn lc__w3"
           aria-pressed={h.sustaining()}
           title="Sustain for the right hand (a sustain pedal plugged in works too)"
           onClick={() => h.setSustainButton(!h.sustainButton)}
         >
           Sustain
         </button>
-        <button className="btn lc__btn lc__w4 lc__late" onClick={() => openDialog({ kind: 'practice' })} title="Practice chords: the chord to play next, where the left hand plays it, and a score">
+        <button className="btn lc__btn lc__w3 lc__late" onClick={() => openDialog({ kind: 'practice' })} title="Practice chords: the chord to play next, where the left hand plays it, and a score">
           Practice…
         </button>
+        <LooperButtons playing={playing} />
       </div>
       <div className="lc__row lc__grid" role="group" aria-label="One Touch Setting">
         {Array.from({ length: OTS_COUNT }, (_, n) => {
@@ -492,6 +494,7 @@ function SetupTab({ style, onOffline }: { style: Style; onOffline: () => void })
           label="Arpeggio"
         />
       </div>
+      <LooperSetup />
       <p className="hint lc__hint">
         {panel.fullKeyboard && panel.fingering !== 'ai-full-keyboard'
           ? 'Every key plays the right-hand voices; the chord comes from the chord buttons.'

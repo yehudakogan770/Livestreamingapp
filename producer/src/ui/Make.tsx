@@ -27,6 +27,8 @@ import { StepEdit, onStepEditRequest, takeStepEditRequest } from './StepEdit';
 import { SectionProgression } from './Helpers';
 import { useRequest } from '../app/requests';
 import { PerfPads } from './PerfPads';
+import { openDialog } from './dialogs';
+import { PLAYER_NAMES, commitPlayer } from '../app/players';
 
 const DEFAULT_BARS: Partial<Record<SectionId, number>> = { fillA: 1, fillB: 1, fillC: 1, fillD: 1, break: 1 };
 
@@ -163,6 +165,13 @@ function SectionHead({ style, id, parts }: { style: Style; id: SectionId; parts:
         </button>
         <button className="btn btn--small" onClick={() => setSections(true)} title="Main B to D, fills, break, intros and endings made from Main A">
           {parts ? 'Sections…' : 'Make sections…'}
+        </button>
+        <button
+          className="btn btn--small"
+          title="Session players: a drummer, bass, keys or synth player writes a part, Simple to Complex, Soft to Loud"
+          onClick={() => openDialog({ kind: 'players', section: id, ...(ui.track ? { track: ui.track } : {}) })}
+        >
+          Players…
         </button>
         <button className="btn btn--small" onClick={() => setHuman(true)}>
           Humanize…
@@ -313,6 +322,7 @@ function TrackRow({ style, track, selected, recording }: { style: Style; track: 
         </span>
       </div>
       <Lane style={style} track={track} onPick={() => setUi({ track: track.id })} />
+      <PlayerTag style={style} track={track} />
       {picking && (
         <SoundPicker
           value={track.voice}
@@ -324,6 +334,42 @@ function TrackRow({ style, track, selected, recording }: { style: Style; track: 
         />
       )}
     </div>
+  );
+}
+
+/** The player that plays the part in the section shown: opens Session players. */
+function PlayerTag({ style, track }: { style: Style; track: Track }) {
+  const { ui } = useApp();
+  const p = style.sections[ui.section]?.players?.[track.id];
+  if (!p) return null;
+  return (
+    <button
+      className="trk__player"
+      title={`${PLAYER_NAMES[p.kind]} plays this part: open Session players`}
+      onClick={() => openDialog({ kind: 'players', section: ui.section, track: track.id })}
+    >
+      {PLAYER_NAMES[p.kind]}
+    </button>
+  );
+}
+
+/** In the editor's bar: the part is played by a session player; Commit keeps its notes to edit. */
+function EditorPlayer({ style, section, track }: { style: Style; section: SectionId; track: Track }) {
+  const p = style.sections[section]?.players?.[track.id];
+  if (!p) return null;
+  return (
+    <span className="lower__player">
+      <button
+        className="btn btn--small"
+        title={`Played by the ${PLAYER_NAMES[p.kind].toLowerCase()}: keep its notes and edit them by hand (Players… in the section's bar changes how it plays)`}
+        onClick={() => {
+          change((s) => commitPlayer(s, section, track.id));
+          toast(`${track.name}: the notes are yours to edit.`);
+        }}
+      >
+        Commit {PLAYER_NAMES[p.kind].toLowerCase()}
+      </button>
+    </span>
   );
 }
 
@@ -441,6 +487,7 @@ function Lower() {
         </button>
         {!phone && (
           <>
+            {tab === 'edit' && style && track && <EditorPlayer style={style} section={ui.section} track={track} />}
             <span className="bar__grow" />
             <span className="bar__group lower__rec">
               <RecordOptions />

@@ -41,6 +41,7 @@ import { usePosition, stopAll } from './TopBar';
 import * as I from './icons';
 import { useCompactParts } from './layout';
 import { sectionName } from './sectionNames';
+import { openDialog } from './dialogs';
 import { SongProgression } from './Helpers';
 import { Clips } from './Clips';
 import { setSongMode, useSongMode } from './songMode';
@@ -364,6 +365,15 @@ function SongView({ style }: { style: Style }) {
                 <button className="btn" title="Fill this part's chords from a progression, by mood, in any key" onClick={() => setProg(true)}>
                   Progression
                 </button>
+                {style.sections[part.section] && (
+                  <button
+                    className="btn"
+                    title={`Session players of ${sectionName(part.section)}: drummer, bass, keys and synth players, Simple to Complex, Soft to Loud`}
+                    onClick={() => openDialog({ kind: 'players', section: part.section })}
+                  >
+                    Players
+                  </button>
+                )}
                 <button
                   className="btn"
                   onClick={() => {

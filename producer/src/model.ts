@@ -9,6 +9,7 @@ import type { ArpSettings } from './theory/arp';
 import type { Groove } from './theory/groove';
 import type { ScaleLock } from './theory/scales';
 import type { BeatBrief } from './app/describe';
+import type { PlayerSettings } from './app/players';
 
 /** Ticks a quarter note (Yamaha styles use 1920; 480 converts exactly to it). */
 export const PPQ = 480;
@@ -475,6 +476,12 @@ export interface Section {
    * a MIDI file writes the Volume lane as Expression (CC11).
    */
   automation?: Record<string, TrackAutomation>;
+  /**
+   * Session players (app/players.ts) by track id: the part's notes are
+   * written by the player from these settings. Lumora only: the notes go to
+   * the keyboard as any part's do.
+   */
+  players?: Record<string, PlayerSettings>;
 }
 
 // ---- Automation ------------------------------------------------------------------

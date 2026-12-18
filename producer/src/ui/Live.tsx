@@ -32,6 +32,7 @@ import { JamButton } from './Jam';
 import { CaptureButton } from './Capture';
 import { PerfPads } from './PerfPads';
 import { useRequest } from '../app/requests';
+import { chordLooper } from '../play/looper';
 
 function media(q: string) {
   const subscribe = (l: () => void) => {
@@ -128,6 +129,7 @@ export function Live() {
     return () => {
       transport.loopOne = true;
       setHandsOn(false);
+      chordLooper.leave();
       onSyncStart(null);
       waitingWith = null;
     };

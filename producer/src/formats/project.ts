@@ -7,6 +7,7 @@
 // are dropped, so a damaged, hand-edited or older file never crashes the app.
 // The app's storage uses `repairStyle` on everything it loads, too.
 
+import { cleanPlayer, type PlayerSettings } from '../app/players';
 import {
   CHORD_TYPES,
   FINGERINGS,
@@ -392,6 +393,16 @@ export function repairStyle(x: unknown): Style | null {
       }
       const automation = repairAutomation(s.automation, noteKey, tracks, length);
       sections[id] = automation ? { bars, notes, automation } : { bars, notes };
+      // Session players: kept for the tracks kept (app/players.ts makes the settings safe).
+      if (isObject(s.players)) {
+        const players: Record<string, PlayerSettings> = {};
+        for (const t of tracks) {
+          const key = noteKey.get(t.id);
+          const p = key !== undefined && Object.prototype.hasOwnProperty.call(s.players, key) ? cleanPlayer(s.players[key]) : null;
+          if (p) players[t.id] = p;
+        }
+        if (Object.keys(players).length) sections[id]!.players = players;
+      }
     }
   }
 

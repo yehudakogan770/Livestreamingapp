@@ -20,6 +20,8 @@ import { openStyle } from '../store/state';
 import { CaptureDialog } from './Capture';
 import { RerollDialog } from './Reroll';
 import { openDialog } from './dialogs';
+import { Players } from './Players';
+import { MidiSong } from './MidiSong';
 
 export function DialogHost() {
   const d = useAppDialog();
@@ -62,6 +64,10 @@ export function DialogHost() {
       return <MultiPads onClose={close} />;
     case 'practice':
       return <Practice onClose={close} />;
+    case 'players':
+      return <Players section={d.section} track={d.track} onClose={close} />;
+    case 'midi-song':
+      return <MidiSong onClose={close} />;
     case 'describe':
       return (
         <Describe

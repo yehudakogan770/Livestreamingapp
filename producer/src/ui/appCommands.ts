@@ -27,6 +27,9 @@ import { setSongMode, songMode } from './songMode';
 import { jam } from '../play/jam';
 import { hasPads, padsOf } from '../app/multiPad';
 import { chosenAudioClip } from './WarpControls';
+import { chordLooper, sectionReset } from '../play/looper';
+import { looperAction, pressLooper } from './Looper';
+import { PLAYER_NAMES, commitPlayer } from '../app/players';
 
 const hasStyle = () => !!getState().style;
 const view = () => getState().ui.view;
@@ -291,6 +294,35 @@ export function appCommands(): Command[] {
         goView('live');
         jam.toggle();
       },
+    },
+    {
+      id: 'chord-looper',
+      title: looperAction(),
+      group: 'Play',
+      words: 'chord looper loop chords left hand free record repeat genos sx720',
+      keys: ['Alt+O'],
+      enabled: hasStyle,
+      run: () => {
+        goView('live');
+        pressLooper();
+      },
+    },
+    {
+      id: 'chord-looper-clear',
+      title: 'Chord Looper: clear the loop',
+      group: 'Play',
+      words: 'chord looper clear forget loop',
+      enabled: () => chordLooper.state !== 'off',
+      run: () => chordLooper.clear(),
+    },
+    {
+      id: 'section-reset',
+      title: 'Section Reset: start the section again from bar 1',
+      group: 'Play',
+      words: 'section reset restart start over first bar downbeat top',
+      keys: ['Alt+B'],
+      enabled: () => transport.isPlaying() && !transport.isSong(),
+      run: () => void sectionReset(),
     },
     {
       id: 'pads',
@@ -606,6 +638,36 @@ export function appCommands(): Command[] {
       }),
     ),
     {
+      id: 'players',
+      title: 'Session players…',
+      group: 'Make',
+      words: 'session players drummer bass player keys keyboard synth player logic complex simple soft loud fills xy follow kick',
+      keys: ['Alt+Y'],
+      enabled: hasStyle,
+      run: () => {
+        const { ui } = getState();
+        openDialog({ kind: 'players', section: ui.section, ...(ui.track ? { track: ui.track } : {}) });
+      },
+    },
+    {
+      id: 'player-commit',
+      title: 'Commit the session player\'s notes (the chosen part)',
+      group: 'Make',
+      words: 'commit player notes edit drummer bass keys synth',
+      enabled: () => {
+        const { style, ui } = getState();
+        return !!style && !!ui.track && !!style.sections[ui.section]?.players?.[ui.track];
+      },
+      run: () => {
+        const { style, ui } = getState();
+        const p = ui.track ? style?.sections[ui.section]?.players?.[ui.track] : undefined;
+        if (!p || !ui.track) return;
+        const id = ui.track;
+        change((s) => commitPlayer(s, ui.section, id));
+        toast(`The ${PLAYER_NAMES[p.kind].toLowerCase()}'s notes are yours to edit.`);
+      },
+    },
+    {
       id: 'start-section',
       title: 'Start this section (empty)',
       group: 'Make',
@@ -778,6 +840,13 @@ export function appCommands(): Command[] {
     { id: 'describe', title: 'Describe a beat…', group: 'Library', words: 'words make beat ai', run: () => openDialog({ kind: 'describe' }) },
     { id: 'from-song', title: 'Make a beat from a song…', group: 'Library', words: 'song audio analyze match', run: () => openDialog({ kind: 'from-song' }) },
     { id: 'open-file', title: 'Open a file…', group: 'Library', words: 'open import sty midi lumbeat', run: pickFile },
+    {
+      id: 'midi-song',
+      title: 'MIDI song to style…',
+      group: 'Library',
+      words: 'midi song to style convert .mid sections main fill intro ending channels yamaha',
+      run: () => openDialog({ kind: 'midi-song' }),
+    },
     {
       id: 'library-history',
       title: 'Version history of this style…',
