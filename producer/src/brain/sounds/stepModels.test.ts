@@ -3,6 +3,8 @@ import { BASS_STEP_FEATURES } from './bassSteps';
 import { BASS_STEP_WEIGHTS } from './bassStepsWeights';
 import { DRUM_STEP_FEATURES, DRUM_STEP_OUTPUTS, stepModelChances, type StepWeights } from './drumSteps';
 import { DRUM_STEP_WEIGHTS } from './drumStepsWeights';
+import { PHASE_FEATURES, TEMPO_FEATURES, hasMeter } from './meter';
+import { METER_WEIGHTS } from './meterWeights';
 import { analyzeSong } from './songAnalysis';
 import { chordTone, mixAt, testSong } from './testAudio';
 
@@ -22,6 +24,28 @@ describe('the drum-step and bass-step models', () => {
     };
     fits(DRUM_STEP_WEIGHTS, DRUM_STEP_FEATURES, DRUM_STEP_OUTPUTS.length);
     fits(BASS_STEP_WEIGHTS, BASS_STEP_FEATURES, 1);
+    expect(METER_WEIGHTS.tempo.length).toBe(TEMPO_FEATURES);
+    expect(METER_WEIGHTS.phase.length).toBe(PHASE_FEATURES);
+    expect(hasMeter()).toBe(true);
+  });
+
+  it('read where the bars start and a swung groove from the drums alone', async () => {
+    const bpm = 96;
+    const beat = 60 / bpm;
+    const pattern = { kick: 'x.....x...x.....', clap: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx' };
+    // The song starts a beat and a half into a bar, its 16ths swung.
+    const opts = { bpm, bars: 12, pattern, swing: 0.62, lead: -1.5 * beat };
+    const song = testSong(opts);
+    const drums = testSong({ ...opts, chords: false });
+    const a = await analyzeSong(song.audio, () => {}, { drums: drums.audio });
+    expect(Math.abs(a.bpm - bpm)).toBeLessThanOrEqual(1);
+    // The first bar line read is a true one (they fall every bar from 2.5 beats in).
+    const bar = 4 * beat;
+    const off = (((a.beats[a.barStarts[0]!]! - 2.5 * beat) % bar) + bar) % bar;
+    expect(Math.min(off, bar - off)).toBeLessThan(0.03);
+    expect(hits(a.drums.steps.kick)).toBe(pattern.kick);
+    expect(hits(a.drums.steps.clap.map((v, i) => v || a.drums.steps.snare[i]!))).toBe(pattern.clap);
+    expect(Math.abs(a.drums.swing - 0.62)).toBeLessThanOrEqual(0.03);
   });
 
   it('answer chances between 0 and 1', () => {

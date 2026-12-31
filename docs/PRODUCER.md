@@ -522,12 +522,43 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   | The whole song | 0.64 | 0.35 | 0.68 | 0.47 | 20 of 24 |
   | Stems, read by rules (Dec 31) | 0.74 | 0.33 | 0.80 | 0.51 | 20 |
   | Stems, read by the step models (later Dec 31) | 0.86 | 0.79 | 0.93 | 0.90 | 20 |
+  | Step models and the meter (Jan 1) | 0.94 | 0.90 | 0.95 | 0.96 | 22 |
 
   On 48 more held-out songs (a third mastered loud) the step models read
   kick 0.86, snare/clap 0.85, hi-hats 0.93 and bass 0.84 (rules: 0.76, 0.45,
-  0.76, 0.43). The four tempo misses are slow ballads read at double tempo
-  and one drum & bass song read at half: a half-time beat at 140 sounds the
-  same as a ballad at 70; Half and Double next to the tempo fix those.
+  0.76, 0.43), the tempo right on 40; with the meter 0.95, 0.97, 0.95 and
+  0.95, the tempo right on 47.
+
+  **The meter (Jan 1).** All those test songs repeat one straight bar from
+  the bar's first beat, so harder ones were made too: a verse, a breakdown
+  and a drop, a fill every 4 or 8 bars, swung 16ths (55–66%), 70–175 BPM
+  with half-time trap and dubstep and drum & bass, the song starting
+  anywhere in a bar, a third mastered loud. On those, the tempo was read at
+  double or half on 12 of 48, the bar's first beat off (a beat or half a
+  beat) on 20, and no swing was ever read. Now two small learned scores
+  (`brain/sounds/meter.ts`) choose, from what the drum-step model hears on
+  the 16ths of each reading, which of the tempo, its half, double, two
+  thirds and three halves the beat is (how busy the kick, back beat and
+  hats are a beat, and what is usual at that tempo), and which 16th the
+  bars start on (kick, back beat and hats by place in the bar, and where
+  the chords change). The swing is read from the drums stem, the steps are
+  read again on the swung 16ths, and the made beat plays that swing.
+  Trained on 400 more made-up songs with the training sounds.
+
+  | Held-out test songs | Kick | Snare/clap | Hi-hats | Bass | Tempo right | Bar start right | Swing right (±0.03) |
+  |---|---|---|---|---|---|---|---|
+  | 48 harder songs: before | 0.76 | 0.72 | 0.90 | 0.72 | 36 of 48 | 28 | 42 |
+  | 48 harder songs: with the meter | 0.96 | 0.92 | 0.94 | 0.95 | 46 | 46 | 46 |
+  | 24 swung songs: before | 0.86 | 0.87 | 0.92 | 0.90 | 19 of 24 | 16 | 7 |
+  | 24 swung songs: with the meter | 0.96 | 0.92 | 0.94 | 0.97 | 23 | 23 | 20 |
+  | The 24 groove songs: bar start and swing, before → now | | | | | | 14 → 20 | 24 → 24 |
+  | The 48 held-out songs: bar start and swing, before → now | | | | | | 28 → 46 | 44 → 48 |
+
+  What is left: slow ballads (64–74 BPM) are still read at double tempo
+  (their half-time feel sounds like trap at 130–148; Half and Double next
+  to the tempo fix those), a dembow beat's bar can start a beat early, and
+  a song that swings only one or two drums may be read straight. Reading a
+  3-minute song takes about 0.1 s longer.
 - **Honest limits:** vocals are not offered as their own stem: the model only
   heard made-up singing, so its 10.2 dB says nothing about real singers; they
   stay in Everything else. The numbers are on made-up mixes (no real

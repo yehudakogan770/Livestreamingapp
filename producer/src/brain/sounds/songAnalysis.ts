@@ -11,6 +11,7 @@ import { BASS_STEP_WEIGHTS } from './bassStepsWeights';
 import { DRUM_STEP_BANDS, DRUM_STEP_OUTPUTS, bandLevels, stepChances, stepFeatures } from './drumSteps';
 import { DRUM_STEP_WEIGHTS } from './drumStepsWeights';
 import { Spectrum, binHz, melBank, resample } from './fft';
+import { bestPhase, hasMeter, phaseFeatures, tempoFeatures, tempoScore } from './meter';
 
 export const ANALYSIS_RATE = 22050;
 /** Onset frames: 1024-point spectra every 256 samples (11.6 ms). */
@@ -295,11 +296,14 @@ function autoAt(o: Float32Array, lag: number): number {
  * lines up best with the attacks, weighed toward the tempos music is usually
  * in. Half and double readings are scored too.
  */
+/** How well a pulse train at `bpm` (beat, two beats, half beat, bar) lines up with the attacks `o`. */
+function pulseScore(o: Float32Array, rate: number, bpm: number): number {
+  const lag = (rate * 60) / bpm;
+  return autoAt(o, lag) + 0.5 * autoAt(o, lag * 2) + 0.25 * autoAt(o, lag / 2) + 0.25 * autoAt(o, lag * 4);
+}
+
 export function estimateTempo(o: Float32Array, rate: number): { bpm: number; candidates: { bpm: number; score: number }[]; confidence: number } {
-  const score = (bpm: number) => {
-    const lag = (rate * 60) / bpm;
-    return autoAt(o, lag) + 0.5 * autoAt(o, lag * 2) + 0.25 * autoAt(o, lag / 2) + 0.25 * autoAt(o, lag * 4);
-  };
+  const score = (bpm: number) => pulseScore(o, rate, bpm);
   const prior = (bpm: number) => Math.exp(-0.5 * (Math.log2(bpm / 126) / 0.75) ** 2);
   let best = 120;
   let bestS = -1;
@@ -704,7 +708,7 @@ function noiseAt(f: Frames, at: number): number {
 interface StepHits {
   /** Per 16th of the song: velocity per role (0 = none). */
   hits: Record<DrumRole, Float32Array>;
-  /** Per 16th: where the strongest attack near an off-beat 16th landed, as a fraction of the pair (for swing). */
+  /** Per pair of 16ths: where the strongest attack near its off-beat 16th landed, as a fraction of the pair (for swing; NaN when none). */
   offsets: number[];
 }
 
@@ -722,7 +726,7 @@ function stepHits(f: Frames, grid: number[], chances?: Float32Array): StepHits {
   const tb = hitLevel(f.fBody);
   const tm = hitLevel(f.fMid);
   const th = hitLevel(f.fHigh);
-  const offsets: number[] = [];
+  const offsets: number[] = new Array(grid.length >> 1).fill(NaN);
   const step = grid.length > 1 ? grid[1]! - grid[0]! : 0.1;
   const win = Math.min(0.035, step * 0.4);
   let lastKick = { at: -1e9, v: 0 };
@@ -774,7 +778,9 @@ function stepHits(f: Frames, grid: number[], chances?: Float32Array): StepHits {
       const a = pa.v > p.v * 0.5 ? pa.at / r : a0;
       const b = pb.v > p.v * 0.5 ? pb.at / r : b0;
       // Only real attacks on the off-beat 16th count (most grooves have none there).
-      if (p.v > (curve === f.fHigh ? th : onsetLevel) && b > a) offsets.push((p.at / r - a) / (b - a));
+      // (A real attack: a peak of its own, not the next beat's rise at the window's edge.)
+      const peak = (curve[p.at + 1] ?? 0) <= p.v && (curve[p.at - 1] ?? 0) <= p.v;
+      if (peak && p.v > (curve === f.fHigh ? th : onsetLevel) && b > a) offsets[i >> 1] = (p.at / r - a) / (b - a);
     }
   }
   // Hats: a kick's attack reaches the highs too, so on a kick a hat must be
@@ -904,6 +910,8 @@ export function findSections(barEnergy: number[], barKick: number[]): SongSectio
 export interface SongStems {
   drums?: Float32Array;
   bass?: Float32Array;
+  /** For the meter's trainer (producer/tools/brain/drums): what each tempo reading's inputs were. */
+  look?: (reads: { bpm: number; x: number[]; grid: number[]; phase: number[][] }[]) => void;
 }
 
 export async function analyzeSong(x: Float32Array, progress: Progress = () => {}, stems: SongStems = {}): Promise<SongAnalysis> {
@@ -920,14 +928,10 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   const tempo = estimateTempo(o, f.rate);
   // The beats are found on the whole song, then lined up with the drums
   // alone (cleaner attacks: the kicks and snares say where the beat is).
-  const beatTimes = alignBeats(trackBeats(o, f.rate, tempo.bpm), fd);
-  tempo.bpm = refineTempo(beatTimes, tempo.bpm);
-  progress(0.65, 'Finding the key and chords');
+  let beatTimes = alignBeats(trackBeats(o, f.rate, tempo.bpm), fd);
+  progress(0.6, 'Finding the key and chords');
   await pause();
   const p = await pitchFrames(x);
-
-  // The first beat of each bar: of the four ways to group the beats, the one
-  // whose bar lines carry the most chord changes and kicks.
   const chromaAt = (a: number, b: number) => {
     const out = new Float64Array(12);
     const bassOut = new Float64Array(12);
@@ -940,14 +944,75 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
       }
     return { chroma: out, bass: bassOut };
   };
-  const beatChroma = beatTimes.map((t, i) => chromaAt(t, beatTimes[i + 1] ?? t + 60 / tempo.bpm).chroma);
-  const lowAt = (t: number) => peakNear(f.fLow, f.rate, t, 0.03, 0.03).v;
-  const phaseScore = [0, 0, 0, 0];
-  for (let i = 1; i < beatTimes.length; i++) {
-    const change = 1 - cosine(beatChroma[i - 1]!, beatChroma[i]!);
-    phaseScore[i % 4]! += change * 2 + lowAt(beatTimes[i]!) * 0.2;
+
+  // With the drums alone, the meter: which of the tempo, its half and its
+  // double the beat is, and the 16th the bars start on (meter.ts), from what
+  // the drum-step model hears on the 16ths of each.
+  const levels = drumsAlone && DRUM_STEP_WEIGHTS.layers.length ? bandLevels(fd.eBands, fd.count) : undefined;
+  const chancesOf = (grid: number[]) => stepChances(stepFeatures(levels!, fd.flatMid, fd.count, fd.rate, grid), grid.length);
+  let phase = -1;
+  let gridChances: { grid: number[]; chances: Float32Array } | undefined;
+  if (levels && (hasMeter() || stems.look)) {
+    const bpms = [tempo.bpm, tempo.bpm / 2, tempo.bpm * 2, (tempo.bpm * 2) / 3, (tempo.bpm * 3) / 2].filter((b) => b >= 55 && b <= 210);
+    const fits = bpms.map((b) => pulseScore(o, f.rate, b));
+    const topFit = Math.max(1e-9, ...fits);
+    const reads = bpms.map((bpm, i) => {
+      const beats = i === 0 ? beatTimes : alignBeats(trackBeats(o, f.rate, bpm), fd);
+      const grid = sixteenths(beats);
+      const chances = chancesOf(grid);
+      return { bpm, beats, grid, chances, x: tempoFeatures(chances, grid.length, bpm, fits[i]! / topFit) };
+    });
+    const pick = hasMeter() ? reads.reduce((best, r, i) => (tempoScore(r.x) > tempoScore(reads[best]!.x) ? i : best), 0) : 0;
+    // How much the chords change at each 16th: the two beats after it
+    // against the two before, from pitch frames that lie wholly on their
+    // side (a frame hears 0.19 s either side of its middle).
+    const span = CN / 2 / (ANALYSIS_RATE / 2);
+    const wholly = (a: number, b: number) => {
+      const fa = Math.max(0, Math.ceil((a + span) * p.rate));
+      const fb = Math.min(p.count - 1, Math.max(fa, Math.floor((b - span) * p.rate)));
+      const out = new Float64Array(12);
+      for (let t = fa; t <= fb; t++) for (let k = 0; k < 12; k++) out[k]! += p.chroma[t * 12 + k] ?? 0;
+      return out;
+    };
+    const changes = (grid: number[], bpm: number) => {
+      const beats = 120 / bpm;
+      return Float64Array.from(grid, (t) => 1 - cosine(wholly(t - beats, t), wholly(t, t + beats)));
+    };
+    if (stems.look)
+      stems.look(reads.map((r) => ({ bpm: r.bpm, x: r.x, grid: r.grid, phase: phaseFeatures(r.chances, r.grid.length, changes(r.grid, r.bpm)) })));
+    if (hasMeter()) {
+      const r = reads[pick]!;
+      tempo.bpm = r.bpm;
+      beatTimes = r.beats;
+      phase = bestPhase(phaseFeatures(r.chances, r.grid.length, changes(r.grid, r.bpm)));
+      const sub = phase % 4;
+      if (sub) {
+        // The beats were a 16th or two off: move them onto the bars' 16ths.
+        const n = beatTimes.length;
+        beatTimes = beatTimes.map((b, i) => b + ((i + 1 < n ? beatTimes[i + 1]! - b : b - beatTimes[i - 1]!) * sub) / 4);
+      } else gridChances = { grid: r.grid, chances: r.chances };
+      phase = (phase - sub) / 4;
+      tempo.candidates = [tempo.bpm / 2, tempo.bpm, tempo.bpm * 2]
+        .filter((b) => b >= 50 && b <= 220)
+        .map((b) => ({ bpm: Math.round(b * 10) / 10, score: pulseScore(o, f.rate, b) }))
+        .sort((a, b) => b.score - a.score);
+    }
   }
-  const phase = phaseScore.indexOf(Math.max(...phaseScore));
+  tempo.bpm = refineTempo(beatTimes, tempo.bpm);
+
+  // The first beat of each bar: the meter's, or else, of the four ways to
+  // group the beats, the one whose bar lines carry the most chord changes
+  // and kicks.
+  if (phase < 0) {
+    const beatChroma = beatTimes.map((t, i) => chromaAt(t, beatTimes[i + 1] ?? t + 60 / tempo.bpm).chroma);
+    const lowAt = (t: number) => peakNear(f.fLow, f.rate, t, 0.03, 0.03).v;
+    const phaseScore = [0, 0, 0, 0];
+    for (let i = 1; i < beatTimes.length; i++) {
+      const change = 1 - cosine(beatChroma[i - 1]!, beatChroma[i]!);
+      phaseScore[i % 4]! += change * 2 + lowAt(beatTimes[i]!) * 0.2;
+    }
+    phase = phaseScore.indexOf(Math.max(...phaseScore));
+  }
   const barStarts: number[] = [];
   for (let i = phase; i + 4 <= beatTimes.length; i += 4) barStarts.push(i);
 
@@ -982,14 +1047,23 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
 
   // Drums on the 16th grid, bar by bar.
   const firstBeat = barStarts[0] ?? 0;
-  const grid = sixteenths(beatTimes.slice(firstBeat));
+  let grid = sixteenths(beatTimes.slice(firstBeat));
   // The drum hits from the drums alone when they are there (nothing else
   // attacks in them): Lumora's drum-step model says which drums start on each step.
-  const chances =
-    drumsAlone && DRUM_STEP_WEIGHTS.layers.length
-      ? stepChances(stepFeatures(bandLevels(fd.eBands, fd.count), fd.flatMid, fd.count, fd.rate, grid), grid.length)
-      : undefined;
-  const { hits, offsets } = stepHits(fd, grid, chances);
+  let chances = !levels
+    ? undefined
+    : gridChances && gridChances.grid[firstBeat * 4] === grid[0]
+      ? gridChances.chances.slice(firstBeat * 4 * DRUM_STEP_OUTPUTS.length, (firstBeat * 4 + grid.length) * DRUM_STEP_OUTPUTS.length)
+      : chancesOf(grid);
+  let { hits, offsets } = stepHits(fd, grid, chances);
+  // Swung 16ths: read the steps again where the off-beat 16ths really land.
+  const swung = swingOf(offsets);
+  if (levels && swung > 0.5) {
+    const straight = grid;
+    grid = straight.map((t, i) => (i % 2 === 1 && i + 1 < straight.length ? straight[i - 1]! + (straight[i + 1]! - straight[i - 1]!) * swung : t));
+    chances = chancesOf(grid);
+    hits = stepHits(fd, grid, chances).hits;
+  }
   const barKick = barStarts.map((_, b) => {
     let n = 0;
     for (let s = 0; s < 16; s++) if (hits.kick[b * 16 + s]! > 0) n++;
@@ -998,14 +1072,14 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   const sections = findSections(barEnergy, barKick);
   key = relativeKey(key, total, chords, sections);
   const barsOf = (s: SongSection) => Array.from({ length: s.bars }, (_, i) => s.start + i).filter((b) => (b + 1) * 16 <= grid.length);
-  const sectionDrums = sections.map((s) => groove(hits, barsOf(s), offsets));
+  const sectionDrums = sections.map((s) => groove(hits, barsOf(s), offsets, swung));
   // The groove of the song: the loudest section with drums (the drop).
   const withDrums = sections.map((s, i) => ({ s, i })).filter(({ s }) => s.drums);
   const main = (withDrums.length ? withDrums : sections.map((s, i) => ({ s, i }))).reduce((a, b) => (b.s.energy > a.s.energy ? b : a), {
     s: sections[0]!,
     i: 0,
   });
-  const drums = sectionDrums[main.i] ?? groove(hits, [], offsets);
+  const drums = sectionDrums[main.i] ?? groove(hits, [], offsets, swung);
 
   progress(0.9, 'Reading the bass');
   await pause();
@@ -1037,13 +1111,27 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   };
 }
 
-function groove(hits: Record<DrumRole, Float32Array>, bars: number[], offsets: number[]): DrumGroove {
+function groove(hits: Record<DrumRole, Float32Array>, bars: number[], offsets: number[], songSwing = 0.5): DrumGroove {
   const c = consensus(hits, bars);
   // Swing from the off-beat 16ths of these bars (straight when they don't say).
-  const mine = bars.flatMap((b) => offsets.slice(b * 8, b * 8 + 8));
-  const m = median(mine.filter((x) => x > 0.35 && x < 0.8));
-  const swing = mine.length >= 8 && m > 0.56 ? Math.min(0.7, Math.round(m * 100) / 100) : 0.5;
-  return { steps: c.steps, swing, confidence: c.confidence };
+  return {
+    steps: c.steps,
+    swing: swingOf(
+      bars.flatMap((b) => offsets.slice(b * 8, b * 8 + 8)),
+      songSwing,
+    ),
+    confidence: c.confidence,
+  };
+}
+
+/** The swing that off-beat 16th offsets (stepHits) say: straight (0.5) unless most land clearly late. */
+function swingOf(offsets: number[], few = 0.5): number {
+  const mine = offsets.filter((x) => !Number.isNaN(x));
+  const near = mine.filter((x) => x > 0.35 && x < 0.8);
+  // Too few off-beat hits to say: `few` (the whole song's swing for a section).
+  if (near.length < 8) return few;
+  const m = median(near);
+  return near.length >= mine.length / 2 && m > 0.56 ? Math.min(0.7, Math.round(m * 100) / 100) : 0.5;
 }
 
 function bassGroove(f: Frames, p: PitchFrames, grid: number[], bars: number[], chords: BarChord[], drums: DrumGroove, chances?: Float32Array): BassGroove {

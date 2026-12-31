@@ -365,7 +365,8 @@ scores another model file):
 | | Kick | Snare/clap | Hi-hats | Bass | Tempo right |
 |---|---|---|---|---|---|
 | The whole song | 0.64 | 0.35 | 0.68 | 0.47 | 20 of 24 |
-| Third version, read by the step models (the app, later Dec 31; see below) | 0.86 | 0.79 | 0.93 | 0.90 | 20 |
+| Third version, step models and the meter (the app, Jan 1; see below) | 0.94 | 0.90 | 0.95 | 0.96 | 22 |
+| Third version, read by the step models (later Dec 31; see below) | 0.86 | 0.79 | 0.93 | 0.90 | 20 |
 | Third version, drums stem alone, step models | 0.86 | 0.79 | 0.93 | 0.55 | 20 |
 | Third version: drums stem (read by rules) | 0.74 | 0.33 | 0.80 | 0.49 | 20 |
 | Third version: drums and bass stems (read by rules) | 0.74 | 0.33 | 0.80 | 0.51 | 20 |
@@ -487,8 +488,9 @@ closed hat 0.88, open hat 0.74, bass 0.90 (F1). In the app, on the 24
 groove test songs (`stems/groove-eval.ts`, table above) and on the 48
 held-out songs (rules → step models): kick 0.76 → 0.86, snare/clap 0.45 →
 0.85, hi-hats 0.76 → 0.93, bass 0.43 → 0.84, tempo 40 of 48 both. Most of
-what is left is the tempo read at half or double (a slow ballad's
-half-time feel) and the bar's first beat a step or two off.
+what was left was the tempo read at half or double (a slow ballad's
+half-time feel) and the bar's first beat a step or two off: the meter
+(below) is for those.
 
 Tried and not kept: finding the tempo from the drums stem (or the drums
 stem and the song together): one more right on the held-out songs, one
@@ -507,11 +509,97 @@ python3 producer/tools/brain/drums/train_steps.py drums <data>/train <data>/held
 node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/drums/step-data.ts <train> 400 <data>/train 3
 node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/drums/step-data.ts <held> 48 <data>/held 1
 python3 producer/tools/brain/drums/train_steps.py bass <data>/train <data>/held
-# score the app on the groove test songs
+# score the app on the groove test songs (and the held-out step songs: <held> 48)
 python3 producer/tools/brain/stems/make_groove_songs.py <cache> <groove> 24
 node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/stems/groove-eval.ts <groove> 24
+# the harder test songs, the swung ones and the meter's training songs
+python3 producer/tools/brain/stems/make_real_groove_songs.py <cache> <real> 48
+SWING=1 python3 producer/tools/brain/stems/make_real_groove_songs.py <cache> <swing> 24 test 70000000
+python3 producer/tools/brain/stems/make_real_groove_songs.py <cache> <train1> 240 train 60000000
+#   (and 4 x 40 more with TEMPOS=60,180, seeds 61000000, 61001000, 61002000, 61003000)
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/stems/groove-eval.ts <real> 48
+# the meter: split the training songs (groove-eval.ts keeps the stems; FROM=<i> runs a part), then
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/drums/meter-data.ts <train1> 240 <data>/m1.json
+python3 producer/tools/brain/drums/train_meter.py <data>/m1.json <data>/m2.json ...
 ```
 
 The first `step-data.ts` run splits the 400 songs (about 25 minutes; the
 stems are kept next to the songs, so the second run takes a minute). The
-songs and stems take about 3 GB: delete them when done.
+songs and stems take about 3 GB: delete them when done. The groove test
+songs keep their split stems next to them (`<i>.drums22`, `<i>.bass22`), so
+scoring again takes about a second a song; the 400 meter training songs
+are about 6 GB.
+
+## The meter (`brain/sounds/meter.ts`)
+
+With the drums stem, two small learned scores settle the song's meter from
+what the drum-step model hears (Jan 1):
+
+- **Tempo.** The tempo found first, its half, its double, two thirds and
+  three halves are each read again: beats tracked, 16ths laid out, the
+  drum-step model run on them. Each gets a score from 25 numbers: how
+  likely a kick, a snare or clap and a hat are at each place in the beat
+  (in all and at the likeliest place), a kick and a back beat a beat, how
+  they change from beat to beat and every other beat, the tempo (and its
+  square), how well its pulse fits the attacks, and the drum numbers again
+  times the tempo (what is usual changes with the tempo). The highest wins.
+- **Where the bars start**, to the 16th: each of the 16 ways is scored from
+  15 numbers: the kick's and the back beat's chances on the bar's first
+  16th, its middle, beats 2 and 4, the other 8ths and the other 16ths; the
+  hats on the beats, the 8ths between and the other 16ths; and how much the
+  chords change on the bar's first 16th and on its other beats (two beats
+  after against two before, from pitch frames wholly on their side). When
+  the winner is a 16th or two off a beat, the beats move onto it.
+- **Swing.** Where the off-beat 16ths land is read from the drums stem (a
+  peak of its own, at least 8 of them, and at least half of those found
+  between 35% and 80% of the pair). When the song swings, the steps are
+  read again on the swung 16ths, so swung hits land on their step; a section
+  with too few off-beat hits takes the song's swing. The made beat plays
+  that swing (`fromSong.ts`).
+
+The weights (`meterWeights.ts`, 40 numbers) come from `train_meter.py`:
+softmax and cross-entropy over each song's choices, a little weight decay,
+trained on 400 songs of `stems/make_real_groove_songs.py` with the sounds
+kept for training (240 at 70–175 BPM, 160 at 60–180), read by
+`drums/meter-data.ts`. 5-fold held out: the right tempo 99.0% (the first
+reading alone: 89.7%), the right bar start 97.5%. Adding three halves and
+two thirds put the right tempo among the choices for 397 of the 400 songs
+(233 of 240 with half and double only). It costs about 0.1 s on a
+3-minute song.
+
+### The harder test songs
+
+`stems/make_real_groove_songs.py` makes songs more like real ones: 45 s
+with a verse, a breakdown (drums and bass out, a snare build into the drop)
+and a drop; a fill at the end of every 4 or 8 bars; swung 16ths (55–66%)
+on half the house, garage, techno, pop, hip hop, ballad and dembow songs;
+70–175 BPM with half-time trap and dubstep and drum & bass; the song
+starting anywhere in its first bar; about a third mastered loud. The
+drop's groove is the answer. 48 of them (held-out sounds), and 24 more all
+swung (`SWING=1`, each with off-beat 16ths to hear it on). `groove-eval.ts`
+also scores the bar's first beat (a bar line read within a third of a 16th
+of a true one, with the tempo right) and the swing (within 0.03).
+
+| | Kick | Snare/clap | Hi-hats | Bass | Tempo | Bar start | Swing |
+|---|---|---|---|---|---|---|---|
+| **48 harder songs**, before (step models, Dec 31) | 0.76 | 0.72 | 0.90 | 0.72 | 36 of 48 (8 double, 4 half) | 28 | 42 |
+| 48 harder songs, with the meter | 0.96 | 0.92 | 0.94 | 0.95 | 46 (2 double) | 46 | 46 |
+| **24 swung songs**, before | 0.86 | 0.87 | 0.92 | 0.90 | 19 of 24 (5 double) | 16 | 7 |
+| 24 swung songs, with the meter | 0.96 | 0.92 | 0.94 | 0.97 | 23 (1 double) | 23 | 20 |
+| **24 groove test songs**, before | 0.86 | 0.79 | 0.93 | 0.90 | 20 of 24 (3 double, 1 half) | 14 | 24 |
+| 24 groove test songs, with the meter | 0.94 | 0.90 | 0.95 | 0.96 | 22 (2 double) | 20 | 24 |
+| **48 held-out step songs**, before | 0.86 | 0.85 | 0.93 | 0.84 | 40 of 48 (4 double, 2 half) | 28 | 44 |
+| 48 held-out step songs, with the meter | 0.95 | 0.97 | 0.95 | 0.95 | 47 (1 double) | 46 | 48 |
+
+The swing was off by 0.07 on average on the swung songs before (the
+readings were thrown off by the next beat's attack and read straight);
+now 0.02. What is left: slow ballads (64–74 BPM) read at double tempo,
+whose half-time feel at 130–148 sounds like trap; a dembow beat's bar
+start a beat early (its kicks are the same on every beat); and a few swung
+songs read straight when only one or two drums play the off-beat 16ths.
+Tried: the chord change read from the beat before and after (as before)
+in place of frames wholly on each side: about the same on the test songs,
+but it put the bar start half a beat late on a plain test loop (a pitch
+frame hears 0.19 s either side).
+
+The commands are under the step models' "Run it" above.

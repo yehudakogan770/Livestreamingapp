@@ -108,10 +108,21 @@ export interface TestSong {
 
 /**
  * A song at `bpm`: `bars` bars of the pattern, over A minor chords (Am, Dm,
- * Em, Am, a bar each) when `chords` is on, starting after a short silence.
+ * Em, Am, a bar each) when `chords` is on, starting after a short silence
+ * (`lead` seconds; below zero, the song starts that far into its first bar).
  */
 export function testSong(
-  opts: { bpm?: number; bars?: number; chords?: boolean; drums?: boolean; lead?: number; pattern?: Partial<TestSong['pattern']>; boom?: boolean } = {},
+  opts: {
+    bpm?: number;
+    bars?: number;
+    chords?: boolean;
+    drums?: boolean;
+    lead?: number;
+    pattern?: Partial<TestSong['pattern']>;
+    boom?: boolean;
+    /** Where each off-beat 16th lands in its pair (0.5 straight). */
+    swing?: number;
+  } = {},
 ): TestSong {
   const bpm = opts.bpm ?? 128;
   const bars = opts.bars ?? 16;
@@ -144,7 +155,7 @@ export function testSong(
     }
     if (opts.drums === false) continue;
     for (let s = 0; s < 16; s++) {
-      const t = bar + (s * beat) / 4;
+      const t = bar + ((s + (s % 2 ? 2 * (opts.swing ?? 0.5) - 1 : 0)) * beat) / 4;
       if (pattern.kick[s] === 'x') mixAt(audio, k, t);
       if (pattern.clap[s] === 'x') mixAt(audio, c, t);
       if (pattern.hat[s] === 'x') mixAt(audio, h, t);
