@@ -1,10 +1,10 @@
-// The meter of a song, from its drums: which of a tempo, its half and its
-// double the beat really is, and where its bars start (to the 16th). Each
-// choice is a small learned score over what the drum-step model hears on
-// each 16th (drumSteps.ts): how busy the kick, snare and hats are a beat, the
-// back beat, what lands on the bar's first beat, and where the chords change.
-// The weights (meterWeights.ts) are written by
-// producer/tools/brain/drums/train_meter.py.
+// The meter of a song, from its drums: which of a tempo, its half, double,
+// two thirds and three halves the beat really is, and where its bars start
+// (to the 16th). Each choice is a small learned score over what the
+// drum-step model hears on each 16th (drumSteps.ts): how busy the kick,
+// snare and hats are a beat, the back beat, what lands on the bar's first
+// beat, and where the chords change. The weights (meterWeights.ts) are
+// written by producer/tools/brain/drums/train_meter.py.
 
 import { METER_WEIGHTS } from './meterWeights';
 

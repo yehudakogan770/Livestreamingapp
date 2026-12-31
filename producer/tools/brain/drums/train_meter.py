@@ -1,9 +1,10 @@
 # Trains the meter's two scores (brain/sounds/meter.ts) from meter-data.ts's
-# file: which tempo reading (the tempo, its half, its double) is right, and
-# which of the 16 ways the bar can start. Each is a weighted sum of its
-# inputs, chosen by the highest (softmax and cross-entropy in training, with
-# a little weight decay). Prints 5-fold held-out accuracy, then writes
-# producer/src/brain/sounds/meterWeights.ts trained on all of it.
+# file: which tempo reading (the tempo, its half, double, two thirds or three
+# halves) is right, and which of the 16 ways the bar can start. Each is a
+# weighted sum of its inputs, chosen by the highest (softmax and
+# cross-entropy in training, with a little weight decay). Prints 5-fold
+# held-out accuracy, then writes producer/src/brain/sounds/meterWeights.ts
+# trained on all of it.
 #
 #   python3 producer/tools/brain/drums/train_meter.py <meter.json> [more.json ...]
 

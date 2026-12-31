@@ -1,8 +1,8 @@
 // The meter's training data (brain/sounds/meter.ts): for each song of
 // stems/make_real_groove_songs.py (split by stems/groove-eval.ts first, which
 // keeps the stems next to it), the inputs of each tempo reading (the tempo,
-// its half and its double) and of each of the 16 ways its bars can start,
-// with which are right.
+// its half, double, two thirds and three halves) and of each of the 16 ways
+// its bars can start, with which are right.
 //
 //   node --experimental-transform-types --no-warnings \
 //     --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/drums/meter-data.ts <dir> <count> <out.json>

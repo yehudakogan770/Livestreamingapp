@@ -291,17 +291,17 @@ function autoAt(o: Float32Array, lag: number): number {
   return s / Math.max(1, n);
 }
 
-/**
- * The tempo: the beat period whose pulse train (beat, two beats, half beat)
- * lines up best with the attacks, weighed toward the tempos music is usually
- * in. Half and double readings are scored too.
- */
 /** How well a pulse train at `bpm` (beat, two beats, half beat, bar) lines up with the attacks `o`. */
 function pulseScore(o: Float32Array, rate: number, bpm: number): number {
   const lag = (rate * 60) / bpm;
   return autoAt(o, lag) + 0.5 * autoAt(o, lag * 2) + 0.25 * autoAt(o, lag / 2) + 0.25 * autoAt(o, lag * 4);
 }
 
+/**
+ * The tempo: the beat period whose pulse train (beat, two beats, half beat)
+ * lines up best with the attacks, weighed toward the tempos music is usually
+ * in. Half and double readings are scored too.
+ */
 export function estimateTempo(o: Float32Array, rate: number): { bpm: number; candidates: { bpm: number; score: number }[]; confidence: number } {
   const score = (bpm: number) => pulseScore(o, rate, bpm);
   const prior = (bpm: number) => Math.exp(-0.5 * (Math.log2(bpm / 126) / 0.75) ** 2);
@@ -945,9 +945,9 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
     return { chroma: out, bass: bassOut };
   };
 
-  // With the drums alone, the meter: which of the tempo, its half and its
-  // double the beat is, and the 16th the bars start on (meter.ts), from what
-  // the drum-step model hears on the 16ths of each.
+  // With the drums alone, the meter: which of the tempo, its half, double,
+  // two thirds and three halves the beat is, and the 16th the bars start on
+  // (meter.ts), from what the drum-step model hears on the 16ths of each.
   const levels = drumsAlone && DRUM_STEP_WEIGHTS.layers.length ? bandLevels(fd.eBands, fd.count) : undefined;
   const chancesOf = (grid: number[]) => stepChances(stepFeatures(levels!, fd.flatMid, fd.count, fd.rate, grid), grid.length);
   let phase = -1;
