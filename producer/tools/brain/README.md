@@ -17,6 +17,7 @@ node --experimental-transform-types --no-warnings \
 | `read-song.ts <file>` | Prints what "Make a beat from a song" hears in a song: tempo, key, chords, sections and the drum rows. It needs ffmpeg. |
 | `train-words.ts` | Trains the word model behind "Describe a beat" and writes `producer/src/brain/weights/words.bin`. Takes about 90 s. |
 | `stems/*.py` | Train and measure the stem splitter (Python with NumPy and SciPy, and PyTorch on the CPU for `train_stems_torch.py`; see below). |
+| `drums/*` | Train the drum-step and bass-step models that read a song's drums and bass from its stems (see the end). |
 
 ## The word model (`brain/words`)
 
@@ -189,7 +190,7 @@ decimal (checked on test mixes).
    average, so loudness doesn't matter.
 3. The network: 3,328 numbers → 512 → 384 → 4 × 256: for each band, its
    answer for drums, bass, vocals and other. The app runs it eight frames
-   at a time, one dot product per output.
+   at a time, four outputs for four frames in each pass.
 4. The head (third version): small convolutions over frames and bands
    (3 × 3 kernels, 6 → 12 → 12 → 12 → 4 channels, dilated 1, 2, 4 and 1
    frames in time, so each band sees ±8 frames and ±4 bands). Its inputs are
@@ -206,9 +207,20 @@ decimal (checked on test mixes).
 
 The file (`weights/stems.bin`) is 2.4 MB (8-bit weights for the network,
 32-bit for the heads, which are 65 KB). The app splits a 3-minute song in
-about 45 s on a 4-core cloud machine (Node, `bench.ts`; the Worker runs the
-same code): the network about 24 s, the heads about 13 s, the spectra and
-the stems about 8 s. The second version takes about 32 s. `parity_stems.py`
+about 33 s on a 4-core cloud machine (Node, `bench.ts`; the Worker runs the
+same code): the network about 16 s, the heads about 11 s, the spectra and
+the stems about 6 s. That was 44.5 s (24, 13 and 8 s) before these, which
+give exactly the same stems, sample for sample:
+
+- The network works out four outputs for four frames at a time (each
+  weight and input read serves four sums), on 64-bit inputs laid out frame
+  by frame within each input; each sum still adds its inputs in the same
+  order and is rounded to 32 bits as before.
+- The heads' 3 x 3 convolutions read each band once as they slide along it.
+- The FFT keeps each stage's twiddles in a row, does the first stage
+  without multiplying and the short stages one twiddle at a time.
+
+The second version takes about 32 s (before those). `parity_stems.py`
 and `parity.ts` check the app against the
 Python tools on test mixes (each stem within 56 dB or better of the Python
 one; near-silent stems, below -50 dB, are left out of that, as 16-bit
@@ -353,8 +365,10 @@ scores another model file):
 | | Kick | Snare/clap | Hi-hats | Bass | Tempo right |
 |---|---|---|---|---|---|
 | The whole song | 0.64 | 0.35 | 0.68 | 0.47 | 20 of 24 |
-| Third version: drums stem | 0.74 | 0.33 | 0.80 | 0.49 | 20 |
-| Third version: drums and bass stems (the app) | 0.74 | 0.33 | 0.80 | 0.51 | 20 |
+| Third version, read by the step models (the app, later Dec 31; see below) | 0.86 | 0.79 | 0.93 | 0.90 | 20 |
+| Third version, drums stem alone, step models | 0.86 | 0.79 | 0.93 | 0.55 | 20 |
+| Third version: drums stem (read by rules) | 0.74 | 0.33 | 0.80 | 0.49 | 20 |
+| Third version: drums and bass stems (read by rules) | 0.74 | 0.33 | 0.80 | 0.51 | 20 |
 | Second version: drums stem | 0.72 | 0.34 | 0.77 | 0.49 | 20 |
 | Second version: drums and bass stems | 0.72 | 0.34 | 0.77 | 0.45 | 20 |
 
@@ -419,3 +433,85 @@ node --experimental-transform-types --no-warnings --import ./producer/tools/brai
 The made-up mixes take about 8 GB (96 bands) or 3 GB per 1,000 8 s mixes
 (256 bands); delete them when done. Training the 256-band model takes about
 10 GB of memory for 2.5 million frames: make mixes while it isn't running.
+
+## The drum-step and bass-step models (`brain/sounds/drumSteps.ts`, `bassSteps.ts`)
+
+"Make a beat from a song" reads the song's drums and bass from the stems
+(above). These two small models say what starts on each 16th of the found
+beat grid. The tools are in `producer/tools/brain/drums`.
+
+### Input
+
+- **Drum steps** (54 numbers a step, from the drums stem): in eight bands
+  (30–90 Hz, 90–180, 180–400, 400–1k, 1–2.5k, 2.5–5k, 5–8k, 8–11k), each
+  band's biggest rise near the step, its level just before the attack and
+  1, 4, 8 and 14 frames (12, 46, 93 and 163 ms) after it; how noise-like the
+  1–4 kHz mids are just after; and where the step is in its beat. Levels are
+  logs against the song's own loud level in each band (its 99th
+  percentile), so loudness and EQ matter less.
+- **Bass steps** (14 numbers, from the bass stem): how much the lowest 20
+  FFT bins (about 20–430 Hz) rise near the step; the low end's level before
+  and 1, 3, 6 and 10 frames after; how much its shape changes across the
+  step (a new note); the drum model's kick chance there (a kick bleeds into
+  the bass stem); and where the step is in its beat.
+
+### Model
+
+Inputs → 32 → 32 → answers (ReLU, then a chance for each answer): kick,
+snare or clap, closed hat, open hat for the drums; a note starting for the
+bass. The weights are TypeScript files (`drumStepsWeights.ts`, 27 KB;
+`bassStepsWeights.ts`, 14 KB), so the song reader's Worker needs nothing
+loaded. A hit is read at a chance over 0.5; the bar's groove is then the
+usual one (a hit where most bars have one), and snare or clap is still told
+apart by the drum's body, as before. A stem that is all but silent (below
+5% of the song's level) is read by the rules instead.
+
+The beat grid is also lined up with the drums stem now (it was the whole
+song): that alone lifted the kick from 0.74 to 0.81.
+
+### Learned from
+
+`make_step_songs.py`: 400 songs of 20 s, each one repeating drum bar and
+bass bar with the steps written down (the kinds of beat, kits, basses and
+other parts of `make_mixes.py`, with the sounds kept for training; a third
+made loud like a mastered song). `step-data.ts` splits them with the app's
+splitter and reads the steps on the true grid, three times each, moved by up
+to ±15 ms and stretched by up to ±0.2% as a found grid can be (194,000
+steps). `train_steps.py` trains each (PyTorch, AdamW, a minute) and keeps
+the epoch with the lowest loss on 48 held-out songs (held-out sounds, 30 s).
+
+### Accuracy (held out)
+
+Per step, on the held-out songs' true grid: kick 0.91, snare/clap 0.93,
+closed hat 0.88, open hat 0.74, bass 0.90 (F1). In the app, on the 24
+groove test songs (`stems/groove-eval.ts`, table above) and on the 48
+held-out songs (rules → step models): kick 0.76 → 0.86, snare/clap 0.45 →
+0.85, hi-hats 0.76 → 0.93, bass 0.43 → 0.84, tempo 40 of 48 both. Most of
+what is left is the tempo read at half or double (a slow ballad's
+half-time feel) and the bar's first beat a step or two off.
+
+Tried and not kept: finding the tempo from the drums stem (or the drums
+stem and the song together): one more right on the held-out songs, one
+fewer on the 24.
+
+### Run it
+
+```bash
+python3 producer/tools/brain/stems/decode_samples.py <cache>
+CLIP_S=20 python3 producer/tools/brain/drums/make_step_songs.py <cache> <train> 0 400 train
+CLIP_S=30 python3 producer/tools/brain/drums/make_step_songs.py <cache> <held> 0 48 test 40000000
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/drums/step-data.ts <train> 400 <data>/train 3
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/drums/step-data.ts <held> 48 <data>/held 1
+python3 producer/tools/brain/drums/train_steps.py drums <data>/train <data>/held
+# again with the new drum model (the bass model reads its kick chance), then the bass model
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/drums/step-data.ts <train> 400 <data>/train 3
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/drums/step-data.ts <held> 48 <data>/held 1
+python3 producer/tools/brain/drums/train_steps.py bass <data>/train <data>/held
+# score the app on the groove test songs
+python3 producer/tools/brain/stems/make_groove_songs.py <cache> <groove> 24
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/stems/groove-eval.ts <groove> 24
+```
+
+The first `step-data.ts` run splits the 400 songs (about 25 minutes; the
+stems are kept next to the songs, so the second run takes a minute). The
+songs and stems take about 3 GB: delete them when done.

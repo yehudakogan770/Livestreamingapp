@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { BASS_STEP_FEATURES } from './bassSteps';
+import { BASS_STEP_WEIGHTS } from './bassStepsWeights';
+import { DRUM_STEP_FEATURES, DRUM_STEP_OUTPUTS, stepModelChances, type StepWeights } from './drumSteps';
+import { DRUM_STEP_WEIGHTS } from './drumStepsWeights';
+import { analyzeSong } from './songAnalysis';
+import { chordTone, mixAt, testSong } from './testAudio';
+
+const hits = (row: number[]) => row.map((v) => (v ? 'x' : '.')).join('');
+
+describe('the drum-step and bass-step models', () => {
+  it('fit the inputs the app reads', () => {
+    const fits = (w: StepWeights, inputs: number, outputs: number) => {
+      expect(w.mean.length).toBe(inputs);
+      expect(w.std.length).toBe(inputs);
+      let ins = inputs;
+      for (const l of w.layers) {
+        expect(l.w.length).toBe(ins * l.b.length);
+        ins = l.b.length;
+      }
+      expect(ins).toBe(outputs);
+    };
+    fits(DRUM_STEP_WEIGHTS, DRUM_STEP_FEATURES, DRUM_STEP_OUTPUTS.length);
+    fits(BASS_STEP_WEIGHTS, BASS_STEP_FEATURES, 1);
+  });
+
+  it('answer chances between 0 and 1', () => {
+    const x = new Float32Array(3 * DRUM_STEP_FEATURES).map((_, i) => (i % 7) / 3);
+    const p = stepModelChances(DRUM_STEP_WEIGHTS, x, 3, DRUM_STEP_FEATURES);
+    expect(p.length).toBe(3 * DRUM_STEP_OUTPUTS.length);
+    for (const v of p) expect(v >= 0 && v <= 1).toBe(true);
+  });
+
+  it('read the bass line from the bass alone', async () => {
+    const bpm = 124;
+    const bars = 12;
+    const pattern = { kick: 'x.......x.......', clap: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' };
+    const song = testSong({ bpm, bars, pattern });
+    const drums = testSong({ bpm, bars, pattern, chords: false });
+    // A bass line on its own: notes starting on these steps, each held to the next.
+    const line = 'x..x..x...x.....';
+    const starts = [...line].flatMap((c, s) => (c === 'x' ? [s] : []));
+    const step = 60 / bpm / 4;
+    const bass = new Float32Array(song.audio.length);
+    for (let b = 0; b < bars; b++)
+      for (const [j, s] of starts.entries()) {
+        const len = ((starts[j + 1] ?? 16) - s) * step - 0.02;
+        mixAt(bass, chordTone([[33, 36, 31, 28][j]!], len, 0.25), 0.25 + b * 16 * step + s * step);
+      }
+    for (let i = 0; i < bass.length; i++) song.audio[i]! += bass[i]!;
+    const a = await analyzeSong(song.audio, () => {}, { drums: drums.audio, bass });
+    expect(Math.abs(a.bpm - bpm)).toBeLessThanOrEqual(1);
+    expect(hits(a.drums.steps.kick)).toBe('x.......x.......');
+    expect(hits(a.bass.steps.map((v) => (v === 1 ? 1 : 0)))).toBe(line);
+  });
+});

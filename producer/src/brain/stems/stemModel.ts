@@ -82,45 +82,80 @@ export function loadStemModel(bytes: Uint8Array): StemModel {
 export const STEM_BLOCK = 8;
 
 /**
- * The network on `count` frames' inputs (already normalized, `m.inputs`
- * each, one after another in `x`, room for STEM_BLOCK): band masks (4 x
- * bands a frame, each band's four adding up to 1) written into `out`, or,
- * with `logits`, the network's answers before they are made into shares
- * (for the head). `scratch` holds a STEM_BLOCK-frame buffer per layer.
+ * The network on `count` frames' inputs (already normalized and rounded to
+ * 32-bit floats, `m.inputs` each, interleaved: input i of frame f at
+ * i * STEM_BLOCK + f, room for STEM_BLOCK frames): band masks (4 x bands a
+ * frame, each band's four adding up to 1) written into `out`, or, with
+ * `logits`, the network's answers before they are made into shares (for the
+ * head). `scratch` holds a STEM_BLOCK-frame buffer per layer (Float64Array,
+ * the hidden layers interleaved the same way).
  */
-export function runStemFrames(m: StemModel, x: Float32Array, count: number, out: Float32Array, scratch: Float32Array[], logits = false): void {
+export function runStemFrames(m: StemModel, x: Float64Array, count: number, out: Float32Array, scratch: Float64Array[], logits = false): void {
   let inp = x;
-  for (let l = 0; l < m.layers.length; l++) {
+  const last = m.layers.length - 1;
+  for (let l = 0; l <= last; l++) {
     const { w, b, ins, outs } = m.layers[l]!;
     const y = scratch[l]!;
-    const relu = l < m.layers.length - 1;
-    // Eight frames at once, a dot product per output (the fastest plain-JS shape measured).
-    for (let o = 0; o < outs; o++) {
-      const r = o * ins;
-      let s0 = 0,
-        s1 = 0,
-        s2 = 0,
-        s3 = 0,
-        s4 = 0,
-        s5 = 0,
-        s6 = 0,
-        s7 = 0;
-      for (let i = 0; i < ins; i++) {
-        const wi = w[r + i]!;
-        s0 += wi * inp[i]!;
-        s1 += wi * inp[i + ins]!;
-        s2 += wi * inp[i + 2 * ins]!;
-        s3 += wi * inp[i + 3 * ins]!;
-        s4 += wi * inp[i + 4 * ins]!;
-        s5 += wi * inp[i + 5 * ins]!;
-        s6 += wi * inp[i + 6 * ins]!;
-        s7 += wi * inp[i + 7 * ins]!;
-      }
-      const bo = b[o]!;
-      const sums = [s0, s1, s2, s3, s4, s5, s6, s7];
-      for (let f = 0; f < STEM_BLOCK; f++) {
-        const v = sums[f]! + bo;
-        y[f * outs + o] = relu && v < 0 ? 0 : v;
+    // Four outputs for four frames at a time: each weight and input read
+    // serves four sums (the fastest plain-JS shape measured; outs is a
+    // multiple of 4). Each sum still adds its inputs in order, so the
+    // numbers are the same as one dot product at a time.
+    for (let o = 0; o < outs; o += 4) {
+      const r0 = o * ins;
+      const r1 = r0 + ins;
+      const r2 = r1 + ins;
+      const r3 = r2 + ins;
+      for (let h = 0; h < STEM_BLOCK; h += 4) {
+        let a0 = 0,
+          a1 = 0,
+          a2 = 0,
+          a3 = 0,
+          b0 = 0,
+          b1 = 0,
+          b2 = 0,
+          b3 = 0,
+          c0 = 0,
+          c1 = 0,
+          c2 = 0,
+          c3 = 0,
+          d0 = 0,
+          d1 = 0,
+          d2 = 0,
+          d3 = 0;
+        for (let i = 0, j = h; i < ins; i++, j += STEM_BLOCK) {
+          const x0 = inp[j]!;
+          const x1 = inp[j + 1]!;
+          const x2 = inp[j + 2]!;
+          const x3 = inp[j + 3]!;
+          const wa = w[r0 + i]!;
+          const wb = w[r1 + i]!;
+          const wc = w[r2 + i]!;
+          const wd = w[r3 + i]!;
+          a0 += wa * x0;
+          a1 += wa * x1;
+          a2 += wa * x2;
+          a3 += wa * x3;
+          b0 += wb * x0;
+          b1 += wb * x1;
+          b2 += wb * x2;
+          b3 += wb * x3;
+          c0 += wc * x0;
+          c1 += wc * x1;
+          c2 += wc * x2;
+          c3 += wc * x3;
+          d0 += wd * x0;
+          d1 += wd * x1;
+          d2 += wd * x2;
+          d3 += wd * x3;
+        }
+        const sums = [a0, a1, a2, a3, b0, b1, b2, b3, c0, c1, c2, c3, d0, d1, d2, d3];
+        for (let q = 0; q < 4; q++)
+          for (let f = 0; f < 4; f++) {
+            const v = Math.fround(sums[q * 4 + f]! + b[o + q]!);
+            // Hidden layers: interleaved for the next layer; the last: frame by frame.
+            if (l < last) y[(o + q) * STEM_BLOCK + h + f] = v < 0 ? 0 : v;
+            else y[(h + f) * outs + o + q] = v;
+          }
       }
     }
     inp = y;
@@ -128,14 +163,14 @@ export function runStemFrames(m: StemModel, x: Float32Array, count: number, out:
   const B = m.meta.bands;
   const S = STEMS.length;
   if (logits) {
-    out.set(inp.subarray(0, count * S * B));
+    for (let i = 0; i < count * S * B; i++) out[i] = inp[i]!;
     return;
   }
   softmaxBands(inp, out, count, B);
 }
 
 /** Softmax across the stems, band by band, for `count` frames (4 x bands each) from `inp` into `out`. */
-function softmaxBands(inp: Float32Array, out: Float32Array, count: number, B: number): void {
+function softmaxBands(inp: Float32Array | Float64Array, out: Float32Array, count: number, B: number): void {
   const S = STEMS.length;
   for (let f = 0; f < count; f++) {
     const at = f * S * B;
@@ -204,14 +239,17 @@ function convStack(layers: HeadLayer[], cur: Float32Array, nxt: Float32Array, T:
             const p3 = w[w3]!,
               q3 = w[w3 + 1]!,
               r3 = w[w3 + 2]!;
+            // The three bands read slide along the row: one new read a band.
+            let x0 = cur[ib]!;
+            let x1 = cur[ib + 1]!;
             for (let k = 0; k < B; k++) {
-              const x0 = cur[ib + k]!;
-              const x1 = cur[ib + k + 1]!;
               const x2 = cur[ib + k + 2]!;
               nxt[a0 + k]! += p0 * x0 + q0 * x1 + r0 * x2;
               nxt[a1 + k]! += p1 * x0 + q1 * x1 + r1 * x2;
               nxt[a2 + k]! += p2 * x0 + q2 * x1 + r2 * x2;
               nxt[a3 + k]! += p3 * x0 + q3 * x1 + r3 * x2;
+              x0 = x1;
+              x1 = x2;
             }
           }
         }

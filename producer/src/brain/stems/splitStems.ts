@@ -152,25 +152,27 @@ export async function stemMasks(
 
   const masks = new Float32Array(T * STEMS.length * B);
   const ins = m.inputs;
-  const x = new Float32Array(STEM_BLOCK * ins);
-  const scratch = m.layers.map((l) => new Float32Array(STEM_BLOCK * l.outs));
+  const x = new Float64Array(STEM_BLOCK * ins);
+  const scratch = m.layers.map((l) => new Float64Array(STEM_BLOCK * l.outs));
   const n0 = offsets.length * B;
+  // Each input normalized and rounded to a 32-bit float, at i * STEM_BLOCK + f (runStemFrames).
+  const put = (f: number, i: number, v: number) => {
+    x[i * STEM_BLOCK + f] = Math.fround((Math.fround(v) - m.mean[i]!) / m.std[i]!);
+  };
   for (let t0 = 0; t0 < T; t0 += STEM_BLOCK) {
     const count = Math.min(STEM_BLOCK, T - t0);
     for (let f = 0; f < count; f++) {
       const t = t0 + f;
-      const xi = f * ins;
       for (let o = 0; o < offsets.length; o++) {
         const tt = Math.min(T - 1, Math.max(0, t + offsets[o]!));
-        for (let b = 0; b < B; b++) x[xi + o * B + b] = logp[tt * B + b]!;
+        for (let b = 0; b < B; b++) put(f, o * B + b, logp[tt * B + b]!);
       }
       const lo = Math.max(0, t - long);
       const hi = Math.min(T, t + long + 1);
       for (let b = 0; b < B; b++) {
-        x[xi + n0 + b] = side[t * B + b]!;
-        x[xi + n0 + B + b] = (cum[hi * B + b]! - cum[lo * B + b]!) / (hi - lo);
+        put(f, n0 + b, side[t * B + b]!);
+        put(f, n0 + B + b, (cum[hi * B + b]! - cum[lo * B + b]!) / (hi - lo));
       }
-      for (let i = 0; i < ins; i++) x[xi + i] = (x[xi + i]! - m.mean[i]!) / m.std[i]!;
     }
     runStemFrames(m, x, count, masks.subarray(t0 * STEMS.length * B), scratch, m.head.length > 0);
     if (performance.now() - last > 100) {
@@ -287,17 +289,23 @@ export async function splitStems(
       }
       const inv = 1 / (sum + 1e-9);
       for (let g = 0; g < G; g++) {
+        const parts = partIdx[g]!;
         let v = 0;
-        for (const s of partIdx[g]!) v += binMask[s * bins + k]!;
+        for (let p = 0; p < parts.length; p++) v += binMask[parts[p]! * bins + k]!;
         groupMask[g * bins + k] = v * inv;
       }
     }
     for (let g = 0; g < G; g++) {
       // The mask is the same at k and N-k, so the joint spectrum is masked
       // as it is and turned back (left real, right imaginary).
-      for (let k = 0; k < N; k++) {
-        const kk = k < bins ? k : N - k;
-        const mk = groupMask[g * bins + kk]!;
+      const gm = g * bins;
+      for (let k = 0; k < bins; k++) {
+        const mk = groupMask[gm + k]!;
+        yr[k] = re[k]! * mk;
+        yi[k] = -im[k]! * mk;
+      }
+      for (let k = bins; k < N; k++) {
+        const mk = groupMask[gm + N - k]!;
         yr[k] = re[k]! * mk;
         yi[k] = -im[k]! * mk;
       }

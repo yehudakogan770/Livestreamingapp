@@ -4,9 +4,11 @@
 
 interface Plan {
   n: number;
+  /** Each stage's twiddles one after another: the stage of half-size h at h..2h-1. */
   cos: Float64Array;
   sin: Float64Array;
-  rev: Uint32Array;
+  /** The pairs of positions the bit-reversal swaps. */
+  swaps: Uint32Array;
   window: Float64Array;
 }
 
@@ -16,59 +18,81 @@ function plan(n: number): Plan {
   let p = plans.get(n);
   if (p) return p;
   if (n < 2 || (n & (n - 1)) !== 0) throw new RangeError(`FFT size ${n} is not a power of two`);
-  const cos = new Float64Array(n / 2);
-  const sin = new Float64Array(n / 2);
-  for (let i = 0; i < n / 2; i++) {
-    cos[i] = Math.cos((-2 * Math.PI * i) / n);
-    sin[i] = Math.sin((-2 * Math.PI * i) / n);
-  }
+  const cos = new Float64Array(n);
+  const sin = new Float64Array(n);
+  for (let half = 1; half < n; half <<= 1)
+    for (let k = 0; k < half; k++) {
+      const i = (k * n) / (2 * half);
+      cos[half + k] = Math.cos((-2 * Math.PI * i) / n);
+      sin[half + k] = Math.sin((-2 * Math.PI * i) / n);
+    }
   const bits = Math.log2(n);
-  const rev = new Uint32Array(n);
+  const swaps: number[] = [];
   for (let i = 0; i < n; i++) {
     let r = 0;
     for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
-    rev[i] = r;
+    if (r > i) swaps.push(i, r);
   }
   // A Hann window, the usual choice for reading music.
   const window = new Float64Array(n);
   for (let i = 0; i < n; i++) window[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n);
-  p = { n, cos, sin, rev, window };
+  p = { n, cos, sin, swaps: Uint32Array.from(swaps), window };
   plans.set(n, p);
   return p;
 }
 
 /** In-place complex FFT of `re`/`im` (length a power of two). */
 export function fft(re: Float64Array, im: Float64Array): void {
-  const { n, cos, sin, rev } = plan(re.length);
-  for (let i = 0; i < n; i++) {
-    const j = rev[i]!;
-    if (j > i) {
-      const tr = re[i]!;
-      re[i] = re[j]!;
-      re[j] = tr;
-      const ti = im[i]!;
-      im[i] = im[j]!;
-      im[j] = ti;
-    }
+  const { n, cos, sin, swaps } = plan(re.length);
+  for (let p = 0; p < swaps.length; p += 2) {
+    const i = swaps[p]!;
+    const j = swaps[p + 1]!;
+    const tr = re[i]!;
+    re[i] = re[j]!;
+    re[j] = tr;
+    const ti = im[i]!;
+    im[i] = im[j]!;
+    im[j] = ti;
   }
-  for (let size = 2; size <= n; size <<= 1) {
-    const half = size >> 1;
-    const step = n / size;
-    for (let start = 0; start < n; start += size) {
-      for (let k = 0; k < half; k++) {
-        const c = cos[k * step]!;
-        const s = sin[k * step]!;
-        const a = start + k;
-        const b = a + half;
-        const xr = re[b]! * c - im[b]! * s;
-        const xi = re[b]! * s + im[b]! * c;
-        re[b] = re[a]! - xr;
-        im[b] = im[a]! - xi;
-        re[a] = re[a]! + xr;
-        im[a] = im[a]! + xi;
+  for (let half = 1; half < n; half <<= 1) {
+    const size = half << 1;
+    if (half === 1) {
+      // The first stage's twiddle is 1.
+      for (let a = 0; a < n; a += 2) {
+        const xr = re[a + 1]!;
+        const xi = im[a + 1]!;
+        const ar = re[a]!;
+        const ai = im[a]!;
+        re[a + 1] = ar - xr;
+        im[a + 1] = ai - xi;
+        re[a] = ar + xr;
+        im[a] = ai + xi;
       }
+    } else if (half < 16) {
+      // Short stages: one twiddle across the whole array.
+      for (let k = 0; k < half; k++) {
+        const c = cos[half + k]!;
+        const s = sin[half + k]!;
+        for (let a = k; a < n; a += size) butterfly(re, im, a, a + half, c, s);
+      }
+    } else {
+      for (let start = 0; start < n; start += size)
+        for (let k = 0; k < half; k++) butterfly(re, im, start + k, start + k + half, cos[half + k]!, sin[half + k]!);
     }
   }
+}
+
+function butterfly(re: Float64Array, im: Float64Array, a: number, b: number, c: number, s: number): void {
+  const br = re[b]!;
+  const bi = im[b]!;
+  const xr = br * c - bi * s;
+  const xi = br * s + bi * c;
+  const ar = re[a]!;
+  const ai = im[a]!;
+  re[b] = ar - xr;
+  im[b] = ai - xi;
+  re[a] = ar + xr;
+  im[a] = ai + xi;
 }
 
 /**

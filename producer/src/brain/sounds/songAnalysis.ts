@@ -6,6 +6,10 @@
 // Input: one channel at ANALYSIS_RATE (decode.ts makes it from any file the
 // browser can decode).
 
+import { BASS_BINS, bassStepChances, bassStepFeatures } from './bassSteps';
+import { BASS_STEP_WEIGHTS } from './bassStepsWeights';
+import { DRUM_STEP_BANDS, DRUM_STEP_OUTPUTS, bandLevels, stepChances, stepFeatures } from './drumSteps';
+import { DRUM_STEP_WEIGHTS } from './drumStepsWeights';
 import { Spectrum, binHz, melBank, resample } from './fft';
 
 export const ANALYSIS_RATE = 22050;
@@ -133,6 +137,10 @@ interface Frames {
   /** How noise-like the mids are (spectral flatness of 1–4 kHz, 0 tonal … 1 noise). */
   flatMid: Float32Array;
   rms: Float32Array;
+  /** Energies in the drum-step model's bands (frames x DRUM_STEP_BANDS). */
+  eBands: Float32Array;
+  /** The power of the lowest bins, one by one (frames x BASS_BINS, from bin 1), for the bass-step model. */
+  lowBins: Float32Array;
 }
 
 function bandRange(lo: number, hi: number, n: number, rate: number): [number, number] {
@@ -165,7 +173,10 @@ async function frameFeatures(x: Float32Array, progress: Progress, from: number, 
     eBody: new Float32Array(count),
     flatMid: new Float32Array(count),
     rms: new Float32Array(count),
+    eBands: new Float32Array(count * DRUM_STEP_BANDS.length),
+    lowBins: new Float32Array(count * BASS_BINS),
   };
+  const stepBands = DRUM_STEP_BANDS.map(([lo, hi]) => bandRange(lo, hi, N, ANALYSIS_RATE));
   const prevMel = new Float64Array(40);
   for (let t = 0; t < count; t++) {
     const mag = sp.read(x, t * HOP - N / 2);
@@ -195,6 +206,8 @@ async function frameFeatures(x: Float32Array, progress: Progress, from: number, 
     f.eMid[t] = energy(bands.mid);
     f.eHigh[t] = energy(bands.high);
     f.eBody[t] = energy(bands.body);
+    for (let b = 0; b < stepBands.length; b++) f.eBands[t * stepBands.length + b] = energy(stepBands[b]!);
+    for (let k = 0; k < BASS_BINS; k++) f.lowBins[t * BASS_BINS + k] = mag[k + 1]! * mag[k + 1]!;
     {
       const [lo, hi] = bands.mid;
       let lg = 0;
@@ -488,7 +501,12 @@ export function estimateKey(chroma: ArrayLike<number>, minorBias = false): SongA
  * The chord that starts the song's phrases decides: the tonic is where
  * phrases begin. Kept as it is when the pitch alone was clear.
  */
-export function relativeKey(key: SongAnalysis['key'], chroma: ArrayLike<number>, chords: BarChord[], sections: Pick<SongSection, 'start' | 'bars'>[]): SongAnalysis['key'] {
+export function relativeKey(
+  key: SongAnalysis['key'],
+  chroma: ArrayLike<number>,
+  chords: BarChord[],
+  sections: Pick<SongSection, 'start' | 'bars'>[],
+): SongAnalysis['key'] {
   const major = key.scale === 'major' ? key.root : (key.root + 3) % 12;
   const minor = (major + 9) % 12;
   const rMajor = correlate(chroma, MAJOR, major);
@@ -690,7 +708,14 @@ interface StepHits {
   offsets: number[];
 }
 
-function stepHits(f: Frames, grid: number[]): StepHits {
+/**
+ * The drum hits on each 16th of `grid`. With `chances` (the drum-step
+ * model's, from the drums stem) the model says which drums start where;
+ * without, they are read from the band attacks.
+ */
+function stepHits(f: Frames, grid: number[], chances?: Float32Array): StepHits {
+  const O = DRUM_STEP_OUTPUTS.length;
+  const sure = (i: number, k: number) => chances![i * O + k]! > 0.5;
   const r = f.rate;
   const hits = Object.fromEntries(ROLES.map((k) => [k, new Float32Array(grid.length)])) as Record<DrumRole, Float32Array>;
   const tl = hitLevel(f.fLow);
@@ -716,14 +741,15 @@ function stepHits(f: Frames, grid: number[]): StepHits {
     // A bass note starting is a jump in the lows too, but with nothing above
     // it; a kick hits the drum's body (150–400 Hz) at the same moment.
     const struck = body.v > tb * 1.5 && Math.abs(body.at - low.at) <= 3;
-    if (low.v > tl * 1.15 && !tail && struck) {
+    const kickHit = chances ? sure(i, 0) : low.v > tl * 1.15 && !tail && struck;
+    if (kickHit) {
       hits.kick[i] = vel(low.v, tl);
       lastKick = { at: low.at, v: low.v };
     }
     // A snare or clap: noise in the mids that lasts (a kick's click and a
     // closed hat are gone within a few milliseconds).
     const noise = noiseAt(f, mid.at);
-    const midHit = mid.v > tm * 1.1 && noise > 0.35;
+    const midHit = chances ? sure(i, 1) : mid.v > tm * 1.1 && noise > 0.35;
     if (midHit) {
       // A clap has little body (150–400 Hz) under its noise; a snare has a
       // drum's ring. With a kick on the same step the body is the kick's.
@@ -731,7 +757,11 @@ function stepHits(f: Frames, grid: number[]): StepHits {
       if (!hits.kick[i] && bodyRatio > 0.75) hits.snare[i] = vel(mid.v, tm);
       else hits.clap[i] = vel(mid.v, tm);
     }
-    if (!midHit && !(mid.v > tm * 1.1 && noise > 0.15)) highs[i] = high;
+    if (chances) {
+      // The likelier of a closed and an open hat.
+      if (sure(i, 3) && chances[i * O + 3]! >= chances[i * O + 2]!) hits.openHat[i] = Math.max(1, vel(high.v, th) - 8);
+      else if (sure(i, 2)) hits.hat[i] = vel(high.v, th);
+    } else if (!midHit && !(mid.v > tm * 1.1 && noise > 0.15)) highs[i] = high;
     // Swing: where the attack near an off-beat 16th lands between the attacks around it.
     if (i % 2 === 1 && i + 1 < grid.length) {
       const a0 = grid[i - 1]!;
@@ -796,6 +826,12 @@ function median(xs: number[]): number {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)]!;
+}
+
+function rmsOf(x: Float32Array): number {
+  let s = 0;
+  for (let i = 0; i < x.length; i++) s += x[i]! * x[i]!;
+  return Math.sqrt(s / Math.max(1, x.length));
 }
 
 function mean(xs: ArrayLike<number>, a = 0, b = xs.length): number {
@@ -876,9 +912,15 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   const f = await frameFeatures(x, progress, 0, 0.55);
   progress(0.55, 'Finding the beat');
   await pause();
+  // The drums alone, when the song has them (a drums stem that is all but
+  // silent is a song without drums: read the whole song then).
+  const drumsAlone = stems.drums && rmsOf(stems.drums) > 0.05 * rmsOf(x) ? stems.drums : undefined;
+  const fd = drumsAlone ? await frameFeatures(drumsAlone, () => {}, 0, 0) : f;
   const o = attacks(f.onset, f.rate);
   const tempo = estimateTempo(o, f.rate);
-  const beatTimes = alignBeats(trackBeats(o, f.rate, tempo.bpm), f);
+  // The beats are found on the whole song, then lined up with the drums
+  // alone (cleaner attacks: the kicks and snares say where the beat is).
+  const beatTimes = alignBeats(trackBeats(o, f.rate, tempo.bpm), fd);
   tempo.bpm = refineTempo(beatTimes, tempo.bpm);
   progress(0.65, 'Finding the key and chords');
   await pause();
@@ -941,9 +983,13 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   // Drums on the 16th grid, bar by bar.
   const firstBeat = barStarts[0] ?? 0;
   const grid = sixteenths(beatTimes.slice(firstBeat));
-  // The drum hits from the drums alone when they are there (nothing else attacks in them).
-  const fd = stems.drums ? await frameFeatures(stems.drums, () => {}, 0, 0) : f;
-  const { hits, offsets } = stepHits(fd, grid);
+  // The drum hits from the drums alone when they are there (nothing else
+  // attacks in them): Lumora's drum-step model says which drums start on each step.
+  const chances =
+    drumsAlone && DRUM_STEP_WEIGHTS.layers.length
+      ? stepChances(stepFeatures(bandLevels(fd.eBands, fd.count), fd.flatMid, fd.count, fd.rate, grid), grid.length)
+      : undefined;
+  const { hits, offsets } = stepHits(fd, grid, chances);
   const barKick = barStarts.map((_, b) => {
     let n = 0;
     for (let s = 0; s < 16; s++) if (hits.kick[b * 16 + s]! > 0) n++;
@@ -964,8 +1010,12 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   progress(0.9, 'Reading the bass');
   await pause();
   const mainBars = main.s ? barsOf(main.s) : [];
-  const fb = stems.bass ? await frameFeatures(stems.bass, () => {}, 0, 0) : f;
-  const bass = bassGroove(fb, p, grid, mainBars, chords, drums);
+  const bassAlone = stems.bass && rmsOf(stems.bass) > 0.05 * rmsOf(x) ? stems.bass : undefined;
+  const fb = bassAlone ? await frameFeatures(bassAlone, () => {}, 0, 0) : f;
+  // With the bass alone, Lumora's bass-step model says where its notes start.
+  const bassChances =
+    bassAlone && BASS_STEP_WEIGHTS.layers.length ? bassStepChances(bassStepFeatures(fb.lowBins, fb.count, fb.rate, grid, chances), grid.length) : undefined;
+  const bass = bassGroove(fb, p, grid, mainBars, chords, drums, bassChances);
   const character = characterOf(f, grid, mainBars, drums);
   progress(1, 'Done');
   return {
@@ -996,7 +1046,7 @@ function groove(hits: Record<DrumRole, Float32Array>, bars: number[], offsets: n
   return { steps: c.steps, swing, confidence: c.confidence };
 }
 
-function bassGroove(f: Frames, p: PitchFrames, grid: number[], bars: number[], chords: BarChord[], drums: DrumGroove): BassGroove {
+function bassGroove(f: Frames, p: PitchFrames, grid: number[], bars: number[], chords: BarChord[], drums: DrumGroove, chances?: Float32Array): BassGroove {
   const steps = new Array(16).fill(0);
   const interval = new Array(16).fill(0);
   if (!bars.length) return fallbackBass(drums);
@@ -1019,7 +1069,7 @@ function bassGroove(f: Frames, p: PitchFrames, grid: number[], bars: number[], c
       const v = level[s]! / top;
       const prev = s ? level[s - 1]! / top : 0;
       if (v > 0.25) sounding[s]++;
-      if (v > 0.35 && (v > prev * 1.5 || prev < 0.25)) on[s]++;
+      if (chances ? chances[bar * 16 + s]! > 0.5 : v > 0.35 && (v > prev * 1.5 || prev < 0.25)) on[s]++;
       // Which note the low end plays here: the root or the fifth of the bar's chord.
       const chord = chords[bar];
       if (chord && chord.name) {
@@ -1122,4 +1172,4 @@ function characterOf(f: Frames, grid: number[], bars: number[], drums: DrumGroov
 }
 
 /** The inner steps, for tests and for reading an audio clip's tempo (audio/stretch/tempo.ts). */
-export const internals = { frameFeatures, noiseAt, hitLevel, peakNear, attacks, alignBeats, refineTempo };
+export const internals = { frameFeatures, sixteenths, noiseAt, hitLevel, peakNear, attacks, alignBeats, refineTempo };

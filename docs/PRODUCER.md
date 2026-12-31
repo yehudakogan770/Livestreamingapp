@@ -484,9 +484,10 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   sung-voice synth, in rounds with fresh mixes each time (about 23,000 new
   mixes for the heads; `producer/tools/brain/stems`, details in its README).
   The masks are sharpened a little (drums 1.5, bass 1.0, the rest 1.25). No
-  downloaded weights, no outside data. A 3-minute song splits in about 45 s
-  (measured in Node on a 4-core cloud machine; a Worker runs the same code),
-  about 13 s more than the second version (the heads).
+  downloaded weights, no outside data. A 3-minute song splits in about 33 s
+  (measured in Node on a 4-core cloud machine; a Worker runs the same code;
+  44.5 s before the speed-up of late Dec 31, which gives exactly the same
+  stems).
 - **Measured** on 60 held-out test mixes that use only sounds and kits the
   model never learned from (median SDR, dB; higher is better):
 
@@ -504,14 +505,29 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   Dec 18 5.7), bass 5.9 (5.0, 3.9), everything else 12.2 (11.4, 10.1). Bass
   still drops most when a song is mastered loud.
 
-  "Make a beat from a song" reads the drum groove from the drums stem and,
-  new with the third version, the bass line from the bass stem. On 24 test
-  songs with known grooves (measured with the third version), against
-  reading the whole song: kick F1 0.64 → 0.74, hi-hats 0.68 → 0.80,
-  snare/clap 0.35 → 0.33, bass 0.47 → 0.51 (0.49 with the drums stem alone),
-  tempo the same. With the second version the bass stem read the bass worse
-  (0.45), so it wasn't used; its drums stem gave kick 0.72, hi-hats 0.77 and
-  snare/clap 0.34.
+  "Make a beat from a song" reads the drum groove from the drums stem and
+  the bass line from the bass stem. Now two small models of
+  Lumora's own say what starts on each 16th: the **drum-step model** (kick,
+  snare or clap, closed hat, open hat; it reads the attack and the ring in
+  eight bands around the step) and the **bass-step model** (a bass note
+  starting; it reads how the low end rises and changes note, and whether a
+  kick is there). The beat grid is also lined up with the drums stem now.
+  Trained here on 400 made-up songs played with the app's own kits and
+  basses and split with this splitter (`producer/tools/brain/drums`). On 24
+  test songs with known grooves, played only with held-out sounds (F1 per
+  sixteenth):
+
+  | | Kick | Snare/clap | Hi-hats | Bass | Tempo right |
+  |---|---|---|---|---|---|
+  | The whole song | 0.64 | 0.35 | 0.68 | 0.47 | 20 of 24 |
+  | Stems, read by rules (Dec 31) | 0.74 | 0.33 | 0.80 | 0.51 | 20 |
+  | Stems, read by the step models (later Dec 31) | 0.86 | 0.79 | 0.93 | 0.90 | 20 |
+
+  On 48 more held-out songs (a third mastered loud) the step models read
+  kick 0.86, snare/clap 0.85, hi-hats 0.93 and bass 0.84 (rules: 0.76, 0.45,
+  0.76, 0.43). The four tempo misses are slow ballads read at double tempo
+  and one drum & bass song read at half: a half-time beat at 140 sounds the
+  same as a ballad at 70; Half and Double next to the tempo fix those.
 - **Honest limits:** vocals are not offered as their own stem: the model only
   heard made-up singing, so its 10.2 dB says nothing about real singers; they
   stay in Everything else. The numbers are on made-up mixes (no real
