@@ -85,7 +85,7 @@ export async function stemMasks(
   progress: StemProgress,
   signal: SplitSignal,
   /** Frames the head runs on at once (any number from its halo up gives the same masks). */
-  headTile = 64,
+  headTile = 256,
 ): Promise<{ masks: Float32Array; frames: number }> {
   if (signal.cancelled) throw new SplitCancelled();
   const { nfft: N, hop, edges, offsets, long, bands: B } = m.meta;

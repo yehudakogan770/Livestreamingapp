@@ -473,50 +473,60 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   Listen to each, add all three as audio tracks (one track each, from the
   song's start), open one in the Sampler to chop and play, or save it as a
   WAV. The song is never uploaded. `brain/stems/`, `ui/SplitStems.tsx`.
-- **Lumora's own model** (`brain/weights/stems.bin`, 2.3 MB; second version,
-  Dec 31): a mask network on 256 frequency bands (finer than the first
-  model's 96, one FFT bin each up to about 2.3 kHz) with ±16 frames of
-  context (11 frames), the side (stereo) share and a long average. Trained
-  here with PyTorch on about 12,000 made-up mixes played with the app's own
-  sounds and a sung-voice synth, in rounds with fresh mixes each time
-  (`producer/tools/brain/stems`, details in its README). Each stem's mask is
-  sharpened by its own amount (drums 1.5, bass 1.0, the rest 1.25). No
-  downloaded weights, no outside data. A 3-minute song splits in about 35 s
-  (measured in Node on a 4-core cloud machine; a Worker runs the same code);
-  the network's inner loop was rewritten to run about 3 times faster, so the
-  bigger model costs about 15 s more than the first.
+- **Lumora's own model** (`brain/weights/stems.bin`, 2.4 MB; third version,
+  Dec 31): a mask network on 256 frequency bands (one FFT bin each up to
+  about 2.3 kHz) with ±16 frames of context, the side (stereo) share and a
+  long average, then a small convolutional head that looks at a patch of
+  time and frequency around each band (±8 frames, ±4 bands) and corrects
+  the network's shares, and a wider second head on the lowest 32 bands (up
+  to about 690 Hz), where a kick and a bass share the same bins. Trained here
+  with PyTorch on made-up mixes played with the app's own sounds and a
+  sung-voice synth, in rounds with fresh mixes each time (about 23,000 new
+  mixes for the heads; `producer/tools/brain/stems`, details in its README).
+  The masks are sharpened a little (drums 1.5, bass 1.0, the rest 1.25). No
+  downloaded weights, no outside data. A 3-minute song splits in about 45 s
+  (measured in Node on a 4-core cloud machine; a Worker runs the same code),
+  about 13 s more than the second version (the heads).
 - **Measured** on 60 held-out test mixes that use only sounds and kits the
   model never learned from (median SDR, dB; higher is better):
 
   | | Drums | Bass | Everything else | Vocals (hidden) |
   |---|---|---|---|---|
-  | Lumora's model (as shipped, Dec 31) | 5.7 | 6.8 | 12.1 | 7.5 |
+  | Lumora's model (as shipped, third version, Dec 31) | 6.6 | 7.7 | 12.9 | 10.2 |
+  | The second version (earlier Dec 31) | 5.7 | 6.8 | 12.1 | 7.5 |
   | The Dec 18 model | 5.4 | 6.0 | 10.9 | 7.4 |
   | Plain DSP (harmonic/percussive split, low band for bass) | 0.7 | 2.8 | 7.8 | – |
   | Best possible with 256-band masks (from the true stems) | 9.7 | 11.0 | 15.6 | 13.6 |
 
   On 60 more test mixes made loud and glued like a mastered song (bus
   compression, a hard limiter, saturated and roomy drums, 808 kicks), the
-  new model is better on every stem: drums 6.4 (was 5.7), bass 5.0 (was
-  3.9), everything else 11.4 (was 10.1). Bass still drops most when a song
-  is mastered loud.
+  third version is better on every stem too: drums 7.2 (second version 6.4,
+  Dec 18 5.7), bass 5.9 (5.0, 3.9), everything else 12.2 (11.4, 10.1). Bass
+  still drops most when a song is mastered loud.
 
-  "Make a beat from a song" now reads the drum groove from the drums stem:
-  on 24 test songs with known grooves, kick F1 0.64 → 0.75 and hi-hats
-  0.68 → 0.77 (snare/clap 0.35 → 0.36, tempo the same; measured with the
-  Dec 18 model). Reading the bass from the bass stem made it worse
-  (0.47 → 0.37), so the bass is still read from the whole song.
+  "Make a beat from a song" reads the drum groove from the drums stem and,
+  new with the third version, the bass line from the bass stem. On 24 test
+  songs with known grooves (measured with the third version), against
+  reading the whole song: kick F1 0.64 → 0.74, hi-hats 0.68 → 0.80,
+  snare/clap 0.35 → 0.33, bass 0.47 → 0.51 (0.49 with the drums stem alone),
+  tempo the same. With the second version the bass stem read the bass worse
+  (0.45), so it wasn't used; its drums stem gave kick 0.72, hi-hats 0.77 and
+  snare/clap 0.34.
 - **Honest limits:** vocals are not offered as their own stem: the model only
-  heard made-up singing, so its 7.5 dB says nothing about real singers; they
+  heard made-up singing, so its 10.2 dB says nothing about real singers; they
   stay in Everything else. The numbers are on made-up mixes (no real
   multitrack songs with a clean license were reachable here); heavily
-  mastered real songs will bleed more. At 5–7 dB the drums and bass are
+  mastered real songs will bleed more. At 6–8 dB the drums and bass are
   good for chopping hits and loops and for remixing, not studio-clean: some
   of the other instruments come through quietly. A kick and a bass on the
-  same low notes (an 808 that is both) split between the two. Mastered
-  mixes with 808 kicks were a fifth of the first training round only; the
-  later rounds learned from plain mixes, which measured better on both test
-  sets. The stems
+  same low notes (an 808 that is both) split between the two; an 808 kick
+  counts as drums in training, and the low head was added for exactly that
+  overlap, but below 250 Hz is still where about 70% of the drums' and the
+  bass's error is. Mastered mixes with 808 kicks were a sixth of the heads'
+  training mixes (a third in the last round).
+  The training mixes come from `make_mixes.py` only: the audio library's
+  rendered loops need the browser's sound engine, so they are not in them
+  yet. The stems
   add back up to the song exactly. Songs are split up to 10 minutes.
 
 ## Sheet music and Ketron styles (2026-12-18)
