@@ -171,7 +171,7 @@ Notes that sit off the grid (triplets, swing) are always left as they were. Ever
 ## The stem splitter (`brain/stems`)
 
 "Split stems" splits a song into drums, bass and everything else, on the
-device. The training tools are Python (NumPy, SciPy, ffmpeg and, for the
+device. The training tools are Python (NumPy, SciPy, ffmpeg and, from the
 second version, PyTorch on the CPU), because the
 model learns from hours of made-up mixes; the app runs the same steps in
 TypeScript (`splitStems.ts`), and the two give the same result to the third
@@ -187,10 +187,20 @@ decimal (checked on test mixes).
    frames; the model file says which), how much of each band is in the sides, and the average level
    over ±32 frames (about ±0.4 s). Levels are against the whole song's
    average, so loudness doesn't matter.
-3. The network: 3,328 numbers → 512 → 384 → 4 × 256: for each band, how
-   much of it is drums, bass, vocals and other (adding up to 1). The app
-   runs it eight frames at a time, one dot product per output.
-4. Each bin gets its share from the two nearest bands; each stem is the
+3. The network: 3,328 numbers → 512 → 384 → 4 × 256: for each band, its
+   answer for drums, bass, vocals and other. The app runs it eight frames
+   at a time, one dot product per output.
+4. The head (third version): small convolutions over frames and bands
+   (3 × 3 kernels, 6 → 12 → 12 → 12 → 4 channels, dilated 1, 2, 4 and 1
+   frames in time, so each band sees ±8 frames and ±4 bands). Its inputs are
+   the network's four answers, the band's level and its side share; its
+   output is added to the network's answers. A second, wider head (24
+   channels, the same shape) does the same on the lowest 32 bands only (up
+   to about 690 Hz), where a kick and a bass share the same bins. Then, for
+   each band, the answers are made into shares that add up to 1 (softmax).
+   The app runs the heads on tiles of 64 frames, with the 8 frames either
+   side that they read.
+5. Each bin gets its share from the two nearest bands; each stem is the
    song's own sound times its share, turned back into sound. So the stems
    add back up to the song exactly.
 

@@ -15,7 +15,7 @@ if __name__ == '__main__':
     d, out = sys.argv[1], sys.argv[2]
     count = int(sys.argv[3]) if len(sys.argv) > 3 else 3
     os.makedirs(out, exist_ok=True)
-    P, norm, meta = E.load_bin(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../src/brain/weights/stems.bin'))
+    P, norm, meta = E.load_bin(os.environ.get('BIN') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../src/brain/weights/stems.bin'))
     F.OFFSETS[:] = meta['offsets']
     F.set_bands(meta['bands'])
     F.PAD = max(abs(o) for o in F.OFFSETS)

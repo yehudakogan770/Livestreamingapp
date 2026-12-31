@@ -15,6 +15,7 @@ from scipy.ndimage import median_filter
 
 import stemfeat as F
 import train_stems as T
+import train_stems_v3 as V3
 
 # The stereo Wiener filter's delta, and the mask sharpenings to try it with.
 WIENER = float(os.environ.get('WIENER', 0.03))
@@ -79,7 +80,7 @@ def apply_wiener(L, R, m, delta):
 
 def model_masks(P, norm, L, R, alpha):
     base, _, _ = F.features(L, R)
-    bm = T.predict(P, F.pad_edges(base), norm)  # T, 4, BANDS
+    bm = V3.predict(P, F.pad_edges(base), norm)  # T, 4, BANDS (the head too, when the model has one)
     m = np.stack([F.band_to_bins(bm[:, i]) for i in range(4)], 1)
     return sharpen(m, alpha)
 
@@ -188,6 +189,12 @@ def load_bin(path):
         else:
             out[e['name']] = np.frombuffer(data, np.float32, n, e['offset']).reshape(shape).copy()
     P = {k: (out[k].T if k.startswith('w') else out[k]) for k in ('w1', 'b1', 'w2', 'b2', 'w3', 'b3')}
+    # The third version's head (stored as it is, 32-bit) and its dilations.
+    P.update({k: v for k, v in out.items() if k[0] in 'cl' and k[1:-1].isdigit()})
+    if 'head' in head['meta']:
+        P['dil'] = head['meta']['head']['dil']
+        if 'lowBands' in head['meta']['head']:
+            P['low_bands'] = head['meta']['head']['lowBands']
     return P, (out['mean'], out['std']), head['meta']
 
 
@@ -205,7 +212,7 @@ if __name__ == '__main__':
         evaluate(d, Q, norm, (meta['alpha'],), limit=int(os.environ['LIMIT']) if os.environ.get('LIMIT') else None)
         sys.exit(0)
     mz = np.load(os.environ.get('MODEL') or os.path.join(d, 'model.npz'))
-    P = {k: mz[k] for k in ('w1', 'b1', 'w2', 'b2', 'w3', 'b3')}
+    P = {k: mz[k] for k in mz.files if k not in ('mean', 'std')}
     norm = (mz['mean'], mz['std'])
     Q = T.quantized(P)
     # Each is one number for all stems, or one per stem joined by ':' (drums:bass:vocals:other).
@@ -226,6 +233,7 @@ if __name__ == '__main__':
             'hop': F.HOP,
             'offsets': F.OFFSETS,
             'long': F.LONG,
+            **({'head': {'dil': [int(x) for x in P['dil']], 'kernel': 3, **({'lowBands': int(P['low_bands'])} if 'l1w' in P else {})}} if 'c1w' in P else {}),
             'alpha': list(best) if isinstance(best, tuple) else best,
             # Median SDR (dB) over the test mixes; "rest" is vocals and other together.
             'sdr': {
@@ -233,4 +241,4 @@ if __name__ == '__main__':
                 for name, key in [('model', f'model a={best}'), ('dsp', 'dsp (hpss + low band)'), ('ideal', 'ideal band masks')]
             },
         }
-        T.save(P, norm, meta)
+        T.save(P, norm, meta, os.environ.get('OUT_BIN') or T.OUT)

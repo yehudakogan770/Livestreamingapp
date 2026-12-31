@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { decodeWav } from '../../formats/wav';
-import { loadStemModel, STEMS } from './stemModel';
-import { SplitCancelled, splitStems, stereoWav, STEM_RATE, type SplitStem } from './splitStems';
+import { headHalo, loadStemModel, STEMS } from './stemModel';
+import { SplitCancelled, splitStems, stemMasks, stereoWav, STEM_RATE, type SplitStem } from './splitStems';
 import { STEM_GROUPS } from './stems';
 
 const model = loadStemModel(new Uint8Array(readFileSync(resolve(__dirname, '../weights/stems.bin'))));
@@ -109,6 +109,21 @@ describe('stem model', () => {
     expect(model.meta.stems).toEqual([...STEMS]);
     expect(model.meta.edges.length).toBe(model.meta.bands + 1);
     expect(model.meta.sdr?.['model']?.drums).toBeGreaterThan(0);
+  });
+
+  it('has a head after the network, run a tile of frames at a time with the same masks as on the whole song at once', async () => {
+    expect(model.head.length).toBeGreaterThan(0);
+    const g = groove();
+    const L = g.mix[0].subarray(0, SR * 2);
+    const R = g.mix[1].subarray(0, SR * 2);
+    const run = (tile: number) => stemMasks(model, L, R, () => {}, { cancelled: false }, tile);
+    const whole = await run(1e6);
+    for (const tile of [headHalo(model), 37, 64]) {
+      const { masks } = await run(tile);
+      let worst = 0;
+      for (let i = 0; i < masks.length; i++) worst = Math.max(worst, Math.abs(masks[i]! - whole.masks[i]!));
+      expect(worst).toBeLessThan(1e-5);
+    }
   });
 });
 

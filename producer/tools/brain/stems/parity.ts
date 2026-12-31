@@ -13,7 +13,7 @@ const { loadStemModel, STEMS } = await import(SRC + 'stems/stemModel.ts');
 const { splitStems } = await import(SRC + 'stems/splitStems.ts');
 const DIR = process.argv[2]!;
 const count = Number(process.argv[3] ?? 3);
-const m = loadStemModel(new Uint8Array(readFileSync(SRC + 'weights/stems.bin')));
+const m = loadStemModel(new Uint8Array(readFileSync(process.env.STEM_BIN ?? SRC + 'weights/stems.bin')));
 const f32 = (p: string) => {
   const b = readFileSync(p);
   return new Float32Array(b.buffer, b.byteOffset, b.length / 4);

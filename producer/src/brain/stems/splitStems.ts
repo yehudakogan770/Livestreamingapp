@@ -5,7 +5,7 @@
 // training tools (producer/tools/brain/stems/stemfeat.py), kept in step.
 
 import { fft } from '../sounds/fft';
-import { runStemFrames, STEM_BLOCK, STEMS, type StemModel, type StemPart } from './stemModel';
+import { HEAD_INPUTS, headHalo, runStemFrames, runStemHead, STEM_BLOCK, STEMS, type StemModel, type StemPart } from './stemModel';
 
 export const STEM_RATE = 44100;
 /** Longest song split (seconds); longer ones are split up to this. */
@@ -84,6 +84,8 @@ export async function stemMasks(
   R: Float32Array,
   progress: StemProgress,
   signal: SplitSignal,
+  /** Frames the head runs on at once (any number from its halo up gives the same masks). */
+  headTile = 64,
 ): Promise<{ masks: Float32Array; frames: number }> {
   if (signal.cancelled) throw new SplitCancelled();
   const { nfft: N, hop, edges, offsets, long, bands: B } = m.meta;
@@ -170,9 +172,53 @@ export async function stemMasks(
       }
       for (let i = 0; i < ins; i++) x[xi + i] = (x[xi + i]! - m.mean[i]!) / m.std[i]!;
     }
-    runStemFrames(m, x, count, masks.subarray(t0 * STEMS.length * B), scratch);
+    runStemFrames(m, x, count, masks.subarray(t0 * STEMS.length * B), scratch, m.head.length > 0);
     if (performance.now() - last > 100) {
-      progress(0.25 + (0.5 * t0) / T, 'Hearing each instrument');
+      progress(0.25 + ((m.head.length ? 0.35 : 0.5) * t0) / T, 'Hearing each instrument');
+      await yieldNow();
+      if (signal.cancelled) throw new SplitCancelled();
+      last = performance.now();
+    }
+  }
+  if (!m.head.length) return { masks, frames: T };
+
+  // The head, a tile of frames at a time: its inputs are the network's
+  // answers (still as they were: the frames just before the tile were
+  // already turned into masks, so their answers are kept aside), the band
+  // levels and the side shares, the song's first and last frames repeated
+  // past its ends.
+  const S = STEMS.length;
+  const halo = headHalo(m);
+  const TILE = Math.min(T, Math.max(halo, headTile));
+  const TT = TILE + 2 * halo;
+  const o0 = offsets.indexOf(0) * B;
+  const hin = new Float32Array(HEAD_INPUTS * TT * B);
+  const kept = new Float32Array(halo * S * B);
+  const tileLogits = new Float32Array(TILE * S * B);
+  const chans = Math.max(HEAD_INPUTS, ...m.head.map((l) => l.outs));
+  const lowChans = Math.max(HEAD_INPUTS, ...m.low.map((l) => l.outs));
+  const hs = [chans, chans, lowChans, lowChans].map((c, i) => new Float32Array(c * TT * ((i < 2 ? B : m.lowBands) + 2)));
+  for (let t0 = 0; t0 < T; t0 += TILE) {
+    const tile = Math.min(TILE, T - t0);
+    const tt = tile + 2 * halo;
+    for (let i = 0; i < tt; i++) {
+      const t = Math.min(T - 1, Math.max(0, t0 - halo + i));
+      // Frames before the tile already hold masks: their answers were kept.
+      const src = t < t0 ? kept.subarray((t - (t0 - halo)) * S * B, (t - (t0 - halo) + 1) * S * B) : masks.subarray(t * S * B, (t + 1) * S * B);
+      for (let c = 0; c < S; c++) hin.set(src.subarray(c * B, (c + 1) * B), (c * tt + i) * B);
+      const lv = (S * tt + i) * B;
+      const sd = ((S + 1) * tt + i) * B;
+      for (let b = 0; b < B; b++) {
+        hin[lv + b] = (logp[t * B + b]! - m.mean[o0 + b]!) / m.std[o0 + b]!;
+        hin[sd + b] = (side[t * B + b]! - m.mean[n0 + b]!) / m.std[n0 + b]!;
+      }
+    }
+    tileLogits.set(masks.subarray(t0 * S * B, (t0 + tile) * S * B));
+    // The answers the next tile reads from before its start.
+    if (t0 + tile < T) kept.set(masks.subarray((t0 + tile - halo) * S * B, (t0 + tile) * S * B));
+    runStemHead(m, hin, tileLogits, tile, masks.subarray(t0 * S * B, (t0 + tile) * S * B), hs);
+    if (performance.now() - last > 100) {
+      progress(0.6 + (0.15 * t0) / T, 'Hearing each instrument');
       await yieldNow();
       if (signal.cancelled) throw new SplitCancelled();
       last = performance.now();
@@ -230,7 +276,12 @@ export async function splitStems(
       let sum = 0;
       for (let s = 0; s < S; s++) {
         let v = masks[base + s * B + l]! * (1 - f) + masks[base + s * B + l + 1]! * f;
-        if (alphas[s] !== 1) v = Math.pow(v, alphas[s]!);
+        const a = alphas[s]!;
+        // The usual sharpenings without Math.pow (much faster, the same numbers).
+        if (a === 1.5) v *= Math.sqrt(v);
+        else if (a === 1.25) v *= Math.sqrt(Math.sqrt(v));
+        else if (a === 2) v *= v;
+        else if (a !== 1) v = Math.pow(v, a);
         binMask[s * bins + k] = v;
         sum += v;
       }

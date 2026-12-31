@@ -242,6 +242,8 @@ def save(P, norm, meta, path=OUT):
         'w3': P['w3'].T,
         'b3': P['b3'],
     }
+    # The third version's head (train_stems_v3.py): its 3 x 3 kernels (out, in, time, band) and biases, as they are.
+    tensors.update({k: P[k] for k in sorted(P) if k[0] in 'cl' and k[1:-1].isdigit()})
     open(path, 'wb').write(pack(meta, tensors, ['w1', 'w2', 'w3']))
     print('wrote', path, os.path.getsize(path), 'bytes')
 
