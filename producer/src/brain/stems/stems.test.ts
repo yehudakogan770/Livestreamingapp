@@ -105,7 +105,7 @@ function sdr(ref: readonly Float32Array[], est: readonly Float32Array[]): number
 describe('stem model', () => {
   it('loads, small enough to ship, with its measured numbers', () => {
     const bytes = readFileSync(resolve(__dirname, '../weights/stems.bin')).length;
-    expect(bytes).toBeLessThan(2_000_000);
+    expect(bytes).toBeLessThan(4_000_000);
     expect(model.meta.stems).toEqual([...STEMS]);
     expect(model.meta.edges.length).toBe(model.meta.bands + 1);
     expect(model.meta.sdr?.['model']?.drums).toBeGreaterThan(0);

@@ -48,7 +48,8 @@ for (let c = 0; c < count; c++) {
     }
     // How close the app's stem is to the Python one (dB; 16-bit output limits it to about 90).
     const db = 10 * Math.log10((sig + 1e-12) / (err + 1e-12));
-    if (sig > 1e-6) worst = Math.min(worst, db);
+    // A near-silent stem (below -50 dB) is only as close as 16-bit allows, so it is left out of the worst.
+    if (sig / ref.length > 1e-5) worst = Math.min(worst, db);
     line.push(`${s} ${db.toFixed(1)}`);
   }
   console.log(`mix ${c} (${(n / 44100).toFixed(1)} s, ${ms.toFixed(0)} ms): ${line.join('  ')}`);

@@ -17,6 +17,7 @@ if __name__ == '__main__':
     os.makedirs(out, exist_ok=True)
     P, norm, meta = E.load_bin(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../src/brain/weights/stems.bin'))
     F.OFFSETS[:] = meta['offsets']
+    F.set_bands(meta['bands'])
     F.PAD = max(abs(o) for o in F.OFFSETS)
     z = np.load(os.path.join(d, 'test.npz'))
     for c in range(count):

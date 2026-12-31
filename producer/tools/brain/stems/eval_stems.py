@@ -197,6 +197,7 @@ if __name__ == '__main__':
         # Measure a model file as shipped (its own context frames).
         Q, norm, meta = load_bin(os.environ['BIN'])
         F.OFFSETS[:] = meta['offsets']
+        F.set_bands(meta['bands'])
         F.PAD = max(abs(o) for o in F.OFFSETS)
         if 'wiener' in meta:
             WIENER = meta['wiener']

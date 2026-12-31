@@ -16,7 +16,7 @@ node --experimental-transform-types --no-warnings \
 |---|---|
 | `read-song.ts <file>` | Prints what "Make a beat from a song" hears in a song: tempo, key, chords, sections and the drum rows. It needs ffmpeg. |
 | `train-words.ts` | Trains the word model behind "Describe a beat" and writes `producer/src/brain/weights/words.bin`. Takes about 90 s. |
-| `stems/*.py` | Train and measure the stem splitter (Python with NumPy and SciPy; see below). |
+| `stems/*.py` | Train and measure the stem splitter (Python with NumPy and SciPy, and PyTorch on the CPU for `train_stems_torch.py`; see below). |
 
 ## The word model (`brain/words`)
 
@@ -171,7 +171,8 @@ Notes that sit off the grid (triplets, swing) are always left as they were. Ever
 ## The stem splitter (`brain/stems`)
 
 "Split stems" splits a song into drums, bass and everything else, on the
-device. The training tools are Python (NumPy, SciPy and ffmpeg), because the
+device. The training tools are Python (NumPy, SciPy, ffmpeg and, for the
+second version, PyTorch on the CPU), because the
 model learns from hours of made-up mixes; the app runs the same steps in
 TypeScript (`splitStems.ts`), and the two give the same result to the third
 decimal (checked on test mixes).
@@ -180,21 +181,25 @@ decimal (checked on test mixes).
 
 1. The song's spectrum: 2048-point frames every 512 samples at 44.1 kHz,
    left and right.
-2. For each frame, the level of the mid (left plus right) in 96 bands (mel
-   spaced, each at least one bin wide), at 11 moments around it (−16 to +16
+2. For each frame, the level of the mid (left plus right) in 256 bands (mel
+   spaced, each at least one bin wide: single bins up to about 2.3 kHz;
+   the model file says how many), at 11 moments around it (−16 to +16
    frames; the model file says which), how much of each band is in the sides, and the average level
    over ±32 frames (about ±0.4 s). Levels are against the whole song's
    average, so loudness doesn't matter.
-3. The network: 1,248 numbers → 384 → 256 → 4 × 96: for each band, how
-   much of it is drums, bass, vocals and other (adding up to 1).
+3. The network: 3,328 numbers → 512 → 384 → 4 × 256: for each band, how
+   much of it is drums, bass, vocals and other (adding up to 1). The app
+   runs it eight frames at a time, one dot product per output.
 4. Each bin gets its share from the two nearest bands; each stem is the
    song's own sound times its share, turned back into sound. So the stems
    add back up to the song exactly.
 
-The file (`weights/stems.bin`) is 680 KB (8-bit weights). The app splits a
-3-minute song in about 30 s on a busy 4-core cloud machine, in a Worker.
-`parity_stems.py` and `parity.ts` check the app against the Python tools on
-test mixes (each stem within 49 dB or better of the Python one).
+The file (`weights/stems.bin`) is 2.3 MB (8-bit weights). The app splits a
+3-minute song in about 35 s on a 4-core cloud machine (Node; the Worker runs
+the same code). `parity_stems.py` and `parity.ts` check the app against the
+Python tools on test mixes (each stem within 53 dB or better of the Python
+one; near-silent stems, below -50 dB, are left out of that, as 16-bit
+output limits them).
 
 ### Learned from
 
@@ -215,9 +220,24 @@ Made-up songs, played with the app's own recorded sounds
   left out.
 
 About 12,000 mixes (2,000 of 8 s and 10,000 of 4 s), 3.4 million frames.
-The shipped model is that first model with its context widened from ±8 to
+The Dec 18 model was that first model with its context widened from ±8 to
 ±16 frames (the new frames start with no weight, so it starts exactly where
 it was), trained 3 more epochs (learning rate 1e-4) on 2,000 new 8 s mixes.
+
+The shipped model (second version, Dec 31) is new, with 256 bands, trained
+with PyTorch (`train_stems_torch.py`, the same network and loss; the
+targets kept as 8-bit shares to fit in memory) in three rounds, each on
+about 2.5 million frames of fresh mixes (`STEM_BANDS=256`):
+
+1. 14 epochs planned on 4,600 plain mixes and 1,000 produced ones (4–8 s);
+   memory ran out after epoch 8, which was kept.
+2. 8 epochs on from there (learning rate 5e-4, cosine) on plain mixes only
+   (one batch of 1,000 6 s mixes new).
+3. 6 epochs (3e-4) on 2,400 new plain mixes, and 5 more (2e-4) on 2,800
+   newer ones; the shipped weights are the average of those two.
+
+Each round started from the one before with new mixes; going on with the
+same mixes no longer helped (the held-out loss stopped falling).
 
 `make_mixes.py` can also make the mixes more like finished songs
 (`produce()`: 808 kicks on the drums, saturated or roomy drums, saturated
@@ -228,7 +248,7 @@ and not kept (all measured on the test mixes):
 
 - Training on with the produced mixes: drums 4.9, bass 5.0 (and on the
   mastered test set no better), so the 808 kicks and the limiter made the
-  bass worse. The shipped model learned from plain mixes only.
+  bass worse. The Dec 18 model learned from plain mixes only.
 - Training from scratch with the loss weighted by power (`WPOW`) and by each
   stem's loudness (`SPOW`, as SDR counts): no better than the plain loss
   after the same training.
@@ -237,6 +257,9 @@ and not kept (all measured on the test mixes):
   the mastered ones, so the app doesn't use it.
 Training (`train_stems.py`): Adam, dropout 0.2, and random EQ on the input
 (the same EQ on every instrument leaves their shares the same).
+`train_stems_torch.py` does the same with batches of 1,024, dropout 0.1 and
+a one-cycle learning rate (cosine when going on from a model), about 100 s
+an epoch of 2.5 million frames on 4 cores.
 
 One sound or kit in six is kept out of training; the 60 test mixes
 (`eval_stems.py`) use only those.
@@ -244,21 +267,33 @@ One sound or kit in six is kept out of training; the 60 test mixes
 ### Measured (held out)
 
 Median SDR (dB) over the 60 test mixes; the file keeps these numbers
-(`meta.sdr`). The masks are sharpened in the app (each share to a power,
-1.75 for drums and 1.25 for the rest, then adding up to 1 again), which
-measured best together (one power of 1.5 for all: drums 5.1, bass 5.7,
-everything else 10.7).
-
-On 60 mastered test mixes (`PRODUCE_TEST=1`), the shipped and the first model
-are about even: drums 5.65 / 5.66, bass 3.89 / 3.96, everything else
-10.14 / 10.07.
+(`meta.sdr`). The masks are sharpened in the app (each share to a power:
+1.5 for drums, 1.0 for bass, 1.25 for the rest, then adding up to 1 again),
+which measured best together on both test sets (1.75/1.25 for all: drums
+5.69, bass 6.78, everything else 12.13 on the plain mixes, but worse on the
+mastered ones).
 
 | | Drums | Bass | Vocals | Other | Vocals and other together |
 |---|---|---|---|---|---|
-| The model (8-bit, as shipped) | 5.4 | 6.0 | 7.4 | 4.8 | 10.9 |
+| The model (8-bit, as shipped Dec 31, 256 bands) | 5.71 | 6.75 | 7.46 | 6.14 | 12.09 |
+| The Dec 18 model (96 bands) | 5.36 | 6.01 | 7.38 | 4.84 | 10.85 |
 | The first model (8-bit) | 5.0 | 5.6 | 7.4 | 4.7 | 10.8 |
 | Plain DSP: harmonic/percussive split, low band for bass | 0.7 | 2.8 | – | 0.1 | 7.8 |
-| The ideal 96-band masks (from the true stems) | 8.6 | 9.8 | 12.1 | 9.9 | 14.3 |
+| The ideal 256-band masks (from the true stems) | 9.66 | 10.97 | 13.63 | 11.14 | 15.60 |
+| The ideal 96-band masks | 8.64 | 9.79 | 12.10 | 9.86 | 14.27 |
+
+On 60 mastered test mixes (`PRODUCE_TEST=1`):
+
+| | Drums | Bass | Vocals | Other | Vocals and other together |
+|---|---|---|---|---|---|
+| The model (Dec 31) | 6.35 | 4.97 | 7.46 | 5.89 | 11.44 |
+| The Dec 18 model | 5.65 | 3.89 | 6.97 | 4.99 | 10.14 |
+| The first model | 5.66 | 3.96 | – | – | 10.07 |
+
+Finer bands raise the ceiling only a little (256 bands: drums 9.7; 384: 9.7),
+so most of the gap to the ideal masks is the network, not the bands. Tried
+and not kept: the Dec 18 model's masks averaged with the new ones (no
+better than the new model alone).
 
 The app offers Drums, Bass and Everything else. Vocals stay hidden: the
 model learned voices only from the sung-voice synth and the choir sounds.
@@ -278,15 +313,31 @@ H1=384 H2=256 python3 producer/tools/brain/stems/train_stems.py <data> 10
 # then on more mixes (SEED=300000, TRAIN_NAME=train3), going on from it:
 H1=384 H2=256 INIT=<data>/model.npz LR=5e-4 TRAIN_FILES=train2,train3 python3 producer/tools/brain/stems/train_stems.py <data> 6
 ALPHA=1.5 ALPHAS=1.0,1.5 python3 producer/tools/brain/stems/eval_stems.py <data> --write
-# the shipped model: the context widened and trained on from the first one, on plain mixes
+# the Dec 18 model: the context widened and trained on from the first one, on plain mixes
 CLIP_S=8 SEED=500000 NO_PRODUCE=1 TRAIN_NAME=trainc python3 producer/tools/brain/stems/make_mixes.py <cache> <data> 2000 0
 export STEM_OFFSETS=-16,-8,-4,-2,-1,0,1,2,4,8,16
 H1=384 H2=256 INIT_BIN=<first stems.bin> LR=1e-4 TRAIN_FILES=trainc python3 producer/tools/brain/stems/train_stems.py <data> 3
 ALPHA=1.75:1.25:1.25:1.25 ALPHAS=1.5,1.75:1.25:1.25:1.25 python3 producer/tools/brain/stems/eval_stems.py <data> --write
-# measure a model file as it is; check the app against Python
+# the shipped model (Dec 31): 256 bands, PyTorch, rounds of fresh mixes (each about 2.5M frames)
+export STEM_BANDS=256 STEM_OFFSETS=-16,-8,-4,-2,-1,0,1,2,4,8,16
+CLIP_S=8 SEED=1000000 NO_PRODUCE=1 TRAIN_NAME=train_a python3 producer/tools/brain/stems/make_mixes.py <cache> <data> 1200 0
+#   (and train_b: CLIP_S=4 SEED=2000000 2400; train_c: CLIP_S=6 SEED=3000000 1000 produced; train_d: CLIP_S=4 SEED=4000000 1000)
+H1=512 H2=384 MODEL=<data>/m1.npz python3 producer/tools/brain/stems/train_stems_torch.py <data> 14
+#   (train_e: CLIP_S=6 SEED=5000000 1000)
+INIT=<data>/m1.npz LR=5e-4 TRAIN_FILES=train_a,train_b,train_d,train_e MODEL=<data>/m2.npz python3 producer/tools/brain/stems/train_stems_torch.py <data> 8
+#   (train_f: CLIP_S=8 SEED=6000000 1200; train_g: CLIP_S=4 SEED=7000000 1200)
+INIT=<data>/m2.npz LR=3e-4 TRAIN_FILES=train_b,train_e,train_f,train_g MODEL=<data>/m3.npz python3 producer/tools/brain/stems/train_stems_torch.py <data> 6
+#   (train_h: CLIP_S=8 SEED=8000000 1200; train_i: CLIP_S=4 SEED=9000000 1600)
+INIT=<data>/m3.npz LR=2e-4 TRAIN_FILES=train_f,train_g,train_h,train_i MODEL=<data>/m4.npz python3 producer/tools/brain/stems/train_stems_torch.py <data> 5
+#   then average m3 and m4 (every tensor; the input scaling is the same) into <data>/m34.npz
+MODEL=<data>/m34.npz ALPHA=1.5:1.0:1.25:1.25 ALPHAS=1.5:1.0:1.25:1.25 python3 producer/tools/brain/stems/eval_stems.py <data> --write
+unset STEM_BANDS STEM_OFFSETS
+# measure a model file as it is (it says its own bands and frames); check the app against Python
 BIN=producer/src/brain/weights/stems.bin python3 producer/tools/brain/stems/eval_stems.py <data>
 python3 producer/tools/brain/stems/parity_stems.py <data> <dir> 3
 node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/stems/parity.ts <dir> 3
 ```
 
-The made-up mixes take about 8 GB; delete them when done.
+The made-up mixes take about 8 GB (96 bands) or 3 GB per 1,000 8 s mixes
+(256 bands); delete them when done. Training the 256-band model takes about
+10 GB of memory for 2.5 million frames: make mixes while it isn't running.

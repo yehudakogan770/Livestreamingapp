@@ -9,7 +9,8 @@ RATE = 44100
 N_FFT = 2048
 HOP = 512
 BINS = N_FFT // 2 + 1
-BANDS = 96
+# Bands the masks are made in (STEM_BANDS tries others; the app reads them from the model file).
+BANDS = int(os.environ.get('STEM_BANDS', 96))
 # Frames of context (offsets from the frame being split).
 # STEM_OFFSETS tries others (the app reads them from the model file).
 OFFSETS = [int(o) for o in os.environ.get('STEM_OFFSETS', '-8,-4,-2,-1,0,1,2,4,8').split(',')]
@@ -39,9 +40,6 @@ def band_edges():
 
 
 EDGES = band_edges()
-BAND_OF = np.zeros(BINS, dtype=np.int64)
-for _b in range(BANDS):
-    BAND_OF[EDGES[_b]:EDGES[_b + 1]] = _b
 CENTERS = (EDGES[:-1] + EDGES[1:] - 1) / 2.0
 
 
@@ -126,3 +124,13 @@ def _interp_table():
 
 
 _LO, _HI, _W = _interp_table()
+
+
+def set_bands(n):
+    """Use n bands from here on (as a model file says)."""
+    global BANDS, FEATURES, EDGES, CENTERS, _LO, _HI, _W
+    BANDS = n
+    FEATURES = BANDS * len(OFFSETS) + BANDS * 2
+    EDGES = band_edges()
+    CENTERS = (EDGES[:-1] + EDGES[1:] - 1) / 2.0
+    _LO, _HI, _W = _interp_table()

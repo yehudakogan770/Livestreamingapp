@@ -151,7 +151,7 @@ export async function stemMasks(
   const masks = new Float32Array(T * STEMS.length * B);
   const ins = m.inputs;
   const x = new Float32Array(STEM_BLOCK * ins);
-  const scratch = m.layers.slice(0, -1).map((l) => new Float32Array(STEM_BLOCK * l.outs));
+  const scratch = m.layers.map((l) => new Float32Array(STEM_BLOCK * l.outs));
   const n0 = offsets.length * B;
   for (let t0 = 0; t0 < T; t0 += STEM_BLOCK) {
     const count = Math.min(STEM_BLOCK, T - t0);

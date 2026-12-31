@@ -473,46 +473,50 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   Listen to each, add all three as audio tracks (one track each, from the
   song's start), open one in the Sampler to chop and play, or save it as a
   WAV. The song is never uploaded. `brain/stems/`, `ui/SplitStems.tsx`.
-- **Lumora's own model** (`brain/weights/stems.bin`, 680 KB): a mask network
-  on 96 frequency bands with ±16 frames of context (11 frames), the side
-  (stereo) share and a long average, trained here on about 12,000 made-up
-  mixes played with the app's own sounds and a sung-voice synth, then
-  trained on from there with the wider context on 2,000 more
+- **Lumora's own model** (`brain/weights/stems.bin`, 2.3 MB; second version,
+  Dec 31): a mask network on 256 frequency bands (finer than the first
+  model's 96, one FFT bin each up to about 2.3 kHz) with ±16 frames of
+  context (11 frames), the side (stereo) share and a long average. Trained
+  here with PyTorch on about 12,000 made-up mixes played with the app's own
+  sounds and a sung-voice synth, in rounds with fresh mixes each time
   (`producer/tools/brain/stems`, details in its README). Each stem's mask is
-  sharpened by its own amount (drums 1.75, the rest 1.25). No downloaded
-  weights, no outside data. A 3-minute song splits in about 30 s in a Worker
-  on a busy 4-core cloud machine.
+  sharpened by its own amount (drums 1.5, bass 1.0, the rest 1.25). No
+  downloaded weights, no outside data. A 3-minute song splits in about 35 s
+  (measured in Node on a 4-core cloud machine; a Worker runs the same code);
+  the network's inner loop was rewritten to run about 3 times faster, so the
+  bigger model costs about 15 s more than the first.
 - **Measured** on 60 held-out test mixes that use only sounds and kits the
   model never learned from (median SDR, dB; higher is better):
 
   | | Drums | Bass | Everything else | Vocals (hidden) |
   |---|---|---|---|---|
-  | Lumora's model (as shipped, Dec 18 update) | 5.4 | 6.0 | 10.9 | 7.4 |
-  | The first model (Dec 18) | 5.0 | 5.6 | 10.8 | 7.4 |
+  | Lumora's model (as shipped, Dec 31) | 5.7 | 6.8 | 12.1 | 7.5 |
+  | The Dec 18 model | 5.4 | 6.0 | 10.9 | 7.4 |
   | Plain DSP (harmonic/percussive split, low band for bass) | 0.7 | 2.8 | 7.8 | – |
-  | Best possible with 96-band masks (from the true stems) | 8.6 | 9.8 | 14.3 | 12.1 |
+  | Best possible with 256-band masks (from the true stems) | 9.7 | 11.0 | 15.6 | 13.6 |
 
   On 60 more test mixes made loud and glued like a mastered song (bus
   compression, a hard limiter, saturated and roomy drums, 808 kicks), the
-  two models are about even: drums 5.7 / 5.7, bass 3.9 / 4.0, everything
-  else 10.1 / 10.1 (new / first). Bass drops most when a song is mastered
-  loud.
+  new model is better on every stem: drums 6.4 (was 5.7), bass 5.0 (was
+  3.9), everything else 11.4 (was 10.1). Bass still drops most when a song
+  is mastered loud.
 
   "Make a beat from a song" now reads the drum groove from the drums stem:
   on 24 test songs with known grooves, kick F1 0.64 → 0.75 and hi-hats
-  0.68 → 0.77 (snare/clap 0.35 → 0.36, tempo the same). Reading the bass
-  from the bass stem made it worse (0.47 → 0.37), so the bass is still read
-  from the whole song.
+  0.68 → 0.77 (snare/clap 0.35 → 0.36, tempo the same; measured with the
+  Dec 18 model). Reading the bass from the bass stem made it worse
+  (0.47 → 0.37), so the bass is still read from the whole song.
 - **Honest limits:** vocals are not offered as their own stem: the model only
-  heard made-up singing, so its 7.4 dB says nothing about real singers; they
+  heard made-up singing, so its 7.5 dB says nothing about real singers; they
   stay in Everything else. The numbers are on made-up mixes (no real
   multitrack songs with a clean license were reachable here); heavily
-  mastered real songs will bleed more. At 5–6 dB the drums and bass are
+  mastered real songs will bleed more. At 5–7 dB the drums and bass are
   good for chopping hits and loops and for remixing, not studio-clean: some
   of the other instruments come through quietly. A kick and a bass on the
-  same low notes (an 808 that is both) split between the two. Training on
-  more realistic, mastered mixes with 808 kicks (in the tools) made both
-  test sets worse, so the shipped model did not learn from them. The stems
+  same low notes (an 808 that is both) split between the two. Mastered
+  mixes with 808 kicks were a fifth of the first training round only; the
+  later rounds learned from plain mixes, which measured better on both test
+  sets. The stems
   add back up to the song exactly. Songs are split up to 10 minutes.
 
 ## Sheet music and Ketron styles (2026-12-18)
