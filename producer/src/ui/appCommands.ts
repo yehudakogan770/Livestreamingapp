@@ -800,6 +800,17 @@ export function appCommands(): Command[] {
       },
     })),
     {
+      id: 'audio-pitch-edit',
+      title: 'Edit the chosen audio clip’s pitch note by note…',
+      group: 'Song',
+      words: 'edit pitch notes melodyne flex pitch newtone vocal tuning correct note by note move note vibrato drift formant',
+      enabled: () => view() === 'song' && chosenAudioClip() !== null,
+      run: () => {
+        const clip = chosenAudioClip();
+        if (clip) openDialog({ kind: 'pitch-edit', clip });
+      },
+    },
+    {
       id: 'roll-panel',
       title: 'Drum roll',
       group: 'Make',

@@ -485,13 +485,27 @@ export const HELP: readonly HelpEntry[] = [
     id: 'warp-tune',
     title: 'Warp audio to the tempo, or tune a vocal',
     ask: ['make a loop fit my tempo', 'time stretch', 'autotune my vocal', 'pitch correction'],
-    words: 'warp time stretch tempo sync autotune auto tune pitch correction vocal hard tune melodyne transpose',
+    words: 'warp time stretch tempo sync autotune auto tune pitch correction vocal hard tune transpose',
     steps: [
       'On Song, choose the audio clip.',
       'Warp follows the song’s tempo (Beats, Tones or Complex).',
       'Tune pulls the voice to the key: Hard for the robotic sound, Natural to keep slides.',
     ],
     command: 'audio-warp',
+  },
+  {
+    id: 'pitch-edit',
+    title: 'Edit a recording’s notes one by one (Edit pitch)',
+    ask: ['move one note of my vocal', 'fix a single wrong note', 'change the melody of a recording', 'edit notes in audio', 'take out the vibrato'],
+    words: 'edit pitch melodyne flex pitch newtone note by note blob drag move single wrong note sung lead solo vibrato drift formant center straighten',
+    steps: [
+      'On Song, choose the audio clip and press Edit pitch (or command search).',
+      'Its notes show as blobs with the pitch drawn through them: drag one up or down to move it (Alt: by cents).',
+      'Drag a note’s ends to resize it, double-click (or Split) to cut it, Join to put chosen notes together.',
+      'Center, Drift and Vibrato shape each note; Snap to scale and Straighten drift fix many at once.',
+      'Bypass hears the recording as it was: the edits are kept and heard in the song and every export.',
+    ],
+    command: 'audio-pitch-edit',
   },
 
   // ---- Mixing

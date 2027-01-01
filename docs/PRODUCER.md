@@ -1102,6 +1102,83 @@ undone; drums on that melody and a melody on a drum loop show the advice,
 and one click switches; no overlap or overflow at 1440 × 900 and
 1024 × 768).
 
+## Edit pitch: note-by-note pitch editing (2027-01-01)
+
+As Melodyne, Logic's Flex Pitch and FL Studio's NewTone do, for a line of
+one note at a time (a vocal, a lead, a solo instrument). Choose the audio
+clip on Song and press **Edit pitch…** in its row (or command search: "edit
+pitch"). The clip is read on the device in a Worker: where notes start and
+end comes from the melody reader of "Convert audio to notes" (YIN, the
+Viterbi path over semitones and the onset model), each note's pitch from the
+same 10 ms readings the render moves it by, so a note drawn at a pitch is
+heard there.
+
+The editor is a piano-roll grid over the clip (seconds ruler, note names on
+the left, the key's notes shaded lighter: the song's Scale lock, or else the
+key the notes fit). Each note is a blob at the pitch it is heard at, the
+pitch line drawn through it (where a note was moved, its old place is a
+dashed outline and the line as recorded is drawn faint).
+
+- **Move**: drag a note up or down, whole semitones; with Alt, by cents.
+  The arrow keys move the chosen notes (Alt: 5 cents); −1 / +1 buttons too.
+- **Resize, split, join**: drag a note's ends (a neighbor it touches gives
+  way); double-click to split it there (or **Split** at the playhead, for a
+  tablet); **Join** puts chosen notes that follow one another into one.
+- **Per note**: **Center** 0–100% pulls the note to the middle of its
+  semitone, **Drift** 0–200% its slow wander (0% straight), **Vibrato**
+  0–200% its vibrato, **Keep formants** (on: the voice keeps its character;
+  off: it moves with the pitch, as a sampler does).
+- **Many at once**: shift-click or drag a box around notes (Ctrl+A for
+  all); **Snap to scale** moves them to the nearest note of the key,
+  centered; **Straighten drift** takes the slow wander out and keeps the
+  vibrato; **Reset** takes the edits off. With no note chosen, they apply to
+  every note.
+- **Play** (Space) plays the clip from the playhead (click the ruler or an
+  empty place to set it); **Bypass** hears the recording as it was, switching
+  while it plays, with the edits kept.
+
+Every change is one undo step and is saved with the clip (the recording is
+never changed; the edits belong to the take they were read from, so another
+take is heard as recorded). The edited audio is made on its own thread before
+Tune and the stretcher, so it is what plays in the song, follows warping and
+transpose, and is in every export; the clip's row says "pitch edited".
+
+How a note is moved: inside each edited note, the readings are split into
+its slow drift (a moving average over about 190 ms) and its vibrato (the
+rest), each scaled by its amount, and the note's middle is put where the
+edits say. The correction moves from one note to the next over about 20 ms,
+drift and vibrato changes fade in and out over 30 ms at a note's ends, and
+the voice is moved with Tune's TD-PSOLA (one slice per period, laid closer
+together or further apart; with formants off each slice is read faster or
+slower). Notes not changed, and breaths, "s" sounds and silence, are kept
+exactly as recorded.
+
+Measured on made-up sung lines (a pulse voice through two formants, with and
+without vibrato and glides between notes): a note moved +2 semitones lands
+within 2 cents of the target, read by the melody reader's own YIN (−1.3 to
++0.6 cents); −2, +5, −7, +12 and +0.5 semitones within 2 cents too; the notes
+either side stay within 5 cents of where they were. No clicks: the largest
+sample-to-sample step within 10 ms of a moved note's ends is no larger than
+inside the note or anywhere in the recording (also with noise between the
+notes). Moving the notes takes about 85 ms per 10 s of audio (mono or
+stereo, 44.1 kHz) and reading the notes about 0.2 s per 10 s.
+
+Limits: one note at a time (a chord or a doubled vocal is not split into
+notes); a note's timing is not moved (no Quantize timing yet: the stretcher
+is not yet made to move part of a note on its own); loudness and sibilants
+are not edited per note.
+
+Tests: `audio/tune/pitchEdit.test.ts` (reading the notes, ±semitones and
+cents on pitch, Center, Drift and Vibrato, formants kept or moved, no clicks
+with noise between notes, unchanged notes left bit for bit, the time per
+10 s), `app/pitchEdit.test.ts` (moving, snapping, splitting, joining,
+resizing, the render key, Bypass, another take, saving and mending), and in
+a browser `e2e/producer-pitch-edit.mjs` (a WAV of a sung line opened on the
+song, Edit pitch from the clip's row: 8 notes read, one dragged up two
+semitones with the mouse, the arrow keys, Split, a box around all, Snap to scale,
+Straighten drift, Bypass, Play and undo; no overlap or overflow at
+1440 × 900 and 1024 × 768).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -1262,5 +1339,7 @@ with no server. Collaboration and VST3 still wait on the owner.
 10. **Describe an effect in words, one-knob effects** (M). Done: 46 test
     phrases give the right chain; eight One Knob effects, MIDI-learnable.
 11. **Note-by-note pitch editing** (L): Melodyne-style notes on audio.
+    Done for pitch (see "Edit pitch: note-by-note pitch editing"); a note's
+    timing is not moved yet.
 12. **Chord name in the piano roll** (S): the chord under the playhead.
     Done (the chosen notes' chord too).

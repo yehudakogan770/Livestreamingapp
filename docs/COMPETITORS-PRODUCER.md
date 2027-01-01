@@ -108,6 +108,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Automation and EDM build-ups                                                 | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
 | Recorded audio tracks (voice, guitar)                                        | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Vocal pitch correction                                                       | ✅  |  ❌  |  ✅   |   ✅    |   ❌   |   ◐   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ◐     |     ✅     |
+| Note-by-note pitch editing (move, center, drift and vibrato per note)        | ✅  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | One-click mastering to a loudness target                                     |  ◐  |  ❌  |  ✅   |   ✅    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Compare with a reference song at matched loudness                            | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Resample a part or the mix into a new sound                                  | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
@@ -176,7 +177,14 @@ Marks explained where they are not obvious:
 - **Lumora, vocal pitch correction:** Tune on an audio clip pulls it to a key
   and scale with a Speed from hard-tuned to natural and an Amount, keeping
   the formants (PSOLA), on its own thread; heard in playback and exports.
-  There is no note-by-note editing as in Melodyne or Logic's Flex Pitch.
+- **Lumora, note-by-note pitch editing:** Edit pitch on an audio clip shows
+  its notes as blobs with the pitch drawn through them, as Melodyne, Logic's
+  Flex Pitch and FL Studio's NewTone do: drag a note to another semitone (or
+  by cents), resize, split and join notes, and set each note's Center, Drift
+  and Vibrato; Snap to scale and Straighten drift work on many notes at once,
+  formants kept or moved, with Bypass to compare. Melodyne's polyphonic
+  notes, its note timing tools and its amplitude and sibilant tools are not
+  matched; NewTone and Flex Pitch move a note's timing too.
 - **Lumora, keyboard over MIDI:** "Follow the keyboard" takes the tempo
   from the PSR-SX720's MIDI clock and starts and stops with its START/STOP
   (Continue goes on from the song position); the keyboard's section changes

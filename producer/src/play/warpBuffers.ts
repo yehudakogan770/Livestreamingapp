@@ -1,13 +1,15 @@
-// Warped, transposed and tuned clips' stretched audio: made on a thread of
-// its own (audio/tune first when Tune is on, then audio/stretch) from the
-// clip's whole audio, kept in memory by what it was
-// made from (ClipRender.key), so moving a clip or playing it again reuses it.
+// Warped, transposed, pitch-edited and tuned clips' stretched audio: made on
+// a thread of its own (the note edits first, then audio/tune when Tune is
+// on, then audio/stretch) from the clip's whole audio, kept in memory by
+// what it was made from (ClipRender.key), so moving a clip or playing it
+// again reuses it.
 // The least recently used ones are let go when they take too much memory.
 
 import { useSyncExternalStore } from 'react';
 import { renderTimeline, type ClipPlay, type ClipRender } from '../app/audioTracks';
 import { stretchInWorker } from '../audio/stretch/jobs';
 import { tuneInWorker } from '../audio/tune/jobs';
+import { pitchEditInWorker } from '../audio/tune/editJobs';
 import { loadAudio, loadedAudio } from './audioBuffers';
 
 /** Bytes of stretched audio kept (about 25 minutes of stereo at 48 kHz). */
@@ -31,6 +33,9 @@ let version = 0;
 let clock = 0;
 /** Keys the song's clips use now (never let go, never stopped). */
 let wanted = new Set<string>();
+/** Keys an open editor plays (Edit pitch), kept as the song's are. */
+const pinned = new Map<string, number>();
+const kept = (k: string) => wanted.has(k) || pinned.has(k);
 
 function emit() {
   version++;
@@ -46,7 +51,7 @@ function trim() {
   let total = 0;
   for (const e of cache.values()) if (e.buffer) total += bytes(e.buffer);
   if (total <= LIMIT) return;
-  const old = [...cache.entries()].filter(([k, e]) => e.buffer && !wanted.has(k)).sort((a, b) => a[1].used - b[1].used);
+  const old = [...cache.entries()].filter(([k, e]) => e.buffer && !kept(k)).sort((a, b) => a[1].used - b[1].used);
   for (const [k, e] of old) {
     if (total <= LIMIT) break;
     total -= bytes(e.buffer!);
@@ -83,9 +88,11 @@ export function loadRendered(r: ClipRender): Promise<AudioBuffer | null> {
       const { points, length } = renderTimeline(r, b.duration);
       let channels: Float32Array[] = Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c));
       let shown = 0;
-      // Tuned first (its own share of the progress), then stretched when warped or transposed.
+      // Its notes moved first, then tuned (each its own share of the progress), then stretched when warped or transposed.
       const stretching = !!r.warp || Math.abs(r.pitch) > 1e-4;
-      const tuneShare = r.tune ? (stretching ? 0.4 : 1) : 0;
+      const steps = (r.edit ? 1 : 0) + (r.tune ? 1 : 0) + (stretching ? 1.5 : 0);
+      const editShare = r.edit ? 1 / steps : 0;
+      const tuneShare = editShare + (r.tune ? 1 / steps : 0);
       const progress = (d: number) => {
         entry.progress = d;
         if (d - shown > 0.04 || d === 1) {
@@ -93,8 +100,13 @@ export function loadRendered(r: ClipRender): Promise<AudioBuffer | null> {
           emit();
         }
       };
+      if (r.edit)
+        channels = await pitchEditInWorker({ ...r.edit, channels, rate: b.sampleRate }, { signal: abort.signal, onProgress: (d) => progress(d * editShare) });
       if (r.tune)
-        channels = await tuneInWorker({ ...r.tune, channels, rate: b.sampleRate }, { signal: abort.signal, onProgress: (d) => progress(d * tuneShare) });
+        channels = await tuneInWorker(
+          { ...r.tune, channels, rate: b.sampleRate },
+          { signal: abort.signal, onProgress: (d) => progress(editShare + d * (tuneShare - editShare)) },
+        );
       const out = !stretching
         ? channels
         : await stretchInWorker(
@@ -128,11 +140,21 @@ export function loadRendered(r: ClipRender): Promise<AudioBuffer | null> {
 export function keepRenders(keys: Iterable<string>) {
   wanted = new Set(keys);
   for (const [k, e] of cache) {
-    if (e.state === 'rendering' && !wanted.has(k)) {
+    if (e.state === 'rendering' && !kept(k)) {
       e.abort.abort();
       cache.delete(k);
     }
   }
+}
+
+/** Keep `key`'s audio (made or being made) while an editor plays it; the returned function lets it go. */
+export function pinRender(key: string): () => void {
+  pinned.set(key, (pinned.get(key) ?? 0) + 1);
+  return () => {
+    const n = (pinned.get(key) ?? 1) - 1;
+    if (n > 0) pinned.set(key, n);
+    else pinned.delete(key);
+  };
 }
 
 /** The audio a clip plays from, if it is ready now (its own, or its stretched audio). */
@@ -151,6 +173,7 @@ export function forgetRenders() {
   for (const e of cache.values()) e.abort.abort();
   cache.clear();
   wanted = new Set();
+  pinned.clear();
   emit();
 }
 

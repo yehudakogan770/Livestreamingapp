@@ -76,6 +76,8 @@ export const QUESTIONS: [string, string][] = [
   ['record vocals with my mic', 'audio-tracks'],
   ['autotune my voice', 'warp-tune'],
   ['stretch a loop to my tempo', 'warp-tune'],
+  ['drag a sung note up like melodyne', 'pitch-edit'],
+  ['less vibrato on one note of the lead vocal', 'pitch-edit'],
   ['turn down the volume of the bass', 'mixer'],
   ['pan the hats left', 'mixer'],
   ['how do i use ott', 'ott'],

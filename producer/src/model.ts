@@ -919,6 +919,36 @@ export interface AudioClip {
   stretch?: WarpMode;
   /** Pitch correction: a sung part tuned to a key and scale (audio/tune). */
   tune?: ClipTune;
+  /** Note-by-note pitch editing (Edit pitch): its notes, each moved on its own (app/pitchEdit.ts). */
+  pitchEdit?: ClipPitchEdit;
+}
+
+/** A note of an audio clip's line, with its pitch edits. Times are seconds into the clip's audio. */
+export interface PitchNote {
+  id: string;
+  start: number;
+  end: number;
+  /** The pitch it was read at (MIDI, fractional). */
+  pitch: number;
+  /** Semitones it is moved (cents as hundredths). */
+  shift: number;
+  /** 0–1: how far it is pulled to the middle of its semitone. */
+  center: number;
+  /** 0–2: its slow drift (1: as sung, 0: straight). */
+  drift: number;
+  /** 0–2: its vibrato (1: as sung, 0: none). */
+  vibrato: number;
+}
+
+/** An audio clip's note-by-note pitch edits; the recording itself is never changed. */
+export interface ClipPitchEdit {
+  /** The take the notes were read from (another take chosen: the edits wait until it is heard again). */
+  audio: string;
+  /** Off: heard as recorded (the edits kept, for A/B). */
+  on: boolean;
+  /** Keep the voice's character (formants) when a note moves. */
+  formants: boolean;
+  notes: PitchNote[];
 }
 
 /** An audio clip's pitch correction: its notes pulled to the key and scale. */

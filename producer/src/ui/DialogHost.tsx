@@ -13,6 +13,7 @@ import { KeyboardVoicesDialog } from './KeyboardVoices';
 import { MatchSong } from './MatchSong';
 import { SplitStems } from './SplitStems';
 import { ToNotes } from './ToNotes';
+import { PitchEditor } from './PitchEditor';
 import { Describe } from './Describe';
 import { Resample } from './Resample';
 import { MultiPads } from './MultiPads';
@@ -66,6 +67,8 @@ export function DialogHost() {
       return <SplitStems from={d.from} onClose={close} />;
     case 'to-notes':
       return <ToNotes clipId={d.clip} mode={d.mode} onClose={close} />;
+    case 'pitch-edit':
+      return <PitchEditor clipId={d.clip} onClose={close} />;
     case 'resample':
       return <Resample track={d.track} section={d.section} onClose={close} />;
     case 'capture':

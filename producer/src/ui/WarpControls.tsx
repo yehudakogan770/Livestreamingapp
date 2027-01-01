@@ -63,7 +63,7 @@ export function WarpControls({ style, time, clip, setClip }: { style: Style; tim
   const render = clipRender(time, clip);
   const making = render ? renderState(render.key) : undefined;
   // Only Tune makes the clip's audio (not warped or transposed).
-  const tuneOnly = !!render?.tune && !warped && !clip.pitch;
+  const tuneOnly = (!!render?.tune || !!render?.edit) && !warped && !clip.pitch;
 
   useEffect(() => {
     chosen = clip.id;

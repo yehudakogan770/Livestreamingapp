@@ -515,10 +515,11 @@ function Clip({
   const warped = isWarped(clip);
   const render = clipRender(time, clip);
   const making = render ? renderState(render.key) : undefined;
-  const tuneOnly = !!render?.tune && !warped && !clip.pitch;
+  const tuneOnly = (!!render?.tune || !!render?.edit) && !warped && !clip.pitch;
   const tags = [
     warped ? `${clip.warp!.bpm} BPM` : '',
     clip.pitch ? pitchLabel(clip.pitch) : '',
+    render?.edit ? 'pitch edited' : '',
     render?.tune ? 'tuned' : '',
     making?.state === 'rendering'
       ? `${tuneOnly ? 'tuning' : 'warping'} ${Math.round(making.progress * 100)}%`
@@ -905,6 +906,13 @@ export function AudioPanel({
             onClick={() => openDialog({ kind: 'to-notes', clip: clip.id })}
           >
             To notes…
+          </button>
+          <button
+            className="btn"
+            title="Edit the pitch of each note of a vocal, lead or solo line (the recording is kept)"
+            onClick={() => openDialog({ kind: 'pitch-edit', clip: clip.id })}
+          >
+            Edit pitch…
           </button>
           <button
             className="btn"

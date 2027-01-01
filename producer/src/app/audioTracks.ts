@@ -16,6 +16,8 @@ import type { AudioClip, AudioTrack, ClipWarp, SongPart, Style, WarpMode } from 
 import { PPQ, barTicks, newId } from '../model';
 import { songTempoMap, songTicks, tempoSeconds, tempoTick, type TempoChange } from './song';
 import { repairTune, tuneKey, tuneSettings } from './tune';
+import { pitchEditKey, pitchEditSettings, repairPitchEdit } from './pitchEdit';
+import type { EditNote } from '../audio/tune/pitchCurve';
 import type { TuneSettings } from '../audio/tune/tune';
 import { audioBeat, beatAudio, clipMode, clipPitch, isWarped, needsRender, repairMode, repairWarp, clampPitch } from './warp';
 
@@ -470,6 +472,8 @@ export interface ClipRender {
   warp: { warp: ClipWarp; zero: number; map: TempoChange[] } | null;
   /** Tuned first (app/tune.ts), when Tune is on. */
   tune?: TuneSettings | null;
+  /** Its notes moved first of all (app/pitchEdit.ts), when it has pitch edits. */
+  edit?: { notes: EditNote[]; formants: boolean } | null;
 }
 
 /** The stretched audio's timeline for audio `duration` seconds long: points (seconds from the audio's start in the song → its own seconds), and its length. */
@@ -495,8 +499,9 @@ export function clipRender(t: SongTime, c: AudioClip): ClipRender | null {
   const pitch = clampPitch(clipPitch(c));
   const mode = clipMode(c);
   const tune = tuneSettings(c, pitch);
-  const tk = tuneKey(c);
-  if (!isWarped(c)) return { key: `${c.audio}|${pitch}|${mode}${tk}`, audio: c.audio, pitch, mode, warp: null, tune };
+  const edit = pitchEditSettings(c);
+  const tk = tuneKey(c) + pitchEditKey(c);
+  if (!isWarped(c)) return { key: `${c.audio}|${pitch}|${mode}${tk}`, audio: c.audio, pitch, mode, warp: null, tune, edit };
   const zero = clipZero(t, c);
   const w = c.warp;
   // The tempo map as seen from the clip's beat 0 (moving the clip within one tempo makes the same audio).
@@ -507,7 +512,7 @@ export function clipRender(t: SongTime, c: AudioClip): ClipRender | null {
     .join(',');
   const marks = w.markers.map((m) => `${m.at.toFixed(5)}:${m.beat.toFixed(5)}`).join(',');
   const key = `${c.audio}|${pitch}|${mode}|${w.bpm}|${marks}|${tempos}${tk}`;
-  return { key, audio: c.audio, pitch, mode, warp: { warp: w, zero, map: t.map }, tune };
+  return { key, audio: c.audio, pitch, mode, warp: { warp: w, zero, map: t.map }, tune, edit };
 }
 
 /**
@@ -651,10 +656,12 @@ export function repairAudioTracks(x: unknown): AudioTrack[] | undefined {
 }
 
 /** A stored clip's warp, transpose and stretch mode (only those set). */
-function warpFields(c: Record<string, unknown>): Pick<AudioClip, 'warp' | 'pitch' | 'stretch' | 'tune'> {
-  const out: Pick<AudioClip, 'warp' | 'pitch' | 'stretch' | 'tune'> = {};
+function warpFields(c: Record<string, unknown>): Pick<AudioClip, 'warp' | 'pitch' | 'stretch' | 'tune' | 'pitchEdit'> {
+  const out: Pick<AudioClip, 'warp' | 'pitch' | 'stretch' | 'tune' | 'pitchEdit'> = {};
   const tune = repairTune(c.tune);
   if (tune) out.tune = tune;
+  const edit = repairPitchEdit(c.pitchEdit);
+  if (edit) out.pitchEdit = edit;
   const warp = repairWarp(c.warp);
   if (warp) out.warp = warp;
   const pitch = typeof c.pitch === 'number' ? clampPitch(c.pitch) : 0;

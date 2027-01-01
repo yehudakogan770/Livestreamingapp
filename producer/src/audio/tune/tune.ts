@@ -272,8 +272,36 @@ function pitchMarks(mono: Float32Array, run: Voiced, f0: Float32Array, spr: numb
   return marks;
 }
 
-/** The voice (every channel) with each voiced run's pitch moved by `corr` (TD-PSOLA). */
-function psola(channels: Float32Array[], mono: Float32Array, rate: number, f0: Float32Array, corr: Float32Array, spr: number): Float32Array[] {
+/** Seconds between pitch readings (detectPitch). */
+export const READING_SECONDS = HOP / DETECT_RATE;
+
+/** Samples of audio at `rate` between pitch readings. */
+export function samplesPerReading(rate: number): number {
+  return (HOP * rate) / DETECT_RATE;
+}
+
+/** The sample of `x` at fractional position `p` (linear, 0 outside). */
+function sampleAt(x: Float32Array, p: number): number {
+  const i = Math.floor(p);
+  if (i < 0 || i + 1 >= x.length) return i >= 0 && i < x.length ? x[i]! : 0;
+  const f = p - i;
+  return x[i]! * (1 - f) + x[i + 1]! * f;
+}
+
+/**
+ * The voice (every channel) with each voiced run's pitch moved by `corr`
+ * (TD-PSOLA). `formants` false moves the voice's spectrum shape with the
+ * pitch as well (each slice is read faster or slower, as a sampler would).
+ */
+export function psola(
+  channels: Float32Array[],
+  mono: Float32Array,
+  rate: number,
+  f0: Float32Array,
+  corr: Float32Array,
+  spr: number,
+  formants = true,
+): Float32Array[] {
   const out = channels.map((c) => c.slice());
   const len = mono.length;
   for (const run of voicedRuns(f0, spr, len)) {
@@ -298,15 +326,29 @@ function psola(channels: Float32Array[], mono: Float32Array, rate: number, f0: F
       const prev = Math.max(8, j > 0 ? m - marks[j - 1]! : marks[j + 1]! - m);
       const next = Math.max(8, j + 1 < marks.length ? marks[j + 1]! - m : prev);
       const ts = Math.round(t);
-      for (let k = -prev + 1; k < next; k++) {
-        const src = m + k;
-        const dst = ts + k - a;
-        if (src < 0 || src >= len || dst < 0 || dst >= acc[0]!.length) continue;
-        const w = 0.5 + 0.5 * Math.cos((Math.PI * k) / (k < 0 ? prev : next));
-        weight[dst]! += w;
-        for (let c = 0; c < channels.length; c++) acc[c]![dst]! += w * channels[c]![src]!;
-      }
       const ratio = 2 ** (shiftAt(corr, spr, t) / 12);
+      if (formants || Math.abs(ratio - 1) < 1e-4) {
+        for (let k = -prev + 1; k < next; k++) {
+          const src = m + k;
+          const dst = ts + k - a;
+          if (src < 0 || src >= len || dst < 0 || dst >= acc[0]!.length) continue;
+          const w = 0.5 + 0.5 * Math.cos((Math.PI * k) / (k < 0 ? prev : next));
+          weight[dst]! += w;
+          for (let c = 0; c < channels.length; c++) acc[c]![dst]! += w * channels[c]![src]!;
+        }
+      } else {
+        // The slice read `ratio` times as fast: shorter (or longer) by as much, its spectrum moved with the pitch.
+        const pv = prev / ratio;
+        const nx = next / ratio;
+        for (let k = Math.ceil(-pv + 1e-9); k < nx; k++) {
+          const src = m + k * ratio;
+          const dst = ts + k - a;
+          if (src < 0 || src >= len - 1 || dst < 0 || dst >= acc[0]!.length) continue;
+          const w = 0.5 + 0.5 * Math.cos((Math.PI * k) / (k < 0 ? pv : nx));
+          weight[dst]! += w;
+          for (let c = 0; c < channels.length; c++) acc[c]![dst]! += w * sampleAt(channels[c]!, src);
+        }
+      }
       t += next / ratio;
     }
     // Laid back in: the moved voice where the slices cover it, faded with the recording at the edges (5 ms).

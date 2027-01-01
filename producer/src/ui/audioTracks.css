@@ -411,3 +411,9 @@
 .apanel__tune select.input {
   width: auto;
 }
+@media (max-width: 1180px) {
+  /* The clip's row keeps its tools (to Edit pitch and Delete) on one line on a tablet. */
+  .apanel__clip .apanel__name {
+    width: 120px;
+  }
+}
