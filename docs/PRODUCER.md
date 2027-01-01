@@ -635,7 +635,13 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   beat is heard as reggaeton or moombahton, not four on the floor.
 - **Honest limits:** vocals are not offered as their own stem: the model only
   heard made-up singing, so its 10.2 dB says nothing about real singers; they
-  stay in Everything else. The numbers are on made-up mixes (no real
+  stay in Everything else. On voices it never heard (Jan 1: a new voice
+  synth with many kinds of singer, rap, talk, chops, doubles and harmonies,
+  held-out voice settings) it gets only 3.4 dB plain and 2.9 dB mastered;
+  trained on the new voices it reached about 6.5 and 5, far under the 10 dB
+  on both that showing Vocals needs, and a little worse on the other stems,
+  so the app keeps the third version (details in
+  `producer/tools/brain/README.md`). The numbers are on made-up mixes (no real
   multitrack songs with a clean license were reachable here); heavily
   mastered real songs will bleed more. At 6–8 dB the drums and bass are
   good for chopping hits and loops and for remixing, not studio-clean: some
@@ -1159,7 +1165,21 @@ Suno Studio, Maschine 3, MPC 3, Serato Studio, Band-in-a-Box 2026, Korg Pa5X
 and the Genos2 V2 update, checked against the code. All run on the device
 with no server. Collaboration and VST3 still wait on the owner.
 
-1. **Vocal stem and more stems** (L): vocals, then guitar and piano.
+1. **Vocal stem and more stems** (L): vocals, then guitar and piano. Tried
+   Jan 1, not shipped. A new voice synth (`voices.py`: formants that move
+   through vowels and consonants, breath, vibrato, scoops, doubles,
+   harmonies, hard tuning, rap and talk, EDM chops, delay throws; no
+   recordings) and two held-out sets of 80 mixes sung with other voice
+   settings. The shipped model gets 3.4 dB on vocals there (plain) and 2.9
+   (mastered); trained on the new voices, 6.5 and 5.0 (drums 6.7 and 7.2,
+   bass 6.8 and 5.3, everything else 12.9 and 11.8), under the 10 dB on
+   both that showing Vocals needs, and 0.2–0.3 dB worse on the first test
+   sets' bass (mastered) and everything else, so nothing changed in the
+   app. Piano/keys and guitar: even perfect 256-band masks reach only
+   7.4 dB (keys) and 9.9 dB (guitar) on held-out mixes, and the model
+   lands about 3 dB under those, so keys can't reach the 6 dB bar with
+   this design; not trained. Next: a bigger network, or real multitracks
+   with a clean license.
 2. **Audio to MIDI** (M): a sung or hummed melody, beatbox or solo into notes.
 3. **Multiband "OTT" compressor and transient shaper** (S–M). Done (see
    "Multiband compressor, transient shaper and Capture audio").

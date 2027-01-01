@@ -18,6 +18,12 @@ import numpy as np
 from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
 import stemfeat as F
+import voices as V
+
+# VOICES=2: the voices of voices.py (many kinds of made-up singer, rap, chops); otherwise the first sung-voice synth below.
+VOICES = int(os.environ.get('VOICES', 1))
+# How often a mix has vocals.
+VOCAL_P = float(os.environ.get('VOCAL_P', 0.6))
 
 SR = F.RATE
 # Seconds a training mix lasts (shorter: more different mixes for the same frames).
@@ -446,7 +452,17 @@ def sung_line(song, rng, n_samples):
 def render_vocals(song, rng, pools):
     buf = np.zeros((CLIP, 2), np.float32)
     group = pools['mel']['vocals']
-    if rng.random() < 0.65 or not group:
+    synth = None
+    if VOICES == 2 and song.split == 'test':
+        if rng.random() < 0.85 or not group:
+            return V.vocal_part(song, rng, CLIP, True)
+    elif VOICES == 2:
+        # Training mixes: the new voices, a quarter the first synth's, the rest the app's choir and voice sounds.
+        pick = rng.random()
+        if pick < 0.6 or not group:
+            return V.vocal_part(song, rng, CLIP, False)
+        synth = pick < 0.85
+    if synth if synth is not None else (rng.random() < 0.65 or not group):
         line = sung_line(song, rng, CLIP).astype(np.float32)
         place(buf, line[:, None].repeat(2, 1), 0, rng.uniform(-0.05, 0.05))
         if rng.random() < 0.3:
@@ -567,7 +583,7 @@ def make_clip(seed, split):
     stems = {}
     stems['drums'] = render_drums(song, rng, pools) if rng.random() < 0.88 else np.zeros((CLIP, 2), np.float32)
     stems['bass'] = render_bass(song, rng, pools) if rng.random() < 0.85 else np.zeros((CLIP, 2), np.float32)
-    stems['vocals'] = reverb(render_vocals(song, rng, pools), rng) if rng.random() < 0.6 else np.zeros((CLIP, 2), np.float32)
+    stems['vocals'] = reverb(render_vocals(song, rng, pools), rng) if rng.random() < VOCAL_P else np.zeros((CLIP, 2), np.float32)
     other = np.zeros((CLIP, 2))
     for _ in range(int(rng.integers(1, 4))):
         p = render_other_part(song, rng, pools)
@@ -619,7 +635,8 @@ def clip_data(args):
         tp.append(F.band_power(np.abs(L) ** 2 + np.abs(R) ** 2))
     tp = np.stack(tp, 1)  # T, 4, BANDS
     tot = tp.sum(1, keepdims=True) + 1e-10 * mean
-    target = (tp / tot).astype(np.float16)
+    # The shares as 8-bit (0-255), as training keeps them.
+    target = np.round(tp / tot * 255).astype(np.uint8)
     # How much each band of the frame counts in learning.
     weight = ((pm / mean) ** 0.3).astype(np.float16)
     out = {'base': F.pad_edges(base).astype(np.float16), 'target': target, 'weight': weight}
@@ -634,21 +651,23 @@ def main():
     cache, out_dir, n_train, n_test = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
     os.makedirs(out_dir, exist_ok=True)
     seed0 = int(os.environ.get('SEED', 0))
-    jobs = [(seed0 + i, 'train') for i in range(n_train)] + [(10_000_000 + i, 'test') for i in range(n_test)]
-    with Pool(4, initializer=setup, initargs=(cache,)) as p:
+    test0 = int(os.environ.get('TEST_SEED', 10_000_000))
+    jobs = [(seed0 + i, 'train') for i in range(n_train)] + [(test0 + i, 'test') for i in range(n_test)]
+    with Pool(int(os.environ.get('PROCS', 4)), initializer=setup, initargs=(cache,)) as p:
         res = p.map(clip_data, jobs, chunksize=4)
     tr = [r for r, j in zip(res, jobs) if j[1] == 'train']
     te = [r for r, j in zip(res, jobs) if j[1] == 'test']
-    np.savez(
-        os.path.join(out_dir, os.environ.get('TRAIN_NAME', 'train') + '.npz'),
-        base=np.concatenate([r['base'] for r in tr]),
-        target=np.concatenate([r['target'] for r in tr]),
-        weight=np.concatenate([r['weight'] for r in tr]),
-        frames=np.array([len(r['target']) for r in tr]),
-    )
+    if tr:
+        np.savez(
+            os.path.join(out_dir, os.environ.get('TRAIN_NAME', 'train') + '.npz'),
+            base=np.concatenate([r['base'] for r in tr]),
+            target=np.concatenate([r['target'] for r in tr]),
+            weight=np.concatenate([r['weight'] for r in tr]),
+            frames=np.array([len(r['target']) for r in tr]),
+        )
     if te:
         np.savez(
-            os.path.join(out_dir, 'test.npz'),
+            os.path.join(out_dir, os.environ.get('TEST_NAME', 'test') + '.npz'),
             mix=np.stack([r['mix'] for r in te]),
             **{k: np.stack([r['stems'][k] for r in te]) for k in F.STEMS},
             style=np.array([r['style'] for r in te]),

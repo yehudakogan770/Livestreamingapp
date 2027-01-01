@@ -138,7 +138,7 @@ def score(est, stems, silent):
 
 
 def evaluate(data_dir, P=None, norm=None, alphas=(1.0,), limit=None):
-    z = np.load(os.path.join(data_dir, 'test.npz'))
+    z = np.load(os.path.join(data_dir, os.environ.get('TEST', 'test') + '.npz'))
     n = len(z['mix']) if limit is None else min(limit, len(z['mix']))
     methods = {}
     for c in range(n):
@@ -151,6 +151,9 @@ def evaluate(data_dir, P=None, norm=None, alphas=(1.0,), limit=None):
             'dsp (hpss + low band)': lambda: apply_masks(L, R, hpss_masks),
             'ideal band masks': lambda: apply_masks(L, R, lambda a, b: ideal_masks(stems, a, b)),
         }
+        if os.environ.get('MODEL_ONLY'):
+            # Only the model (the reference ways take as long again).
+            runs = {}
         if P is not None:
             for al in alphas:
                 runs[f'model a={al}'] = (lambda al=al: apply_masks(L, R, lambda a, b: model_masks(P, norm, L, R, al)))
