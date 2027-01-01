@@ -429,6 +429,19 @@ export const HELP: readonly HelpEntry[] = [
     command: 'designer',
   },
   {
+    id: 'granular',
+    title: 'Play any sound as grains (granular)',
+    ask: ['granular synth', 'make a texture from a sample', 'freeze a sound', 'granulate my vocal', 'turn a clip into a pad'],
+    words: 'granular grains granulator texture atmosphere pad freeze scan spray density stutter formant stem clip recording',
+    steps: [
+      'Open the Sound Designer and pick a Granular preset, or open the Grains tab and turn Grains on.',
+      'Choose the sound: an app sound, your song’s clips, recordings and stems, or Load file.',
+      'Set Position, Scan, Spray, Size and Density; Pitch follows the key, keeps formants, or stays fixed.',
+      'Drag an envelope, LFO or macro onto any grain knob; right-click a knob to MIDI-learn it. Save it to My sounds.',
+    ],
+    command: 'granular',
+  },
+  {
     id: 'sampler',
     title: 'Sample and chop a sound',
     ask: ['chop a sample', 'sample a vocal', 'slice a loop', 'make my own drum kit from samples', 'record my voice as a sound'],

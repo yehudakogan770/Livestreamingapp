@@ -47,6 +47,83 @@ function line(g: CanvasRenderingContext2D, pts: [number, number][], color: strin
   g.stroke();
 }
 
+// ---- Granular ---------------------------------------------------------------------------
+
+/**
+ * The granular engine's sound: its waveform, the play position (a line) and
+ * the spray around it (shaded). Click or drag to move the position.
+ */
+export function GrainView({ peaks, position, spray, label, onPosition }: { peaks: Float32Array | null; position: number; spray: number; label: string; onPosition: (v: number, final: boolean) => void }) {
+  const { box, canvas } = useCanvas(
+    (g, w, h) => {
+      g.strokeStyle = GRID;
+      g.beginPath();
+      g.moveTo(0, h / 2);
+      g.lineTo(w, h / 2);
+      g.stroke();
+      const x = Math.max(0, Math.min(1, position)) * w;
+      const s = Math.max(0, Math.min(1, spray)) * w;
+      if (s > 0) {
+        g.fillStyle = 'rgba(224, 164, 58, 0.16)';
+        g.fillRect(Math.max(0, x - s), 0, Math.min(w, x + s) - Math.max(0, x - s), h);
+      }
+      if (peaks && peaks.length) {
+        let pk = 0;
+        for (const v of peaks) pk = Math.max(pk, v);
+        const k = pk > 0 ? (h * 0.44) / pk : 0;
+        g.fillStyle = DIM;
+        const bw = w / peaks.length;
+        peaks.forEach((v, i) => {
+          const y = Math.max(0.5, v * k);
+          g.fillRect(i * bw, h / 2 - y, Math.max(1, bw - 0.5), 2 * y);
+        });
+      }
+      g.fillStyle = GREEN;
+      g.fillRect(Math.round(x) - 1, 0, 2, h);
+    },
+    [peaks, position, spray],
+  );
+  const drag = useRef(false);
+  const at = (e: ReactPointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+  };
+  return (
+    <div
+      className="sd-view sd-view--grain"
+      ref={box}
+      role="slider"
+      tabIndex={0}
+      aria-label={`${label}: play position`}
+      aria-valuemin={0}
+      aria-valuemax={1}
+      aria-valuenow={Number(position.toFixed(3))}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        drag.current = true;
+        onPosition(at(e), false);
+      }}
+      onPointerMove={(e) => drag.current && onPosition(at(e), false)}
+      onPointerUp={(e) => {
+        if (!drag.current) return;
+        drag.current = false;
+        onPosition(at(e), true);
+      }}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 0.002 : 0.02;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') onPosition(Math.min(1, position + step), true);
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') onPosition(Math.max(0, position - step), true);
+        else return;
+        e.preventDefault();
+      }}
+    >
+      <canvas ref={canvas} />
+      {!peaks && <span className="sd-view__note">Loading the sound</span>}
+    </div>
+  );
+}
+
 // ---- Oscillator -----------------------------------------------------------------------
 
 export function OscView({ osc }: { osc: Osc }) {

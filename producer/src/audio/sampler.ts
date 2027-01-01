@@ -549,3 +549,17 @@ export function playSample(v: Voice, id: string, pitch: number, vel: number, rel
   if (!l.loop) v.naturalEnd = v.t + length;
   return true;
 }
+
+/**
+ * The recording sampled sound `id` plays on key `pitch` at a strong velocity (for the
+ * granular engine's sources), with the key it was recorded at. Undefined until loaded.
+ */
+export function sampleNote(id: string, pitch = 60): { buffer: AudioBuffer; offset: number; root: number } | undefined {
+  const s = loaded(id);
+  if (!s) return undefined;
+  const z = zoneFor(s, pitch);
+  if (!z) return undefined;
+  const l = layerFor(z, 100);
+  if (!l) return undefined;
+  return { buffer: l.buffer, offset: l.offset, root: l.root ?? z.root };
+}

@@ -193,6 +193,48 @@ export interface Patch {
   volume?: number;
   /** Place in the stereo field, -1 to 1 (unset: center). */
   pan?: number;
+  /** The granular engine (grainDsp.ts): grains of a recorded sound, beside the oscillators. */
+  grain?: Grain;
+}
+
+/** Grain shapes: a smooth (raised-cosine) window, or a sharp one (short edges, flat middle). */
+export const GRAIN_SHAPES = ['smooth', 'sharp'] as const;
+/** How a grain's pitch is set: by the key (faster or slower), keeping the formants, or fixed (the key is ignored). */
+export const GRAIN_MODES = ['key', 'formant', 'fixed'] as const;
+/** What the pitch spray snaps to. */
+export const GRAIN_SNAPS = ['off', 'semi', 'oct', 'fifth', 'major', 'minor', 'penta'] as const;
+
+/** The granular engine's settings (Patch.grain). */
+export interface Grain {
+  /** The sound played as grains (grainSources.ts: y-, s- or au- id). */
+  source: string;
+  /** The source's name as the user knows it (a file or clip name). */
+  name?: string;
+  /** Play position 0-1. */
+  position: number;
+  /** Scan speed (-2..2; 1: at the sound's own speed). */
+  scan: number;
+  /** Random spray of the start, 0-1 of the sound's length. */
+  spray: number;
+  /** Grain size in ms (5-500). */
+  size: number;
+  /** Grains a second (1-100). */
+  density: number;
+  shape: (typeof GRAIN_SHAPES)[number];
+  mode: (typeof GRAIN_MODES)[number];
+  /** Transpose in semitones. */
+  semi: number;
+  /** Random pitch per grain in cents (0-2400). */
+  pitchSpray: number;
+  snap: (typeof GRAIN_SNAPS)[number];
+  /** Stereo spread 0-1. */
+  spread: number;
+  /** Share of grains played backward, 0-1. */
+  reverse: number;
+  /** The play position stands still. */
+  freeze?: boolean;
+  /** Level 0-1. */
+  level: number;
 }
 
 /** Modulation sources: envelopes 1-3 (amp, filter, mod), LFOs 1-3, the player's controls, a random value per note and the four macros. */

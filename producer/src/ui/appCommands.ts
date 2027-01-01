@@ -1105,6 +1105,13 @@ export function appCommands(): Command[] {
     },
     { id: 'designer', title: 'Sound Designer', group: 'Sounds and tools', words: 'synth make sound patch', run: () => openDialog({ kind: 'designer' }) },
     {
+      id: 'granular',
+      title: 'Granular sound (Sound Designer)',
+      group: 'Sounds and tools',
+      words: 'granular grains granulator texture atmosphere freeze scan spray grain cloud pigments',
+      run: () => openDialog({ kind: 'designer', start: 'g-glass-cloud' }),
+    },
+    {
       id: 'import',
       title: 'Import purchased sounds and styles',
       group: 'Sounds and tools',

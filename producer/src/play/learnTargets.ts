@@ -6,6 +6,7 @@
 //   mix.<part>.volume | pan | reverb | mute | solo   the Mix page's strips, by part
 //   live.<right1|right2|left>.volume                 Play live's hand voices
 //   macro.<1–4>            the Sound Designer's macros (while it is open)
+//   grain.<position…|freeze>  the Sound Designer's granular knobs and Freeze (while it is open)
 //   knob.<part>.<punch…>   a part's One Knob effects (audio/oneKnob.ts)
 // Changes to the style go through the store, a run of moves as one undo step.
 
@@ -26,6 +27,21 @@ for (const s of SECTIONS) {
     if (style?.sections[s]) transport.queue(s);
   });
 }
+
+/** The Sound Designer's granular controls MIDI learn can take. */
+const GRAIN_NAMES: Record<string, string> = {
+  position: 'position',
+  scan: 'scan',
+  spray: 'spray',
+  size: 'grain size',
+  density: 'density',
+  semi: 'transpose',
+  pitchSpray: 'pitch spray',
+  spread: 'spread',
+  reverse: 'reverse',
+  level: 'level',
+  freeze: 'freeze',
+};
 
 const MIX_KNOBS = { volume: 'volume', pan: 'left–right', reverb: 'reverb' } as const;
 const MIX_BUTTONS = { mute: 'mute', solo: 'solo' } as const;
@@ -140,6 +156,11 @@ export function learnTarget(id: string): Target | null {
       if (!available(id)) return null;
       return { kind: 'knob', name: `Sound Designer macro ${n}`, get: () => valueOf(id) ?? 0, set: (v) => void perform(id, v) };
     }
+    case 'grain': {
+      if (!a || !(a in GRAIN_NAMES) || !available(id)) return null;
+      if (a === 'freeze') return { kind: 'button', name: 'Granular freeze', button: 'toggle', get: () => valueOf(id) ?? 0, set: (v) => void perform(id, v) };
+      return { kind: 'knob', name: `Granular ${GRAIN_NAMES[a]}`, get: () => valueOf(id) ?? 0, set: (v) => void perform(id, v) };
+    }
   }
   return null;
 }
@@ -150,6 +171,7 @@ export function targetName(id: string): string {
   if (t) return t.name;
   const [group, a] = id.split('.');
   if (group === 'macro') return `Sound Designer macro ${a}`;
+  if (group === 'grain' && a && a in GRAIN_NAMES) return a === 'freeze' ? 'Granular freeze' : `Granular ${GRAIN_NAMES[a]}`;
   return id;
 }
 

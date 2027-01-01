@@ -899,3 +899,42 @@
     text-align: center;
   }
 }
+
+/* ---- Granular ---------------------------------------------------------------------- */
+
+.sd-view--grain {
+  flex: 1 1 64px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.sd-view--grain:focus-visible {
+  outline: 2px solid var(--psr-green);
+  outline-offset: -2px;
+}
+.sd-view__note {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  color: var(--ink-3);
+  font-size: 11px;
+  text-align: center;
+  transform: translateY(-50%);
+}
+.sd-grain__source {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.sd-grain__source .sd-choice__select {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+@media (max-width: 1280px) {
+  .sd-grain__opts .sd-choice__select {
+    max-width: 104px;
+  }
+  .sd-view--grain {
+    min-height: 40px;
+  }
+}

@@ -35,6 +35,9 @@ import {
 import { fixedDelta, isNativeShape, lfoCycle, lfoCyclesPerSecond, movingRoutes, noteRandom, routesTo, targetInfo, RANDOM_STEPS, type NoteValues } from './mod';
 import { NOISE_SECONDS, noiseSamples, series, unisonPhase } from './waves';
 import { frameWeight, movingFrames, quantPos, tableSeries } from './wavetables';
+import { makeGrainNote, type GrainNote } from './grainNode';
+import { grainSource } from './grainSources';
+import type { GrainParamName } from './grainWorklet';
 
 /**
  * What the synth needs of the engine's voice (audio/voice.ts): the nodes it
@@ -300,6 +303,8 @@ interface LiveNote {
   pan?: StereoPannerNode;
   /** The matrix's gains, by route index: how far amount 1 moves the target there. */
   routes: { index: number; gain: GainNode; scale: number }[];
+  /** The granular engine's node, and the part of each of its values fixed for the note (velocity, key, random). */
+  grain?: { note: GrainNote; fixed: Partial<Record<GrainParamName, number>> };
 }
 
 const liveNotes = new WeakMap<BaseAudioContext, Map<string, Set<LiveNote>>>();
@@ -311,7 +316,8 @@ export type LiveChange =
   | { path: 'lfo.rate'; index: number; value: number }
   | { path: 'osc.level'; index: number; value: number }
   | { path: 'mod.amount'; index: number; value: number }
-  | { path: 'macro'; index: number; value: number };
+  | { path: 'macro'; index: number; value: number }
+  | { path: 'grain'; key: GrainParamName; value: number };
 
 /** The paths applyLive changes on sounding notes (the rest apply from the next note). */
 export const LIVE_PATHS: readonly string[] = [
@@ -328,6 +334,7 @@ export const LIVE_PATHS: readonly string[] = [
   'pan',
   'mod.amount',
   'macro',
+  'grain',
 ];
 
 /**
@@ -373,6 +380,9 @@ export function applyLive(ctx: BaseAudioContext, id: string, change: LiveChange)
         for (const r of note.routes) if (r.index === change.index) to(r.gain.gain, change.value * r.scale);
         break;
       case 'macro':
+        break;
+      case 'grain':
+        if (note.grain) to(note.grain.note.param(change.key), change.value + (note.grain.fixed[change.key] ?? 0));
         break;
       case 'lfo.rate':
         note.lfos.forEach((l) => {
@@ -792,6 +802,49 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
     g.connect(sum);
     live.noise = g;
     made++;
+  }
+
+  // The granular engine: grains of a recorded sound, into the same filter and amp.
+  const g = patch.grain;
+  if (g && (g.level > 0 || mx.moves('grain.level'))) {
+    const root = grainSource(g.source)?.root ?? 60;
+    const keyCents = (k: number) => (g.mode === 'fixed' ? 0 : (k - root) * 100);
+    const fixed: Partial<Record<GrainParamName, number>> = {};
+    for (const k of ['position', 'scan', 'spray', 'size', 'density', 'pitchSpray', 'spread', 'reverse', 'level'] as const) fixed[k] = mx.fixed(`grain.${k}`);
+    fixed.detune = keyCents(pitch) + mx.fixed('grain.semi');
+    const values: Record<GrainParamName, number> = {
+      position: g.position + fixed.position!,
+      scan: g.scan + fixed.scan!,
+      spray: g.spray + fixed.spray!,
+      size: g.size + fixed.size!,
+      density: g.density + fixed.density!,
+      pitchSpray: g.pitchSpray + fixed.pitchSpray!,
+      spread: g.spread + fixed.spread!,
+      reverse: g.reverse + fixed.reverse!,
+      level: g.level + fixed.level!,
+      detune: g.semi * 100 + fixed.detune,
+      freeze: g.freeze ? 1 : 0,
+    };
+    const seed = (Math.floor((noteRandom() + 1) * 1e6) * 131 + pitch * 7919) >>> 0;
+    const note = makeGrainNote(ctx, g.source, { shape: g.shape, mode: g.mode, snap: g.snap, seed, rootHz: mtof(root) }, values);
+    if (note) {
+      h.node(note.node);
+      const gate = h.track(ctx.createConstantSource());
+      gate.offset.value = 1;
+      gate.connect(note.node);
+      gate.start(t);
+      const det = note.param('detune');
+      if (from !== undefined && glideTime > 0 && g.mode !== 'fixed') {
+        det.setValueAtTime(g.semi * 100 + keyCents(from) + mx.fixed('grain.semi'), t);
+        det.linearRampToValueAtTime(values.detune, t + glideTime);
+      }
+      for (const d of detuneInputs) d.connect(det);
+      for (const k of ['position', 'scan', 'spray', 'size', 'density', 'pitchSpray', 'spread', 'reverse', 'level'] as const) mx.connect(`grain.${k}`, note.param(k));
+      mx.connect('grain.semi', det);
+      note.node.connect(sum);
+      live.grain = { note, fixed: { ...fixed, detune: fixed.detune } };
+      made++;
+    }
   }
 
   // Recorded layers (the bank's samples), into the same filter and amp.

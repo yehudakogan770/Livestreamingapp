@@ -8,8 +8,9 @@ import { GROUPS, type Group } from '../audio/synth/archetypes';
 import { chainFromFx } from '../audio/synth/fxchain';
 import { DEFAULT_POINTS } from '../audio/synth/mod';
 import { defaultPatch, paramSpec, parsePatch, type ParamSpec } from '../audio/synth/params';
-import { adsr, clonePatch, type Lfo, type Patch } from '../audio/synth/patch';
+import { adsr, clonePatch, type Grain, type Lfo, type Patch } from '../audio/synth/patch';
 import { synthPreset } from '../audio/synth/presets';
+import { grainPreset } from '../audio/synth/grainPresets';
 import { newPatchId, userPatch, type UserPatch } from '../audio/synth/userPatches';
 
 // ---- Paths ---------------------------------------------------------------------------
@@ -164,6 +165,26 @@ export function newLfo(): Lfo {
   return { target: 'filter', shape: 'sine', rate: 2, depth: 0, delay: 0, route: 'none' };
 }
 
+/** The granular engine's settings when it is first turned on: a pad of the library as its sound. */
+export function newGrain(source = 'y-cloud-nine-pad@60.64.67'): Grain {
+  return {
+    source,
+    position: 0.3,
+    scan: 0.1,
+    spray: 0.1,
+    size: 120,
+    density: 25,
+    shape: 'smooth',
+    mode: 'key',
+    semi: 0,
+    pitchSpray: 0,
+    snap: 'off',
+    spread: 0.6,
+    reverse: 0,
+    level: 0.8,
+  };
+}
+
 /** The empty start: one saw, the filter open, a plain envelope. */
 export function initPatch(): Patch {
   return forEditing(defaultPatch());
@@ -175,6 +196,8 @@ export function docFrom(id: string): DesignDoc | undefined {
   if (u) return { id: u.id, name: u.name, group: u.group, basedOn: u.basedOn, patch: forEditing(u.patch) };
   const p = synthPreset(id);
   if (p) return { id: null, name: `${p.name} Copy`.slice(0, 40), group: p.group, basedOn: p.id, patch: forEditing(p.patch) };
+  const g = grainPreset(id);
+  if (g) return { id: null, name: `${g.name} Copy`.slice(0, 40), group: g.group, basedOn: g.id, patch: forEditing(g.patch) };
   return undefined;
 }
 
@@ -216,6 +239,7 @@ function randomPaths(p: Patch): string[] {
   });
   out.push('filter.cutoff', 'filter.res', 'filter.drive', 'filter.env', 'fenv.a', 'fenv.d', 'fenv.s', 'fenv.r', 'amp.a', 'amp.d', 'amp.s', 'amp.r');
   p.lfo.forEach((_l, i) => out.push(`lfo.${i}.rate`));
+  if (p.grain) out.push('grain.position', 'grain.spray', 'grain.size', 'grain.density', 'grain.spread', 'grain.reverse');
   return out;
 }
 

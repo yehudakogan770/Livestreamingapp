@@ -52,7 +52,7 @@ export function DialogHost() {
     case 'loops':
       return <OpenLoopLibrary tab={d.tab} onClose={close} />;
     case 'designer':
-      return <OpenSoundDesigner onClose={close} />;
+      return <OpenSoundDesigner start={d.start} onClose={close} />;
     case 'import':
       return <ImportSounds onClose={close} />;
     case 'my-sounds':

@@ -14,7 +14,7 @@ export type AppDialog =
   | { kind: 'save-template' }
   | { kind: 'sampler' }
   | { kind: 'loops'; tab?: 'loops' | 'audio' | 'fx' }
-  | { kind: 'designer' }
+  | { kind: 'designer'; start?: string }
   | { kind: 'import' }
   | { kind: 'my-sounds' }
   | { kind: 'offline' }

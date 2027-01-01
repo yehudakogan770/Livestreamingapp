@@ -628,11 +628,15 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       ducksAhead = [];
     },
     preload(ids) {
-      for (const id of ids) for (const s of soundDef(id)?.samples ?? []) void requestSound(s, ctx);
+      for (const id of ids) {
+        const d = soundDef(id);
+        for (const s of d?.samples ?? []) void requestSound(s, ctx);
+        void d?.prepare?.();
+      }
     },
     async ready(ids) {
       const sets = ids.flatMap((id) => soundDef(id)?.samples ?? []);
-      await Promise.all(sets.map((s) => requestSound(s, ctx)));
+      await Promise.all([...sets.map((s) => requestSound(s, ctx)), ...ids.map((id) => soundDef(id)?.prepare?.())]);
       // A recipe kit plays once its main keys are rendered and renders the others meanwhile; a file waits for all.
       const Offline = (globalThis as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext;
       if (Offline && ctx instanceof Offline) await Promise.all(sets.filter(isRecipeKit).map(recipeKitComplete));
