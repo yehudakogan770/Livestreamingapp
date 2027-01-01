@@ -7,7 +7,7 @@
 // the track's volume, pan, mute and solo, the clip's gain, fades, takes,
 // warping and transpose (WarpControls.tsx), and recording.
 
-import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { AudioClip, AudioTrack, SongPart, Style } from '../model';
 import {
   MAX_AUDIO_TRACKS,
@@ -58,6 +58,8 @@ import { WarpControls } from './WarpControls';
 import { encodeWav } from '../formats/wav';
 import * as I from './icons';
 import { openDialog } from './dialogs';
+import { MODES } from './ToNotes';
+import type { NotesMode } from '../brain/notes/read';
 import './audioTracks.css';
 
 /** Height of an audio track's row on the timeline. */
@@ -198,6 +200,7 @@ export function AudioLanes({
   const fileInput = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [dropRow, setDropRow] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; clip: string } | null>(null);
   const x = (sec: number) => secondsToBars(time, sec) * barW;
   const secAt = (clientX: number) => {
     const r = box.current?.getBoundingClientRect();
@@ -357,7 +360,22 @@ export function AudioLanes({
                 {t.mute ? ' · muted' : t.solo ? ' · solo' : ''}
               </span>
               {clips.map((c) => (
-                <Clip key={c.id} clip={c} track={t} time={time} x={x} barW={barW} selected={sel?.clip === c.id} onDown={down} onMarker={markerEdit} />
+                <Clip
+                  key={c.id}
+                  clip={c}
+                  track={t}
+                  time={time}
+                  x={x}
+                  barW={barW}
+                  selected={sel?.clip === c.id}
+                  onDown={down}
+                  onMarker={markerEdit}
+                  onMenu={(e) => {
+                    e.preventDefault();
+                    onSelect({ track: t.id, clip: c.id });
+                    setMenu({ x: e.clientX, y: e.clientY, clip: c.id });
+                  }}
+                />
               ))}
             </div>
           );
@@ -423,6 +441,43 @@ export function AudioLanes({
         />
       </div>
       <SongEndMark time={time} x={x} />
+      {menu && <ClipMenu at={menu} onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+/** A clip's right-click menu: convert it to notes (ToNotes.tsx). */
+function ClipMenu({ at, onClose }: { at: { x: number; y: number; clip: string }; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', esc);
+    ref.current?.querySelector('button')?.focus({ preventScroll: true });
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', esc);
+    };
+    // Once, when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const W = 280;
+  const H = 170;
+  const left = Math.max(8, Math.min(at.x, window.innerWidth - W - 8));
+  const top = Math.max(8, Math.min(at.y, window.innerHeight - H - 8));
+  const go = (mode: NotesMode) => {
+    onClose();
+    openDialog({ kind: 'to-notes', clip: at.clip, mode });
+  };
+  return (
+    <div ref={ref} className="menu aclip__menu" role="menu" style={{ position: 'fixed', left, top, width: W }}>
+      {MODES.map((m) => (
+        <button key={m.id} role="menuitem" onClick={() => go(m.id)}>
+          Convert {m.id} to notes…
+          <span>{m.hint}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -441,6 +496,7 @@ function Clip({
   selected,
   onDown,
   onMarker,
+  onMenu,
 }: {
   clip: AudioClip;
   track: AudioTrack;
@@ -450,6 +506,7 @@ function Clip({
   selected: boolean;
   onDown: (e: ReactPointerEvent, track: AudioTrack, clip: AudioClip, mode: DragMode, marker?: number) => void;
   onMarker: (track: AudioTrack, clip: AudioClip, clientX: number, remove?: number) => void;
+  onMenu: (e: ReactMouseEvent) => void;
 }) {
   const start = clipStart(time, clip);
   const end = clipEnd(time, clip);
@@ -491,6 +548,7 @@ function Clip({
       style={{ transform: `translateX(${left}px)`, width: w }}
       onPointerDown={(e) => onDown(e, track, clip, 'move')}
       onDoubleClick={(e) => warped && selected && onMarker(track, clip, e.clientX)}
+      onContextMenu={onMenu}
     >
       <Wave clip={clip} time={time} x={x} barW={barW} width={w} />
       <span className="aclip__name">
@@ -840,6 +898,13 @@ export function AudioPanel({
             onClick={() => setClip((c) => fullLength(time, c, duration))}
           >
             Full length
+          </button>
+          <button
+            className="btn"
+            title="Read the clip as notes: a melody, chords or drums (also on the clip’s right-click menu)"
+            onClick={() => openDialog({ kind: 'to-notes', clip: clip.id })}
+          >
+            To notes…
           </button>
           <button
             className="btn"

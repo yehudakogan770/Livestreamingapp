@@ -19,6 +19,7 @@ node --experimental-transform-types --no-warnings \
 | `stems/*.py` | Train and measure the stem splitter (Python with NumPy and SciPy, and PyTorch on the CPU for `train_stems_torch.py`; see below). |
 | `drums/*` | Train the drum-step and bass-step models that read a song's drums and bass from its stems (see the end). |
 | `chords/*` | Train and measure the chord model that reads a song's chords and key (see the end). |
+| `notes/*` | Train and measure Audio to notes (a clip's melody, chords or drums into notes; see the end). |
 
 ## The word model (`brain/words`)
 
@@ -749,3 +750,100 @@ Splitting the 48 test songs takes about 7 minutes the first time, then
 scoring takes about 40 s (`VERBOSE=1` prints each song and which chord
 kinds were mixed up). The 640 training songs and their stems take about
 9 GB: delete them when done.
+
+## Audio to notes (`brain/notes`)
+
+"Convert to notes" on an audio clip (`ui/ToNotes.tsx`, `app/toNotes.ts`)
+reads it in a Worker (`jobs.ts`, `worker.ts`) through `read.ts`:
+
+- **Melody** (`melody.ts`): the clip at 11 025 Hz, a YIN pitch reading every
+  10 ms (44 ms window, 50–2000 Hz). The period is the first dip whose
+  interpolated depth is under 0.2 (else the deepest), so a high note between
+  two whole lags is not read an octave low. The readings go through a
+  Viterbi path over the semitones and silence (a reading's cost grows with
+  its distance from the semitone, softened past 1.5 semitones so vibrato and
+  scoops stay on one note), then runs become notes: same-pitch runs split by
+  a short gap are joined unless a note starts there, short runs at the edge
+  of a longer one (scoops) are absorbed, and a run is split where the onset
+  model hears a new attack with a dip in level (a note played twice).
+- **The onset model** (`onsetWeights.ts`): a small network, 91 inputs -> 32
+  -> 16 -> "a note starts here", ReLU, a sigmoid; about 3 500 weights. Its
+  inputs around each reading (11 readings from -60 to +60 ms): the level in
+  6 bands (60–5000 Hz, against the clip's loud level), the overall level and
+  the change of pitch, plus the clarity, level and voicing of the reading
+  itself. It runs with `stepModelChances` (the drum-step models' runner).
+- **Chords** (`harmony.ts`): the chord model (`chords.ts`) on the clip's
+  beats, with the key the clip fits when the song has none; a run of beats on
+  one chord is one chord, with a bass note when the bass is clearly another
+  chord tone.
+- **Drums** (`drums.ts`): the drum-step model (`drumSteps.ts`) on the song's
+  16ths (`songAnalysis.internals.stepHits`), each hit moved to its attack
+  (within 35 ms), on the keys 36, 38, 39, 42, 46 and 75.
+
+### Learned from
+
+`make_note_clips.py` renders clips from the app's own sounds (the decoded
+sample cache of the stem tools), 10 s each, of seven kinds: lead synth
+lines, solo instruments (flute, sax, trumpet, violin, piano, guitar and the
+like), a made-up singer (a glottal pulse through vowel formants, vibrato, a
+scoop into each note, breath and consonants between some notes), humming,
+whistling, chord parts (piano, organ, guitar, strings or pads; held, comped
+or arpeggiated) and drum loops on the held-out kits. The sounds are split into learn and test
+sounds as the stem tools split them, so the test clips use sounds the onset
+model never heard. Two-note sounds (the lead in fifths) and section sounds
+(a sax or string section) are left out: they are not one note at a time.
+
+The onset model learned from 160 clips of each melody kind (seed 60000000,
+8 493 note starts in 102 029 readings), and was stopped on 30 more of each
+from other seeds (70000000); the held-out loss was 0.035, F1 per reading
+0.923. PyTorch on the CPU, about a minute.
+
+### Measured (held out)
+
+30 test clips of each kind (seed 50000000, test sounds only), read as the
+app reads them, on the clip's true beat grid (`notes-eval.ts`):
+
+| Kind | Note F1 | Precision | Recall | Notes on pitch | Readings on pitch |
+|---|---:|---:|---:|---:|---:|
+| Lead synth lines | 0.908 | 0.906 | 0.910 | 99.4% | 97.9% |
+| Solo instruments | 0.855 | 0.867 | 0.843 | 97.2% | 93.7% |
+| Sung | 0.970 | 0.964 | 0.977 | 97.7% | 93.7% |
+| Hummed | 0.931 | 0.911 | 0.951 | 95.3% | 89.1% |
+| Whistled | 1.000 | 1.000 | 1.000 | 100% | 100% |
+
+A note is right when it starts within 50 ms of a true note of the same
+pitch. "Readings on pitch" counts the 10 ms readings inside true notes that
+are within half a semitone of the written note, so vibrato and scoops count
+against it.
+
+Chords (476 beats): the whole chord on 75.0%, the root on 87.4%. Most misses
+are a seventh chord read as its triad (min7 as min, maj7 as maj) and a minor
+chord read as its relative major; arpeggiated harpsichord is the hardest.
+Drums, F1 per 16th: kick 0.930, snare or clap 0.898, hi-hats 0.912 (the
+drum-step model's own held-out numbers, per step on the drum stem of full
+songs, are 0.91, 0.93 and 0.88).
+
+Speed: 2 100 s of test audio in 44.5 s on one core (melody about 28 ms per
+second of audio, chords and drums less).
+
+Tried and not kept: choosing twice the period when its dip is much deeper
+(fixes some octave-low readings on bright leads, but broke more on the solo
+instruments); a half-period check on the raw difference (no gain); YIN
+thresholds of 0.12 and 0.3 (mixed; 0.2 kept); splitting notes on level dips
+alone, without the onset model (lead F1 0.74, solo 0.75).
+
+### Run it
+
+```bash
+python3 producer/tools/brain/stems/decode_samples.py <cache>
+python3 producer/tools/brain/notes/make_note_clips.py <cache> <test> 30            # test sounds, seed 50000000
+python3 producer/tools/brain/notes/make_note_clips.py <cache> <train> 160 60000000 train
+python3 producer/tools/brain/notes/make_note_clips.py <cache> <val> 30 70000000 train
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/notes/onset-data.ts <train> 160 <data>/train
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/notes/onset-data.ts <val> 30 <data>/val
+python3 producer/tools/brain/notes/train_onsets.py <data>/train <data>/val
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/notes/notes-eval.ts <test> 30
+```
+
+`KINDS=sung,hum` scores some kinds only, `VERBOSE=1` prints every clip. The
+clips take about 1 GB: delete them when done.

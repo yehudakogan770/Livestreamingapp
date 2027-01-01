@@ -720,6 +720,23 @@ export function appCommands(): Command[] {
       enabled: () => view() === 'song' && chosenAudioClip() !== null,
       run: () => request(what),
     })),
+    ...(
+      [
+        ['audio-notes-melody', 'Convert the chosen audio clip’s melody to notes…', 'audio to midi melody sung hummed whistle vocal lead transcribe pitch notes convert', 'melody'],
+        ['audio-notes-chords', 'Convert the chosen audio clip’s chords to notes…', 'audio to midi chords harmony piano pad guitar polyphonic transcribe notes convert', 'chords'],
+        ['audio-notes-drums', 'Convert the chosen audio clip’s drums to notes…', 'audio to midi drums beatbox drum loop kick snare hats transcribe notes convert', 'drums'],
+      ] as const
+    ).map(([id, title, words, mode]) => ({
+      id,
+      title,
+      group: 'Song',
+      words,
+      enabled: () => view() === 'song' && chosenAudioClip() !== null,
+      run: () => {
+        const clip = chosenAudioClip();
+        if (clip) openDialog({ kind: 'to-notes', clip, mode });
+      },
+    })),
     {
       id: 'roll-panel',
       title: 'Drum roll',
