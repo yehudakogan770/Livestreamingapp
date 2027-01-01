@@ -1,0 +1,106 @@
+/* Describe an effect (DescribeFx.tsx) and the One Knob panel (OneKnobs.tsx). */
+
+.dfx {
+  width: min(620px, calc(100vw - 32px));
+}
+.dfx__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dfx__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dfx__text {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  font-size: 14px;
+}
+.dfx__on {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.dfx__on select {
+  max-width: 150px;
+}
+.dfx__examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: -4px;
+}
+.dfx__examples .btn {
+  color: var(--ink-2);
+}
+.dfx__result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 96px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #1d1d21;
+}
+.dialog .dfx__read {
+  font-size: 13px;
+}
+.dfx__read strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.dfx__unknown {
+  color: var(--ink-3);
+}
+.dfx__chain {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.dfx__chain li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.dfx__swatch {
+  flex: none;
+  width: 3px;
+  height: 14px;
+  border-radius: 1px;
+}
+.dialog .dfx__note {
+  margin-top: -4px;
+  font-size: 12px;
+}
+
+.mxr-oneknob__knob {
+  display: flex;
+  border-radius: 6px;
+}
+
+@media (max-width: 560px) {
+  .dfx__row {
+    flex-wrap: wrap;
+  }
+  .dfx__on {
+    width: 100%;
+  }
+  .dfx__on select {
+    flex: 1;
+    max-width: none;
+  }
+}

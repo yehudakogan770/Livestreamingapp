@@ -353,7 +353,16 @@ export interface TrackFx {
   duck?: DuckFx;
   /** 0–1: how much goes to the shared tempo delay. */
   delay?: number;
+  /**
+   * One Knob effects (audio/oneKnob.ts), 0–1 each: a layer over the settings
+   * above, added when the part plays. Knobs at 0 are left out.
+   */
+  knobs?: Partial<Record<OneKnob, number>>;
 }
+
+/** The eight One Knob effects, in the order they are shown (audio/oneKnob.ts). */
+export const ONE_KNOBS = ['punch', 'warmth', 'space', 'pump', 'air', 'lofi', 'crush', 'squash'] as const;
+export type OneKnob = (typeof ONE_KNOBS)[number];
 
 /** The shared delay's note values (1/8d: a dotted eighth). */
 export type DelayTime = '1/4' | '1/8d' | '1/8' | '1/16';

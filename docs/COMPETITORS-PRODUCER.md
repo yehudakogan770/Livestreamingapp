@@ -40,9 +40,9 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 59    |
+| ✅ Lumora has it         | 64    |
 | ◐ Partly, or another way | 4     |
-| ❌ Not yet               | 5     |
+| ❌ Not yet               | 4     |
 
 Since the last table (Dec 11), these moved to ✅: per-part effects and
 automation, sampling and slicing, recorded audio tracks, MP3, tempo changes in
@@ -97,10 +97,12 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Players that follow a chord track with intensity and complexity controls     | ❌  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Real-player audio parts (recorded musicians following your chords)           | ❌  |  ❌  |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ◐    |  ✅  |   ❌    |    ❌    |     ❌     |
 | Search every command; shortcuts sheet                                        | ✅  |  ◐   |   ◐   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
-| Help assistant that answers questions about the app                          | ✅  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
+| Help assistant that answers questions about the app                          | ✅  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | **Mixing and finishing**                                                     |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | Effects per part (EQ, compressor, delay), sidechain pump                     | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ◐   |   ❌    |    ◐     |     ✅     |
 | Multiband upward and downward compressor (OTT style), transient shaper        | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ◐     | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Describe an effect in words and get an effect chain                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| One-knob effects (one control moves several settings), MIDI-learnable        |  ◐  |  ✅  |   ◐   |   ❌    |   ❌   |   ◐   |    ◐     |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Capture audio (keep the last minute of sound without pressing record)       |  ◐  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Automation and EDM build-ups                                                 | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
 | Recorded audio tracks (voice, guitar)                                        | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
@@ -197,6 +199,17 @@ Marks explained where they are not obvious:
   styles.
 - **Yamaha, warping:** Audio Styles and Audio Link Multi Pads follow tempo on
   the keyboard; Expansion Manager can turn REX files into styles.
+- **Lumora, help assistant:** typing a question in command search ("how do I
+  sidechain the bass") shows a short answer in numbered steps with "Do it"
+  for the command that does it; it runs on the device, offline. FL Studio's
+  Gopher answers questions too, but online, as a chat.
+- **Lumora, effects in words:** "wide shimmering reverb" or "crunchy lo-fi"
+  becomes a chain of the Mix page's own effects on a part or the master,
+  heard before it is applied. One Knob effects (Punch, Warmth, Space, Pump,
+  Air, Lo-fi, Crush, Squash) each move several settings, like the macro
+  knobs of **Live**'s racks, **Logic**'s Smart Controls, **FL**'s Patcher
+  macros, **Maschine**'s and **MPC**'s macro controls and **Koala**'s few-knob
+  effects, but ready-made for each part.
 - **FL, mastering:** Maximus and the Emphasis limiter (All Plugins Edition),
   no one-click target. **Live** and **Maschine** have no mastering assistant.
 - **MPC and Koala, stems:** MPC's stems need the paid Pro Pack (free with the
@@ -216,7 +229,8 @@ Marks explained where they are not obvious:
   the Windows app, with EDM tools a DAW has (sidechain, build-ups, 808 glide,
   drum rolls, mastering), saved for the PSR-SX720.
 - Describe a beat in a few words, or open a song, and get a whole style on the
-  device, offline, with no account.
+  device, offline, with no account; describe an effect and get the chain;
+  ask how to do something and get the steps.
 - A whole song with a chord in every bar, an EDM layout from your own
   sections, mastered to a loudness target and compared with a reference song.
 - Free.

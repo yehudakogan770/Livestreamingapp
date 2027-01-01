@@ -6,6 +6,7 @@
 //   mix.<part>.volume | pan | reverb | mute | solo   the Mix page's strips, by part
 //   live.<right1|right2|left>.volume                 Play live's hand voices
 //   macro.<1–4>            the Sound Designer's macros (while it is open)
+//   knob.<part>.<punch…>   a part's One Knob effects (audio/oneKnob.ts)
 // Changes to the style go through the store, a run of moves as one undo step.
 
 import { LIVE_PARTS, LIVE_PART_NAMES, PARTS, PART_NAMES, SECTIONS, type LivePart, type PartId, type SectionId, liveSetupOf } from '../model';
@@ -14,6 +15,7 @@ import { transport } from './transport';
 import { PERF_PADS, perfPads, type PerfPadId } from './perfPads';
 import { available, fallback, perform, valueOf } from './actions';
 import { MidiMap, type Target } from './midiLearn';
+import { ONE_KNOBS, ONE_KNOB_INFO, knobsOf, setKnob, type OneKnob } from '../audio/oneKnob';
 import { sectionName } from '../ui/sectionNames';
 import './follow';
 
@@ -115,6 +117,19 @@ export function learnTarget(id: string): Target | null {
           if (!getState().style) return;
           const volume = Math.round(v * 100) / 100;
           setLive((l) => ({ ...l, panel: { ...l.panel, [part]: { ...l.panel[part], volume } } }), `midi-live-${part}`);
+        },
+      };
+    }
+    case 'knob': {
+      if (!a || !(PARTS as readonly string[]).includes(a) || !b || !(ONE_KNOBS as readonly string[]).includes(b)) return null;
+      const id = b as OneKnob;
+      return {
+        kind: 'knob',
+        name: `${PART_NAMES[a as PartId]} ${ONE_KNOB_INFO[id].name}`,
+        get: () => knobsOf(trackOf(a)?.fx)[id] ?? 0,
+        set: (v) => {
+          const t = trackOf(a);
+          if (t) setTrack(t.id, { fx: setKnob(t.fx, id, v) }, `midi-knob-${t.id}-${id}`);
         },
       };
     }

@@ -923,6 +923,107 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   the chord under the playhead; no overlap or overflow at 1440 × 900 and
   1024 × 768).
 
+## Help assistant, Describe an effect and One Knob effects (2027-01-01)
+
+- **Help assistant** (command search, Ctrl+K; or "Ask how to do something…"
+  in command search, which opens it with questions to try): type a question
+  ("how do I sidechain the bass", "make the kick punchier", "export to my
+  keyboard") and a short answer shows above the commands: a title, two to
+  five numbered steps, and, where a command does it, a button for it ("Do
+  it", "Pump on this part", "Save as .sty"). The answer's command is listed
+  first, so Enter does it (a command typed by its own name still comes
+  first). Close runners-up show under "Also". Shortcuts in the steps show as
+  ⌘ and ⌥ on a Mac or iPad. A command name alone ("mixer") shows no answer.
+- The answers: 85 entries written for the app (`app/helpKb.ts`), covering
+  starting a beat (Describe a beat, templates, a beat from a song, stems,
+  Make parts for me, keep and reroll), writing (record, Capture and Capture
+  audio, the editor, quantize, humanize and swing, drum rolls, note repeat,
+  808 glide, layered keys, note tools, ghost notes, the generators, step
+  order, Scale lock and the arpeggiator, session and guitar players),
+  sections and the song (Make sections for me, build-ups, Song, templates,
+  Clips view, tempo), sounds (choosing one, Sound Designer, Sampler, audio
+  loops, FX, imports, audio tracks, warp and tune), mixing (Mixer, sidechain,
+  punch, OTT, EQ, compressor, drive, Describe an effect, One Knob, mastering,
+  reference, resample, automation, mute and solo), saving out (.sty for the
+  PSR-SX720, WAV and MP3, stems, MIDI, backup, opening files, MIDI song to
+  style, Ketron, sheet music, Multi Pads, version history, templates) and
+  playing live (Play live, Registration Memory, the USB keyboard, following
+  its clock, MIDI learn, Smart Chord, Chord Looper, FX pads, the clip grid
+  and follow actions, Jam, Practice, the Keyboard screen), plus offline use,
+  shortcuts, undo, the metronome and the account.
+- How it finds them (`app/helpSearch.ts`): BM25 over each entry's title (the
+  most weight), the ways people ask, its other words and its steps (the
+  least), with pairs of words as terms too ("tape stop"); about 200
+  synonyms and slang words folded into the app's words ("ducking" and
+  "sidechained" to pump, "bounce" to export, "PSR" and "Genos" to the
+  keyboard and .sty, "OTT", "autotune", "FL Studio"); endings cut back
+  ("punchier" to punchy, "chopped" to chop); and typing slips forgiven
+  (the nearest word the entries use, one letter off, two in long words:
+  "qauntize", "mastring", "sidechian"). A question that matches too little
+  shows no answer rather than a wrong one. All on the device.
+- **Measured** (`app/helpSearch.test.ts`): 118 test questions worded apart
+  from the entries (slang, slips, other ways to say it): right answer first
+  for 93.2%, in the top three for 100%. 40 more written after the search
+  was finished and never tuned on: first for 92.5%, top three 100%. Both
+  sets were written by the same author as the entries, so real questions
+  will do somewhat worse. 0.1 ms a question in Node (the limit was 20 ms).
+- **Describe an effect** (command search "Describe an effect…", the One Knob
+  tab's Describe…, the master's Describe…): type the sound ("wide
+  shimmering reverb", "crunchy lo-fi", "tight punchy drums", "dark pumping
+  pad", "old telephone", "dub delay") and see what was understood and the
+  chain it makes, line by line ("Transient shaper: attack +70%", "EQ: low cut
+  380 Hz, high cut 3.2 kHz", "Sidechain pump from the kick: 90%", "Reverb
+  send 55%"). The words name the part ("…on the bass", "…pad") or the
+  master, or pick it. Listen puts it on while the section plays, and new
+  words change what is heard; Apply keeps it as one undo step; Cancel (or
+  Escape) puts everything back. Effects the words don't name stay as they
+  are, and everything can be changed afterward on the Mix page.
+- It is made only of the Mix page's own effects: the transient shaper, the
+  EQ (low and high cut as the filter, shelves and the bell), drive,
+  compressor, multiband (OTT), the sidechain pump and the delay and reverb
+  sends; on the master, its EQ, glue compressor and multiband (reverb,
+  delay, pump and drive are a part's, and the window says so). The words
+  (about 230, with "very", "a bit", "no", "less" and typing slips) become
+  fifteen qualities (punch, warmth, space, pump, air, lo-fi, crush, squash,
+  dark, tight, echo, width, thin, weight, glue), and each quality moves
+  several settings (`app/fxWords.ts`, `audio/oneKnob.ts`). "Wide" is reverb
+  and the ping-pong delay: there is no stereo widener on a part.
+- **One Knob effects** (the Mix page: a part's One Knob slot and tab; command
+  search "One Knob effects on this part"): Punch (transient attack, a
+  slow-attack compressor), Warmth (soft drive, fuller lows, a gentler top),
+  Space (reverb and a little delay), Pump (the sidechain pump), Air (a
+  high shelf, a clean low end), Lo-fi (band-limited, a little grit), Crush
+  (heavy drive) and Squash (the multiband compressor). They are a layer over
+  the part's own settings: at 0 a knob changes nothing, the Mix page's
+  settings stay as set, and the knobs are added when the part plays, in
+  WAV, MP3 and stems and in the sidechain (`trackMix`). Knobs that share a
+  setting add up. Kept in the project file (`TrackFx.knobs`), left out of the
+  .sty. Each knob can be MIDI-learned like the mixer's other controls (right
+  click it; target `knob.<part>.<punch…>`), a turn is one undo step.
+- Also: "Sidechain pump on this part" and "EQ on this part" commands (with the
+  drums chosen, the pump goes on the bass), and the multiband and transient
+  commands now switch Make to its Mix tab first.
+- `app/helpKb.ts`, `app/helpSearch.ts`, `app/fxWords.ts`,
+  `audio/oneKnob.ts`, `ui/CommandSearch.tsx`, `ui/DescribeFx.tsx`,
+  `ui/OneKnobs.tsx`, `ui/describeFx.css`, and changes in `ui/Mixer.tsx`,
+  `ui/appCommands.ts`, `ui/dialogs.ts`, `ui/DialogHost.tsx`,
+  `play/learnTargets.ts`, `play/transport.ts`, `app/files.ts`,
+  `audio/mixFx.ts`, `model.ts`.
+- Tests: `app/helpSearch.test.ts` (the two question sets, speed, no answer
+  for unrelated questions), `app/fxWords.test.ts` (46 phrases, amounts,
+  "no" and "less", part and master targets, what is kept, ranges and the file
+  round trip, One Knob layering), `ui/DescribeFx.test.tsx` (the answer and
+  Enter, Do it, Ask mode, every answer's command exists, Apply and Undo,
+  Listen and Cancel, the master, a MIDI-learned knob); about 1 second. In a
+  browser: `e2e/producer-fx-help.mjs` (questions, One Knob, Describe an
+  effect on a part and the master; no overlap or overflow at 1440 × 900 and
+  1024 × 768).
+- Limits: the answers are written by hand, so a feature added later needs its
+  entry; a question about something the app does not do gets no answer. No
+  stereo width, bitcrusher or pitch-shifted "shimmer" on a part, so "wide",
+  "bitcrushed" and "shimmering" are made of reverb, delay, drive, EQ and
+  band-limiting.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -1069,6 +1170,9 @@ with no server. Collaboration and VST3 still wait on the owner.
 5. **MIDI learn** (S–M): the keyboard's sliders, knobs and buttons, or a pad
    controller, drive macros, the mixer, FX pads and sections. Done.
 6. **Help assistant** (M): ask how to do something and get the steps, offline.
+   Done: 85 answers; right answer first for 93% of 118 test questions and
+   in the top three for all of them, 0.1 ms a question (see "Help assistant,
+   Describe an effect and One Knob effects").
 7. **Retrospective audio recording** (S): keep the last minute of sound.
    Done (Capture audio).
 8. **Smart Chord** (S): one finger plays chords that fit a key and kind of
@@ -1076,7 +1180,8 @@ with no server. Collaboration and VST3 still wait on the owner.
 9. **Rhythm and chord generators, step playback modes** (S–M): Euclidean
    rhythms, chord shapes, Wander/Shuffle/Random order. Done (see "Rhythm and
    chord generators, step order and chord names").
-10. **Describe an effect in words, one-knob effects** (M).
+10. **Describe an effect in words, one-knob effects** (M). Done: 46 test
+    phrases give the right chain; eight One Knob effects, MIDI-learnable.
 11. **Note-by-note pitch editing** (L): Melodyne-style notes on audio.
 12. **Chord name in the piano roll** (S): the chord under the playhead.
     Done (the chosen notes' chord too).

@@ -44,13 +44,16 @@ import {
   transientOf,
 } from '../audio/mixFx';
 import { MultibandPanel, TransientPanel } from './DynamicsPanels';
+import { knobsActive, playedFx } from '../audio/oneKnob';
+import { OneKnobPanel } from './OneKnobs';
+import { openDialog } from './dialogs';
 import { Knob, Power, type KnobSpec } from './mixerControls';
 import { MasteringPanel, MasteringSlot, ReferencePanel } from './Mastering';
 import { Resample } from './Resample';
 import { useRequest } from '../app/requests';
 import './mixer.css';
 
-type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck';
+type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck' | 'knobs';
 type MasterTab = 'eq' | 'glue' | 'multiband' | 'delay' | 'mastering' | 'reference';
 type Open = { kind: 'track'; id: string; tab: TrackTab } | { kind: 'master'; tab: MasterTab } | null;
 
@@ -61,6 +64,7 @@ const TRACK_TABS: { id: TrackTab; label: string }[] = [
   { id: 'comp', label: 'Comp' },
   { id: 'multiband', label: 'Multiband' },
   { id: 'duck', label: 'Pump' },
+  { id: 'knobs', label: 'One Knob' },
 ];
 const MASTER_TABS: { id: MasterTab; label: string }[] = [
   { id: 'eq', label: 'EQ' },
@@ -130,6 +134,9 @@ export function Mixer({ style }: { style: Style }) {
   };
   useRequest('mixer:multiband', () => openPart('multiband'));
   useRequest('mixer:transient', () => openPart('transient'));
+  useRequest('mixer:duck', () => openPart('duck'));
+  useRequest('mixer:eq', () => openPart('eq'));
+  useRequest('mixer:knobs', () => openPart('knobs'));
   const openTrack = open?.kind === 'track' ? style.tracks.find((t) => t.id === open.id) : undefined;
   const shown = open?.kind === 'track' && !openTrack ? null : open;
   return (
@@ -333,6 +340,15 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
           used={!!fx.duck?.on}
           onToggle={() => toggle('duck', DEFAULT_DUCK)}
           onOpen={() => onOpen('duck')}
+        />
+        <Slot
+          label="One Knob"
+          title="One Knob effects"
+          wide
+          on={knobsActive(fx)}
+          used={knobsActive(fx)}
+          onToggle={() => onOpen('knobs')}
+          onOpen={() => onOpen('knobs')}
         />
       </div>
       <Row
@@ -602,7 +618,7 @@ function TrackEditor({
   );
   const tabs = TRACK_TABS.map((t) => ({
     ...t,
-    on: !!fx[t.id]?.on,
+    on: t.id === 'knobs' ? knobsActive(fx) : !!fx[t.id]?.on,
   }));
   return (
     <Editor
@@ -641,6 +657,7 @@ function TrackEditor({
       {tab === 'comp' && (
         <CompPanel comp={compOf(fx.comp)} color={color} label="Compressor" onChange={(comp, k) => setFx(track, (f) => ({ ...f, comp }), k && merge(k))} />
       )}
+      {tab === 'knobs' && <OneKnobPanel track={track} color={color} />}
       {tab === 'duck' && (
         <DuckPanel
           style={style}
@@ -699,7 +716,18 @@ function MasterEditor({ style, tab, onTab, onClose }: { style: Style; tab: Maste
       tabs={tabs}
       tab={tab}
       onTab={(t) => onTab(t as MasterTab)}
-      tools={tab === 'eq' || tab === 'glue' ? preset : undefined}
+      tools={
+        <>
+          <button
+            className="btn btn--small"
+            title="Type the sound you want for the whole mix (“bright punchy glue”, “warm and loud”) and get the master’s EQ, glue and multiband"
+            onClick={() => openDialog({ kind: 'fx-words', target: 'master' })}
+          >
+            Describe…
+          </button>
+          {tab === 'eq' || tab === 'glue' ? preset : null}
+        </>
+      }
       onClose={onClose}
     >
       {tab === 'eq' && <EqPanel eq={eqOf(master.eq)} color={color} onChange={(eq, k) => setMaster({ eq }, k && `eq-${k}`)} />}
@@ -970,7 +998,7 @@ function PumpGraph({ style, duck, color }: { style: Style; duck: DuckFx; color: 
 }
 
 function DelayPanel({ style, bus, onChange }: { style: Style; bus: DelayBusFx; onChange: OnFx<DelayBusFx> }) {
-  const senders = style.tracks.filter((t) => (t.fx?.delay ?? 0) > 0).map((t) => t.name);
+  const senders = style.tracks.filter((t) => (playedFx(t)?.delay ?? 0) > 0).map((t) => t.name);
   const color = '#c9c9d0';
   return (
     <div className="mxr-fx" data-on={true}>

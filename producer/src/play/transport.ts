@@ -10,6 +10,7 @@
 // Notes are scheduled a little ahead on the audio clock (never with timers
 // alone, which drift), so playback stays exact even while the screen is busy.
 
+import { playedFx, trackMix } from '../audio/oneKnob';
 import { orderNotes, playedNotes, reorders } from '../app/stepOrder';
 import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
 import { PPQ, barTicks, newId, noteVelocity, sectionTicks, soundAt, tickSeconds, trackVoices } from '../model';
@@ -506,7 +507,8 @@ export class Transport {
   private mixOf(t: Track, s: Style) {
     // In the song, a soloed audio track silences the parts not soloed.
     const solo = s.tracks.some((x) => x.solo) || (this.mode === 'song' && audioSolo(s));
-    return { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo), fx: t.fx };
+    const { fx, reverb } = trackMix(t);
+    return { volume: t.volume, pan: t.pan, reverb, mute: t.mute || (solo && !t.solo), fx };
   }
 
   /**
@@ -514,7 +516,7 @@ export class Transport {
    * engine all the same, so the parts ducking from it keep pumping.
    */
   private cue(engine: SoundEngine, track: Track, pitch: number, when: number) {
-    if (!engine.cue || !this.style?.tracks.some((t) => t.fx?.duck?.on)) return;
+    if (!engine.cue || !this.style?.tracks.some((t) => playedFx(t)?.duck?.on)) return;
     const sound = soundAt(track, pitch);
     this.cues.push({ handle: engine.cue(track.id, sound.voice, sound.pitch, when), at: when });
     if (this.cues.length > 64) this.cues = this.cues.filter((c) => c.at > (this.ctx?.currentTime ?? 0));
@@ -1144,7 +1146,7 @@ export class Transport {
     for (const track of style.tracks) {
       if (track.mute || (solo && !track.solo)) {
         // Not heard, but the parts ducking from it still duck.
-        if (engine.cue && style.tracks.some((t) => t.fx?.duck?.on)) {
+        if (engine.cue && style.tracks.some((t) => playedFx(t)?.duck?.on)) {
           const g = grooveFor(style, track);
           for (const w of playedNotes(style, track, sec.notes[track.id] ?? [])) {
             const n = g ? grooveNote(w, g, bar, track.voice) : w;

@@ -3,7 +3,21 @@
 // its shortcut. And the shortcuts sheet (press ?): every key, by group.
 
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { allCommands, commandsVersion, isEnabled, keyLabels, onCommandsChange, runCommand, searchCommands, type Command } from '../app/commands';
+import {
+  allCommands,
+  commandsVersion,
+  formatKeys,
+  isApple,
+  isEnabled,
+  keyLabels,
+  onCommandsChange,
+  runCommand,
+  scoreCommand,
+  searchCommands,
+  type Command,
+} from '../app/commands';
+import { answerFor, type HelpHit } from '../app/helpSearch';
+import type { HelpEntry } from '../app/helpKb';
 import { Dialog } from './Dialog';
 import { closeDialog } from './dialogs';
 import * as I from './icons';
@@ -45,19 +59,33 @@ export function Keys({ keys }: { keys: string }) {
   );
 }
 
-export function CommandSearch() {
+/** Questions shown before anything is typed in Ask mode. */
+const TRY = ['How do I sidechain the bass?', 'Make the kick punchier', 'Export to my keyboard', 'Chop a vocal sample', 'Make a build-up before the drop'];
+
+export function CommandSearch({ ask = false }: { ask?: boolean }) {
   const list = useCommands();
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
+  /** Another answer chosen from "Also". */
+  const [other, setOther] = useState<HelpEntry | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const answer = useMemo(() => answerFor(q), [q]);
+  const shown: HelpEntry | null = other ?? answer?.best.entry ?? null;
+  const doIt = shown?.command ? list.find((c) => c.id === shown.command) : undefined;
   const results = useMemo(() => {
     const found = searchCommands(list, q, GROUPS);
-    if (q.trim()) return found;
+    if (q.trim()) {
+      // The answer's command first, so Enter does it (unless what was typed is plainly a command's name).
+      const c = doIt && doIt.searchable !== false ? doIt : undefined;
+      const named = !!found[0] && scoreCommand(found[0], q) >= 45 * q.trim().split(/\s+/).length;
+      return c && !named ? [c, ...found.filter((x) => x.id !== c.id)] : found;
+    }
+    if (ask) return [];
     // Nothing typed: the ones used lately first.
     const ids = recent();
     const top = ids.map((id) => found.find((c) => c.id === id)).filter((c): c is Command => !!c && isEnabled(c));
     return [...top.map((c) => ({ ...c, group: 'Recent' })), ...found];
-  }, [list, q]);
+  }, [list, q, doIt, ask]);
   const at = Math.min(active, Math.max(0, results.length - 1));
 
   const run = (c: Command) => {
@@ -91,7 +119,7 @@ export function CommandSearch() {
           aria-controls="cmdk-list"
           aria-activedescendant={results.length ? `cmdk-${at}` : undefined}
           aria-label="Search commands"
-          placeholder="Search commands: mixer, sampler, export…"
+          placeholder={ask ? 'Ask: how do I sidechain the bass?' : 'Search commands or ask: mixer, export, how do I…'}
           autoFocus
           autoComplete="off"
           spellCheck={false}
@@ -100,6 +128,7 @@ export function CommandSearch() {
           onChange={(e) => {
             setQ(e.target.value);
             setActive(0);
+            setOther(null);
           }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
@@ -116,8 +145,19 @@ export function CommandSearch() {
           }}
         />
       </div>
+      {shown && <HelpAnswer entry={shown} command={doIt} more={other ? [] : (answer?.more ?? [])} onMore={(e) => setOther(e)} onDo={() => doIt && run(doIt)} />}
+      {ask && !q.trim() && (
+        <div className="cmdk__try" role="group" aria-label="Try asking">
+          <span>Try:</span>
+          {TRY.map((t) => (
+            <button key={t} className="btn btn--small btn--ghost" onClick={() => setQ(t)}>
+              {t}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="cmdk__list" id="cmdk-list" role="listbox" aria-label="Commands" ref={listRef}>
-        {results.length === 0 && <p className="cmdk__none">Nothing found. Try another word.</p>}
+        {results.length === 0 && !(ask && !q.trim()) && <p className="cmdk__none">{shown ? 'No command by that name.' : 'Nothing found. Try another word.'}</p>}
         {results.map((c, i) => {
           const head = !q.trim() && c.group !== lastGroup ? c.group : null;
           lastGroup = c.group;
@@ -163,6 +203,61 @@ export function CommandSearch() {
   );
 }
 
+/** Shortcuts in a step as this computer shows them ("Ctrl+Shift+S" is "⌘⇧S" on a Mac or iPad). */
+function withKeys(step: string): string {
+  if (!isApple) return step;
+  return step.replace(/\b(?:(?:Ctrl|Alt|Shift)\+)+(?:[A-Z0-9?]|Enter|Space)\b/g, (k) => formatKeys(k.replace('Ctrl', 'Mod')));
+}
+
+/** The help assistant's answer: a title, numbered steps and "Do it" when a command does it. */
+function HelpAnswer({
+  entry,
+  command,
+  more,
+  onMore,
+  onDo,
+}: {
+  entry: HelpEntry;
+  command?: Command;
+  more: HelpHit[];
+  onMore: (e: HelpEntry) => void;
+  onDo: () => void;
+}) {
+  const can = !!command && isEnabled(command);
+  return (
+    <section className="cmdk__help" aria-label="Answer">
+      <div className="cmdk__help-head">
+        <strong>{entry.title}</strong>
+        {command && (
+          <button
+            className="btn btn--small btn--primary"
+            disabled={!can}
+            title={can ? `${command.title} (Enter)` : 'Not available right now: open a style first, or the screen it works on'}
+            onClick={onDo}
+          >
+            {entry.doLabel ?? 'Do it'}
+          </button>
+        )}
+      </div>
+      <ol className="cmdk__steps">
+        {entry.steps.map((st) => (
+          <li key={st}>{withKeys(st)}</li>
+        ))}
+      </ol>
+      {more.length > 0 && (
+        <div className="cmdk__also">
+          <span>Also:</span>
+          {more.map((h) => (
+            <button key={h.entry.id} className="cmdk__also-link" onClick={() => onMore(h.entry)}>
+              {h.entry.title}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ShortcutsSheet() {
   const list = useCommands();
   const groups = useMemo(() => {
@@ -182,7 +277,10 @@ export function ShortcutsSheet() {
           <I.Close />
         </button>
       </div>
-      <p className="keysheet__sub">Shortcuts wait while you type in a box. Some work only on their screen (the note editor’s, Song’s).</p>
+      <p className="keysheet__sub">
+        Shortcuts wait while you type in a box. Some work only on their screen (the note editor’s, Song’s). In command search, type a question (“how do I
+        sidechain the bass”) for the steps.
+      </p>
       <div className="keysheet__cols">
         {groups.map(([g, cmds]) => (
           <section key={g} className="keysheet__group" aria-label={g}>

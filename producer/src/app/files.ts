@@ -2,6 +2,7 @@
 // MIDI file for other apps, the sound itself (.wav), and Lumora Producer's own
 // project file (.lumbeat), which keeps everything.
 
+import { playedFx, trackMix } from '../audio/oneKnob';
 import { reorders, withStepOrder } from './stepOrder';
 import type { SectionId, SongPart, Style, Track } from '../model';
 import { PARTS, SECTIONS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
@@ -541,7 +542,7 @@ async function renderStemsZip(
     const audio = song ? await loadSongAudio(style, song) : null;
     // With a part ducking from another, each part is drawn with every note in
     // place and the other parts muted: muted parts still make it duck (playNotes).
-    const ducking = style.tracks.some((t) => t.fx?.duck?.on);
+    const ducking = style.tracks.some((t) => playedFx(t)?.duck?.on);
     const runs: { name: string; notes: readonly TimedNote[]; style: Style }[] = [
       { name: 'Full mix', notes, style },
       ...stems.map((s) => (ducking ? { name: s.name, notes, style: stemStyle(style, s.track) } : { name: s.name, notes: s.notes, style })),
@@ -620,7 +621,7 @@ const MAX_ECHO_TAIL = 8;
 
 /** How long the shared delay's echoes ring (0: no track sends to it), and the tracks that send to it. */
 function echoRing(style: Style): { ring: number; tracks: Set<string> } {
-  const tracks = new Set(style.tracks.filter((t) => (t.fx?.delay ?? 0) > 0).map((t) => t.id));
+  const tracks = new Set(style.tracks.filter((t) => (playedFx(t)?.delay ?? 0) > 0).map((t) => t.id));
   return { ring: tracks.size ? delayRing(delayBusOf(style.mixer), style.tempo) : 0, tracks };
 }
 
@@ -839,10 +840,10 @@ export function playNotes(engine: SoundEngine, style: Style, notes: readonly Tim
   const solo = style.tracks.some((t) => t.solo);
   const tracks = new Map(style.tracks.map((t) => [t.id, t]));
   if (mix) {
-    for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, reverb: t.reverb, mute: t.mute || (solo && !t.solo), fx: t.fx });
+    for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, ...trackMix(t), mute: t.mute || (solo && !t.solo) });
     engine.bus?.(style.mixer);
   }
-  const ducking = !!engine.cue && style.tracks.some((t) => t.fx?.duck?.on);
+  const ducking = !!engine.cue && style.tracks.some((t) => playedFx(t)?.duck?.on);
   for (const n of notes) {
     const t = tracks.get(n.track);
     if (!t) continue;

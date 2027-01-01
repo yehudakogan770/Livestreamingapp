@@ -8,7 +8,23 @@
 // (Style.mixer): a style without them plays exactly as before, and a style
 // saved for the keyboard (.sty) leaves them out (Yamaha styles can't hold them).
 
-import type { CompFx, DelayBusFx, DelayTime, DriveFx, DuckCurve, DuckFx, DuckSync, EqFx, MasterFx, MixerFx, MultibandFx, TrackFx, TransientFx } from '../model';
+import type {
+  CompFx,
+  DelayBusFx,
+  DelayTime,
+  DriveFx,
+  DuckCurve,
+  DuckFx,
+  DuckSync,
+  EqFx,
+  MasterFx,
+  MixerFx,
+  MultibandFx,
+  OneKnob,
+  TrackFx,
+  TransientFx,
+} from '../model';
+import { ONE_KNOBS } from '../model';
 import { DEFAULT_MULTIBAND, DEFAULT_TRANSIENT, multibandSettings, transientSettings } from './dynamics/settings';
 import { repairMastering } from './mastering/mastering';
 
@@ -92,7 +108,17 @@ export function eqActive(eq: EqFx | undefined): boolean {
 
 /** True when any of a track's effects is in use (an insert on, or a delay send). */
 export function fxActive(fx: TrackFx | undefined): boolean {
-  return !!fx && (eqActive(fx.eq) || !!fx.comp?.on || !!fx.drive?.on || !!fx.duck?.on || !!fx.multiband?.on || !!fx.transient?.on || (fx.delay ?? 0) > 0);
+  return (
+    !!fx &&
+    (eqActive(fx.eq) ||
+      !!fx.comp?.on ||
+      !!fx.drive?.on ||
+      !!fx.duck?.on ||
+      !!fx.multiband?.on ||
+      !!fx.transient?.on ||
+      (fx.delay ?? 0) > 0 ||
+      (!!fx.knobs && Object.values(fx.knobs).some((v) => (v ?? 0) >= 0.01)))
+  );
 }
 
 // ---- Sidechain ducking -----------------------------------------------------------------
@@ -425,6 +451,19 @@ export function repairTrackFx(x: unknown): TrackFx | undefined {
   if (duck) out.duck = duck;
   const delay = num(x.delay, 0, [0, 1]);
   if (delay > 0) out.delay = delay;
+  const knobs = repairKnobs(x.knobs);
+  if (knobs) out.knobs = knobs;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** One Knob values from anything: 0–1 each, the ones at 0 left out (audio/oneKnob.ts). */
+export function repairKnobs(x: unknown): Partial<Record<OneKnob, number>> | undefined {
+  if (!isObject(x)) return undefined;
+  const out: Partial<Record<OneKnob, number>> = {};
+  for (const id of ONE_KNOBS) {
+    const v = x[id];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0.01) out[id] = Math.round(clamp(v, 0, 1) * 100) / 100;
+  }
   return Object.keys(out).length ? out : undefined;
 }
 

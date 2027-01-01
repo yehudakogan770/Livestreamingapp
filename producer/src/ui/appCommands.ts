@@ -27,6 +27,7 @@ import { transport } from '../play/transport';
 import { padRepeat, repeatSettings, setRepeat } from '../play/noteRepeat';
 import { MASTERING_PRESETS } from '../audio/mastering/mastering';
 import { DEFAULT_MULTIBAND, DEFAULT_TRANSIENT, MULTIBAND_PRESETS, TRANSIENT_PRESETS } from '../audio/dynamics/settings';
+import { DEFAULT_DUCK, FLAT_EQ } from '../audio/mixFx';
 import { request } from '../app/requests';
 import { blankStyle, openFile, sectionsOf } from '../app/files';
 import { isDesktop } from '../app/platform';
@@ -89,6 +90,12 @@ function inMakeScreen(what: string) {
   request(what);
 }
 
+/** The Mix page, then ask it for `what` (a part's Pump, the master's multiband…). */
+function inMixer(what: string) {
+  inMakeScreen('make:tab:mix');
+  request(what);
+}
+
 /** The part the Mix page's commands act on (the one chosen, else the first). */
 function chosenPart() {
   const { style, ui } = getState();
@@ -102,7 +109,7 @@ function dynamicsCommands(): Command[] {
     if (!t) return;
     if (fx) setTrack(t.id, { fx: { ...t.fx, [key]: fx } });
     else if (!t.fx?.[key]?.on) setTrack(t.id, { fx: { ...t.fx, [key]: { ...(t.fx?.[key] ?? (key === 'multiband' ? DEFAULT_MULTIBAND : DEFAULT_TRANSIENT)), on: true } } });
-    inMakeScreen(`mixer:${key}`);
+    inMixer(`mixer:${key}`);
   };
   return [
     {
@@ -132,8 +139,56 @@ function dynamicsCommands(): Command[] {
           const m = s.mixer?.master?.multiband;
           return m?.on ? s : { ...s, mixer: { ...s.mixer, master: { ...s.mixer?.master, multiband: { ...(m ?? DEFAULT_MULTIBAND), on: true } } } };
         });
-        inMakeScreen('mixer:master-multiband');
+        inMixer('mixer:master-multiband');
       },
+    },
+    {
+      id: 'pump',
+      title: 'Sidechain pump on this part',
+      group: 'Make',
+      words: 'sidechain side chain pump duck ducking kick compression breathing mixer effect',
+      enabled: hasStyle,
+      run: () => {
+        // Drums chosen: the bass, the part most often pumped (drums would duck from their own kick).
+        const chosen = chosenPart();
+        const t = chosen && isDrums(chosen) ? (getState().style?.tracks.find((x) => x.part === 'bass') ?? chosen) : chosen;
+        if (!t) return;
+        if (t !== chosen) {
+          setUi({ track: t.id });
+          toast(`Pump on ${t.name}: it dips on every kick.`);
+        }
+        if (!t.fx?.duck?.on) setTrack(t.id, { fx: { ...t.fx, duck: { ...(t.fx?.duck ?? DEFAULT_DUCK), on: true } } });
+        inMixer('mixer:duck');
+      },
+    },
+    {
+      id: 'eq-part',
+      title: 'EQ on this part',
+      group: 'Make',
+      words: 'eq equalizer low cut high cut filter shelf mud bright mixer effect',
+      enabled: hasStyle,
+      run: () => {
+        const t = chosenPart();
+        if (!t) return;
+        if (!t.fx?.eq?.on) setTrack(t.id, { fx: { ...t.fx, eq: { ...(t.fx?.eq ?? FLAT_EQ), on: true } } });
+        inMixer('mixer:eq');
+      },
+    },
+    {
+      id: 'one-knob',
+      title: 'One Knob effects on this part',
+      group: 'Make',
+      words: 'one knob macro punch warmth space pump air lofi lo-fi crush squash quick effects mixer',
+      enabled: hasStyle,
+      run: () => inMixer('mixer:knobs'),
+    },
+    {
+      id: 'describe-fx',
+      title: 'Describe an effect…',
+      group: 'Make',
+      words: 'describe effect words chain reverb lofi lo-fi shimmer crunchy telephone dreamy wide dark mixer sound like',
+      enabled: hasStyle,
+      run: () => openDialog({ kind: 'fx-words' }),
     },
     ...MULTIBAND_PRESETS.map(
       (p): Command => ({
@@ -278,6 +333,13 @@ export function appCommands(): Command[] {
       keys: ['Mod+K'],
       inFields: true,
       run: () => (shownDialog()?.kind === 'commands' ? closeDialog() : openDialog({ kind: 'commands' })),
+    },
+    {
+      id: 'help',
+      title: 'Ask how to do something…',
+      group: 'Search and help',
+      words: 'help question how assistant guide manual answer steps faq',
+      run: () => openDialog({ kind: 'commands', ask: true }),
     },
     {
       id: 'shortcuts',

@@ -26,6 +26,7 @@ import { Players } from './Players';
 import { MidiSong } from './MidiSong';
 import { SheetMusic } from './Sheet';
 import { MidiMappings } from './MidiLearn';
+import { DescribeFx } from './DescribeFx';
 
 export function DialogHost() {
   const d = useAppDialog();
@@ -33,7 +34,9 @@ export function DialogHost() {
   const close = closeDialog;
   switch (d.kind) {
     case 'commands':
-      return <CommandSearch />;
+      return <CommandSearch key={d.ask ? 'ask' : 'search'} ask={d.ask} />;
+    case 'fx-words':
+      return <DescribeFx target={d.target} onClose={close} />;
     case 'shortcuts':
       return <ShortcutsSheet />;
     case 'history':

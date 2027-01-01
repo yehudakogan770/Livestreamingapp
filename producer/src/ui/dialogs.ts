@@ -6,7 +6,8 @@ import { useSyncExternalStore } from 'react';
 import type { SectionId } from '../model';
 
 export type AppDialog =
-  | { kind: 'commands' }
+  | { kind: 'commands'; ask?: boolean }
+  | { kind: 'fx-words'; target?: string }
   | { kind: 'shortcuts' }
   | { kind: 'history'; styleId?: string; name?: string }
   | { kind: 'templates' }
