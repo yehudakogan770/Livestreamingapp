@@ -122,6 +122,7 @@ export function changeList(before: Style | null, after: Style): string[] {
   if (json(before.song) !== json(after.song)) out.push('Song changed');
   if (json(before.audioTracks) !== json(after.audioTracks)) out.push('Recordings changed');
   if (json(before.groove) !== json(after.groove)) out.push('Groove changed');
+  if (json(before.tracks.map((t) => t.order ?? null)) !== json(after.tracks.map((t) => t.order ?? null))) out.push('Step order changed');
   if (json(before.scale) !== json(after.scale)) out.push('Scale lock changed');
   if (json(before.live) !== json(after.live)) out.push('Play live setup changed');
   if (json(before.pads) !== json(after.pads)) out.push('Multi Pads changed');

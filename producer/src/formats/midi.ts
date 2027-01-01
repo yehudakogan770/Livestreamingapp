@@ -11,6 +11,7 @@
 // and 2, and any ticks-per-quarter (converted to the model's PPQ on import).
 // Files that count time in SMPTE frames are refused with a clear message.
 
+import { playedNotes } from '../app/stepOrder';
 import { PART_CHANNEL, PPQ, SECTIONS, SECTION_NAMES, newId, noteVelocity, barTicks, sectionTicks } from '../model';
 import type { Chord, DrumKeySetup, Note, SectionId, Style, Track } from '../model';
 import type { SoundInfo } from '../audio/types';
@@ -573,7 +574,8 @@ export function trackSetupEvents(track: Track, channel: number, lookup: SoundLoo
 export function trackNoteEvents(style: Style, track: Track, spans: SectionSpan[], channel: number, scale: number): MidiEvent[] {
   const out: MidiEvent[] = [];
   for (const span of spans) {
-    const notes = style.sections[span.id]?.notes[track.id] ?? [];
+    // A step order is written as it plays (the keyboard can't play one).
+    const notes = playedNotes(style, track, style.sections[span.id]?.notes[track.id] ?? []);
     for (const n of notes) {
       if (!(n.start >= 0) || n.start >= span.length) continue;
       // A key whose Drum Setup level is 0 is left out (other levels are written in the setup).

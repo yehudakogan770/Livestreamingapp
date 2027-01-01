@@ -7,6 +7,7 @@
 // are dropped, so a damaged, hand-edited or older file never crashes the app.
 // The app's storage uses `repairStyle` on everything it loads, too.
 
+import { repairStepOrder } from '../app/stepOrder';
 import { cleanPlayer, type PlayerSettings } from '../app/players';
 import { repairSmart } from '../theory/smartChord';
 import {
@@ -267,7 +268,8 @@ function repairGlide(x: unknown, part: PartId): Partial<Track> {
 function repairHelpers(x: Record<string, unknown>): Partial<Track> {
   const arp = repairArp(x.arp);
   const groove = repairGroove(x.groove);
-  return { ...(arp ? { arp } : {}), ...(groove ? { groove } : {}) };
+  const order = repairStepOrder(x.order);
+  return { ...(arp ? { arp } : {}), ...(groove ? { groove } : {}), ...(order ? { order } : {}) };
 }
 
 /** The Style Creator's optional SFF settings of a track (left out when missing or invalid). */

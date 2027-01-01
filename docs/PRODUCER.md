@@ -793,6 +793,76 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   Learn mode, soft takeover, the Mappings panel, following the clock, Start
   and Stop; no overlap or overflow at 1440 × 900 and 1024 × 768).
 
+## Rhythm and chord generators, step order and chord names (2027-01-01)
+
+- **Rhythm generator (Euclidean):** the note editor's Generate button (the
+  circle of dots), More → "Rhythm generator…", or command search "Rhythm
+  generator". Choose a drum key (or a note on other parts), the steps
+  (1–32), hits and rotation, the rate (1/8, 1/8 triplet, 1/16, 1/16
+  triplet, 1/32), the velocity and an accented velocity (on each turn's
+  first hit, on the beat, or none), and whether it fills the whole section
+  or the bars shown. The pattern shows as a row of steps, the hits are
+  outlined in the editor before anything is written, and Listen plays the
+  first bar through the part's sound. Write replaces that key's notes in
+  the range (or adds to them) as one undo step. The spreading is
+  Bjorklund's algorithm, which gives Toussaint's traditional rhythms
+  (E(3,8) the tresillo, E(5,8) the cinquillo, E(7,12) the bell pattern).
+- **Chord shapes** (Live 12's Stacks and Shapes): the Generate button's
+  Chord shapes tab, or command search "Chord shapes". Chords from a
+  progression in a key (the 27 built-in progressions, starting in Scale
+  lock's key), the song's chords for this section (its first song part
+  that plays it, changes inside a bar kept), or the source chord (the
+  parts keep following the left hand). Shapes: Triad and 7th chord (close,
+  each moving to the nearest inversion of the one before), Open (root, 5th,
+  10th, its own 7th), Spread (two and a half octaves, with its tension),
+  Stabs (tight and high, the top note doubled below) and the Supersaw stack
+  (root and octaves, fifths, the 3rd high). A slash chord's bass always
+  sounds lowest. Rhythms: held, quarter notes, pumping 8ths, off-beat
+  stabs, 3-3-2 and trance 16ths. With Scale lock every note is kept to the
+  scale. Outlined before writing, Listen plays two bars; Write is one undo
+  step and (by default, for a progression or the song's chords) sets the
+  part to play as written.
+- **Step order** (Logic 12.2's playback modes): the Step order button (two
+  arrows), More → "Step order…", or command search "Step order". Forward,
+  Reverse (each bar's steps last to first), Ping-pong (forward to the last
+  step and back, across the bars), Shuffle (every step once a bar, mixed),
+  Wander (from the first step, one step forward or back at a time) and
+  Random (any step, some twice), on 1/8, 1/16 or 1/32 steps, per part (any
+  part; made for drum and step parts). A note keeps its place inside its
+  step. The notes stay as written in the editor; while the panel is open the
+  editor outlines where they play. Shuffle, Wander and Random come from the
+  part's take number (New take picks another) and the bar's number only, so
+  a bar plays the same way on every pass, in the song and in the sound
+  files. **The keyboard can't play a step order, so .sty and MIDI
+  files get the notes as they play** (a style saved with a step order on
+  has the reordered notes in it; Forward gives the written notes back).
+  Kept in the project file; the version history names "Step order changed".
+- **Chord name in the note editor:** with two or more notes chosen, the
+  note editor's bar shows their chord; while the section plays and nothing
+  is chosen, the chord under the playhead (this part's notes, else those of
+  all the parts heard but the drums, as written). Read the way the
+  keyboard's Fingered On Bass does, so an inversion shows as a slash chord
+  (C/E) and a chord over another bass note too (D7/C); a power chord reads
+  C5. Spelled in Scale lock's key (sharps in sharp keys, flats in flat
+  keys, the usual borrowed chords as their degrees: Bb in D major, E/G# in
+  A minor); with no Scale lock, as chord charts spell (Db Eb F# Ab Bb).
+- `theory/euclid.ts`, `theory/shapes.ts`, `theory/chordLabel.ts`,
+  `app/stepOrder.ts`, `ui/Generators.tsx`, and changes in `ui/PianoRoll.tsx`,
+  `ui/perform.css`, `ui/appCommands.ts`, `model.ts` (`Track.order`),
+  `play/transport.ts`, `app/song.ts` (`songNotes`), `app/files.ts`
+  (`sectionNotes`), `formats/midi.ts` (`trackNoteEvents`, which .sty uses
+  too), `formats/project.ts`, `app/history.ts`.
+- Tests: `theory/euclid.test.ts` (23 of Toussaint's patterns, rotation,
+  accents, writing), `theory/shapes.test.ts` (each shape, voice leading,
+  slash basses, Scale lock, rhythms), `theory/chordLabel.test.ts` (chords,
+  inversions, slash chords, power chords, spelling in keys),
+  `app/stepOrder.test.ts` (each order, the same take every time, the song,
+  sound files, MIDI and .sty files writing what plays, the project file).
+  In a browser: `e2e/producer-generators.mjs` (the rhythm generator, step
+  order and chord shapes from command search, the chosen notes' chord and
+  the chord under the playhead; no overlap or overflow at 1440 × 900 and
+  1024 × 768).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -942,7 +1012,9 @@ with no server. Collaboration and VST3 still wait on the owner.
 8. **Smart Chord** (S): one finger plays chords that fit a key and kind of
    music, as on Genos2 V2. Done.
 9. **Rhythm and chord generators, step playback modes** (S–M): Euclidean
-   rhythms, chord shapes, Wander/Shuffle/Random order.
+   rhythms, chord shapes, Wander/Shuffle/Random order. Done (see "Rhythm and
+   chord generators, step order and chord names").
 10. **Describe an effect in words, one-knob effects** (M).
 11. **Note-by-note pitch editing** (L): Melodyne-style notes on audio.
 12. **Chord name in the piano roll** (S): the chord under the playhead.
+    Done (the chosen notes' chord too).

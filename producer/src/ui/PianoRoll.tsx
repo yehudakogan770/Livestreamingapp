@@ -66,6 +66,9 @@ import { registerCommands } from '../app/commands';
 import { useRequest } from '../app/requests';
 import type { Edited } from '../app/selection';
 import { GhostIcon, GhostPanel, NoteToolsPanel, ToolsIcon, ghostTracks, noteTool, readGhosts, writeGhosts, type GhostSettings } from './NoteTools';
+import { GenerateIcon, GeneratePanel, OrderIcon, StepOrderPanel } from './Generators';
+import { playedNotes, reorders } from '../app/stepOrder';
+import { nameKey, nameOfPitches, pitchesAt } from '../theory/chordLabel';
 
 const KEYS_W = 64;
 const DRUM_KEYS_W = 96;
@@ -146,7 +149,12 @@ export function PianoRoll({ track }: { track: Track }) {
     writeFlag('producer.automationLane', on);
   };
   const [hasClip, setHasClip] = useState(!!clipboard);
-  const [pop, setPop] = useState<'quantize' | 'humanize' | 'more' | 'arp' | 'scale' | 'groove' | 'roll' | 'glide' | 'tools' | 'ghosts' | null>(null);
+  const [pop, setPop] = useState<
+    'quantize' | 'humanize' | 'more' | 'arp' | 'scale' | 'groove' | 'roll' | 'glide' | 'tools' | 'ghosts' | 'generate' | 'order' | null
+  >(null);
+  // The generators' tab, and the notes they would write (outlined until written or closed).
+  const [genTab, setGenTab] = useState<'rhythm' | 'shapes'>(drums ? 'rhythm' : 'shapes');
+  const [genNotes, setGenNotes] = useState<Note[] | null>(null);
   // Ghost notes: other parts of the section shown faintly behind this one's (kept on this device).
   const [ghosts, setGhostsState] = useState<GhostSettings>(readGhosts);
   const setGhosts = (g: GhostSettings) => {
@@ -371,6 +379,16 @@ export function PianoRoll({ track }: { track: Track }) {
   useRequest('roll:glide', () => !drums && setPop('glide'));
   useRequest('roll:tools', () => setPop('tools'));
   useRequest('roll:ghosts', () => setPop('ghosts'));
+  useRequest('roll:rhythm', () => {
+    setGenTab('rhythm');
+    setPop('generate');
+  });
+  useRequest('roll:shapes', () => {
+    if (drums) return;
+    setGenTab('shapes');
+    setPop('generate');
+  });
+  useRequest('roll:order', () => setPop('order'));
   useRequest('roll:layers', () => {
     if (!drums) return;
     const counts = new Map<number, number>();
@@ -649,6 +667,21 @@ export function PianoRoll({ track }: { track: Track }) {
         g.lineWidth = 1.5;
         g.strokeRect(nx + 0.75, ny + 0.75, nw - 2.5, rowH - 4.5);
       }
+    }
+    // A generator's notes, or where the notes play in the step order: outlined over the grid.
+    const outline = pop === 'order' ? (reorders(track.order) ? playedNotes(style!, track, notes) : null) : genNotes;
+    if (outline) {
+      g.strokeStyle = '#ececef';
+      g.lineWidth = 1;
+      g.setLineDash([3, 2]);
+      for (const n of outline) {
+        const r = rowOf(n.pitch);
+        if (r < 0 || r < firstRow - 1 || r > last + 1 || n.start + n.length < from || n.start > from + span) continue;
+        const nx = x(n.start);
+        const nw = Math.max(4, x(n.start + n.length) - nx);
+        g.strokeRect(Math.round(nx) + 0.5, Math.round(y(r)) + 1.5, Math.max(3, Math.round(nw) - 2), rowH - 4);
+      }
+      g.setLineDash([]);
     }
     // Glides: a line from each note into the note it slides to, over the slide's time.
     if (chains.length) {
@@ -1125,6 +1158,36 @@ export function PianoRoll({ track }: { track: Track }) {
       </span>
     ) : null;
 
+  // The chord of the chosen notes, or (playing this section) of what sounds under the playhead, spelled in Scale lock's key.
+  let chord: { name: string; what: string } | null = null;
+  if (!drums) {
+    const key = nameKey(style!.scale ? { root: style!.scale.root, scale: style!.scale.scale } : null);
+    if (count >= 2) {
+      const name = nameOfPitches(
+        notes.filter((n) => chosen.has(n.id)).map((n) => n.pitch),
+        key,
+      );
+      if (name) chord = { name, what: 'The chord of the chosen notes' };
+    } else if (pos.state === 'playing' && pos.section === ui.section) {
+      const at = pos.tick;
+      const own = nameOfPitches(pitchesAt(playedNotes(style!, track, notes), at), key);
+      const solo = style!.tracks.some((t) => t.solo);
+      const heard = style!.tracks.filter((t) => !t.part.startsWith('rhythm') && !t.mute && (!solo || t.solo));
+      const all =
+        own ??
+        nameOfPitches(
+          heard.flatMap((t) => pitchesAt(playedNotes(style!, t, sec.notes[t.id] ?? []), at)),
+          key,
+        );
+      if (all) chord = { name: all, what: own ? 'The chord this part plays under the playhead' : 'The chord the parts play under the playhead' };
+    }
+  }
+  const chordLabel = chord ? (
+    <span className="rbar__chord" title={`${chord.what} (as written)`} aria-label={`Chord: ${chord.name}`}>
+      {chord.name}
+    </span>
+  ) : null;
+
   const choosingBar = phone && (count > 0 || selectMode);
   const rollGlide = (
     <>
@@ -1194,6 +1257,7 @@ export function PianoRoll({ track }: { track: Track }) {
               <E.Close />
             </button>
             <span className="rbar__count">{count}</span>
+            {chordLabel}
             {editTools}
             {tool('More', <I.More />, () => setPop(pop === 'more' ? null : 'more'))}
           </>
@@ -1283,7 +1347,26 @@ export function PianoRoll({ track }: { track: Track }) {
                 >
                   <GhostIcon />
                 </button>
+                <button
+                  className="btn rbar__btn"
+                  aria-pressed={pop === 'generate'}
+                  aria-label="Generate"
+                  title={drums ? 'Generate a Euclidean rhythm on a drum' : 'Generate: Euclidean rhythms and chord shapes'}
+                  onClick={() => setPop(pop === 'generate' ? null : 'generate')}
+                >
+                  <GenerateIcon />
+                </button>
+                <button
+                  className="btn rbar__btn"
+                  aria-pressed={reorders(track.order)}
+                  aria-label="Step order"
+                  title={reorders(track.order) ? 'Step order is on: the steps play out of order' : 'Step order: reverse, ping-pong, shuffle, wander, random'}
+                  onClick={() => setPop(pop === 'order' ? null : 'order')}
+                >
+                  <OrderIcon />
+                </button>
                 {count > 0 && <span className="rbar__count">{count} chosen</span>}
+                {chordLabel}
               </>
             )}
             <span className="bar__grow" />
@@ -1377,6 +1460,12 @@ export function PianoRoll({ track }: { track: Track }) {
             <button role="menuitem" onClick={() => setPop('ghosts')}>
               Ghost notes…
             </button>
+            <button role="menuitem" onClick={() => setPop('generate')}>
+              {drums ? 'Rhythm generator…' : 'Generate rhythm or chords…'}
+            </button>
+            <button role="menuitem" onClick={() => setPop('order')}>
+              Step order…
+            </button>
             <button
               role="menuitem"
               onClick={() => {
@@ -1432,6 +1521,25 @@ export function PianoRoll({ track }: { track: Track }) {
             onClose={() => setPop(null)}
           />
         )}
+        {pop === 'generate' && (
+          <GeneratePanel
+            style={style!}
+            section={ui.section}
+            track={track}
+            drums={drums}
+            notes={notes}
+            chosen={chosen}
+            len={len}
+            view={{ from, to: Math.min(len, from + span) }}
+            rows={rows}
+            onPreview={setGenNotes}
+            apply={applyTool}
+            onClose={() => setPop(null)}
+            tab={genTab}
+            setTab={setGenTab}
+          />
+        )}
+        {pop === 'order' && <StepOrderPanel track={track} onClose={() => setPop(null)} />}
         {pop === 'ghosts' && <GhostPanel style={style!} track={track} ghosts={ghosts} setGhosts={setGhosts} onClose={() => setPop(null)} />}
         {pop === 'roll' && drums && (
           <RollPanel

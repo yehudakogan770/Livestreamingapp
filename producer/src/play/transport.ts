@@ -10,6 +10,7 @@
 // Notes are scheduled a little ahead on the audio clock (never with timers
 // alone, which drift), so playback stays exact even while the screen is busy.
 
+import { orderNotes, playedNotes, reorders } from '../app/stepOrder';
 import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
 import { PPQ, barTicks, newId, noteVelocity, sectionTicks, soundAt, tickSeconds, trackVoices } from '../model';
 import type { NoteHandle, SoundEngine, TrackMix } from '../audio/types';
@@ -1085,7 +1086,7 @@ export class Transport {
         // Not heard, but the parts ducking from it still duck.
         if (engine.cue && style.tracks.some((t) => t.fx?.duck?.on)) {
           const g = grooveFor(style, track);
-          for (const w of sec.notes[track.id] ?? []) {
+          for (const w of playedNotes(style, track, sec.notes[track.id] ?? [])) {
             const n = g ? grooveNote(w, g, bar, track.voice) : w;
             if (n.start < from || n.start >= to) continue;
             const pitch = this.fit(n.pitch, track);
@@ -1212,7 +1213,9 @@ export class Transport {
   }
 
   /** A part's notes of a section as heard: grooved, and with its glides worked out (kept until the notes or settings change). */
-  private heard(style: Style, track: Track, notes: Note[], bar: number): Heard {
+  private heard(style: Style, track: Track, written: Note[], bar: number): Heard {
+    // The part's step order (app/stepOrder.ts), kept until the notes or the order change.
+    const notes = this.ordered(track, written, bar);
     const groove = grooveFor(style, track);
     const gliding = glides(track, notes);
     if (!groove && !gliding) return notes;
@@ -1224,6 +1227,17 @@ export class Transport {
     return out;
   }
   private heardCache = new WeakMap<Note[], { groove: unknown; glide: Track['glide']; bar: number; out: Heard }>();
+
+  /** A part's notes in its step order (the same notes when it plays forward). */
+  private ordered(track: Track, notes: Note[], bar: number): Note[] {
+    if (!reorders(track.order)) return notes;
+    const kept = this.orderCache.get(notes);
+    if (kept && kept.order === track.order && kept.bar === bar) return kept.out;
+    const out = orderNotes(notes, track.order, bar);
+    this.orderCache.set(notes, { order: track.order, bar, out });
+    return out;
+  }
+  private orderCache = new WeakMap<Note[], { order: Track['order']; bar: number; out: Note[] }>();
 
   private scheduleClicks(style: Style, now: number, until: number) {
     if (!this.metronome || (!this.recTrack && !this.clickAlways) || this.state !== 'playing' || this.mode === 'song') return;
