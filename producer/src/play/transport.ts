@@ -1106,10 +1106,12 @@ export class Transport {
       this.shapersRun = this.run;
       this.shapersTo = -Infinity;
     }
+    const song = this.mode === 'song';
+    // A looping song: only up to its end (the beats after it are the next pass's, told once the pass has moved on).
+    if (song && this.loopSong) until = Math.min(until, this.songStart + tempoSeconds(this.songTempos, this.songLen));
     const from = Math.max(now, this.shapersTo);
     if (until <= from) return;
     const barQn = (style.beatsPerBar * 4) / style.beatUnit;
-    const song = this.mode === 'song';
     const tickSec = tickSeconds(style.tempo);
     // The run's tick at a time, and the time of a tick (section mode: from Play, through every pass; song mode: the song's).
     const tickAt = (t: number) => (song ? tempoTick(this.songTempos, t - this.songStart) : this.runTicks + (t - this.passStart) / tickSec);
