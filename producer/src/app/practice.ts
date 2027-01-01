@@ -11,6 +11,7 @@ import { PPQ, barTicks, newId, type Chord, type Fingering, type SectionId, type 
 import { chordName, mod12 } from '../theory/chords';
 import { chordTones, exactName, sameNotes } from '../theory/chordSpec';
 import { readChord } from '../theory/fingering';
+import type { SmartChordSettings } from '../theory/smartChord';
 import { PROGRESSIONS, progressionBars, type KeyMode } from '../theory/progressions';
 import { songBars, songChordChanges, songOf } from './song';
 
@@ -193,9 +194,9 @@ export function chordKeys(held: readonly number[], split: number, fullKeyboard: 
 }
 
 /** Do the keys held play `target` (read with the keyboard's fingering type)? */
-export function playsChord(keys: readonly number[], target: Chord, fingering: Fingering): boolean {
+export function playsChord(keys: readonly number[], target: Chord, fingering: Fingering, smart?: SmartChordSettings): boolean {
   if (!keys.length) return false;
-  const read = readChord(keys, fingering) ?? (fingering === 'fingered' ? null : readChord(keys, 'fingered'));
+  const read = readChord(keys, fingering, null, smart) ?? (fingering === 'fingered' ? null : readChord(keys, 'fingered'));
   if (!read) return false;
   const t: Chord = { root: target.root, type: target.type };
   const r: Chord = { root: read.root, type: read.type };
@@ -243,6 +244,7 @@ export class PracticeJudge {
     private fingering: Fingering,
     private split: number,
     private fullKeyboard: boolean,
+    private smart?: SmartChordSettings,
   ) {
     this.results = chart.chords.map(() => null);
   }
@@ -250,7 +252,7 @@ export class PracticeJudge {
   /** The chord `i` is held now. */
   holds(i: number, held: readonly number[]): boolean {
     const c = this.chart.chords[i];
-    return !!c && playsChord(chordKeys(held, this.split, this.fullKeyboard), c.chord, this.fingering);
+    return !!c && playsChord(chordKeys(held, this.split, this.fullKeyboard), c.chord, this.fingering, this.smart);
   }
 
   /** Playing on: judge what is due at song tick `tick` with `held` down. */
@@ -274,7 +276,7 @@ export class PracticeJudge {
       return true;
     }
     const keys = chordKeys(held, this.split, this.fullKeyboard);
-    if (keys.length >= 2 && readChord(keys, this.fingering)) this.tried.add(i);
+    if (keys.length >= 2 && readChord(keys, this.fingering, null, this.smart)) this.tried.add(i);
     return false;
   }
 

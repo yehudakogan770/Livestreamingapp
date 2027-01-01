@@ -12,7 +12,7 @@
 // (LiveConsole.tsx) for the voices, One Touch Settings, Registration Memory,
 // Sync Start / Stop, Fade, Tap Tempo, the split and the fingering.
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { SectionId, Style } from '../model';
 import { LIVE_PARTS, SECTIONS, liveSetupOf, trackVoices } from '../model';
 import { getState, setLive, setUi, toast, useApp } from '../store/state';
@@ -35,6 +35,7 @@ import { useRequest } from '../app/requests';
 import { chordLooper } from '../play/looper';
 import { clipGrid } from '../play/clipGrid';
 import { ClipGrid, gridScenes, launchScene } from './ClipGrid';
+import { provide } from '../play/actions';
 
 function media(q: string) {
   const subscribe = (l: () => void) => {
@@ -207,6 +208,37 @@ export function Live() {
   useEffect(() => {
     onSyncStart(act ? act.startMain : null);
   });
+  // What MIDI learn's controls and the keyboard's clock do here: this screen's Start, Stop and section buttons.
+  const actRef = useRef(act);
+  actRef.current = act;
+  useEffect(() => {
+    const now = () => actRef.current;
+    const offs = [
+      provide('transport.start', () => {
+        const a = now();
+        if (a && !a.playing) {
+          const first = a.intro ?? a.firstMain;
+          if (first) a.choose(first);
+        }
+      }),
+      provide('transport.follow-start', () => {
+        const a = now();
+        if (a && !a.playing) a.startMain();
+      }),
+      provide('transport.stop', () => transport.stop()),
+      provide('transport.startstop', () => {
+        const a = now();
+        if (!a) return;
+        if (!a.playing) {
+          const first = a.intro ?? a.firstMain;
+          if (first) a.choose(first);
+        } else if (a.ending) transport.queue(a.ending);
+        else transport.stop();
+      }),
+      ...SECTIONS.map((id) => provide(`section.${id}`, () => now()?.choose(id))),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
 
   const padMode = short && (grid || consoleTab === 'pads');
   const keysOn = padMode ? padKeys : keys;
@@ -258,6 +290,7 @@ export function Live() {
     )
   ) : !act.playing ? (
     <button
+      data-learn="transport.startstop"
       className="btn btn--primary live__big"
       disabled={(!act.firstMain && !act.intro) || pos.loading}
       aria-busy={pos.loading}
@@ -266,13 +299,14 @@ export function Live() {
       {pos.loading ? 'Loading sounds…' : act.intro ? (short ? 'Start' : 'Start with the intro') : 'Start'}
     </button>
   ) : (
-    <button className="btn live__big" onClick={() => (act.ending ? transport.queue(act.ending) : transport.stop())}>
+    <button className="btn live__big" data-learn="transport.startstop" onClick={() => (act.ending ? transport.queue(act.ending) : transport.stop())}>
       {act.ending ? (short ? 'Ending' : 'Finish with the ending') : 'Stop'}
     </button>
   );
   const stopNow = (
     <button
       className={short ? 'btn live__stop' : 'btn'}
+      data-learn="transport.stop"
       onClick={() => transport.stop()}
       disabled={!act.playing && !pos.loading}
       aria-label="Stop now"
@@ -313,6 +347,7 @@ export function Live() {
                 data-playing={act.playing && pos.section === id}
                 data-next={pos.next === id || (act.waiting && waitingWith === id)}
                 aria-current={act.playing && pos.section === id}
+                data-learn={`section.${id}`}
                 onClick={() => act.choose(id)}
               >
                 {short ? sectionShort(id) : sectionName(id)}

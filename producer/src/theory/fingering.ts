@@ -8,6 +8,7 @@
 
 import type { Chord, ChordType, Fingering } from '../model';
 import { CHORD_INTERVALS, chordPitchClasses, chordReadings, detectChord, mod12 } from './chords';
+import { DEFAULT_SMART, readSmartChord, type SmartChordSettings } from './smartChord';
 
 /** The keys held, each once, lowest first. */
 function sorted(held: readonly number[]): number[] {
@@ -87,9 +88,7 @@ function aiFingered(keys: number[], prev: Chord | null): Chord | null {
 }
 
 /** Chord types AI Full Keyboard reads: no 9ths, 11ths or 13ths (as the manual says). */
-const NO_TENSIONS = new Set<ChordType>(
-  (Object.keys(CHORD_INTERVALS) as ChordType[]).filter((t) => t === '1+8' || CHORD_INTERVALS[t].every((i) => i < 12)),
-);
+const NO_TENSIONS = new Set<ChordType>((Object.keys(CHORD_INTERVALS) as ChordType[]).filter((t) => t === '1+8' || CHORD_INTERVALS[t].every((i) => i < 12)));
 
 /**
  * AI Full Keyboard: the chord from every key held, both hands (a bass note
@@ -118,9 +117,10 @@ function aiFullKeyboard(keys: number[], prev: Chord | null): Chord | null {
 /**
  * The chord `held` (MIDI pitches) makes under `fingering`, or null for keys
  * that make no chord (the keyboard keeps the chord before). `prev` is the
- * chord before, which the AI types use to read one or two keys.
+ * chord before, which the AI types use to read one or two keys; `smart` is
+ * Smart Chord's key and kind of music.
  */
-export function readChord(held: readonly number[], fingering: Fingering, prev: Chord | null = null): Chord | null {
+export function readChord(held: readonly number[], fingering: Fingering, prev: Chord | null = null, smart: SmartChordSettings = DEFAULT_SMART): Chord | null {
   const keys = sorted(held);
   if (keys.length === 0) return null;
   switch (fingering) {
@@ -136,6 +136,8 @@ export function readChord(held: readonly number[], fingering: Fingering, prev: C
       return aiFingered(keys, prev);
     case 'ai-full-keyboard':
       return aiFullKeyboard(keys, prev);
+    case 'smart-chord':
+      return readSmartChord(keys, smart);
   }
 }
 
@@ -147,4 +149,5 @@ export const FINGERING_HINTS: Record<Fingering, string> = {
   'fingered-on-bass': 'As Fingered; the lowest key is the bass (slash chords).',
   'ai-fingered': 'As Fingered; one or two keys are enough, read with the chord before.',
   'ai-full-keyboard': 'Play anywhere with both hands: the chord is read from the whole keyboard.',
+  'smart-chord': 'One key plays the chord that fits the key and kind of music chosen; a full chord plays as played.',
 };

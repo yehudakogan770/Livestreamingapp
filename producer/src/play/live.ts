@@ -157,7 +157,7 @@ export class Hands {
 
     const chordKey = readsChords(this.panel) && (this.panel.fingering === 'ai-full-keyboard' || hand === 'left');
     if (chordKey) {
-      const c = readChord(this.chordKeys(), this.panel.fingering, this.out.chord());
+      const c = readChord(this.chordKeys(), this.panel.fingering, this.out.chord(), this.panel.smartChord);
       if (c) {
         this.out.setChord(c);
         this.syncStartNow();

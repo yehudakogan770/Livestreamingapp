@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { CLOCK, MidiOut, START, STOP, VoiceLearner, allOffBytes, clockInterval, mixBytes, noteOffBytes, noteOnBytes, voiceBytes, type MidiAccessLike, type MidiOutSettings, type MidiOutputLike } from './midiOut';
+import {
+  CLOCK,
+  MidiOut,
+  START,
+  STOP,
+  VoiceLearner,
+  allOffBytes,
+  clockInterval,
+  mixBytes,
+  noteOffBytes,
+  noteOnBytes,
+  voiceBytes,
+  type MidiAccessLike,
+  type MidiOutSettings,
+  type MidiOutputLike,
+} from './midiOut';
 import type { NoteHandle, SoundEngine } from '../audio/types';
 import type { Track } from '../model';
 import { keyboardVoiceId } from '../audio/keyboardVoice';
@@ -23,7 +38,7 @@ function setup(settings: Partial<MidiOutSettings> = {}) {
       timers.add(fn);
       return () => timers.delete(fn);
     },
-    load: () => ({ output: 'Digital Keyboard', playThrough: false, alsoLocal: false, sendClock: false, ...settings }),
+    load: () => ({ output: 'Digital Keyboard', playThrough: false, alsoLocal: false, sendClock: false, followClock: false, ...settings }),
     save: (s) => saved.push(s),
   });
   const access: MidiAccessLike = {
@@ -174,7 +189,18 @@ describe('MidiOut', () => {
 
 describe('wrapEngine', () => {
   const track = (part: Track['part'], voice: string): Track =>
-    ({ id: part, part, name: part, voice, follow: part.startsWith('rhythm') ? 'fixed' : 'chord', volume: 0.8, pan: 0, reverb: 0.2, mute: false, solo: false }) as Track;
+    ({
+      id: part,
+      part,
+      name: part,
+      voice,
+      follow: part.startsWith('rhythm') ? 'fixed' : 'chord',
+      volume: 0.8,
+      pan: 0,
+      reverb: 0.2,
+      mute: false,
+      solo: false,
+    }) as Track;
 
   function fakeEngine() {
     const played: string[] = [];
@@ -207,7 +233,11 @@ describe('wrapEngine', () => {
     advance(700);
     const data = out.sent.map((s) => s.data);
     // Pad: channel 14 (0-based 13), bank 8/2, program 48; Lumora's own sound off.
-    expect(data.slice(0, 3)).toEqual([[0xbd, 0, 8], [0xbd, 32, 2], [0xcd, 48]]);
+    expect(data.slice(0, 3)).toEqual([
+      [0xbd, 0, 8],
+      [0xbd, 32, 2],
+      [0xcd, 48],
+    ]);
     expect(data).toContainEqual([0x9d, 60, 100]);
     expect(data).toContainEqual([0x8d, 60, 64]);
     expect(played).toEqual(['bass:s-bass-finger:36']);
@@ -215,7 +245,7 @@ describe('wrapEngine', () => {
     expect(data.some((d) => (d[0]! & 15) === 10)).toBe(false);
   });
 
-  it('play through the keyboard: a glide plays each pitch it reaches, and a drum key\'s layer is not sent', () => {
+  it("play through the keyboard: a glide plays each pitch it reaches, and a drum key's layer is not sent", () => {
     const { m, out, advance } = setup({ playThrough: true });
     const tracks = [track('bass', 's-edm-808'), track('rhythm1', 's-kit-standard')];
     const { engine, played } = fakeEngine();
@@ -252,7 +282,7 @@ describe('wrapEngine', () => {
     expect(played).toEqual([`pad:${kv}:60`]);
   });
 
-  it('play through the keyboard: every part, with its sound\'s keyboard match; Lumora\'s sound too when asked', () => {
+  it("play through the keyboard: every part, with its sound's keyboard match; Lumora's sound too when asked", () => {
     const { m, out, advance } = setup({ playThrough: true, alsoLocal: true });
     const tracks = [track('rhythm1', 's-kit-standard')];
     const { engine, played } = fakeEngine();
@@ -267,7 +297,7 @@ describe('wrapEngine', () => {
     expect(out.sent.map((s) => s.data)).toContainEqual([0xb8, 123, 0]);
   });
 
-  it('play through the keyboard: sends the drum part\'s Drum Setup once after its kit, and again on a new start', () => {
+  it("play through the keyboard: sends the drum part's Drum Setup once after its kit, and again on a new start", () => {
     const { m, out, advance } = setup({ playThrough: true });
     const drums = { ...track('rhythm1', 's-kit-standard'), drumLevel: { 38: 100 }, drumSetup: { 38: { coarse: -3 } } } as Track;
     const tracks = [drums];

@@ -8,6 +8,7 @@
 // The app's storage uses `repairStyle` on everything it loads, too.
 
 import { cleanPlayer, type PlayerSettings } from '../app/players';
+import { repairSmart } from '../theory/smartChord';
 import {
   CHORD_TYPES,
   FINGERINGS,
@@ -495,6 +496,7 @@ function repairPanel(x: unknown): LivePanel {
     fingering: typeof x.fingering === 'string' && (FINGERINGS as readonly string[]).includes(x.fingering) ? (x.fingering as Fingering) : d.fingering,
     otsLink: bool(x.otsLink),
     ...(repairArp(x.arp) ? { arp: repairArp(x.arp) } : {}),
+    ...(repairSmart(x.smartChord) ? { smartChord: repairSmart(x.smartChord) } : {}),
   };
 }
 

@@ -47,6 +47,7 @@ export function PerfPads({ writeOption = false, compact = false }: { writeOption
             <button
               key={p.id}
               className="fxpad"
+              data-learn={`fx.${p.id}`}
               data-kind={p.id.startsWith('rep') ? 'repeat' : p.id}
               aria-pressed={pads.active(p.id)}
               aria-label={p.name}

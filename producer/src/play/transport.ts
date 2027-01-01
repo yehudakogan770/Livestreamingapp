@@ -890,6 +890,39 @@ export class Transport {
     return true;
   }
 
+  /**
+   * Following the keyboard's MIDI clock (play/follow.ts): the keyboard was at
+   * `beats` (quarter notes from its start) at audio-clock time `at`. The bar
+   * lines are moved to meet the keyboard's: a small drift a little at a time,
+   * a big one (the start) at once. Notes already handed to the engine keep
+   * their time; what comes next follows. Returns the seconds moved.
+   */
+  followBeat(beats: number, at: number): number {
+    const style = this.style;
+    if (!style || !this.ctx || this.state !== 'playing') return 0;
+    const tickSec = tickSeconds(style.tempo);
+    const bar = barTicks(style);
+    const target = beats * PPQ;
+    const actual = this.mode === 'song' ? tempoTick(this.songTempos, at - this.songStart) : (at - this.passStart) / tickSec;
+    if (!Number.isFinite(actual)) return 0;
+    // Only the place in the bar counts (a section loops; the song may have started from another bar).
+    let err = (actual - target) % bar;
+    if (err >= bar / 2) err -= bar;
+    if (err < -bar / 2) err += bar;
+    const errSec = err * tickSec;
+    if (Math.abs(errSec) < 0.004) return 0;
+    const move = Math.abs(errSec) > 0.03 ? errSec : errSec / 2;
+    if (this.mode === 'song') {
+      this.songStart += move;
+      // The audio tracks are told only of a real jump (a few milliseconds of drift they ride out).
+      if (move === errSec) this.sendSongTiming();
+    } else {
+      this.passStart += move;
+      this.jam?.retime(this.passStart, tickSec, this.ctx.currentTime);
+    }
+    return move;
+  }
+
   private beatsPerBar() {
     return this.style?.beatsPerBar ?? 4;
   }

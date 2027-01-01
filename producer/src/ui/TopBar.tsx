@@ -13,6 +13,8 @@ import { change, closeStyle, redo, setUi, undo, useApp, getState, toast, type Vi
 import { padRepeat } from '../play/noteRepeat';
 import { transport } from '../play/transport';
 import { onKeys } from '../play/input';
+import { followState, followVersion, onFollow } from '../play/follow';
+import { midiOut } from '../play/midiOut';
 import { exactName } from '../theory/chordSpec';
 import { ExportMenu } from './ExportMenu';
 import * as I from './icons';
@@ -164,12 +166,58 @@ function PlayButtons({ showPos = true }: { showPos?: boolean }) {
   );
 }
 
+const followSub = (l: () => void) => {
+  const a = onFollow(l);
+  const b = midiOut.subscribe(l);
+  return () => {
+    a();
+    b();
+  };
+};
+const followSnap = () => `${followVersion()} ${midiOut.state().settings.followClock}`;
+
+/** Following the keyboard's MIDI clock (the tempo is the keyboard's), and whether its clock is arriving. */
+export function useFollow(): { on: boolean; receiving: boolean } {
+  useSyncExternalStore(followSub, followSnap, followSnap);
+  return followState();
+}
+
+/** Shown by the tempo while it follows the keyboard. */
+export function FollowTag() {
+  const f = useFollow();
+  if (!f.on) return null;
+  return (
+    <span
+      className="bar__follow"
+      data-live={f.receiving || undefined}
+      title={
+        f.receiving
+          ? "Following the keyboard's MIDI clock"
+          : "Following the keyboard: waiting for its MIDI clock (turn MIDI clock out on in the keyboard's MIDI settings)"
+      }
+    >
+      {f.receiving ? 'Keyboard' : 'Keyboard (no clock)'}
+    </span>
+  );
+}
+
 /** The tempo: typed (set on Enter or on leaving the field), nudged with the arrow keys or + and −. */
 function Tempo() {
   const { style } = useApp();
   // The text being typed (null: showing the style's tempo).
   const [text, setText] = useState<string | null>(null);
+  const follow = useFollow();
   if (!style) return null;
+  if (follow.on)
+    return (
+      <span className="bar__group">
+        <span className="bar__label">Tempo</span>
+        <output className="input input--num bar__tempo-out" aria-label="Tempo, beats a minute (following the keyboard)">
+          {style.tempo}
+        </output>
+        <FollowTag />
+      </span>
+    );
   const set = (v: number) => {
     const t = clampTempo(v);
     if (t !== getState().style?.tempo) change((s) => ({ ...s, tempo: t }), 'tempo');
@@ -229,6 +277,7 @@ function Tempo() {
 /** Tap tempo: tap along with the music (from the second tap the tempo follows). */
 function TapTempo({ wide = false }: { wide?: boolean }) {
   const taps = useRef<number[]>([]);
+  const follow = useFollow();
   const hit = () => {
     const r = tap(taps.current, performance.now());
     taps.current = r.taps;
@@ -237,7 +286,8 @@ function TapTempo({ wide = false }: { wide?: boolean }) {
   return (
     <button
       className={wide ? 'btn' : 'btn btn--small bar__tap'}
-      title="Tap tempo: tap along with the beat"
+      disabled={follow.on}
+      title={follow.on ? "The tempo follows the keyboard's MIDI clock" : 'Tap tempo: tap along with the beat'}
       aria-label="Tap tempo"
       onPointerDown={(e) => {
         if (e.button === 0) hit();

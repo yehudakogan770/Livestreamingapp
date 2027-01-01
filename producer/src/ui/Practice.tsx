@@ -238,7 +238,7 @@ export function Practice({ onClose }: { onClose: () => void }) {
     transport.stop();
     transport.loopSong = false;
     runChart.current = chart;
-    judge.current = new PracticeJudge(chart, fingering, fullKeyboard ? 127 : split, fullKeyboard);
+    judge.current = new PracticeJudge(chart, fingering, fullKeyboard ? 127 : split, fullKeyboard, panel?.smartChord);
     current.current = 0;
     setResults((n) => n + 1);
     setView({ tick: -1, idx: 0 });
@@ -351,7 +351,7 @@ export function Practice({ onClose }: { onClose: () => void }) {
   const targetKeys = voicings[focus] ?? [];
   const fingers = leftHandFingers(targetKeys);
   const holding = [...held];
-  const read = holding.length ? readChord(chordKeys(holding, fullKeyboard ? 127 : split, fullKeyboard), fingering) : null;
+  const read = holding.length ? readChord(chordKeys(holding, fullKeyboard ? 127 : split, fullKeyboard), fingering, null, panel?.smartChord) : null;
   const right = !!j && !!target && j.holds(focus, holding);
   const score = j?.score();
   const beatsToNext = next && tick >= 0 ? Math.max(0, Math.ceil((next.tick - tick) / PPQ - 1e-6)) : null;

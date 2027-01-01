@@ -727,6 +727,72 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   chops are sung-sound synth patches. Rendered items stay in the audio store
   until the browser's data is cleared.
 
+## Follow the keyboard, MIDI learn and Smart Chord (2027-01-01)
+
+- **Follow the keyboard (MIDI clock in):** More → Keyboard over MIDI →
+  "Follow the keyboard", or command search "Follow the keyboard's tempo".
+  The keyboard's MIDI clock sets the style's tempo (read from a straight line
+  fitted through the last two beats of clocks, so USB jitter of a few
+  milliseconds moves nothing; whole BPM, a run of changes is one undo step),
+  its START/STOP starts and stops Lumora on the first clock after Start (Play
+  live: the Main chosen last; Make: the section shown; Song: the song), and
+  Continue goes on from the Song Position Pointer (the song from that bar).
+  Every sixteenth note the bar lines are nudged to meet the keyboard's
+  (a big gap at once, a small drift half at a time), so the two stay
+  together. One device's clock is followed at a time; a clock that stops for
+  1.5 s shows as lost. The tempo in the top bar reads "Keyboard" while it
+  follows ("Keyboard (no clock)" while waiting), and Tap tempo is off.
+  Sending the clock and following one never go together: turning one on
+  turns the other off, and no clock is sent while following (no loop).
+  **Sections are not followed:** Yamaha's style section messages are
+  system exclusive, which needs a stronger browser permission, and the
+  exact numbers the PSR-SX720 sends could not be confirmed, so this was
+  left out rather than guessed.
+- **MIDI learn:** right-click a learnable control (or turn on Learn: More →
+  MIDI learn, or command search "MIDI learn"; every learnable control is
+  outlined, mapped ones solid), then move a knob, slider, pad or button on
+  any MIDI device. Learnable: section buttons, Start / Stop and Stop now
+  (Play live), the FX pads, the Mix page's volume, left–right, reverb, mute
+  and solo (by part; Make's mutes and solos too), Play live's Right 1, Right
+  2 and Left volumes, and the Sound Designer's four macros (while it is
+  open). Knobs take a CC, absolute or from an endless encoder (three common
+  ways of sending steps); buttons take a note, a CC (64 and up: pressed) or a
+  Program Change, while held or toggle (FX pads default to while held,
+  mutes to toggle). Soft takeover (on by default) keeps a knob from jumping
+  a value until it reaches the one on the screen, and again after the mouse
+  moved it. Mappings are kept on this device (not in the project), per MIDI
+  device, and listed in the Mappings panel (change how each reads its
+  control, remove, clear a device or all, Undo remove). Changes to the style
+  go through the normal undo, a knob's turn as one step. The sustain pedal
+  (CC 64) is never learned and stays the sustain; a mapped note does not
+  also play.
+- **Smart Chord:** a Chord Fingering type (Play live → Setup). Choose the
+  key, major or minor, and the kind of music (Pop & Rock, EDM, Jazz,
+  Simple); one key in the left hand plays that note's chord in the key (C
+  major, Jazz: D plays Dm7, G plays G7, B plays Bm7b5; EDM: added ninths,
+  minor sevenths and a sus4 on the fifth, no dominant sevenths), notes
+  outside the key play the chords songs usually borrow (the flat seventh,
+  flat sixth and so on), and three or more keys that make a chord play it.
+  The chord shows in the chord display, the Chord Looper records it, Practice
+  reads it, and Registration Memory keeps the setting.
+- `play/clockIn.ts`, `play/follow.ts`, `play/midiLearn.ts`,
+  `play/learnTargets.ts`, `play/actions.ts`, `theory/smartChord.ts`,
+  `ui/MidiLearn.tsx`, `ui/midiLearn.css`, and changes in `play/input.ts`,
+  `play/transport.ts` (`followBeat`), `play/midiOut.ts`, `ui/Live.tsx`,
+  `ui/LiveConsole.tsx`, `ui/TopBar.tsx`, `ui/MidiOutSettings.tsx`,
+  `ui/Mixer.tsx`, `ui/Make.tsx`, `ui/PerfPads.tsx`, `ui/SoundDesigner.tsx`,
+  `ui/appCommands.ts`.
+- Tests: `play/clockIn.test.ts` (tempo, jitter, tempo change, Start, Stop,
+  Continue with song position, one device at a time, a lost clock, lining
+  up the beat), `play/midiLearn.test.ts` (learning, per device, CC 64 kept,
+  encoders, soft takeover, toggle and while held, notes, CCs and programs,
+  remove and undo, no clock loop, the input path),
+  `theory/smartChord.test.ts` (the chord tables, keys, Play live, the Chord
+  Looper); 35 tests, about 2 seconds. In a browser: `e2e/producer-midi.mjs`
+  (a fake PSR-SX720 over Web MIDI; Smart Chord, learn by right-click and in
+  Learn mode, soft takeover, the Mappings panel, following the clock, Start
+  and Stop; no overlap or overflow at 1440 × 900 and 1024 × 768).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -737,6 +803,15 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   the noise keys (C6 up), the bank (MSB 8) and whether the PSR-SX720 leaves
   the noise keys untransposed under the Guitar chord rule need a check on
   the keyboard.
+- Follow the keyboard: that the PSR-SX720 sends MIDI clock, Start and Stop
+  over USB when its style plays (it is a setting in the keyboard's MIDI
+  pages; the exact page needs checking), how closely the beat lines up by
+  ear (USB and audio latency differ between computers), and whether its song
+  player sends Song Position Pointer with Continue.
+- MIDI learn with the PSR-SX720's own controls: which of its knobs, sliders
+  and buttons send MIDI at all (the sliders and assignable buttons may only
+  work inside the keyboard), and a pad controller's encoders (which of the
+  three encoder ways it uses).
 
 ## Queued by the owner (Dec 11, paused for usage limits)
 
@@ -857,13 +932,15 @@ with no server. Collaboration and VST3 still wait on the owner.
 2. **Audio to MIDI** (M): a sung or hummed melody, beatbox or solo into notes.
 3. **Multiband "OTT" compressor and transient shaper** (S–M).
 4. **Follow the keyboard: MIDI clock in** (S): tempo, Start/Stop and
-   sections from the SX720.
+   sections from the SX720. Done for the tempo, Start, Stop, Continue and
+   song position; sections are not followed (see "Follow the keyboard, MIDI
+   learn and Smart Chord").
 5. **MIDI learn** (S–M): the keyboard's sliders, knobs and buttons, or a pad
-   controller, drive macros, the mixer, FX pads and sections.
+   controller, drive macros, the mixer, FX pads and sections. Done.
 6. **Help assistant** (M): ask how to do something and get the steps, offline.
 7. **Retrospective audio recording** (S): keep the last minute of sound.
 8. **Smart Chord** (S): one finger plays chords that fit a key and kind of
-   music, as on Genos2 V2.
+   music, as on Genos2 V2. Done.
 9. **Rhythm and chord generators, step playback modes** (S–M): Euclidean
    rhythms, chord shapes, Wander/Shuffle/Random order.
 10. **Describe an effect in words, one-knob effects** (M).

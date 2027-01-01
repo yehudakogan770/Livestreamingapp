@@ -10,6 +10,7 @@
 // "Save" keeps the sound in My sounds (a "p-" sound of the bank), where every
 // part, song, Live voice and export can use it.
 
+import { provide } from '../play/actions';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { GROUPS, type Group } from '../audio/synth/archetypes';
 import { applyChainLive, FX_NAMES, FX_PARAMS, fxUnit, onChainTap } from '../audio/synth/fxchain';
@@ -52,7 +53,15 @@ import './soundDesigner.css';
 const TRACK = '__designer';
 
 const FILTER_NAMES: Record<string, string> = { lp: 'Low pass', hp: 'High pass', bp: 'Band pass', notch: 'Notch', comb: 'Comb', formant: 'Formant', off: 'Off' };
-const SHAPE_NAMES: Record<string, string> = { sine: 'Sine', triangle: 'Triangle', saw: 'Saw up', ramp: 'Saw down', square: 'Square', custom: 'Drawn', random: 'Random steps' };
+const SHAPE_NAMES: Record<string, string> = {
+  sine: 'Sine',
+  triangle: 'Triangle',
+  saw: 'Saw up',
+  ramp: 'Saw down',
+  square: 'Square',
+  custom: 'Drawn',
+  random: 'Random steps',
+};
 const WAVE_NAMES: Record<string, string> = {
   sine: 'Sine',
   triangle: 'Triangle',
@@ -166,6 +175,22 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
     },
     [commit],
   );
+
+  // MIDI learn: a learned knob turns macros 1–4 while the Sound Designer is open (one undo step a turn).
+  const setPathRef = useRef(setPath);
+  setPathRef.current = setPath;
+  useEffect(() => {
+    const offs = [0, 1, 2, 3].map((i) =>
+      provide(
+        `macro.${i + 1}`,
+        (v) => {
+          if (docRef.current.patch.macros?.[i]) setPathRef.current(`macros.${i}.value`, v, false);
+        },
+        () => docRef.current.patch.macros?.[i]?.value ?? 0,
+      ),
+    );
+    return () => offs.forEach((off) => off());
+  }, []);
 
   const setChain = useCallback(
     (units: FxUnit[], key: string | null, final = true) => {
@@ -359,7 +384,15 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
   const knob = (path: string, label?: string, extra: Partial<KnobRange> = {}, size: 'small' | 'normal' = 'small') => {
     const s = specOf(path);
     if (!s) return null;
-    const range: KnobRange = { min: s.min ?? 0, max: s.max ?? 1, default: typeof s.default === 'number' ? s.default : 0, unit: s.unit, log: s.log, type: s.type === 'int' ? 'int' : 'number', ...extra };
+    const range: KnobRange = {
+      min: s.min ?? 0,
+      max: s.max ?? 1,
+      default: typeof s.default === 'number' ? s.default : 0,
+      unit: s.unit,
+      log: s.log,
+      type: s.type === 'int' ? 'int' : 'number',
+      ...extra,
+    };
     const t = targetInfo(path) ? path : undefined;
     return (
       <Knob
@@ -452,18 +485,28 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
       title="Oscillators"
       tools={
         <>
-          <button className="btn btn--small" disabled={oscCount >= 4} onClick={() => {
-            commit({ ...p, osc: [...p.osc, newOsc('saw', { level: 0.7 })] }, null, true);
-            setOscTab(oscCount);
-          }} title="Add an oscillator">
+          <button
+            className="btn btn--small"
+            disabled={oscCount >= 4}
+            onClick={() => {
+              commit({ ...p, osc: [...p.osc, newOsc('saw', { level: 0.7 })] }, null, true);
+              setOscTab(oscCount);
+            }}
+            title="Add an oscillator"
+          >
             <I.Plus />
             Osc
           </button>
           {curOsc && oscCount > 1 && (
-            <button className="btn btn--small btn--ghost btn--icon" aria-label={`Remove oscillator ${oi + 1}`} title="Remove this oscillator" onClick={() => {
-              commit({ ...p, osc: p.osc.filter((_o, i) => i !== oi), mod: (p.mod ?? []).filter((r) => !r.target.startsWith(`osc.${oi}.`)) }, null, true);
-              setOscTab(Math.max(0, oi - 1));
-            }}>
+            <button
+              className="btn btn--small btn--ghost btn--icon"
+              aria-label={`Remove oscillator ${oi + 1}`}
+              title="Remove this oscillator"
+              onClick={() => {
+                commit({ ...p, osc: p.osc.filter((_o, i) => i !== oi), mod: (p.mod ?? []).filter((r) => !r.target.startsWith(`osc.${oi}.`)) }, null, true);
+                setOscTab(Math.max(0, oi - 1));
+              }}
+            >
               <I.Trash />
             </button>
           )}
@@ -473,7 +516,11 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
       <Tabs<string>
         label="Oscillators"
         value={String(oscTab === 'sub' || oscTab === 'noise' ? oscTab : oi)}
-        items={[...p.osc.map((o, i) => ({ id: String(i), label: `Osc ${i + 1}${o.level <= 0 ? ' (off)' : ''}` })), { id: 'sub', label: 'Sub' }, { id: 'noise', label: 'Noise' }]}
+        items={[
+          ...p.osc.map((o, i) => ({ id: String(i), label: `Osc ${i + 1}${o.level <= 0 ? ' (off)' : ''}` })),
+          { id: 'sub', label: 'Sub' },
+          { id: 'noise', label: 'Noise' },
+        ]}
         onChange={(v) => setOscTab(v === 'sub' || v === 'noise' ? v : Number(v))}
       />
       {curOsc && (
@@ -487,11 +534,23 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
               onChange={(v) => setPath(`osc.${oi}.table`, v === 'table' ? (curOsc.table ?? 'basic') : undefined)}
             />
             {curOsc.table ? (
-              <Choice label="Table" value={curOsc.table} options={wavetables().map((w) => w.id)} names={Object.fromEntries(wavetables().map((w) => [w.id, w.name]))} onChange={(v) => setPath(`osc.${oi}.table`, v)} />
+              <Choice
+                label="Table"
+                value={curOsc.table}
+                options={wavetables().map((w) => w.id)}
+                names={Object.fromEntries(wavetables().map((w) => [w.id, w.name]))}
+                onChange={(v) => setPath(`osc.${oi}.table`, v)}
+              />
             ) : (
               <Choice label="Wave" value={curOsc.wave} options={WAVES} names={WAVE_NAMES} onChange={(v) => setPath(`osc.${oi}.wave`, v)} />
             )}
-            <Choice label="Warp" value={curOsc.warp ?? 'none'} options={WARPS} names={WARP_NAMES} onChange={(v) => setPath(`osc.${oi}.warp`, v === 'none' ? undefined : v)} />
+            <Choice
+              label="Warp"
+              value={curOsc.warp ?? 'none'}
+              options={WARPS}
+              names={WARP_NAMES}
+              onChange={(v) => setPath(`osc.${oi}.warp`, v === 'none' ? undefined : v)}
+            />
             <Switch
               label="FM"
               on={!!curOsc.fm}
@@ -527,8 +586,24 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
         <div className="sd-osc__body">
           <div className="sd-row">
             <Switch label="Sub on" on={!!p.sub} onChange={(on) => setPath('sub', on ? { wave: 'sine', level: 0.5, octave: 1 } : undefined)} />
-            {p.sub && <Choice label="Wave" value={p.sub.wave} options={['sine', 'triangle', 'square'] as const} names={WAVE_NAMES} onChange={(v) => setPath('sub.wave', v)} />}
-            {p.sub && <Choice label="Octave" value={p.sub.octave} options={[1, 2] as const} names={{ 1: '1 down', 2: '2 down' }} onChange={(v) => setPath('sub.octave', v)} />}
+            {p.sub && (
+              <Choice
+                label="Wave"
+                value={p.sub.wave}
+                options={['sine', 'triangle', 'square'] as const}
+                names={WAVE_NAMES}
+                onChange={(v) => setPath('sub.wave', v)}
+              />
+            )}
+            {p.sub && (
+              <Choice
+                label="Octave"
+                value={p.sub.octave}
+                options={[1, 2] as const}
+                names={{ 1: '1 down', 2: '2 down' }}
+                onChange={(v) => setPath('sub.octave', v)}
+              />
+            )}
           </div>
           {p.sub && <OscView osc={newOsc(p.sub.wave)} />}
           <div className="sd-knobs">{p.sub && knob('sub.level', 'Level')}</div>
@@ -553,7 +628,13 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
   const filterPanel = (
     <Panel className="sd-filter" title="Filter">
       <div className="sd-row">
-        <Choice label="Type" value={f.type} options={['lp', 'hp', 'bp', 'notch', 'comb', 'formant', 'off'] as const} names={FILTER_NAMES} onChange={(v) => setPath('filter.type', v)} />
+        <Choice
+          label="Type"
+          value={f.type}
+          options={['lp', 'hp', 'bp', 'notch', 'comb', 'formant', 'off'] as const}
+          names={FILTER_NAMES}
+          onChange={(v) => setPath('filter.type', v)}
+        />
         <Choice label="Slope" value={f.slope} options={[12, 24] as const} names={{ 12: '12 dB', 24: '24 dB' }} onChange={(v) => setPath('filter.slope', v)} />
       </div>
       <FilterView
@@ -581,7 +662,12 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
     <Panel className="sd-voice" title="Voice">
       <div className="sd-row">
         <Switch label="Mono" on={p.mono} onChange={(on) => setPath('mono', on)} />
-        <Switch label="Legato" on={!!p.legato} title="Mono: a note played while another is held carries on from it" onChange={(on) => setPath('legato', on || undefined)} />
+        <Switch
+          label="Legato"
+          on={!!p.legato}
+          title="Mono: a note played while another is held carries on from it"
+          onChange={(on) => setPath('legato', on || undefined)}
+        />
       </div>
       <div className="sd-knobs">
         {knob('glide', 'Glide')}
@@ -633,7 +719,12 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
-  const setUnit = (i: number, u: FxUnit, key: string | null, final = true) => setChain(units.map((x, j) => (j === i ? u : x)), key, final);
+  const setUnit = (i: number, u: FxUnit, key: string | null, final = true) =>
+    setChain(
+      units.map((x, j) => (j === i ? u : x)),
+      key,
+      final,
+    );
   const fxPanel = (
     <Panel
       className="sd-fx"
@@ -678,16 +769,41 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
             </button>
             <Switch label={u.on ? 'On' : 'Off'} on={u.on} title="Bypass" onChange={(on) => setUnit(i, { ...u, on }, null)} />
             <span className="sd-fx__mix">
-              <Knob label="Mix" size="small" value={u.mix} range={{ min: 0, max: 1, default: 1, unit: '%' }} onChange={(v, final) => setUnit(i, { ...u, mix: v }, `fx.${i}.mix`, final)} />
+              <Knob
+                label="Mix"
+                size="small"
+                value={u.mix}
+                range={{ min: 0, max: 1, default: 1, unit: '%' }}
+                onChange={(v, final) => setUnit(i, { ...u, mix: v }, `fx.${i}.mix`, final)}
+              />
             </span>
             <span className="sd-fx__order">
-              <button className="btn btn--small btn--ghost btn--icon" aria-label={`Move ${FX_NAMES[u.kind]} up`} disabled={i === 0} onClick={() => moveUnit(i, i - 1)}>
+              <button
+                className="btn btn--small btn--ghost btn--icon"
+                aria-label={`Move ${FX_NAMES[u.kind]} up`}
+                disabled={i === 0}
+                onClick={() => moveUnit(i, i - 1)}
+              >
                 <I.ChevronLeft />
               </button>
-              <button className="btn btn--small btn--ghost btn--icon" aria-label={`Move ${FX_NAMES[u.kind]} down`} disabled={i === units.length - 1} onClick={() => moveUnit(i, i + 1)}>
+              <button
+                className="btn btn--small btn--ghost btn--icon"
+                aria-label={`Move ${FX_NAMES[u.kind]} down`}
+                disabled={i === units.length - 1}
+                onClick={() => moveUnit(i, i + 1)}
+              >
                 <I.ChevronRight />
               </button>
-              <button className="btn btn--small btn--ghost btn--icon" aria-label={`Remove ${FX_NAMES[u.kind]}`} onClick={() => setChain(units.filter((_x, j) => j !== i), null)}>
+              <button
+                className="btn btn--small btn--ghost btn--icon"
+                aria-label={`Remove ${FX_NAMES[u.kind]}`}
+                onClick={() =>
+                  setChain(
+                    units.filter((_x, j) => j !== i),
+                    null,
+                  )
+                }
+              >
                 <I.Trash />
               </button>
             </span>
@@ -718,7 +834,13 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
   const li = modTab.startsWith('lfo') ? Number(modTab.slice(3)) : -1;
   const lfo: Lfo | undefined = li >= 0 ? p.lfo[li] : undefined;
   const sourceChip = (s: ModSource, label?: string) => (
-    <button key={s} className="sd-src" data-mod-source={s} onPointerDown={(e) => startDrag(s, e)} title={`${SOURCE_INFO[s].label}: drag onto a knob to modulate it`}>
+    <button
+      key={s}
+      className="sd-src"
+      data-mod-source={s}
+      onPointerDown={(e) => startDrag(s, e)}
+      title={`${SOURCE_INFO[s].label}: drag onto a knob to modulate it`}
+    >
       <span className="sd-src__grip" aria-hidden="true" />
       {label ?? SOURCE_INFO[s].short}
     </button>
@@ -767,18 +889,33 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
                   options={[4, 8, 16, 32] as const}
                   onChange={(n) => {
                     const old = lfo.points ?? DEFAULT_POINTS;
-                    setPath(`lfo.${li}.points`, Array.from({ length: n }, (_x, i) => old[Math.floor((i / n) * old.length)] ?? 0));
+                    setPath(
+                      `lfo.${li}.points`,
+                      Array.from({ length: n }, (_x, i) => old[Math.floor((i / n) * old.length)] ?? 0),
+                    );
                   }}
                 />
               )}
               {lfo.shape === 'custom' && <Switch label="Steps" on={!!lfo.steps} onChange={(on) => setPath(`lfo.${li}.steps`, on || undefined)} />}
-              <Switch label="Free" title="Keeps running across notes instead of starting with each" on={!!lfo.free} onChange={(on) => setPath(`lfo.${li}.free`, on || undefined)} />
+              <Switch
+                label="Free"
+                title="Keeps running across notes instead of starting with each"
+                on={!!lfo.free}
+                onChange={(on) => setPath(`lfo.${li}.free`, on || undefined)}
+              />
               <Choice
                 label="Direct to"
                 value={lfo.route === 'none' ? 'none' : lfo.target}
                 options={['none', 'pitch', 'filter', 'amp', 'pan'] as const}
                 names={{ none: 'Matrix only', pitch: 'Pitch (cents)', filter: 'Cutoff (octaves)', amp: 'Level', pan: 'Pan' }}
-                onChange={(v) => setPath(`lfo.${li}`, v === 'none' ? { ...lfo, route: 'none' } : { ...lfo, target: v, route: undefined, depth: lfo.depth || (v === 'pitch' ? 20 : v === 'filter' ? 1 : 0.5) })}
+                onChange={(v) =>
+                  setPath(
+                    `lfo.${li}`,
+                    v === 'none'
+                      ? { ...lfo, route: 'none' }
+                      : { ...lfo, target: v, route: undefined, depth: lfo.depth || (v === 'pitch' ? 20 : v === 'filter' ? 1 : 0.5) },
+                  )
+                }
               />
             </div>
             <LfoView lfo={lfo} onPoints={(pts, final) => setPath(`lfo.${li}.points`, pts, final)} />
@@ -797,7 +934,11 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
               <Switch label="Sync" on={!!lfo.beats} title="Follow the tempo" onChange={(on) => setPath(`lfo.${li}.beats`, on ? 1 : undefined)} />
               {knob(`lfo.${li}.delay`, 'Delay')}
               {lfo.route !== 'none' &&
-                knob(`lfo.${li}.depth`, 'Depth', lfo.target === 'pitch' ? { max: 1200, unit: 'cents' } : lfo.target === 'filter' ? { max: 6, unit: 'octaves' } : { max: 1, unit: '%' })}
+                knob(
+                  `lfo.${li}.depth`,
+                  'Depth',
+                  lfo.target === 'pitch' ? { max: 1200, unit: 'cents' } : lfo.target === 'filter' ? { max: 6, unit: 'octaves' } : { max: 1, unit: '%' },
+                )}
               {sourceChip(`lfo${li + 1}` as ModSource, 'Drag to modulate')}
             </div>
           </div>
@@ -832,7 +973,12 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
         {routes.map((r, i) => (
           <div key={i} className="sd-route" role="listitem" aria-current={selRoute === i || undefined} data-off={r.off || undefined}>
             <Switch label="" on={!r.off} title={r.off ? 'Off' : 'On'} onChange={(on) => setRoute(i, { off: on ? undefined : true }, null)} />
-            <select className="input sd-route__src" aria-label="Source" value={r.source} onChange={(e) => setRoute(i, { source: e.target.value as ModSource }, null)}>
+            <select
+              className="input sd-route__src"
+              aria-label="Source"
+              value={r.source}
+              onChange={(e) => setRoute(i, { source: e.target.value as ModSource }, null)}
+            >
               {MOD_SOURCES.map((s) => (
                 <option key={s} value={s}>
                   {SOURCE_INFO[s].short}
@@ -857,12 +1003,18 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
               step={0.01}
               aria-label="Amount"
               value={r.amount}
-              onChange={(e) => setRoute(i, { amount: Number(e.target.value) }, `mod.${i}.amount`, false, { path: 'mod.amount', index: i, value: Number(e.target.value) })}
+              onChange={(e) =>
+                setRoute(i, { amount: Number(e.target.value) }, `mod.${i}.amount`, false, { path: 'mod.amount', index: i, value: Number(e.target.value) })
+              }
               onPointerUp={() => setHist((h) => ({ ...h, lastKey: null }))}
               onDoubleClick={() => setRoute(i, { amount: 0 }, null)}
             />
             <span className="sd-route__val">{`${r.amount > 0 ? '+' : ''}${Math.round(r.amount * 100)}%`}</span>
-            <button className="btn btn--small btn--ghost btn--icon" aria-label="Remove route" onClick={() => commit({ ...docRef.current.patch, mod: routes.filter((_x, j) => j !== i) }, null, true)}>
+            <button
+              className="btn btn--small btn--ghost btn--icon"
+              aria-label="Remove route"
+              onClick={() => commit({ ...docRef.current.patch, mod: routes.filter((_x, j) => j !== i) }, null, true)}
+            >
               <I.Trash />
             </button>
           </div>
@@ -891,9 +1043,21 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
     >
       <div className="sd-macros__row">
         {macros.map((m, i) => (
-          <div className="sd-macro" key={i}>
-            <Knob label="" path={`macros.${i}.value`} value={m.value} range={{ min: 0, max: 1, default: 0, unit: '%' }} onChange={(v, final) => setPath(`macros.${i}.value`, v, final)} />
-            <input className="sd-macro__name" aria-label={`Macro ${i + 1} name`} value={m.name} maxLength={24} onChange={(e) => setPath(`macros.${i}.name`, e.target.value)} />
+          <div className="sd-macro" key={i} data-learn={`macro.${i + 1}`}>
+            <Knob
+              label=""
+              path={`macros.${i}.value`}
+              value={m.value}
+              range={{ min: 0, max: 1, default: 0, unit: '%' }}
+              onChange={(v, final) => setPath(`macros.${i}.value`, v, final)}
+            />
+            <input
+              className="sd-macro__name"
+              aria-label={`Macro ${i + 1} name`}
+              value={m.name}
+              maxLength={24}
+              onChange={(e) => setPath(`macros.${i}.name`, e.target.value)}
+            />
             {sourceChip(`macro${i + 1}` as ModSource, 'Drag')}
           </div>
         ))}
@@ -993,8 +1157,19 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
   // ---- Top bar ---------------------------------------------------------------------------------------
   const top = (
     <header className="sd-top">
-      <input className="input sd-top__name" aria-label="Sound name" value={doc.name} maxLength={40} onChange={(e) => setDoc({ ...docRef.current, name: e.target.value })} />
-      <select className="input sd-top__group" aria-label="Category" value={doc.group} onChange={(e) => setDoc({ ...docRef.current, group: e.target.value as Group })}>
+      <input
+        className="input sd-top__name"
+        aria-label="Sound name"
+        value={doc.name}
+        maxLength={40}
+        onChange={(e) => setDoc({ ...docRef.current, name: e.target.value })}
+      />
+      <select
+        className="input sd-top__group"
+        aria-label="Category"
+        value={doc.group}
+        onChange={(e) => setDoc({ ...docRef.current, group: e.target.value as Group })}
+      >
         {GROUPS.map((g) => (
           <option key={g} value={g}>
             {g}
@@ -1015,10 +1190,21 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
         Init
       </button>
       <span className="sd-top__rand">
-        <button className="btn" onClick={() => commit(forEditing(randomize(docRef.current.patch, randAmt)), null, true)} title="Move every shaping knob by the amount">
+        <button
+          className="btn"
+          onClick={() => commit(forEditing(randomize(docRef.current.patch, randAmt)), null, true)}
+          title="Move every shaping knob by the amount"
+        >
           Randomize
         </button>
-        <Knob label="" size="small" value={randAmt} range={{ min: 0.02, max: 1, default: 0.3, unit: '%' }} onChange={(v) => setRandAmt(v)} title="How far Randomize moves the knobs" />
+        <Knob
+          label=""
+          size="small"
+          value={randAmt}
+          range={{ min: 0.02, max: 1, default: 0.3, unit: '%' }}
+          onChange={(v) => setRandAmt(v)}
+          title="How far Randomize moves the knobs"
+        />
       </span>
       <button className="btn btn--ghost btn--icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={hist.past.length === 0} onClick={undo}>
         <I.Undo />
@@ -1028,7 +1214,13 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
       </button>
       <span className="sd-ab" role="group" aria-label="Compare A and B">
         {(['A', 'B'] as const).map((s) => (
-          <button key={s} className="sd-ab__btn" aria-pressed={ab.side === s} onClick={() => flipAb(s)} title={s === 'B' && !ab.other ? 'B starts as a copy of A' : `Hear and edit ${s}`}>
+          <button
+            key={s}
+            className="sd-ab__btn"
+            aria-pressed={ab.side === s}
+            onClick={() => flipAb(s)}
+            title={s === 'B' && !ab.other ? 'B starts as a copy of A' : `Hear and edit ${s}`}
+          >
             {s}
           </button>
         ))}
@@ -1096,7 +1288,10 @@ function PresetBrowser({ onPick, onClose }: { onPick: (id: string) => void; onCl
   const words = q.trim().toLowerCase();
   const mine = userPatches();
   const list = useMemo(() => {
-    const all = [...mine.map((u) => ({ id: u.id, name: u.name, group: u.group, sub: 'My sounds' })), ...SYNTH_PRESETS.map((s) => ({ id: s.id, name: s.name, group: s.group, sub: s.sub }))];
+    const all = [
+      ...mine.map((u) => ({ id: u.id, name: u.name, group: u.group, sub: 'My sounds' })),
+      ...SYNTH_PRESETS.map((s) => ({ id: s.id, name: s.name, group: s.group, sub: s.sub })),
+    ];
     if (words) return all.filter((s) => `${s.name} ${s.group} ${s.sub}`.toLowerCase().includes(words)).slice(0, 400);
     if (group === 'mine') return all.filter((s) => s.id.startsWith('p-'));
     return all.filter((s) => s.group === group && !s.id.startsWith('p-'));
@@ -1107,7 +1302,15 @@ function PresetBrowser({ onPick, onClose }: { onPick: (id: string) => void; onCl
       <div className="sd-browser__box">
         <header className="sd-panel__head">
           <h3>Presets</h3>
-          <input className="input" type="search" placeholder="Search presets" aria-label="Search presets" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <input
+            className="input"
+            type="search"
+            placeholder="Search presets"
+            aria-label="Search presets"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            autoFocus
+          />
           <button className="btn btn--ghost btn--icon" aria-label="Close" onClick={onClose}>
             <I.Close />
           </button>

@@ -262,6 +262,7 @@ function PartBar({ style }: { style: Style }) {
       <button
         className="ms"
         data-kind="m"
+        data-learn={`mix.${track.part}.mute`}
         aria-pressed={track.mute}
         aria-label={`Mute ${track.name}`}
         title="Mute"
@@ -272,6 +273,7 @@ function PartBar({ style }: { style: Style }) {
       <button
         className="ms"
         data-kind="s"
+        data-learn={`mix.${track.part}.solo`}
         aria-pressed={track.solo}
         aria-label={`Solo ${track.name}`}
         title="Solo"
@@ -312,10 +314,24 @@ function TrackRow({ style, track, selected, recording }: { style: Style; track: 
           </button>
         </span>
         <span className="trk__btns" onClick={(e) => e.stopPropagation()}>
-          <button className="ms" data-kind="m" aria-pressed={track.mute} title="Mute" onClick={() => setTrack(track.id, { mute: !track.mute })}>
+          <button
+            className="ms"
+            data-kind="m"
+            data-learn={`mix.${track.part}.mute`}
+            aria-pressed={track.mute}
+            title="Mute"
+            onClick={() => setTrack(track.id, { mute: !track.mute })}
+          >
             M
           </button>
-          <button className="ms" data-kind="s" aria-pressed={track.solo} title="Solo" onClick={() => setTrack(track.id, { solo: !track.solo })}>
+          <button
+            className="ms"
+            data-kind="s"
+            data-learn={`mix.${track.part}.solo`}
+            aria-pressed={track.solo}
+            title="Solo"
+            onClick={() => setTrack(track.id, { solo: !track.solo })}
+          >
             S
           </button>
           <input

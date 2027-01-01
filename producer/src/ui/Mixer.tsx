@@ -200,6 +200,7 @@ function Row({
   onChange,
   onReset,
   aria,
+  learn,
 }: {
   label: string;
   value: number;
@@ -209,9 +210,11 @@ function Row({
   onChange: (v: number) => void;
   onReset?: () => void;
   aria: string;
+  /** MIDI learn's id for it (MidiLearn.tsx). */
+  learn?: string;
 }) {
   return (
-    <label className="mix__row">
+    <label className="mix__row" data-learn={learn}>
       <span>{label}</span>
       <input
         type="range"
@@ -246,10 +249,24 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
           <span>{sound}</span> ▾
         </button>
         <span className="trk__btns">
-          <button className="ms" data-kind="m" aria-pressed={track.mute} title="Mute" onClick={() => setTrack(track.id, { mute: !track.mute })}>
+          <button
+            className="ms"
+            data-kind="m"
+            data-learn={`mix.${track.part}.mute`}
+            aria-pressed={track.mute}
+            title="Mute"
+            onClick={() => setTrack(track.id, { mute: !track.mute })}
+          >
             M
           </button>
-          <button className="ms" data-kind="s" aria-pressed={track.solo} title="Solo" onClick={() => setTrack(track.id, { solo: !track.solo })}>
+          <button
+            className="ms"
+            data-kind="s"
+            data-learn={`mix.${track.part}.solo`}
+            aria-pressed={track.solo}
+            title="Solo"
+            onClick={() => setTrack(track.id, { solo: !track.solo })}
+          >
             S
           </button>
         </span>
@@ -284,6 +301,7 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
       <Row
         label="Volume"
         aria={`${track.name} volume`}
+        learn={`mix.${track.part}.volume`}
         value={track.volume}
         min={0}
         max={1}
@@ -293,6 +311,7 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
       <Row
         label="Left–right"
         aria={`${track.name} left–right`}
+        learn={`mix.${track.part}.pan`}
         value={track.pan}
         min={-1}
         max={1}
@@ -303,6 +322,7 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
       <Row
         label="Reverb"
         aria={`${track.name} reverb`}
+        learn={`mix.${track.part}.reverb`}
         value={track.reverb}
         min={0}
         max={1}

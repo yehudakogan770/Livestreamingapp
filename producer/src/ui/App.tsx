@@ -23,6 +23,7 @@ import { startLibraryAudio } from '../library/audio/libraryAudio';
 import { allCommands, commandForKey, isEnabled, registerCommands } from '../app/commands';
 import { appCommands } from './appCommands';
 import { DialogHost } from './DialogHost';
+import { MidiLearnLayer } from './MidiLearn';
 import { startHistory } from '../store/history';
 
 /** Shortcuts that still work while a dialog is open (playing, undo, the search, saving). */
@@ -161,6 +162,7 @@ export function App() {
           )}
         </div>
       )}
+      <MidiLearnLayer />
       {style && ui.view !== 'library' && <TopBar />}
       <main className="pr__main">
         {!style || ui.view === 'library' ? (

@@ -157,10 +157,12 @@ export interface MidiOutSettings {
   alsoLocal: boolean;
   /** MIDI clock with Start and Stop. */
   sendClock: boolean;
+  /** Follow the keyboard: its MIDI clock sets the tempo, its Start and Stop play and stop (never with sendClock: that would loop). */
+  followClock: boolean;
 }
 
 const SETTINGS_KEY = 'lumora.producer.midiOut';
-const DEFAULTS: MidiOutSettings = { output: '', playThrough: false, alsoLocal: false, sendClock: false };
+const DEFAULTS: MidiOutSettings = { output: '', playThrough: false, alsoLocal: false, sendClock: false, followClock: false };
 
 function readSettings(): MidiOutSettings {
   try {
@@ -169,7 +171,8 @@ function readSettings(): MidiOutSettings {
       output: typeof raw?.output === 'string' ? raw.output : '',
       playThrough: raw?.playThrough === true,
       alsoLocal: raw?.alsoLocal === true,
-      sendClock: raw?.sendClock === true,
+      sendClock: raw?.sendClock === true && raw?.followClock !== true,
+      followClock: raw?.followClock === true,
     };
   } catch {
     return { ...DEFAULTS };
@@ -332,6 +335,9 @@ export class MidiOut {
   update(change: Partial<MidiOutSettings>) {
     const before = this.settings;
     this.settings = { ...this.settings, ...change };
+    // Sending the clock and following one never go together (the keyboard could send Lumora's own clock back).
+    if (change.followClock) this.settings.sendClock = false;
+    else if (change.sendClock) this.settings.followClock = false;
     this.save(this.settings);
     if (before.sendClock && !this.settings.sendClock) this.stopClock();
     if (before.playThrough && !this.settings.playThrough && this.out) this.sendAllOff(false);
@@ -507,7 +513,7 @@ export class MidiOut {
    * was wrapped with a tempo, the style's tempo as it changes).
    */
   startClock(bpm: number, atMs = this.now()) {
-    if (!this.out || !this.settings.sendClock) return;
+    if (!this.out || !this.settings.sendClock || this.settings.followClock) return;
     this.stopClockTimer();
     this.bpm = bpm;
     const first = Math.max(atMs, this.now());

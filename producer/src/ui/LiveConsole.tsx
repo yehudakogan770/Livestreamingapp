@@ -19,6 +19,8 @@ import { catchNextKey, catchingKey, hands, onKeys } from '../play/input';
 import { canSyncStop, yamahaName } from '../play/live';
 import { recallOts, recallRegistration, storeOts, storeRegistration, voicesLabel } from '../play/panel';
 import { FINGERING_HINTS } from '../theory/fingering';
+import { DEFAULT_SMART, SMART_TYPES, SMART_TYPE_NAMES, type SmartChordSettings, type SmartType } from '../theory/smartChord';
+import { NOTE_NAMES } from '../theory/chords';
 import { SoundPicker, soundName } from './SoundPicker';
 import { Dialog } from './Dialog';
 import { tap } from './tempo';
@@ -28,6 +30,7 @@ import { arpSettingsChanged } from '../play/input';
 import { LivePads } from './MultiPads';
 import { openDialog } from './dialogs';
 import { LooperButtons, LooperSetup } from './Looper';
+import { useFollow } from './TopBar';
 
 export type Tab = 'play' | 'voices' | 'memory' | 'setup' | 'pads';
 const TABS: [Tab, string][] = [
@@ -104,6 +107,7 @@ export function callOts(n: number) {
 function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; startMain: () => void }) {
   const h = useHands();
   const armed = useMemory();
+  const follow = useFollow();
   const setup = liveSetupOf(style);
   const taps = useRef<number[]>([]);
   const tapStart = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -151,7 +155,11 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
           className="btn lc__btn lc__w3"
           aria-pressed={h.syncStop}
           disabled={!canSyncStop(setup.panel)}
-          title={canSyncStop(setup.panel) ? 'Sync Stop: the style plays while your left hand holds a chord' : 'Sync Stop needs a split keyboard (not AI Full Keyboard)'}
+          title={
+            canSyncStop(setup.panel)
+              ? 'Sync Stop: the style plays while your left hand holds a chord'
+              : 'Sync Stop needs a split keyboard (not AI Full Keyboard)'
+          }
           onClick={() => h.setSyncStop(!h.syncStop)}
         >
           Sync Stop
@@ -164,8 +172,13 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
         >
           {pos.fade === 'out' ? 'Fading out' : pos.fade === 'in' ? 'Fading in' : playing ? 'Fade Out' : 'Fade In'}
         </button>
-        <button className="btn lc__btn lc__w3 lc__late" onClick={onTap} title="Tap Tempo: tap the beat. While stopped, a bar of taps starts the style.">
-          Tap <span className="lc__num">{style.tempo}</span>
+        <button
+          className="btn lc__btn lc__w3 lc__late"
+          onClick={onTap}
+          disabled={follow.on}
+          title={follow.on ? "The tempo follows the keyboard's MIDI clock" : 'Tap Tempo: tap the beat. While stopped, a bar of taps starts the style.'}
+        >
+          {follow.on ? 'Keyboard' : 'Tap'} <span className="lc__num">{style.tempo}</span>
         </button>
         <button
           className="btn lc__btn lc__w3"
@@ -175,7 +188,11 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
         >
           Sustain
         </button>
-        <button className="btn lc__btn lc__w3 lc__late" onClick={() => openDialog({ kind: 'practice' })} title="Practice chords: the chord to play next, where the left hand plays it, and a score">
+        <button
+          className="btn lc__btn lc__w3 lc__late"
+          onClick={() => openDialog({ kind: 'practice' })}
+          title="Practice chords: the chord to play next, where the left hand plays it, and a score"
+        >
           Practice…
         </button>
         <LooperButtons playing={playing} />
@@ -189,7 +206,9 @@ function PlayTab({ style, pos, startMain }: { style: Style; pos: Position; start
               className="btn lc__btn lc__ots lc__w3"
               data-empty={!o}
               disabled={!o && !armed}
-              title={o ? `One Touch Setting ${n + 1}: ${voicesLabel(o, soundName)}` : `One Touch Setting ${n + 1}: empty (Memory, then ${n + 1}, stores the voices)`}
+              title={
+                o ? `One Touch Setting ${n + 1}: ${voicesLabel(o, soundName)}` : `One Touch Setting ${n + 1}: empty (Memory, then ${n + 1}, stores the voices)`
+              }
               onClick={() => ots(n)}
             >
               OTS {n + 1}
@@ -229,6 +248,7 @@ function VoiceRow({ part, v }: { part: LivePart; v: LiveVoice }) {
         step={0.01}
         value={v.volume}
         aria-label={`${LIVE_PART_NAMES[part]} volume`}
+        data-learn={`live.${part}.volume`}
         onChange={(e) => set({ volume: Number(e.target.value) }, `vol-${part}`)}
       />
       <span className="lc__oct" role="group" aria-label={`${LIVE_PART_NAMES[part]} octave`}>
@@ -415,7 +435,11 @@ function MemoryTab({ style }: { style: Style }) {
               className="btn lc__btn lc__reg"
               data-empty={!r}
               disabled={!r && !armed}
-              title={r ? `Registration ${n + 1}: ${voicesLabel(r.panel, soundName)}, ${r.tempo} BPM` : `Registration ${n + 1}: empty (Memory, then ${n + 1}, stores the panel)`}
+              title={
+                r
+                  ? `Registration ${n + 1}: ${voicesLabel(r.panel, soundName)}, ${r.tempo} BPM`
+                  : `Registration ${n + 1}: empty (Memory, then ${n + 1}, stores the panel)`
+              }
               onClick={() => reg(n)}
             >
               {n + 1}
@@ -425,6 +449,47 @@ function MemoryTab({ style }: { style: Style }) {
         <MemoryButton />
       </div>
       <SetListBar style={style} />
+    </div>
+  );
+}
+
+/** Smart Chord's key and kind of music (shown with the Smart Chord fingering). */
+function SmartChordRow({ smart }: { smart: SmartChordSettings }) {
+  const set = (patch: Partial<SmartChordSettings>) => setLivePanel({ smartChord: { ...smart, ...patch } });
+  return (
+    <div className="lc__row lc__smart" role="group" aria-label="Smart Chord">
+      <label className="field lc__field">
+        <span>Key</span>
+        <select className="input" value={smart.key} onChange={(e) => set({ key: Number(e.target.value) })} aria-label="Smart Chord key">
+          {NOTE_NAMES.map((n, i) => (
+            <option key={n} value={i}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field lc__field">
+        <span>Scale</span>
+        <select
+          className="input"
+          value={smart.minor ? 'minor' : 'major'}
+          onChange={(e) => set({ minor: e.target.value === 'minor' })}
+          aria-label="Smart Chord scale"
+        >
+          <option value="major">Major</option>
+          <option value="minor">Minor</option>
+        </select>
+      </label>
+      <label className="field lc__field">
+        <span>Music</span>
+        <select className="input" value={smart.type} onChange={(e) => set({ type: e.target.value as SmartType })} aria-label="Smart Chord kind of music">
+          {SMART_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {SMART_TYPE_NAMES[t]}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }
@@ -483,6 +548,7 @@ function SetupTab({ style, onOffline }: { style: Style; onOffline: () => void })
           ))}
         </select>
       </label>
+      {panel.fingering === 'smart-chord' && <SmartChordRow smart={panel.smartChord ?? DEFAULT_SMART} />}
       <div className="lc__checkrow">
         <span className="lc__check">Right hand</span>
         <ArpSwitch

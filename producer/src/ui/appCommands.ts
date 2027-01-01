@@ -4,8 +4,23 @@
 // on the shortcuts sheet; the shortcuts are run by one key handler (App.tsx).
 
 import type { Command } from '../app/commands';
-import { SECTIONS, newId, type SectionId, type Style } from '../model';
-import { addSection, change, closeStyle, getState, openStyle, redo, removeSection, setTrack, setUi, toast, undo, type Panel, type View } from '../store/state';
+import { SECTIONS, liveSetupOf, newId, type SectionId, type Style } from '../model';
+import {
+  addSection,
+  change,
+  closeStyle,
+  getState,
+  openStyle,
+  redo,
+  removeSection,
+  setLivePanel,
+  setTrack,
+  setUi,
+  toast,
+  undo,
+  type Panel,
+  type View,
+} from '../store/state';
 import { saveStyle } from '../store/library';
 import { saveVersion } from '../store/history';
 import { transport } from '../play/transport';
@@ -31,6 +46,12 @@ import { chordLooper, sectionReset } from '../play/looper';
 import { looperAction, pressLooper } from './Looper';
 import { clipGrid } from '../play/clipGrid';
 import { PLAYER_NAMES, commitPlayer, newPlayer, playersFor, putGuitarPlayer } from '../app/players';
+import { midiMap } from '../play/learnTargets';
+import { following, setFollowing } from '../play/follow';
+import { midiSupported } from '../play/midiOut';
+import { connectMidi } from '../play/input';
+import { toggleLearnMode } from './MidiLearn';
+import { DEFAULT_SMART, smartKeyName } from '../theory/smartChord';
 
 const hasStyle = () => !!getState().style;
 const view = () => getState().ui.view;
@@ -197,17 +218,15 @@ export function appCommands(): Command[] {
     },
 
     // ---- Screens
-    ...VIEWS.map(
-      ([v, title, key, words]): Command => ({
-        id: `view-${v}`,
-        title,
-        group: 'Screens',
-        words: `screen view ${words}`,
-        keys: [key],
-        enabled: hasStyle,
-        run: () => goView(v),
-      }),
-    ),
+    ...VIEWS.map(([v, title, key, words]): Command => ({
+      id: `view-${v}`,
+      title,
+      group: 'Screens',
+      words: `screen view ${words}`,
+      keys: [key],
+      enabled: hasStyle,
+      run: () => goView(v),
+    })),
     {
       id: 'view-library',
       title: 'Library (your styles)',
@@ -332,6 +351,47 @@ export function appCommands(): Command[] {
       run: () => (padRepeat.allOff(), pads.stopAll(), perfPads.allOff(), transport.silence()),
     },
     {
+      id: 'midi-learn',
+      title: midiMap.learnMode ? 'MIDI learn: done' : 'MIDI learn: map a knob, slider or button',
+      group: 'Play',
+      words: 'midi learn map mapping controller knob slider fader pad button encoder cc assign control surface',
+      run: () => toggleLearnMode(),
+    },
+    {
+      id: 'midi-mappings',
+      title: 'MIDI mappings…',
+      group: 'Play',
+      words: 'midi learn mappings controller list remove clear soft takeover encoder relative',
+      run: () => openDialog({ kind: 'midi-mappings' }),
+    },
+    {
+      id: 'follow-keyboard',
+      title: following() ? "Stop following the keyboard's tempo" : "Follow the keyboard's tempo (MIDI clock in)",
+      group: 'Play',
+      words: 'follow keyboard midi clock sync slave external tempo start stop song position sx720',
+      enabled: () => midiSupported(),
+      run: () => {
+        const on = !following();
+        setFollowing(on);
+        if (on) void connectMidi();
+        toast(on ? "Following the keyboard's tempo, Start and Stop." : "The tempo is Lumora's own again.");
+      },
+    },
+    {
+      id: 'smart-chord',
+      title: 'Smart Chord: one finger plays chords in the key',
+      group: 'Play',
+      words: 'smart chord one finger fingering key diatonic genos easy chords',
+      enabled: hasStyle,
+      run: () => {
+        goView('live');
+        setLivePanel({ fingering: 'smart-chord' });
+        const s = getState().style;
+        const smart = (s && liveSetupOf(s).panel.smartChord) ?? DEFAULT_SMART;
+        toast(`Smart Chord in ${smartKeyName(smart)}: change the key and music in the panel's Setup tab.`);
+      },
+    },
+    {
       id: 'practice',
       title: 'Practice chords…',
       group: 'Play',
@@ -387,16 +447,14 @@ export function appCommands(): Command[] {
       enabled: hasStyle,
       run: () => openDialog({ kind: 'pads' }),
     },
-    ...[0, 1, 2, 3].map(
-      (i): Command => ({
-        id: `pad-${i + 1}`,
-        title: `Play Multi Pad ${i + 1}`,
-        group: 'Play',
-        words: 'multi pad press start stop',
-        enabled: () => !!getState().style && !!padsOf(getState().style!).pads[i],
-        run: () => pressPad(i),
-      }),
-    ),
+    ...[0, 1, 2, 3].map((i): Command => ({
+      id: `pad-${i + 1}`,
+      title: `Play Multi Pad ${i + 1}`,
+      group: 'Play',
+      words: 'multi pad press start stop',
+      enabled: () => !!getState().style && !!padsOf(getState().style!).pads[i],
+      run: () => pressPad(i),
+    })),
     {
       id: 'pads-stop',
       title: 'Stop the Multi Pads',
@@ -513,20 +571,18 @@ export function appCommands(): Command[] {
       enabled: hasStyle,
       run: () => (inMakeScreen('make:tab:mix'), request('mixer:mastering')),
     },
-    ...MASTERING_PRESETS.map(
-      (p): Command => ({
-        id: `master-${p.id}`,
-        title: `Master: ${p.name}`,
-        group: 'Make',
-        words: 'mastering preset loudness lufs',
-        enabled: hasStyle,
-        run: () => {
-          inMakeScreen('make:tab:mix');
-          request('mixer:mastering');
-          request(`mastering:preset:${p.id}`);
-        },
-      }),
-    ),
+    ...MASTERING_PRESETS.map((p): Command => ({
+      id: `master-${p.id}`,
+      title: `Master: ${p.name}`,
+      group: 'Make',
+      words: 'mastering preset loudness lufs',
+      enabled: hasStyle,
+      run: () => {
+        inMakeScreen('make:tab:mix');
+        request('mixer:mastering');
+        request(`mastering:preset:${p.id}`);
+      },
+    })),
     {
       id: 'reference',
       title: 'Compare with a reference track',
@@ -637,16 +693,14 @@ export function appCommands(): Command[] {
       run: () => openDialog({ kind: 'reroll' }),
     },
     { id: 'step-edit', title: 'Step edit', group: 'Make', words: 'step rec event list', enabled: hasStyle, run: () => inMakeScreen('make:tab:step') },
-    ...PANELS.map(
-      ([p, title, words]): Command => ({
-        id: `panel-${p}`,
-        title,
-        group: 'Make',
-        words,
-        enabled: hasStyle,
-        run: () => inMakeScreen(`make:panel:${p}`),
-      }),
-    ),
+    ...PANELS.map(([p, title, words]): Command => ({
+      id: `panel-${p}`,
+      title,
+      group: 'Make',
+      words,
+      enabled: hasStyle,
+      run: () => inMakeScreen(`make:panel:${p}`),
+    })),
     {
       id: 'sound',
       title: 'Choose a sound for the chosen part…',
@@ -686,19 +740,17 @@ export function appCommands(): Command[] {
         ['buildup', 'Build-up…', 'riser snare roll drop sweep'],
         ['vary', 'Vary the drums…', 'variation busier less busy drums'],
       ] as const
-    ).map(
-      ([id, title, words]): Command => ({
-        id: `make-${id}`,
-        title,
-        group: 'Make',
-        words,
-        enabled: () => {
-          const { style, ui } = getState();
-          return !!style && !!style.sections[ui.section];
-        },
-        run: () => inMakeScreen(`make:${id}`),
-      }),
-    ),
+    ).map(([id, title, words]): Command => ({
+      id: `make-${id}`,
+      title,
+      group: 'Make',
+      words,
+      enabled: () => {
+        const { style, ui } = getState();
+        return !!style && !!style.sections[ui.section];
+      },
+      run: () => inMakeScreen(`make:${id}`),
+    })),
     {
       id: 'players',
       title: 'Session players…',
@@ -895,23 +947,21 @@ export function appCommands(): Command[] {
       run: () => request('topbar:export'),
     },
     ...(s
-      ? exportsOf(s).map(
-          (item): Command => ({
-            id: `export-${item.id}`,
-            title: item.command,
-            group: 'Files',
-            words: `export save file ${item.label}`,
-            enabled: () => {
-              const st = getState().style;
-              return !!st && (!item.needsNotes || sectionsOf(st).length > 0);
-            },
-            run: () => {
-              const st = getState().style;
-              const fresh = st && exportItems(st).find((x) => x.id === item.id);
-              if (fresh) void runExport(fresh);
-            },
-          }),
-        )
+      ? exportsOf(s).map((item): Command => ({
+          id: `export-${item.id}`,
+          title: item.command,
+          group: 'Files',
+          words: `export save file ${item.label}`,
+          enabled: () => {
+            const st = getState().style;
+            return !!st && (!item.needsNotes || sectionsOf(st).length > 0);
+          },
+          run: () => {
+            const st = getState().style;
+            const fresh = st && exportItems(st).find((x) => x.id === item.id);
+            if (fresh) void runExport(fresh);
+          },
+        }))
       : []),
     {
       id: 'sheet-music',

@@ -12,6 +12,8 @@ import { transport } from './transport';
 import { HAND_CHANNEL, Hands, handOf } from './live';
 import { LiveArp } from './liveArp';
 import { padRepeat, repeating } from './noteRepeat';
+import { feedClock } from './follow';
+import { midiMap } from './learnTargets';
 
 /** Play live's hands, playing through the transport. */
 export const hands = new Hands({
@@ -275,9 +277,21 @@ export function midi(): { status: MidiStatus; names: string[] } {
   return { status: midiStatus, names: midiNames };
 }
 
-function onMessage(e: MIDIMessageEvent) {
+/** One message from the input named `device`. */
+export function onMessage(e: Pick<MIDIMessageEvent, 'data' | 'timeStamp'>, device = '') {
   const d = e.data;
-  if (!d || d.length < 2) return;
+  if (!d || d.length < 1) return;
+  // Clock, Start, Stop, Continue and Song Position (followed when "Follow the keyboard" is on); other system messages (Active Sensing…): not used.
+  if (d[0]! >= 0xf0) {
+    feedClock(d, e.timeStamp || performance.now(), device);
+    return;
+  }
+  // A control mapped with MIDI learn (or being learned) does that instead of playing.
+  if (midiMap.handle(d, device)) {
+    emit();
+    return;
+  }
+  if (d.length < 2) return;
   const kind = d[0]! & 0xf0;
   const pitch = d[1]!;
   const vel = d[2] ?? 0;
@@ -306,7 +320,7 @@ export async function connectMidi(): Promise<MidiStatus> {
     const hook = () => {
       midiNames = [];
       access.inputs.forEach((input) => {
-        input.onmidimessage = onMessage;
+        input.onmidimessage = (e) => onMessage(e, input.name ?? '');
         if (input.name) midiNames.push(input.name);
       });
       emit();

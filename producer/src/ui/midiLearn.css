@@ -1,0 +1,111 @@
+/* MIDI learn (MidiLearn.tsx): the bar along the top, the outlines on learnable controls, the Mappings panel. */
+
+.mlearn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line-2);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.mlearn__text {
+  flex: 1 1 240px;
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+/* Learn on: what can be learned is outlined (dashed); mapped ones solid; the one waiting in the accent. */
+body.midi-learning [data-learn] {
+  outline: 1px dashed var(--ink-3);
+  outline-offset: -1px;
+  cursor: crosshair;
+}
+body.midi-learning [data-learn][data-learn-mapped] {
+  outline: 1px solid var(--ink-2);
+}
+[data-learn][data-learn-waiting],
+body.midi-learning [data-learn][data-learn-waiting] {
+  outline: 2px solid var(--accent-2);
+  outline-offset: -2px;
+}
+
+.mmap {
+  width: min(680px, calc(100vw - 32px));
+}
+.mmap__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: min(52vh, 480px);
+  overflow-y: auto;
+}
+.mmap__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mmap__head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mmap__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.mmap__table td {
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.mmap__table td.mmap__target {
+  white-space: normal;
+  width: 100%;
+}
+.mmap__table select {
+  max-width: 210px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.mmap__check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.midiout__row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* The tempo while it follows the keyboard's clock (TopBar.tsx). */
+.bar__tempo-out {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.bar__follow {
+  padding: 1px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.bar__follow[data-live] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+/* Smart Chord's key, scale and kind of music (LiveConsole.tsx, Setup). */
+.lc__smart {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+}

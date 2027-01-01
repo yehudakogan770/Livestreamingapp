@@ -6,6 +6,7 @@
 // saved to). Pitches are MIDI note numbers (60 = middle C).
 
 import type { ArpSettings } from './theory/arp';
+import type { SmartChordSettings } from './theory/smartChord';
 import type { Groove } from './theory/groove';
 import type { ScaleId, ScaleLock } from './theory/scales';
 import type { BeatBrief } from './app/describe';
@@ -671,7 +672,7 @@ export interface LiveVoice {
  * How the keyboard reads chords (Yamaha's Chord Fingering types). Full
  * Keyboard (no split) is the panel's `fullKeyboard` switch, not a type.
  */
-export const FINGERINGS = ['single-finger', 'multi-finger', 'fingered', 'fingered-on-bass', 'ai-fingered', 'ai-full-keyboard'] as const;
+export const FINGERINGS = ['single-finger', 'multi-finger', 'fingered', 'fingered-on-bass', 'ai-fingered', 'ai-full-keyboard', 'smart-chord'] as const;
 export type Fingering = (typeof FINGERINGS)[number];
 
 export const FINGERING_NAMES: Record<Fingering, string> = {
@@ -681,6 +682,7 @@ export const FINGERING_NAMES: Record<Fingering, string> = {
   'fingered-on-bass': 'Fingered On Bass',
   'ai-fingered': 'AI Fingered',
   'ai-full-keyboard': 'AI Full Keyboard',
+  'smart-chord': 'Smart Chord',
 };
 
 /** Everything on Play live's panel that a Registration Memory keeps. */
@@ -693,6 +695,8 @@ export interface LivePanel {
   /** No split: the right-hand voices play every key and the left hand makes no chords. */
   fullKeyboard: boolean;
   fingering: Fingering;
+  /** Smart Chord's key and kind of music (theory/smartChord.ts). None: C major, Pop & Rock. */
+  smartChord?: SmartChordSettings;
   /** Choosing Main A–D recalls One Touch Setting 1–4. */
   otsLink: boolean;
   /** The right hand's arpeggiator (Lumora's own; theory/arp.ts). None: off. */

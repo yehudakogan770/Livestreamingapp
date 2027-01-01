@@ -28,6 +28,7 @@ export type AppDialog =
   | { kind: 'practice' }
   | { kind: 'players'; section?: SectionId; track?: string }
   | { kind: 'midi-song' }
+  | { kind: 'midi-mappings' }
   | { kind: 'sheet'; section?: SectionId };
 
 let current: AppDialog | null = null;

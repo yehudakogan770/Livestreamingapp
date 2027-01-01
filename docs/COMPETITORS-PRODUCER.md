@@ -40,7 +40,7 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 49    |
+| ✅ Lumora has it         | 52    |
 | ◐ Partly, or another way | 4     |
 | ❌ Not yet               | 9     |
 
@@ -126,6 +126,9 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Keyboard live helpers (Chord Looper, Section Reset)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |   ❌    |    ◐     |     ✅     |
 | Play a style like the keyboard: intro, fills, break, ending, sync start, OTS | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ◐   |    ◐    |    ✅    |     ✅     |
 | Plays the real keyboard's sounds over MIDI                                   | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ✅    | ✅  |   ✅   |  ✅  |    ◐    |    ✅    |     ✅     |
+| Follows a keyboard's MIDI clock (tempo, Start and Stop, song position)       | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ◐    |    ✅    | ✅  |   ✅   |  ◐   |    ❌   |    ✅    |     ✅     |
+| MIDI learn for knobs, pads and encoders, with soft takeover                  | ✅  |  ✅  |  ✅   |   ◐     |   ❌   |  ◐    |    ✅    | ✅  |   ❌   |  ❌  |    ❌   |    ◐     |     ✅     |
+| Smart Chord: one finger plays the chords of a key                            | ❌  |  ◐   |  ◐    |   ❌    |   ❌   |  ❌   |    ✅    | ◐   |   ✅   |  ❌  |    ❌   |    ◐     |     ✅     |
 | **Export and sharing**                                                       |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | MIDI, WAV (48 kHz, 24-bit), MP3, each part as its own WAV                    | ✅  |  ✅  |  ✅   |   ✅    |   ◐    |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |    ◐    |    ◐     |     ✅     |
 | Project backup file to open on another device                                | ✅  |  ✅  |  ✅   |   ✅    |   ◐    |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ✅    |    ✅    |     ✅     |
@@ -166,6 +169,13 @@ Marks explained where they are not obvious:
   and scale with a Speed from hard-tuned to natural and an Amount, keeping
   the formants (PSOLA), on its own thread; heard in playback and exports.
   There is no note-by-note editing as in Melodyne or Logic's Flex Pitch.
+- **Lumora, keyboard over MIDI:** "Follow the keyboard" takes the tempo
+  from the PSR-SX720's MIDI clock and starts and stops with its START/STOP
+  (Continue goes on from the song position); the keyboard's section changes
+  are not followed. MIDI learn maps any device's knobs, sliders, pads and
+  buttons to the mixer, Play live's voices, FX pads, sections, Start and Stop
+  and the Sound Designer's macros. Smart Chord follows the Genos2's: a key,
+  major or minor, and Pop & Rock, EDM, Jazz or Simple.
 - **Lumora, MIDI song to style:** a MIDI song's channels go to the style's
   parts (guessed, and changeable), its sections are found from markers or
   its phrases and become Intro, Main A–D and Ending, fills come from the bar
