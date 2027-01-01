@@ -780,6 +780,15 @@ reads it in a Worker (`jobs.ts`, `worker.ts`) through `read.ts`:
   16ths (`songAnalysis.internals.stepHits`), each hit moved to its attack
   (within 35 ms), on the keys 36, 38, 39, 42, 46 and 75.
 
+- **Drums or notes?** (`soundKind.ts`): a median-filter harmonic /
+  percussive split of the spectrogram (150 Hz–5 kHz, the middle 30 s at
+  most, by magnitude). The steady share says "tonal" (≥ 0.70), "drums"
+  (≤ 0.45) or "mixed"; the dialog suggests another mode when the chosen one
+  doesn't suit. On the app's own sounds: melodies and chords on 13
+  instruments 0.72–0.92 (supersaw chords 0.69 and a synth bass's chords
+  0.56 are "mixed"), drum loops on 8 kits 0.25–0.43. Set by hand on those
+  numbers, not learned.
+
 ### Learned from
 
 `make_note_clips.py` renders clips from the app's own sounds (the decoded

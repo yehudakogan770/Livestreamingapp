@@ -91,6 +91,38 @@ function melodyWav(notes) {
       x[a + i] += 0.25 * v * Math.min(1, t / 0.01, (n - i) / rate / 0.02);
     }
   }
+  return wavOf(x, rate);
+}
+
+/** A WAV of a drum loop: a kick on every beat, a snare on 2 and 4, hi-hats between, `bars` bars. */
+function drumWav(beat, bars) {
+  const rate = 44100;
+  const len = Math.ceil((bars * 4 * beat + 0.5) * rate);
+  const x = new Float32Array(len);
+  let seed = 7;
+  const noise = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 1073741824 - 1;
+  const add = (at, seconds, fn) => {
+    const a = Math.round(at * rate);
+    for (let i = 0; i < seconds * rate && a + i < len; i++) x[a + i] += fn(i / rate);
+  };
+  for (let b = 0; b < bars * 4; b++) {
+    const t = b * beat;
+    let phase = 0;
+    add(t, 0.3, (u) => ((phase += (2 * Math.PI * (50 + 100 * Math.exp(-u * 30))) / rate), 0.8 * Math.sin(phase) * Math.exp(-u * 12)));
+    if (b % 2 === 1) add(t, 0.2, (u) => (0.5 * noise() + 0.2 * Math.sin(2 * Math.PI * 200 * u)) * Math.exp(-u * 20));
+    let last = 0;
+    add(t + beat / 2, 0.06, (u) => {
+      const n = noise();
+      const v = n - last;
+      last = n;
+      return 0.25 * v * Math.exp(-u * 60);
+    });
+  }
+  return wavOf(x, rate);
+}
+
+function wavOf(x, rate) {
+  const len = x.length;
   const out = Buffer.alloc(44 + len * 2);
   out.write('RIFF', 0);
   out.writeUInt32LE(36 + len * 2, 4);
@@ -167,21 +199,36 @@ try {
     await layout('melody');
 
     // Chords and drums read too (a melody has no drums: the dialog says so, or finds a few).
+    const modeButton = (mode) => dialog.locator('.tonotes__modes').getByRole('button', { name: mode, exact: true });
+    const advice = dialog.locator('.tonotes__advice');
+    const write = dialog.getByRole('button', { name: 'Write notes' });
+    check((await advice.count()) === 0, `${name}: no advice when the mode suits the clip`);
     for (const mode of ['Chords', 'Drums']) {
-      await dialog.getByRole('button', { name: mode, exact: true }).click();
+      await modeButton(mode).click();
       await page.waitForFunction(() => !document.querySelector('.tonotes__over[role="status"]')?.textContent?.includes('Reading'), null, { timeout: 30000 });
       await page.waitForTimeout(150);
       await page.screenshot({ path: join(shots, `to-notes-${mode.toLowerCase()}-${name}.png`) });
       await layout(mode.toLowerCase());
     }
+    // A melody read as drums: the dialog says so, and Write is not the main button.
+    const said = await advice.innerText().catch(() => '');
+    check(
+      said.includes('This clip sounds like a melody, not drums. Try Melody or Chords.'),
+      `${name}: drums on a melody says to try Melody or Chords (${said})`,
+    );
+    check(!(await write.getAttribute('class')).includes('btn--primary'), `${name}: Write is not the main button then`);
     check((await dialog.locator('option', { hasText: 'A new row over the song' }).count()) === 0, `${name}: drums are written to a part, not a new row`);
 
-    // Back to the melody: written to a new row, one undo step.
-    await dialog.getByRole('button', { name: 'Melody', exact: true }).click();
+    // Back to the melody (from the advice): written to a new row, one undo step.
+    await advice.getByRole('button', { name: 'Melody', exact: true }).click();
     await page.waitForFunction(() => /\d+ notes?,/.test(document.querySelector('.tonotes__info span')?.textContent ?? ''), null, { timeout: 30000 });
     const rows = () => page.evaluate(() => document.querySelectorAll('.clips__head--played').length);
     const before = await rows();
-    await dialog.getByRole('button', { name: 'Write notes' }).click();
+    check(
+      (await advice.count()) === 0 && (await write.getAttribute('class')).includes('btn--primary'),
+      `${name}: the advice goes and Write is the main button again`,
+    );
+    await write.click();
     await dialog.waitFor({ state: 'detached', timeout: 5000 });
     const toast = await page
       .locator('.toast')
@@ -197,6 +244,29 @@ try {
     await page.waitForTimeout(200);
     const after = await rows();
     check(after === before, `${name}: one undo takes the notes away (${shown} → ${after})`);
+
+    // A drum loop read as a melody: the dialog suggests Drums, one click switches.
+    await page.locator('.alanes__add input[type="file"]').setInputFiles({ name: 'Drum loop.wav', mimeType: 'audio/wav', buffer: drumWav(beat, 4) });
+    const drumClip = page.locator('.aclip', { hasText: 'Drum loop' }).first();
+    await drumClip.waitFor({ timeout: 10000 });
+    await drumClip.click({ button: 'right', position: { x: 30, y: 20 } });
+    await page.locator('.aclip__menu [role="menuitem"]').first().click();
+    await dialog.waitFor({ timeout: 5000 });
+    const drumSaid = await advice
+      .waitFor({ timeout: 30000 })
+      .then(() => advice.innerText())
+      .catch(() => '');
+    check(drumSaid.includes('This clip sounds like drums, not a melody. Try Drums.'), `${name}: a melody on a drum loop says to try Drums (${drumSaid})`);
+    check(!(await write.getAttribute('class')).includes('btn--primary'), `${name}: Write is not the main button then`);
+    await page.screenshot({ path: join(shots, `to-notes-advice-${name}.png`) });
+    await layout('advice');
+    await advice.getByRole('button', { name: 'Drums', exact: true }).click();
+    await page.waitForFunction(() => /\d+ hits?,/.test(document.querySelector('.tonotes__info span')?.textContent ?? ''), null, { timeout: 30000 });
+    check(
+      (await modeButton('Drums').getAttribute('aria-pressed')) === 'true' && (await advice.count()) === 0,
+      `${name}: one click switches to Drums and the advice goes (${await dialog.locator('.tonotes__info span').first().innerText()})`,
+    );
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
     check(errors.length === 0, `${name}: no page errors ${errors.join('; ')}`);
     await page.close();
   }

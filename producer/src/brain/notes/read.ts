@@ -5,6 +5,7 @@ import { melodyNotes, type FoundNote } from './melody';
 import { drumHits, type FoundHit } from './drums';
 import { chordsOf, type FoundChord } from './harmony';
 import { estimateKey } from '../sounds/songAnalysis';
+import { soundKind, type SoundKind } from './soundKind';
 
 export type NotesMode = 'melody' | 'chords' | 'drums';
 
@@ -24,17 +25,19 @@ export interface NotesJob {
 }
 
 export type NotesFound =
-  | { mode: 'melody'; notes: FoundNote[]; key: { root: number; scale: 'major' | 'minor' } | null }
-  | { mode: 'drums'; hits: FoundHit[] }
-  | { mode: 'chords'; chords: FoundChord[] };
+  | { mode: 'melody'; notes: FoundNote[]; key: { root: number; scale: 'major' | 'minor' } | null; sound: SoundKind }
+  | { mode: 'drums'; hits: FoundHit[]; sound: SoundKind }
+  | { mode: 'chords'; chords: FoundChord[]; sound: SoundKind };
 
 /** Read `job`'s audio as notes, hits or chords. */
 export async function readNotes(job: NotesJob): Promise<NotesFound> {
+  // Drums or notes? So the dialog can say when the mode doesn't suit the clip.
+  const sound = soundKind(job.samples, job.rate);
   if (job.mode === 'melody') {
     const notes = melodyNotes(job.samples, job.rate);
-    return { mode: 'melody', notes, key: job.key ?? keyOfNotes(notes) };
+    return { mode: 'melody', notes, key: job.key ?? keyOfNotes(notes), sound };
   }
-  if (job.mode === 'drums') return { mode: 'drums', hits: await drumHits(job.samples, job.rate, job.grid) };
+  if (job.mode === 'drums') return { mode: 'drums', hits: await drumHits(job.samples, job.rate, job.grid), sound };
   // Chords: on the beats (every 4th 16th), with the last beat's end.
   const beats: number[] = [];
   const place: number[] = [];
@@ -45,7 +48,7 @@ export async function readNotes(job: NotesJob): Promise<NotesFound> {
   }
   const g = job.grid;
   if (g.length > 1) beats.push(beats[beats.length - 1]! + 4 * (g[1]! - g[0]!));
-  return { mode: 'chords', chords: await chordsOf(job.samples, job.rate, beats, place, job.key) };
+  return { mode: 'chords', chords: await chordsOf(job.samples, job.rate, beats, place, job.key), sound };
 }
 
 /** The key a line's notes fit best (each note counted by its length), or null for too few notes. */
@@ -57,4 +60,4 @@ export function keyOfNotes(notes: readonly FoundNote[]): { root: number; scale: 
   return { root: k.root, scale: k.scale };
 }
 
-export type { FoundNote, FoundHit, FoundChord };
+export type { FoundNote, FoundHit, FoundChord, SoundKind };

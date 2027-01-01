@@ -4,6 +4,7 @@ import { keyOfNotes, readNotes } from './read';
 import { noteScore, randomLine, sungLine, synthLine } from './testLines';
 import { chordTone, mixAt, testSong } from '../sounds/testAudio';
 import { ANALYSIS_RATE } from '../sounds/songAnalysis';
+import { betterMode, harmonicShare, soundKind } from './soundKind';
 
 const R = 44100;
 
@@ -90,5 +91,34 @@ describe('drums and chords', () => {
     if (found.mode !== 'chords') throw new Error('chords');
     const at = (t: number) => found.chords.find((c) => c.start <= t && c.end > t);
     expect([1, 3, 5, 7].map((t) => `${at(t)?.root}${at(t)?.kind}`)).toEqual(['9min', '5maj', '0maj', '7maj']);
+  });
+});
+
+describe('drums or notes', () => {
+  const drums = testSong({ bpm: 124, bars: 4, chords: false, lead: 0, boom: true }).audio;
+  const line = synthLine(randomLine(2, 14, 64), R, 0.3);
+
+  it('tells a drum loop from a melody and from a sung line', () => {
+    expect(soundKind(drums, ANALYSIS_RATE)).toBe('drums');
+    expect(soundKind(line, R)).toBe('tonal');
+    expect(soundKind(sungLine(randomLine(4, 14, 58), R, 4), R)).toBe('tonal');
+    // Drums under loud chords are both: no advice either way.
+    const mix = testSong({ bpm: 124, bars: 4, lead: 0 }).audio;
+    expect(harmonicShare(mix, ANALYSIS_RATE)).toBeGreaterThan(harmonicShare(drums, ANALYSIS_RATE));
+    expect(soundKind(mix, ANALYSIS_RATE)).toBe('mixed');
+  });
+
+  it('suggests Melody for a melody read as drums, and Drums for drums read as a melody', async () => {
+    const asDrums = await readNotes({ mode: 'drums', samples: line, rate: R, grid: grid(120, 7), phase: 0, barSteps: 16, key: null });
+    expect(asDrums.sound).toBe('tonal');
+    expect(betterMode('drums', asDrums.sound)).toBe('melody');
+    const asMelody = await readNotes({ mode: 'melody', samples: drums, rate: ANALYSIS_RATE, grid: grid(124, 7), phase: 0, barSteps: 16, key: null });
+    expect(asMelody.sound).toBe('drums');
+    expect(betterMode('melody', asMelody.sound)).toBe('drums');
+    expect(betterMode('chords', 'drums')).toBe('drums');
+    // The right mode, or a clip that is both: nothing to suggest.
+    expect(betterMode('melody', 'tonal')).toBeNull();
+    expect(betterMode('drums', 'drums')).toBeNull();
+    expect(betterMode('drums', 'mixed')).toBeNull();
   });
 });

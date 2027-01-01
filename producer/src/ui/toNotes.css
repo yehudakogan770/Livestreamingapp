@@ -38,6 +38,21 @@
   flex: 1 1 220px;
   min-width: 0;
 }
+.tonotes__advice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.tonotes__advice > span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
 .tonotes__roll {
   position: relative;
   height: 180px;

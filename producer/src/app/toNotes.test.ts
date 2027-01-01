@@ -29,6 +29,7 @@ const melody = (notes: [number, number, number][]): NotesFound => ({
   mode: 'melody',
   notes: notes.map(([start, end, pitch]) => ({ start, end, pitch, velocity: 100 })),
   key: null,
+  sound: 'tonal',
 });
 
 describe('placing notes on the song', () => {
@@ -74,7 +75,7 @@ describe('placing notes on the song', () => {
   it('writes chords as close voicings with the bass under them', () => {
     expect(chordVoicing(9, 'min', 9)).toEqual([45, 57, 60, 64]);
     expect(chordVoicing(7, '7', null)).toEqual([55, 59, 62, 65]);
-    const f: NotesFound = { mode: 'chords', chords: [{ start: 0, end: 2, root: 9, kind: 'min', confidence: 0.9 }] };
+    const f: NotesFound = { mode: 'chords', chords: [{ start: 0, end: 2, root: 9, kind: 'min', confidence: 0.9 }], sound: 'tonal' };
     const notes = placeFound(f, t, clip(), DEFAULT_PLACE);
     expect(notes.map((n) => n.pitch)).toEqual([45, 57, 60, 64]);
     expect(notes.every((n) => n.tick === BAR && n.length === BAR)).toBe(true);
@@ -88,6 +89,7 @@ describe('placing notes on the song', () => {
         { start: 0.5, step: 4, role: 'clap', pitch: 39, velocity: 100 },
         { start: 0.5, step: 4, role: 'clap', pitch: 39, velocity: 90 },
       ],
+      sound: 'drums',
     };
     const notes = placeFound(f, t, clip(), DEFAULT_PLACE);
     expect(notes.map((n) => [n.tick - BAR, n.pitch, n.velocity])).toEqual([

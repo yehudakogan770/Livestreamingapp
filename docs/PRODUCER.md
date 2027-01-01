@@ -958,6 +958,14 @@ to:
   part's notes there or adding to them, and lengthening the section when the
   notes run past its end. Drums go to a part (Rhythm 1 by default).
 
+When the clip doesn't suit the mode, the dialog says so above the preview
+("This clip sounds like a melody, not drums. Try Melody or Chords.", or
+"This clip sounds like drums, not a melody. Try Drums.") with one-click
+buttons, and Write notes is no longer the main button. The check is a quick
+harmonic / percussive split (`brain/notes/soundKind.ts`): on the app's own
+sounds, lines and chords on 13 instruments read 0.72–0.92 steady, drum loops
+on 8 kits 0.25–0.43; a clip in between (drums under chords) gets no advice.
+
 The clip's timing follows the song: warped clips are read on the song's
 grid, and the clip's transpose moves the notes with it.
 
@@ -989,7 +997,9 @@ drums and chords), `app/toNotes.test.ts` (placing, quantize, scale,
 voicings, drum keys, writing to a row or a part), and in a browser
 `e2e/producer-to-notes.mjs` (a WAV of known notes opened on the song, read
 from the clip's right-click menu, all three modes, written to a new row and
-undone; no overlap or overflow at 1440 × 900 and 1024 × 768).
+undone; drums on that melody and a melody on a drum loop show the advice,
+and one click switches; no overlap or overflow at 1440 × 900 and
+1024 × 768).
 
 ## Not yet checked on real hardware
 

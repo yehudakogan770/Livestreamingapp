@@ -16,6 +16,7 @@ import { MAX_SONG_TRACKS, songTracksOf } from '../app/songTracks';
 import { DEFAULT_PLACE, clipGrid, placeFound, rowVoice, sectionFit, writeNotes, type NotesTarget, type PlaceOptions, type SongNoteOut } from '../app/toNotes';
 import { readNotesInWorker, NotesCancelled } from '../brain/notes/jobs';
 import type { NotesFound, NotesMode } from '../brain/notes/read';
+import { betterMode } from '../brain/notes/soundKind';
 import { SCALE_NAMES, isMinorScale, type ScaleId } from '../theory/scales';
 import { loadAudio } from '../play/audioBuffers';
 import { transport } from '../play/transport';
@@ -123,6 +124,8 @@ export function ToNotes({ clipId, mode: firstMode, onClose }: { clipId: string; 
 
   // The scale notes snap to: the Scale lock's, else the key the notes fit best.
   const found = reading?.state === 'done' ? reading.found : null;
+  // The clip doesn't sound like what this mode reads: say so, and Write is not the main button.
+  const better = found ? betterMode(mode, found.sound) : null;
   const scale = useMemo((): { root: number; scale: ScaleId } | null => {
     if (style?.scale) return { root: ((style.scale.root % 12) + 12) % 12, scale: style.scale.scale };
     if (found?.mode === 'melody' && found.key) return { root: found.key.root, scale: found.key.scale };
@@ -165,6 +168,20 @@ export function ToNotes({ clipId, mode: firstMode, onClose }: { clipId: string; 
         ))}
         <span className="hint tonotes__modehint">{MODES.find((m) => m.id === mode)!.hint}</span>
       </div>
+      {better && (
+        <div className="tonotes__advice" role="status">
+          <span>
+            {better === 'drums'
+              ? `This clip sounds like drums, not ${mode === 'chords' ? 'chords' : 'a melody'}. Try Drums.`
+              : 'This clip sounds like a melody, not drums. Try Melody or Chords.'}
+          </span>
+          {(better === 'drums' ? (['drums'] as const) : (['melody', 'chords'] as const)).map((m) => (
+            <button key={m} className="btn btn--small" onClick={() => setMode(m)}>
+              {MODES.find((x) => x.id === m)!.name}
+            </button>
+          ))}
+        </div>
+      )}
       <Preview mode={mode} reading={reading} notes={notes} time={time} clip={clip} found={found} />
       <Options mode={mode} place={place} setPlace={setPlace} snapScale={snapScale} setSnapScale={setSnapScale} scale={scale} />
       <Write
@@ -175,6 +192,7 @@ export function ToNotes({ clipId, mode: firstMode, onClose }: { clipId: string; 
         mode={mode}
         notes={notes}
         ready={reading?.state === 'done'}
+        advised={better !== null}
         section0={partAt(song, clip.bar) ? song[partAt(song, clip.bar)!.index]!.section : getState().ui.section}
         onDone={onClose}
       />
@@ -375,6 +393,7 @@ function Write({
   mode,
   notes,
   ready,
+  advised,
   section0,
   onDone,
 }: {
@@ -384,6 +403,8 @@ function Write({
   mode: NotesMode;
   notes: readonly SongNoteOut[];
   ready: boolean;
+  /** The clip sounds like another mode: Write is not the main button. */
+  advised: boolean;
   section0: SectionId;
   onDone: () => void;
 }) {
@@ -467,7 +488,7 @@ function Write({
       )}
       <span className="bar__grow" />
       <Listen style={style} time={time} clip={clip} notes={notes} voice={track?.voice ?? rowVoice(mode)} disabled={!ready || !notes.length} />
-      <button className="btn btn--primary" disabled={!ready || !notes.length} onClick={doWrite}>
+      <button className={advised ? 'btn' : 'btn btn--primary'} disabled={!ready || !notes.length} onClick={doWrite}>
         Write notes
       </button>
     </div>
