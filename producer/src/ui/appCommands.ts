@@ -727,6 +727,14 @@ export function appCommands(): Command[] {
       },
     })),
     {
+      id: 'balance-mix',
+      title: 'Balance my mix',
+      group: 'Make',
+      words: 'mix assistant auto mixing levels gain staging neutron clear muddy low end headroom',
+      enabled: hasStyle,
+      run: () => (inMakeScreen('make:tab:mix'), request('mixer:balance')),
+    },
+    {
       id: 'reference',
       title: 'Compare with a reference track',
       group: 'Make',

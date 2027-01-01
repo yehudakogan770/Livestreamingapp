@@ -1366,6 +1366,84 @@ waveform, notes held, the preset browser, a keyboard sample pack with sound
 in every file and no clicks; no overlap or overflow at 1440 × 900 and
 1024 × 768).
 
+## Balance my mix: an on-device mix assistant (2027-01-02)
+
+As iZotope Neutron's Mix Assistant does, inside the app and on the device.
+Open it from the master strip's **Balance** button on the Mix page (or the
+master's Balance tab, or command search: "Balance my mix").
+
+- Pick the **focus** part (the lead by default) and a **style**: Club (kick
+  and bass up front, a firm pump, pads well under), Radio (the lead or vocal
+  forward, the low end a little lower) or Chill (softer low end, pads and
+  chords closer, a gentle pump). Press **Balance my mix**.
+- Each part is drawn on its own, offline and without the master limiter,
+  over the busiest Main section repeated to about 8 bars, and measured
+  (`app/balance.ts`): loudness (integrated LUFS, gated, the mastering
+  meter's), the spectrum in third-octave bands, crest factor, stereo width
+  and correlation, the strongest frequency between 40 and 120 Hz, and the
+  40–120 Hz spectrum frame by frame (for masking).
+- Target balance against the drums (dB), Club / Radio / Chill: bass −1 / −3
+  / −3, the focus −2 / −0.5 / −2, other phrases −7 / −6 / −7, chords −9 /
+  −8 / −6, percussion −9 / −10 / −11, pads −12 / −11 / −7; the other melodic
+  parts 1 dB further under a melodic focus. Without drums, the bass is the
+  anchor.
+- What it proposes, using only the Mix page's own effects: **volume** per
+  part; **pan** (drums, bass and the focus to the center, a part panned past
+  L30/R30 back to L20/R20, two centered chord parts spread to L15 and R15);
+  a **low cut** on parts that aren't drums or bass where they have real low
+  content (percussion 120 Hz, chords and pad 150, phrases 200; three
+  quarters of that for Chill; the focus gets a gentler 80 Hz cut, a lead
+  none); a **dip in the bass** at the kick's own low frequency (−3, −2.5 or
+  −2 dB, Q 2.5) when the bass sits on the kick; a **presence dip** (3 kHz)
+  on pads and chords under a melodic focus; and the **pump** from the kick
+  on the bass (when they hit together) and the pad (when it clashes, and
+  always for Club). A part whose EQ is bypassed with settings of its own is
+  left out of EQ moves; a part already pumping keeps its pump.
+- The parts whose pan or pump changes are drawn again with the change (an
+  EQ change alone is worked out on the part as drawn, with the same
+  filters), so their volumes land exactly; then the parts are added up at
+  their new volumes to keep the mix's peaks 1 dB under −6 dBFS before
+  mastering (drum kits vary their hits a little each time, so a mix drawn
+  whole peaks a little differently; with the master's glue or multiband on,
+  the mix is drawn whole instead). Everything comes down together if it
+  peaks higher. No fader goes past full: with nothing locked,
+  everything comes down together instead.
+- The list shows each part's level against the drums now, after and its
+  target, with a checkbox for each change and why. **Lock** keeps a part as
+  it is (kept in the project; the others are set against the locked ones);
+  muted parts are left out. **Listen** plays the section and switches
+  **Before** and **After** at the same loudness (the louder turned down to
+  the quieter, on the master bus); unchecking a change is heard at once.
+  **Apply** keeps the checked changes as one undo step.
+- Measured in Chromium (`e2e/producer-balance.mjs`) on beats made from the
+  five templates with every part's volume moved at random by up to ±12 dB
+  and panned at random (10 beats, each style three or four times), every
+  part drawn again after Balance: the worst part was 9.4–29.9 dB off its
+  target before and 0.0–0.4 dB after (all within ±2 dB); the mix peaked
+  at −6.6 to −7.5 dBFS (never over −6); the kick–bass overlap went down on
+  every beat (120 → 102%, 200 → 149%, 226 → 190%, 117 → 88%, 99 → 87%,
+  119 → 109%, 200 → 133%, 230 → 185%, 117 → 99%, 98 → 84%: 8–34% less).
+  Time to analyze: 14–19 s for the 8-bar window (17 s on average), 25 s for
+  a 16-bar window, in headless Chromium on a 4-core cloud machine (drawing
+  each part takes about 0.9 s; drawing several at once was no faster). The
+  overlap measure is the bass's 40–120 Hz level where and when the kick
+  sounds, against its own average there (100%: as loud under the kick as
+  anywhere).
+- Tests: `app/balance.test.ts` (measuring made-up signals: loudness, the
+  kick's frequency, crest and width; the masking measure; EQ level changes;
+  the window; on a template with made-up parts at random levels, every part
+  within ±2 dB of its target for all three styles with faders in range; the
+  low-end moves; focus and styles; locked and muted parts untouched;
+  measured levels, headroom trim, unchecked changes; the lock in project
+  files), and `e2e/producer-balance.mjs` (the measurements above, then the
+  panel at 1440 × 900 and 1024 × 768: run, uncheck, Listen Before/After,
+  Apply, one Undo; no overlap or overflow).
+- Limits: it sets levels for the busiest section only (quieter sections
+  keep their own balance from the faders); it balances against fixed
+  targets by role (part slot), not by what each sound is, so a bass sound on
+  a Pad part is treated as a pad (its low cut is skipped when most of it is
+  low); the headroom check is of that section, not the whole song.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1

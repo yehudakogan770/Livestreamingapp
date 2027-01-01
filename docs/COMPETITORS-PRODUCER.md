@@ -40,7 +40,7 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 69    |
+| ✅ Lumora has it         | 70    |
 | ◐ Partly, or another way | 4     |
 | ❌ Not yet               | 3     |
 
@@ -112,6 +112,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Vocal pitch correction                                                       | ✅  |  ❌  |  ✅   |   ✅    |   ❌   |   ◐   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ◐     |     ✅     |
 | Note-by-note pitch editing (move, center, drift and vibrato per note)        | ✅  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | One-click mastering to a loudness target                                     |  ◐  |  ❌  |  ✅   |   ✅    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Mix assistant: levels, pan, EQ and pump proposed per part from listening     | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Compare with a reference song at matched loudness                            | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Resample a part or the mix into a new sound                                  | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
 | **Songs and playing live**                                                   |     |      |       |         |        |       |          |     |        |      |         |          |            |
@@ -249,6 +250,12 @@ Marks explained where they are not obvious:
   knobs of **Live**'s racks, **Logic**'s Smart Controls, **FL**'s Patcher
   macros, **Maschine**'s and **MPC**'s macro controls and **Koala**'s few-knob
   effects, but ready-made for each part.
+- **Lumora, Balance my mix:** each part heard on the device, then volumes,
+  pans, low cuts, a kick dip in the bass, a presence dip under the lead and
+  the pump proposed against a Club, Radio or Chill target, with Before/After
+  at the same loudness and one undo step. The nearest tool is iZotope
+  Neutron's Mix Assistant (a paid plug-in, not in this table); **Logic**'s
+  assistant is for mastering only (Mastering Assistant, the row above).
 - **FL, mastering:** Maximus and the Emphasis limiter (All Plugins Edition),
   no one-click target. **Live** and **Maschine** have no mastering assistant.
 - **MPC and Koala, stems:** MPC's stems need the paid Pro Pack (free with the

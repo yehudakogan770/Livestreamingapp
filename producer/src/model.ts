@@ -193,6 +193,8 @@ export interface Track {
   reverb: number;
   mute: boolean;
   solo: boolean;
+  /** Locked in the mix: Balance my mix (app/balance.ts) never changes it. Lumora only. */
+  mixLock?: boolean;
   /**
    * The Style Creator's SFF settings (all optional: styles made before them
    * have none, and play as they always did).

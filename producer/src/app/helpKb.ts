@@ -657,6 +657,19 @@ export const HELP: readonly HelpEntry[] = [
     command: 'mastering',
   },
   {
+    id: 'balance-mix',
+    title: 'Balance my mix (mix assistant)',
+    ask: ['balance my mix for me', 'mix assistant', 'auto mix my beat', 'set all the levels automatically'],
+    words: 'assistant automatic auto mixing neutron gain staging headroom starting point',
+    steps: [
+      'Open Balance my mix (Mixer, master strip, Balance).',
+      'Pick the focus part and a style: Club, Radio or Chill. Lock any part to keep it as it is.',
+      'Press Balance my mix: each part is heard on this device and the changes are listed.',
+      'Uncheck any you don’t want, Listen to Before and After at the same loudness, then Apply (one undo step).',
+    ],
+    command: 'balance-mix',
+  },
+  {
     id: 'reference',
     title: 'Compare with a reference track',
     ask: ['compare my mix to a song', 'reference track', 'a/b with a pro song'],
