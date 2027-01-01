@@ -9,6 +9,7 @@
 // passes through as it is) and the recorder uses a ScriptProcessor.
 
 import { GRAIN_WORKLET } from '../synth/grainWorklet';
+import { SHAPER_WORKLET } from '../shaper/worklet';
 import { dynamicsDsp, type MultibandSettings, type TransientSettings } from './dsp';
 
 const WORKLET = `
@@ -66,7 +67,8 @@ class LumoraRing extends AudioWorkletProcessor {
   }
 }
 registerProcessor('lumora-ring', LumoraRing);
-${GRAIN_WORKLET}`;
+${GRAIN_WORKLET}
+${SHAPER_WORKLET}`;
 
 /** The worklet's text (exported for the test that runs it). */
 export const DYNAMICS_WORKLET = WORKLET;

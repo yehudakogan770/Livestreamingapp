@@ -688,6 +688,8 @@ export class MidiOut {
       preload: (ids) => engine.preload(ids),
       ready: (ids) => engine.ready(ids),
       automation: (track, create) => engine.automation?.(track, create),
+      beat: (when, qn, tempo, barQn) => engine.beat?.(when, qn, tempo, barQn),
+      shaperPhase: (track) => engine.shaperPhase?.(track) ?? null,
     };
   }
 }

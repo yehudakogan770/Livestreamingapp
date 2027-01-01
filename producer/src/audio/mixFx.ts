@@ -8,6 +8,7 @@
 // (Style.mixer): a style without them plays exactly as before, and a style
 // saved for the keyboard (.sty) leaves them out (Yamaha styles can't hold them).
 
+import { repairShaper } from './shaper/settings';
 import type {
   CompFx,
   DelayBusFx,
@@ -478,6 +479,8 @@ export function repairTrackFx(x: unknown): TrackFx | undefined {
   if (multiband) out.multiband = multiband;
   const duck = repairDuck(x.duck);
   if (duck) out.duck = duck;
+  const shaper = repairShaper(x.shaper);
+  if (shaper) out.shaper = shaper;
   const delay = num(x.delay, 0, [0, 1]);
   if (delay > 0) out.delay = delay;
   const knobs = repairKnobs(x.knobs);
@@ -528,6 +531,10 @@ export function repairMixer(x: unknown): MixerFx | undefined {
 
 /** A sidechain source naming a track whose id changed (a file's ids repaired): follow it to the new id. */
 export function renameDuckSource(fx: TrackFx | undefined, ids: ReadonlyMap<string, string>): TrackFx | undefined {
+  // The Shaper's trigger part follows too.
+  const sh = fx?.shaper?.source;
+  const shTo = sh && sh !== KICK_SOURCE ? ids.get(sh) : undefined;
+  if (fx?.shaper && shTo !== undefined && shTo !== sh) fx = { ...fx, shaper: { ...fx.shaper, source: shTo } };
   const src = fx?.duck?.source;
   if (!fx?.duck || !src || src === KICK_SOURCE) return fx;
   const to = ids.get(src);

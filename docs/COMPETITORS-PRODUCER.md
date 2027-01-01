@@ -40,7 +40,7 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 70    |
+| ✅ Lumora has it         | 71    |
 | ◐ Partly, or another way | 4     |
 | ❌ Not yet               | 3     |
 
@@ -103,6 +103,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Help assistant that answers questions about the app                          | ✅  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | **Mixing and finishing**                                                     |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | Effects per part (EQ, compressor, delay), sidechain pump                     | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ◐   |   ❌    |    ◐     |     ✅     |
+| Drawn volume shaper in time (gates, pump, tremolo), lows only, kick retrigger | ✅  |  ✅  |  ◐   |    ❌    |   ❌   |   ◐   |    ◐     |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Multiband upward and downward compressor (OTT style), transient shaper        | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ◐     | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Describe an effect in words and get an effect chain                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | One-knob effects (one control moves several settings), MIDI-learnable        |  ◐  |  ✅  |   ◐   |   ❌    |   ❌   |   ◐   |    ◐     |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
@@ -146,6 +147,14 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Project backup file to open on another device                                | ✅  |  ✅  |  ✅   |   ✅    |   ◐    |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ✅    |    ✅    |     ✅     |
 
 Marks explained where they are not obvious:
+
+- **Drawn volume shaper:** FL Studio (Gross Beat and the Peak Controller in
+  its top edition) and Ableton Live Suite (Shaper and LFO devices) draw a
+  shape in time and retrigger it; Logic's Tremolo and Step FX, Koala's and
+  Maschine's gate and tremolo effects and the MPC's gate are fixed shapes
+  rather than a drawn curve (◐). Lumora's Shaper draws points with tension
+  and steps, 16 presets, shapes only the lows or highs if asked, and
+  restarts on the kick; its filter is a low-pass only.
 
 - **Lumora, loop library:** the loops (12 kinds of EDM, drums to leads) are
   written as notes, so they follow the song's tempo and chords and can be
