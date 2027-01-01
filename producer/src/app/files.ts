@@ -30,9 +30,9 @@ import { sectionName } from '../ui/sectionNames';
 import { grooveTimed } from '../theory/groove';
 import { automationTimeline, expressionEvents, scheduleAutomation, sectionSpans, songSpans, type AutoTimeline } from './automation';
 import { layoutSections } from '../formats/midi';
-import { audioIds, partsWithAudioSolo } from './audioTracks';
+import { audioFeedsOnly, audioIds, partsWithAudioSolo } from './audioTracks';
 import { addBuffers, audioStemName, loadSongAudio, renderAudioTracks, type SongAudio } from './audioMix';
-import { vocoderAudioSources, vocoderHiddenAudio } from './vocoderRoutes';
+import { soloFeeds, vocoderAudioSources, vocoderHiddenAudio } from './vocoderRoutes';
 import { sidechainBus } from '../audio/vocoder/bus';
 import { encodeMp3, type Mp3Bitrate } from './mp3';
 import { adoptAudio, packAudio } from '../store/audioStore';
@@ -625,6 +625,8 @@ async function renderStemsZip(
       for (let k = 0; k < audio.tracks.length; k++) {
         if (signal.aborted) throw abortError();
         const track = audio.tracks[k]!;
+        // Not heard (only a soloed vocoder listens to it): no file of its own.
+        if (audioFeedsOnly(style, track)) continue;
         const buf = await renderAudioTracks(style, audio, frames, RENDER_RATE, LEAD, [track.id]);
         report({ phase: 'rendering', done: (runs.length + k + 1) / count });
         if (peakOf(buf) < SILENT_PEAK) continue;
@@ -942,10 +944,11 @@ export function playNotes(engine: SoundEngine, style: Style, notes: readonly Tim
     engine.bus?.(style.mixer);
   }
   const ducking = !!engine.cue && style.tracks.some((t) => playedFx(t)?.duck?.on || shaperListens(playedFx(t)));
+  const feeds = solo ? soloFeeds(style) : null;
   for (const n of notes) {
     const t = tracks.get(n.track);
     if (!t) continue;
-    if (t.mute || (solo && !t.solo)) {
+    if (t.mute || (solo && !t.solo && !feeds?.has(t.id))) {
       // Not heard, but the parts ducking from it still duck (as when playing).
       if (ducking) {
         const sound = soundAt(t, n.pitch);

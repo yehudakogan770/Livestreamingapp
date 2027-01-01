@@ -11,6 +11,7 @@
 // alone, which drift), so playback stays exact even while the screen is busy.
 
 import { shaperListens } from '../audio/shaper/settings';
+import { soloFeeds } from '../app/vocoderRoutes';
 import { playedFx, trackMix } from '../audio/oneKnob';
 import { orderNotes, playedNotes, reorders } from '../app/stepOrder';
 import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
@@ -662,6 +663,7 @@ export class Transport {
     const all = this.songStyle ?? style;
     const tracks = new Map(all.tracks.map((t) => [t.id, t]));
     const solo = all.tracks.some((t) => t.solo) || audioSolo(style);
+    const feeds = solo ? soloFeeds(all) : null;
     for (let guard = 0; guard < 4; guard++) {
       const toTick = Math.min(len, tempoTick(map, until - this.songStart));
       if (toTick > this.songTo) {
@@ -671,7 +673,7 @@ export class Transport {
           if (n.start < this.songTo) continue;
           const track = tracks.get(n.track);
           if (!track) continue;
-          if (track.mute || (solo && !track.solo)) {
+          if (track.mute || (solo && !track.solo && !feeds?.has(track.id))) {
             this.cue(engine, track, n.pitch, this.songStart + tempoSeconds(map, n.start));
             continue;
           }
@@ -1185,9 +1187,10 @@ export class Transport {
     const sec = style.sections[section]!;
     const len = sectionTicks(style, sec);
     const solo = style.tracks.some((t) => t.solo);
+    const feeds = solo ? soloFeeds(style) : null;
     const bar = barTicks(style);
     for (const track of style.tracks) {
-      if (track.mute || (solo && !track.solo)) {
+      if (track.mute || (solo && !track.solo && !feeds?.has(track.id))) {
         // Not heard, but the parts ducking from it still duck.
         if (engine.cue && style.tracks.some((t) => playedFx(t)?.duck?.on || shaperListens(playedFx(t)))) {
           const g = grooveFor(style, track);
@@ -1282,8 +1285,9 @@ export class Transport {
       const at = switching.get(s.track.id);
       if (at !== undefined && s.end > timeOf(at)) s.handle.stop(timeOf(at));
     }
+    const feeds = solo ? soloFeeds(style) : null;
     for (const track of style.tracks) {
-      if (track.mute || (solo && !track.solo)) continue;
+      if (track.mute || (solo && !track.solo && !feeds?.has(track.id))) continue;
       for (const seg of grid.segments(track.id, runFrom, runTo)) {
         const clip = seg.clip;
         const sec = clip ? style.sections[clip.section] : undefined;

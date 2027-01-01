@@ -5,7 +5,7 @@
 // The engine, the song's audio playback and the exports all ask here.
 
 import type { Style, Track } from '../model';
-import { audioTracksOf } from './audioTracks';
+import { audioFeedsOnly, audioTracksOf } from './audioTracks';
 
 export interface VocoderSourceOption {
   value: string;
@@ -41,9 +41,11 @@ function routes(style: Pick<Style, 'tracks'>): { source: string; hide: boolean }
   return style.tracks.flatMap((t) => (t.fx?.vocoder?.on && t.fx.vocoder.source ? [{ source: t.fx.vocoder.source, hide: !t.fx.vocoder.heard }] : []));
 }
 
-/** Audio tracks heard only through a vocoder (left out of the mix, still feeding it). */
-export function vocoderHiddenAudio(style: Pick<Style, 'tracks'>): Set<string> {
-  return new Set(routes(style).flatMap((r) => (r.hide && r.source.startsWith('audio:') ? [r.source.slice(6)] : [])));
+/** Audio tracks heard only through a vocoder (left out of the mix, still feeding it), and those playing only into a soloed part's vocoder. */
+export function vocoderHiddenAudio(style: Pick<Style, 'tracks' | 'audioTracks'>): Set<string> {
+  const out = new Set(routes(style).flatMap((r) => (r.hide && r.source.startsWith('audio:') ? [r.source.slice(6)] : [])));
+  for (const a of audioTracksOf(style)) if (audioFeedsOnly(style, a)) out.add(a.id);
+  return out;
 }
 
 /** Audio tracks some vocoder listens to. */
@@ -54,4 +56,15 @@ export function vocoderAudioSources(style: Pick<Style, 'tracks'>): Set<string> {
 /** True when a vocoder listens to the live mic. */
 export function vocoderUsesMic(style: Pick<Style, 'tracks'>): boolean {
   return routes(style).some((r) => r.source === 'mic');
+}
+
+/**
+ * Parts a soloed part's vocoder listens to: with parts soloed they still
+ * play, into the vocoder only (their own fader stays closed), or the soloed
+ * vocoder would have no voice.
+ */
+export function soloFeeds(style: Pick<Style, 'tracks'>): Set<string> {
+  return new Set(
+    style.tracks.flatMap((t) => (t.solo && !t.mute && t.fx?.vocoder?.on && t.fx.vocoder.source.startsWith('part:') ? [t.fx.vocoder.source.slice(5)] : [])),
+  );
 }

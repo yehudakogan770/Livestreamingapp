@@ -420,6 +420,16 @@ export function audioHeard(style: Pick<Style, 'audioTracks' | 'tracks'>, t: Audi
 }
 
 /**
+ * Whether audio track `t` plays only into a vocoder: not heard (another
+ * track soloed), but a soloed part's vocoder listens to it (its own sound
+ * stays out; the vocoder would have no voice otherwise).
+ */
+export function audioFeedsOnly(style: Pick<Style, 'audioTracks' | 'tracks'>, t: AudioTrack): boolean {
+  if (t.mute || audioHeard(style, t)) return false;
+  return style.tracks.some((x) => x.solo && !x.mute && x.fx?.vocoder?.on && x.fx.vocoder.source === `audio:${t.id}`);
+}
+
+/**
  * The style as the song's parts are heard beside its audio tracks: with an
  * audio track soloed, every part not soloed is muted (as in any studio app).
  */
@@ -517,12 +527,12 @@ export function clipRender(t: SongTime, c: AudioClip): ClipRender | null {
 
 /**
  * The clips to play from song second `from` on: heard tracks only (mute and
- * solo), unmuted clips, each cut to what is left after `from`. Sorted by start.
+ * solo; and those a soloed vocoder listens to), unmuted clips, each cut to what is left after `from`. Sorted by start.
  */
 export function clipPlays(style: Pick<Style, 'audioTracks' | 'tracks'>, t: SongTime, from = 0): ClipPlay[] {
   const out: ClipPlay[] = [];
   for (const track of audioTracksOf(style)) {
-    if (!audioHeard(style, track)) continue;
+    if (!audioHeard(style, track) && !audioFeedsOnly(style, track)) continue;
     for (const c of track.clips) {
       if (c.mute || !(c.length > 0)) continue;
       const at = clipStart(t, c);

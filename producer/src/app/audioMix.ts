@@ -4,7 +4,7 @@
 // Warped and transposed clips are drawn from their stretched audio.
 
 import type { AudioTrack, SongPart, Style } from '../model';
-import { audioHeard, audioTracksOf, automateClip, clipPlays, faderGain, songTime, type ClipPlay, type SongTime } from './audioTracks';
+import { audioFeedsOnly, audioHeard, audioTracksOf, automateClip, clipPlays, faderGain, songTime, type ClipPlay, type SongTime } from './audioTracks';
 import { loadClipBuffer } from '../play/warpBuffers';
 
 /** The song's audio, loaded and ready to draw. */
@@ -35,7 +35,7 @@ export class AudioMissingError extends Error {
  */
 export async function loadSongAudio(style: Style, song: readonly SongPart[]): Promise<SongAudio | null> {
   const time = songTime(style, song);
-  const tracks = audioTracksOf(style).filter((t) => audioHeard(style, t) && t.clips.some((c) => !c.mute));
+  const tracks = audioTracksOf(style).filter((t) => (audioHeard(style, t) || audioFeedsOnly(style, t)) && t.clips.some((c) => !c.mute));
   if (!tracks.length) return null;
   const plays = clipPlays({ ...style, audioTracks: tracks }, time, 0);
   if (!plays.length) return null;
