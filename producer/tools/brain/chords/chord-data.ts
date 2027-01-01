@@ -72,6 +72,7 @@ for (let i = Number(process.env.FROM ?? 0); i < COUNT; i++) {
     label,
     profile: read.profile.map((v) => Math.round(v * 1e4) / 1e4),
     bars: a.barStarts,
+    sections: a.sections.map((x) => x.start),
     key: t.key,
     tempoOk: Math.abs(a.bpm - t.bpm) < 2,
   });

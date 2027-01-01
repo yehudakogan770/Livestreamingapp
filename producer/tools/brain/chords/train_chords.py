@@ -19,12 +19,12 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('OUT') or os.path.normpath(os.path.join(HERE, '../../../src/brain/sounds/chordWeights.ts'))
-# CTX=1: each beat also reads the music of the beats before and after it (experiment).
-CTX = bool(os.environ.get('CTX'))
 KINDS = ['maj', 'min', '7', 'maj7', 'min7', 'dim', 'sus4']
 K = len(KINDS)
 S = 12 * K
-F = 50 if os.environ.get('CTX') else 26
+F = 26
+# Where the key's score looks for the tonic starting things: the sections' first beats (STARTS=sections) or every 4th bar's.
+STARTS = os.environ.get('STARTS', 'phrases')
 H = int(os.environ.get('H', 32))
 EPOCHS = int(os.environ.get('EPOCHS', 40))
 TONES = {'maj': [0, 4, 7], 'min': [0, 3, 7], '7': [0, 4, 7, 10], 'maj7': [0, 4, 7, 11], 'min7': [0, 3, 7, 10], 'dim': [0, 3, 6], 'sus4': [0, 5, 7]}
@@ -37,12 +37,7 @@ def load(paths):
     for p in paths:
         songs += json.load(open(p))
     for s in songs:
-        s['x'] = np.array(s['x'], np.float32).reshape(-1, 26)
-        if CTX:
-            x = s['x']
-            prev = np.concatenate([x[:1, :12], x[:-1, :12]])
-            nxt = np.concatenate([x[1:, :12], x[-1:, :12]])
-            s['x'] = np.concatenate([x, prev, nxt], 1)
+        s['x'] = np.array(s['x'], np.float32).reshape(-1, F)
         s['label'] = np.array(s['label'], np.int64)
     return songs
 
@@ -53,8 +48,6 @@ def turn(x):
     music = x[:, :12][:, idx]
     bass = x[:, 12:24][:, idx]
     lv = np.repeat(x[:, None, 24:26], 12, 1)
-    if x.shape[1] > 26:
-        return np.concatenate([music, bass, lv, x[:, 26:38][:, idx], x[:, 38:50][:, idx]], 2)
     return np.concatenate([music, bass, lv], 2)
 
 
@@ -119,7 +112,10 @@ def key_features(path, starts, key_root, minor, profile):
 
 
 def all_key_features(path, s):
-    starts = [b for i, b in enumerate(s['bars']) if i % 4 == 0]
+    if STARTS == 'sections':
+        starts = [s['bars'][b] for b in s['sections'] if b < len(s['bars'])]
+    else:
+        starts = [b for i, b in enumerate(s['bars']) if i % 4 == 0]
     return np.array([key_features(path, starts, r, m == 1, s['profile'][m * 12 + r]) for m in range(2) for r in range(12)], np.float32)
 
 
@@ -231,7 +227,7 @@ def main():
 
     print('held out, plain argmax: exact', np.mean([(s['lp'].argmax(1) == s['label'])[s['label'] >= 0].mean() for s in held]).round(3))
     best = None
-    for c0, c2, c13, ook in itertools.product([0.5, 1, 1.5, 2.5], [2, 3, 4], [3, 4, 5, 6.5], [0, 0.25, 0.5]):
+    for c0, c2, c13, ook in itertools.product([0.25, 0.5, 1, 1.5], [1.5, 2, 3], [5, 6.5, 8], [0, 0.25, 0.5]):
         change = [c0, c13, c2, c13]
         r = run(held, change, ook, kw)
         if best is None or r[1] + 0.2 * r[0] > best[0][1] + 0.2 * best[0][0]:

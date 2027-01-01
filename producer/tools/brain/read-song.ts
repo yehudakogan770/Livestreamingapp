@@ -4,7 +4,7 @@
 // Needs ffmpeg to decode.
 import { execFileSync } from 'node:child_process';
 import { ANALYSIS_RATE, analyzeSong, ROLES } from '../../src/brain/sounds/songAnalysis.ts';
-import { matchGenre } from '../../src/brain/fromSong.ts';
+import { matchGenre, songChords } from '../../src/brain/fromSong.ts';
 
 const file = process.argv[2];
 if (!file) throw new Error('usage: read-song.ts <file>');
@@ -15,7 +15,7 @@ const a = await analyzeSong(samples.slice());
 console.log(`read ${(samples.length / ANALYSIS_RATE).toFixed(1)} s in ${((performance.now() - t) / 1000).toFixed(2)} s`);
 console.log('bpm', a.bpm, a.tempoCandidates, 'key', a.key);
 console.log('first beats', a.beats.slice(0, 4).map((b) => b.toFixed(3)), 'bar starts at beat', a.barStarts[0]);
-console.log('chords', a.chords.map((c) => c.name || '-').join(' '));
+console.log('chords', songChords(a).map((c) => c || '-').join(' | '));
 console.log('sections', a.sections.map((s) => `${s.kind}@${s.start}+${s.bars} e${s.energy.toFixed(2)}${s.drums ? ' drums' : ''}`).join(', '));
 for (const r of ROLES) console.log(r.padEnd(8), a.drums.steps[r].map((v) => (v ? 'x' : '.')).join(''));
 console.log('swing', a.drums.swing, 'bass', a.bass.steps.join(''), a.bass.interval.join(','));

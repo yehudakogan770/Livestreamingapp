@@ -18,6 +18,7 @@ node --experimental-transform-types --no-warnings \
 | `train-words.ts` | Trains the word model behind "Describe a beat" and writes `producer/src/brain/weights/words.bin`. Takes about 90 s. |
 | `stems/*.py` | Train and measure the stem splitter (Python with NumPy and SciPy, and PyTorch on the CPU for `train_stems_torch.py`; see below). |
 | `drums/*` | Train the drum-step and bass-step models that read a song's drums and bass from its stems (see the end). |
+| `chords/*` | Train and measure the chord model that reads a song's chords and key (see the end). |
 
 ## The word model (`brain/words`)
 
@@ -603,3 +604,100 @@ but it put the bar start half a beat late on a plain test loop (a pitch
 frame hears 0.19 s either side).
 
 The commands are under the step models' "Run it" above.
+
+## The chord model (`brain/sounds/chords.ts`)
+
+"Make a beat from a song" reads the chord on every beat and the key from
+those chords (Jan 1). The tools are in `producer/tools/brain/chords`.
+
+### Input
+
+- The music without the drums and bass: the song less the drums and bass
+  stems (the stems add back up to the song). A song that wasn't split (over
+  10 minutes) is read whole.
+- Pitch frames at 11,025 Hz: 4096-point FFT every 1024 samples (93 ms);
+  each spectral peak counts for its pitch class (the square root of its
+  level, less when it lies between two notes): the music from 100 Hz to
+  4.2 kHz, the bass stem from 30 to 300 Hz.
+- For each found beat, from the frames between it and the next: the music's
+  12 pitch classes and the bass's 12, each as shares that add up to 1, and
+  the two levels (logs against the song's loud beats): 26 numbers.
+
+### Model
+
+- For each of the 12 roots, the 26 numbers turned so that the root comes
+  first → 32 → 32 → 7 kinds (major, minor, 7, maj7, m7, dim, sus4), the same
+  weights for every root; a softmax over the 84 chords.
+- The chord sequence: Viterbi over the beats. A change costs 0.5 (log) on a
+  bar line, 2 on the bar's third beat and 6.5 on its second and fourth.
+- The key: each of the 24 keys is scored from 10 numbers (time on its
+  tonic chord, on the chords a fourth and a fifth up, on its other chords
+  and outside it; how many 4-bar phrases start on its tonic; the first and
+  last chord; how the song's notes fit its Krumhansl profile; minor or
+  not), the highest wins. The chords are read once without a key, the key
+  from them, the chords again with the key, and the key again.
+- The weights are a TypeScript file (`chordWeights.ts`, 20 KB), so the song
+  reader's Worker needs nothing loaded. About 0.6 s on a 3-minute song.
+- Each bar keeps its chord on its first beat, plus the changes inside it;
+  `fromSong.ts` writes them the way the Song plays them ("F G", "C . . G7").
+
+### Learned from
+
+`make_chord_songs.py`: 400 made-up songs of 30 s with the training sounds
+(built like `make_real_groove_songs.py`'s: a verse, a breakdown
+without drums and bass and a drop, fills, swing on some, starting anywhere
+in a bar, a third mastered loud), in major (40%) and minor keys with EDM
+progressions, sevenths on about a third, sus4 chords (some resolving on
+beat 3), chords of two bars, two a bar, a bar of three beats and one, or
+pushed an 8th early; played by one to three of pads, stabs, piano
+comping, plucked arpeggios (voicings turned and doubled), often a lead
+melody (chord notes on the beats, scale notes between) and sometimes a sung
+line; the bass on each chord's root. `chord-data.ts` reads them as the app
+does (split with the app's splitter, the app's beats and bars) and labels
+each found beat with the true chord at its middle. `train_chords.py`
+trains the network (PyTorch, AdamW, 40 epochs, the epoch with the lowest
+held-out loss kept), fits the key's weights (a softmax over the 24 keys,
+on chords read without and with a key), then picks the Viterbi's costs on
+80 held-out songs. Diminished chords are not in the songs (dance music
+hardly uses them), so the model hardly ever reads one.
+
+### Accuracy
+
+On the 80 held-out training-sound songs, on the found beats: the whole
+chord 86.7% (the network alone, each beat on its own: 81.2%), the root
+95.5%, the key 96%. On the 48 test songs (held-out sounds, 45 s,
+`chord-eval.ts`; every true beat, the chords as the made Song plays them):
+
+| | Key right | Root | Root and major/minor | Whole chord | Quality where the root is right | Chord changes F1 (P, R) |
+|---|---|---|---|---|---|---|
+| Before: a chord a bar from the whole song's pitch | 37 of 48 (43 with the same notes) | 75.0% | 68.6% | 44.0% | 58.7% | 0.755 (88%, 66%) |
+| The chord model | 43 (46) | 93.5% | 92.2% | 86.9% | 92.9% | 0.895 (91%, 88%) |
+| The chord model, the whole song (no stems) | 41 (45) | 89.0% | 85.5% | 76.8% | 86.3% | 0.810 |
+
+Without stems the meter also has only the whole song, so the bar start is
+right on 31 of 48 instead of 45, and the chords move with it.
+
+Tried and not kept (on the held-out songs): each beat also reading the
+beats before and after it (each beat alone got better, 80.8% → 81.9%, but
+after the Viterbi no better: 86.3% → 85.8%, both on 160 training songs);
+the music above 500 Hz as 12 more inputs (85.6% against 86.3%, the same
+songs); a hidden layer of 64 (86.4% against 86.7%); the key looking for the
+tonic at the found sections' starts in place of every 4th bar (the same on
+the held-out songs, a little worse on the training songs).
+
+### Run it
+
+```bash
+python3 producer/tools/brain/stems/decode_samples.py <cache>
+python3 producer/tools/brain/chords/make_chord_songs.py <cache> <test> 48 test
+# 6 x 80 training songs of 30 s (seeds 90000000, 90001000, ... 90005000)
+CLIP_S=30 python3 producer/tools/brain/chords/make_chord_songs.py <cache> <train0> 80 train 90000000
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/chords/chord-data.ts <train0> 80 <data>/train0.json
+#   (the same for train1 ... train5; the stems are kept next to the songs)
+python3 producer/tools/brain/chords/train_chords.py <data>/train2.json <data>/train0.json <data>/train1.json <data>/train3.json <data>/train4.json <data>/train5.json
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/chords/chord-eval.ts <test> 48
+```
+
+Splitting the 48 test songs takes about 7 minutes the first time, then
+scoring takes about 40 s. The 480 training songs and their stems take
+about 7 GB: delete them when done.

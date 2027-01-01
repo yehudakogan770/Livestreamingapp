@@ -1,4 +1,4 @@
-// Reading a song: tempo and beats, key, a chord a bar, the energy curve, the
+// Reading a song: tempo and beats, key, the chords (chords.ts), the energy curve, the
 // song's sections (intro, build, drop, breakdown, outro) and the drum and bass
 // grooves, quantized to 16ths. Everything runs on the device (in a Worker in
 // the app); the audio never leaves it.
@@ -97,7 +97,7 @@ export interface SongAnalysis {
   /** Index into `beats` of each bar's first beat. */
   barStarts: number[];
   key: { root: number; scale: 'major' | 'minor'; name: string; confidence: number };
-  /** A chord a bar (bars in `barStarts` order). */
+  /** A chord a bar (bars in `barStarts` order), with the changes inside it. */
   chords: BarChord[];
   /** Loudness of each bar, 0–1. */
   barEnergy: number[];
