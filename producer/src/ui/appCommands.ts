@@ -811,6 +811,17 @@ export function appCommands(): Command[] {
       },
     },
     {
+      id: 'audio-replace-drums',
+      title: 'Replace the chosen audio clip’s drums with a kit…',
+      group: 'Song',
+      words: 'replace drums drum replacer trigger slate sample replacement swap kick snare hats kit layer blend under loop stem',
+      enabled: () => view() === 'song' && chosenAudioClip() !== null,
+      run: () => {
+        const clip = chosenAudioClip();
+        if (clip) openDialog({ kind: 'replace-drums', clip });
+      },
+    },
+    {
       id: 'roll-panel',
       title: 'Drum roll',
       group: 'Make',

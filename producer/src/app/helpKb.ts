@@ -507,6 +507,19 @@ export const HELP: readonly HelpEntry[] = [
     ],
     command: 'audio-pitch-edit',
   },
+  {
+    id: 'replace-drums',
+    title: 'Replace the drums of a loop or stem with a kit (Replace drums)',
+    ask: ['replace the drums in an audio loop', 'swap the kick sound of a recording', 'drum replacer', 'trigger my kit from a drum stem'],
+    words: 'replace drums drum replacer trigger slate sample replacement swap kick sound audio loop drums stem recording kit augment blend under',
+    steps: [
+      'On Song, choose the drum clip (a loop, or the drums stem from Split stems) and press Replace drums.',
+      'Each kick, snare or clap and hat hit shows on its row, taller when louder; drag a row’s Threshold to choose which hits play.',
+      'Pick a kit and a sound for each row. Replace mutes the clip; Layer blends the kit under it with each row’s Mix; Write notes puts the hits on a drum part.',
+      'The new rows play in the song and every export; one undo takes it all back.',
+    ],
+    command: 'audio-replace-drums',
+  },
 
   // ---- Mixing
   {

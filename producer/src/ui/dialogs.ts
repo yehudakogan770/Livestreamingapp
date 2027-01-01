@@ -23,6 +23,7 @@ export type AppDialog =
   | { kind: 'stems'; from?: 'tracks' | 'sampler' }
   | { kind: 'to-notes'; clip: string; mode?: 'melody' | 'chords' | 'drums' }
   | { kind: 'pitch-edit'; clip: string }
+  | { kind: 'replace-drums'; clip: string }
   | { kind: 'describe' }
   | { kind: 'resample'; track: string | null; section?: SectionId | 'song' }
   | { kind: 'capture' }

@@ -1192,6 +1192,106 @@ semitones with the mouse, the arrow keys, Split, a box around all, Snap to scale
 Straighten drift, Bypass, Play and undo; no overlap or overflow at
 1440 × 900 and 1024 × 768).
 
+## Replace drums (2027-01-01)
+
+A drum replacer, as Logic's Drum Replacer and Slate Trigger are, with
+Ableton's "Convert drums to new MIDI track" as the third choice. Choose a drum
+clip on Song (a loop, or the drums stem from Split stems) and press **Replace
+drums…** in its row (also on the clip's right-click menu, and in command
+search: "drum replacer"). The clip is read on the device in a Worker (nothing
+is uploaded; it works offline):
+
+1. **Where something starts**: the peaks of the rise of eight bands together
+   (the drum-step model's bands), frame by frame (about 11.6 ms), anywhere in
+   the clip: hits off the 16th grid (swing, pushes, flams a frame apart) are
+   found as they are.
+2. **What it is**: the drum-step model (`drumSteps.ts`, trained on the app's
+   kits) read at each of those moments, its place-in-the-beat inputs averaged
+   out. It hears kick, snare or clap and hat at once, so a hat on a snare is
+   both. Two helpers learn from the clip itself: a kick under a snare when the
+   lows rise as on the clip's clear kicks, and quiet ghost notes shaped like
+   its clear snares.
+3. **Exactly when**: each hit's own band (under 1 kHz for a kick, over 1 kHz
+   for a snare, over 6 kHz for a hat), filtered forward and back (no delay),
+   at the clip's own rate: the sample where the band stands out most over the
+   moment before it (over the tail of the hit before, too).
+4. **How loud**: the band's peak, in dB under the row's loudest hit; the
+   velocity follows it (the loudest 127, about 3 velocity steps a dB).
+
+The dialog shows the hits on a small timeline, a lane per row (Kick, Snare /
+clap, Hats) over the song's beats and bars: taller is louder, and the row's
+threshold is a line across its lane; hits over it play, the ones under it are
+dimmed. Each row has an on switch, the count of hits that play, a **kit**
+(any drum kit of the app, from the usual sound picker; the song's own kit to
+start), a **sound** of that kit (kick or kick 2; snare, snare 2, clap or side
+stick; closed, pedal or open hat, ride or shaker: an open hat read on a
+closed-hat row plays the kit's open hat), a **Threshold** (−48 to 0 dB) and a
+**Level**. Then:
+
+- **Replace**: a row over the song per drum row, playing its kit's sound on
+  each hit to the tick (480 a beat: under half a millisecond at any usual
+  tempo), with the hit's velocity; the clip is muted (it stays on its track,
+  nothing is lost).
+- **Layer**: the same rows under the clip, which keeps playing; each row's
+  **Mix** sets how loud its new sound is under it.
+- **Write notes**: the hits on a drum part of a section (General MIDI keys:
+  36, 38 or 39 for a clap, 42 or 46), as played or quantized to 1/8, 1/16 or
+  1/32, as Convert to notes does.
+
+**Listen** plays the result from the clip's first bar (the clip under it for
+Layer and Write notes). Each choice is one undo step. The new rows are rows
+over the song (the Clips view opens to show them), so they play in the song,
+follow its tempo changes and a warped clip's beats, and are in every export
+(WAV, MP3, the song's parts, MIDI). When the clip doesn't sound like drums,
+the dialog says so (the same check as Convert to notes): "This clip sounds
+like notes, not drums…", or, for drums under other sounds, to split it into
+stems first.
+
+Measured on drum loops played with the app's own kits (the 26 recorded kits
+and the 25 EDM kits, one repeating bar, 10 s each, at 88, 100, 124, 128, 140,
+150 and 174 BPM, straight and swung by 12% and 25% of a 16th, each 16th
+pushed or pulled about 3 ms, velocities 35–127 with ghost snares, open hats
+choked by the next hat), and the same loops mastered (+12 dB into a 5 ms
+look-ahead limiter and a soft clip). The thresholds were set on one set of
+28 loops; these are another 28 made with another seed
+(`producer/tools/brain/drums/make_replace_loops.py` and `replace-eval.ts`):
+timing error is how far each hit found is from where its sound starts in the
+loop; a hit counts as found within 30 ms.
+
+| Row | Timing, median | Timing, 95% | Missed | Extra |
+|---|---:|---:|---:|---:|
+| Kick | 0.42 ms | 2.2 ms | 5.9% | 3.2% |
+| Snare or clap | 0.41 ms | 2.2 ms | 26.7% (backbeats 6.1%) | 0.4% |
+| Hats | 1.3 ms | 4.9 ms | 9.5% | 6.9% |
+| *Mastered:* kick | 0.39 ms | 0.8 ms | 9.2% | 2.9% |
+| *Mastered:* snare or clap | 0.41 ms | 1.8 ms | 19.5% (backbeats 2.7%) | 6.8% |
+| *Mastered:* hats | 1.3 ms | 7.3 ms | 9.3% | 10.0% |
+
+Most missed snares are ghost notes (played under velocity 80, about 20 dB
+down, often on a hat): 60 of 164 are found (83 mastered); the backbeats are
+found 94–97% of the time. The recorded kits' hats start with about 1.3 ms of
+quiet noise before their highs, which is where the 1.3 ms median comes from
+(it is the same on every hit, so the groove is kept). Extra hats are mostly
+the second burst of a clap or a snare's bright tail; a row's threshold takes
+them out. Reading takes about 0.17 s per 10 s of audio (44.1 kHz).
+
+Limits: three rows (kick, snare or clap, hats): toms, cymbals and
+percussion are not read; a loop with other instruments in it reads best as
+the drums stem; the new sounds are placed to the tick, not to the sample.
+
+Tests: `brain/notes/drumReplace.test.ts` (a made-up loop at two tempos,
+swung and pushed off the grid: each row found with its timing, soft hits
+lower; notes told from drums; an onset after a loud tail),
+`app/drumReplace.test.ts` (thresholds, ticks and velocities, open hats,
+Replace and Layer in one change, rows at their levels, heard in the song
+within half a millisecond, no room, written to a part as played or
+quantized), the help search and command tests, and in a browser
+`e2e/producer-replace-drums.mjs` (a drum loop opened on the song, Replace
+drums from the clip's row: 16 kicks and 8 snares read, a threshold moved,
+Layer and Write notes, Replace adds three rows and mutes the clip, one undo
+takes them away; a melody clip is warned about; no overlap or overflow at
+1440 × 900 and 1024 × 768).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
