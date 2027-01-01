@@ -845,3 +845,27 @@ S about a day, M a few days, L a week or more.
     MusicXML).
 20. **Plugins in the Windows app** (L): host VST3 instruments and effects
     (the Studio app's `crates/vst3-host` could be reused).
+
+## Researched next (Jan 1, 2027)
+
+A fresh look at FL Studio 2026, Ableton Live 12.4, Logic Pro 12, BandLab,
+Suno Studio, Maschine 3, MPC 3, Serato Studio, Band-in-a-Box 2026, Korg Pa5X
+and the Genos2 V2 update, checked against the code. All run on the device
+with no server. Collaboration and VST3 still wait on the owner.
+
+1. **Vocal stem and more stems** (L): vocals, then guitar and piano.
+2. **Audio to MIDI** (M): a sung or hummed melody, beatbox or solo into notes.
+3. **Multiband "OTT" compressor and transient shaper** (S–M).
+4. **Follow the keyboard: MIDI clock in** (S): tempo, Start/Stop and
+   sections from the SX720.
+5. **MIDI learn** (S–M): the keyboard's sliders, knobs and buttons, or a pad
+   controller, drive macros, the mixer, FX pads and sections.
+6. **Help assistant** (M): ask how to do something and get the steps, offline.
+7. **Retrospective audio recording** (S): keep the last minute of sound.
+8. **Smart Chord** (S): one finger plays chords that fit a key and kind of
+   music, as on Genos2 V2.
+9. **Rhythm and chord generators, step playback modes** (S–M): Euclidean
+   rhythms, chord shapes, Wander/Shuffle/Random order.
+10. **Describe an effect in words, one-knob effects** (M).
+11. **Note-by-note pitch editing** (L): Melodyne-style notes on audio.
+12. **Chord name in the piano roll** (S): the chord under the playhead.

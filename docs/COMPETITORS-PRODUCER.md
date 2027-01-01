@@ -74,17 +74,17 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Loop and FX library                                                          | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |   ◐   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Loops follow the song's key and chords                                       |  ◐  |  ◐   |  ✅   |    ◐    |   ✅   |  ❌   |    ◐     |  ◐  |   ✅   |  ✅  |   ✅    |    ✅    |     ✅     |
 | Audio stretched to the song's tempo (warping)                                | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
-| Split a finished song into stems                                             | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ❌     |
+| Split a finished song into stems                                             | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ◐    |
 | Find sounds like this one, tag your own sounds                               | ✅  |  ✅  |   ◐   |    ◐    |   ✅   |  ❌   |    ◐     | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Plugins (VST3/AU)                                                            | ✅  |  ✅  |  ✅   |   ❌    |   ◐    |   ◐   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ❌     |
 | **Making beats and parts**                                                   |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | Piano roll and drum grid, velocity lane, selection editing                   | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |   ◐   |    ✅    | ✅  |   ◐    |  ◐   |    ◐    |    ◐     |     ✅     |
-| Other parts shown faintly in the piano roll (ghost notes)                    | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
+| Other parts shown faintly in the piano roll (ghost notes)                    | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅    |
 | Scale lock, chord progressions, arpeggiator, groove and swing                | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |   ◐   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Generate and transform notes (new variations, fills, humanize)               |  ◐  |  ✅  |   ◐   |   ❌    |   ◐    |  ❌   |    ◐     |  ◐  |   ❌   |  ✅  |   ❌    |    ❌    |     ✅     |
 | Drum rolls and note repeat on pads                                           | ✅  |  ✅  |   ◐   |   ❌    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | 808 glide between notes                                                      | ✅  |  ✅  |   ◐   |    ◐    |   ❌   |  ❌   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
-| Capture MIDI (keep what you just played without pressing record)             | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
+| Capture MIDI (keep what you just played without pressing record)             | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅    |
 | Loop recording with count-in and overdub; a USB/Bluetooth MIDI keyboard      | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ✅   |  ✅  |   ❌    |    ✅    |     ✅     |
 | Performance FX pads (stutter, beat repeat, filter, tape stop)                |  ◐  |  ✅  |   ◐   |   ❌    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
 | **Help from the app**                                                        |     |      |       |         |        |       |          |     |        |      |         |          |            |
@@ -120,7 +120,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Sounds matched to the chosen keyboard model on export                        | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ✅     |
 | Guitar parts written for Mega Voices (strums, mutes, slides, noises)         | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ◐     |     ✅     |
 | Opens Korg Pa or Ketron styles                                               | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ✅    |    ✅    |     ◐      |
-| Multi Pads (.pad) for the keyboard                                           | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ❌     |
+| Multi Pads (.pad) for the keyboard                                           | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ✅    |
 | Registrations and playlists for the keyboard (.rgt)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |    ◐    |    ✅    |     ◐      |
 | Sound packs for Yamaha Expansion Manager                                     | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |   ❌    |    ❌    |     ◐      |
 | Keyboard live helpers (Chord Looper, Section Reset)                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ✅   |  ❌  |   ❌    |    ◐     |     ✅     |
