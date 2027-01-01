@@ -50,7 +50,9 @@ import { useDialog } from './Dialog';
 import { Choice, Knob, Panel, Switch, Tabs, type KnobRange } from './sdControls';
 import { EnvView, FilterView, GrainView, LfoView, OscView, OutputView, type OutputTaps } from './sdViews';
 import { GRAIN_PRESETS } from '../audio/synth/grainPresets';
-import { grainSource, grainSourceState, keepGrainSource, loadGrainSource, onGrainSources } from '../audio/synth/grainSources';
+import { grainSource, grainSourceState, keepGrainSamples, keepGrainSource, loadGrainSource, MAX_SOURCE_SECONDS, onGrainSources } from '../audio/synth/grainSources';
+import { canRecord, Recorder, recordError } from '../audio/sampling/input';
+import { encodeWav } from '../formats/wav';
 import { GRAIN_SOURCES, grainSourceName } from '../app/grainSourceList';
 import { GRAIN_MODES, GRAIN_SHAPES, GRAIN_SNAPS } from '../audio/synth/patch';
 import type { GrainParamName } from '../audio/synth/grainWorklet';
@@ -575,6 +577,55 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
       toast(`“${file.name}” could not be read as audio (WAV, MP3, OGG and FLAC files open).`);
     }
   };
+  // Record a sound for the grains (a microphone or line input), up to MAX_SOURCE_SECONDS.
+  const [rec, setRec] = useState<{ r: Recorder; sec: number } | null>(null);
+  const recRef = useRef(rec);
+  recRef.current = rec;
+  const stopRecording = useCallback(async () => {
+    const cur = recRef.current;
+    if (!cur) return;
+    recRef.current = null;
+    setRec(null);
+    const clip = cur.r.stop();
+    cur.r.close();
+    const n = clip.channels[0]?.length ?? 0;
+    if (n < clip.rate * 0.1) {
+      toast('The recording was too short.');
+      return;
+    }
+    const id = newAudioId();
+    const name = `Grain recording ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    try {
+      await audioStore().put({ id, name: `${name}.wav`, type: 'audio/wav', bytes: encodeWav(clip.channels, clip.rate, 16), created: Date.now() });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'The recording could not be kept on this device.');
+      return;
+    }
+    keepGrainSamples(id, clip.channels, clip.rate);
+    commit({ ...docRef.current.patch, grain: { ...(docRef.current.patch.grain ?? newGrain()), source: id, name } }, null, true);
+  }, [commit]);
+  const startRecording = async () => {
+    try {
+      await transport.start();
+      const ctx = transport.ctx!;
+      const r = await Recorder.open(ctx);
+      r.start();
+      setRec({ r, sec: 0 });
+    } catch (e) {
+      toast(recordError(e));
+    }
+  };
+  useEffect(() => {
+    if (!rec) return;
+    const t = window.setInterval(() => {
+      const sec = rec.r.seconds();
+      if (sec >= MAX_SOURCE_SECONDS) void stopRecording();
+      else setRec((x) => (x ? { ...x, sec } : x));
+    }, 200);
+    return () => window.clearInterval(t);
+  }, [rec?.r, stopRecording]);
+  useEffect(() => () => recRef.current?.r.close(), []);
+
   const setSource = (id: string) => {
     if (!g) return;
     const song = songAudio.find((a) => a.id === id);
@@ -629,6 +680,16 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
         {g && (
           <button className="btn btn--small" onClick={() => fileInput.current?.click()} title="Use a sound file of your own (WAV, MP3, OGG, FLAC)">
             Load file
+          </button>
+        )}
+        {g && canRecord() && (
+          <button
+            className="btn btn--small"
+            aria-pressed={!!rec}
+            onClick={() => void (rec ? stopRecording() : startRecording())}
+            title={`Record a sound from a microphone or line input (up to ${MAX_SOURCE_SECONDS} seconds)`}
+          >
+            {rec ? `Stop ${Math.floor(rec.sec)} s` : 'Record'}
           </button>
         )}
         <input

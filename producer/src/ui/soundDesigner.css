@@ -931,6 +931,9 @@
   min-width: 0;
 }
 @media (max-width: 1280px) {
+  .sd-grain__source {
+    flex-basis: 90px;
+  }
   .sd-grain__opts .sd-choice__select {
     max-width: 104px;
   }

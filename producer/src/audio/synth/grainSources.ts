@@ -198,6 +198,13 @@ export function keepGrainSource(id: string, b: AudioBuffer) {
   emit();
 }
 
+/** Keep a source from samples (a recording just made). */
+export function keepGrainSamples(id: string, ch: Float32Array[], rate: number) {
+  sources.set(id, makeSource(ch, rate, 60));
+  failed.delete(id);
+  emit();
+}
+
 /** Forget every source (tests). */
 export function clearGrainSources() {
   sources.clear();

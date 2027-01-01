@@ -3,6 +3,8 @@ import { GRAIN_DSP, grainDsp, type GrainParams, type GrainSourceData } from './g
 import { GRAIN_WORKLET, GRAIN_PARAMS } from './grainWorklet';
 
 const SR = 48000;
+/** The speeds measured (printed by REPORT=1). */
+const SPEEDS: string[] = [];
 const base: GrainParams = { position: 0.3, scan: 0, spray: 0.1, size: 80, density: 20, pitchSpray: 0, spread: 0.5, reverse: 0, level: 1, detune: 0, freeze: 0 };
 
 function sine(hz: number, seconds: number, rate = 44100): GrainSourceData {
@@ -123,9 +125,17 @@ describe('granular engine', () => {
     }
     const ms = performance.now() - t0;
     const speed = (seconds * 1000) / ms;
-    console.log(`granular: 8 voices x 50 grains/s (150 ms grains): ${speed.toFixed(1)}x real time`);
     expect(speed).toBeGreaterThan(5);
+    // The most a note can ask for (100 grains a second of 500 ms, pitched up 2 octaves): still faster than real time.
+    const worst = { ...p, density: 100, size: 500, detune: 2400 };
+    const t1 = performance.now();
+    for (let at = 0; at < seconds * SR; at += 128) for (const v of voices) v.process(L, R, 128, worst);
+    const heavy = (seconds * 1000) / (performance.now() - t1);
+    expect(heavy).toBeGreaterThan(1.5);
+    SPEEDS.push(`8 notes x 50 grains/s of 150 ms: ${speed.toFixed(1)}x real time; 8 notes x 100 grains/s of 500 ms: ${heavy.toFixed(1)}x`);
   });
+
+  it.runIf(!!process.env.REPORT)('prints the speeds', () => console.log(SPEEDS.join('\n')));
 
   it('on the audio thread: the worklet plays exactly as the plain code, and lets go when the gate ends', () => {
     type Proc = { process: (i: Float32Array[][], o: Float32Array[][], p: Record<string, Float32Array>) => boolean };
