@@ -640,8 +640,11 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   held-out voice settings) it gets only 3.4 dB plain and 2.9 dB mastered;
   trained on the new voices it reached about 6.5 and 5, far under the 10 dB
   on both that showing Vocals needs, and a little worse on the other stems,
-  so the app keeps the third version (details in
-  `producer/tools/brain/README.md`). The numbers are on made-up mixes (no real
+  so the app keeps the third version. A separate vocal network after the
+  third version (a small U-Net over time and frequency, later Jan 1)
+  reached 8.7 and 6.8, still under the bar (quiet vocals score under 3 dB),
+  and would make a 3-minute split take 55–72 s, so it is not in the app
+  either (details in `producer/tools/brain/README.md`). The numbers are on made-up mixes (no real
   multitrack songs with a clean license were reachable here); heavily
   mastered real songs will bleed more. At 6–8 dB the drums and bass are
   good for chopping hits and loops and for remixing, not studio-clean: some
@@ -1330,11 +1333,18 @@ with no server. Collaboration and VST3 still wait on the owner.
    bass 6.8 and 5.3, everything else 12.9 and 11.8), under the 10 dB on
    both that showing Vocals needs, and 0.2–0.3 dB worse on the first test
    sets' bass (mastered) and everything else, so nothing changed in the
-   app. Piano/keys and guitar: even perfect 256-band masks reach only
+   app. A second try (later Jan 1): a separate vocal network, a small U-Net
+   over time and frequency after the third version, reached 8.7 and 6.8
+   (vocals 10 dB or more under the mix: under 3), the other stems as good
+   or better except the first mastered set's drums (0.2 dB worse), and it
+   would add 20–37 s to a 3-minute split; not shipped either. Even perfect
+   masks reach only 13.7 and 12.4 dB there, so the bar needs the vocals
+   within about 2.4 dB of perfect on mastered mixes. Piano/keys and guitar: even perfect 256-band masks reach only
    7.4 dB (keys) and 9.9 dB (guitar) on held-out mixes, and the model
    lands about 3 dB under those, so keys can't reach the 6 dB bar with
-   this design; not trained. Next: a bigger network, or real multitracks
-   with a clean license.
+   this design; not trained. Next: features the bands can't show (pitch
+   and harmonicity per frame), a faster vocal network trained longer, or
+   real multitracks with a clean license.
 2. **Audio to MIDI** (M): a sung or hummed melody, beatbox or solo into notes.
    Done (see "Convert audio to notes").
 3. **Multiband "OTT" compressor and transient shaper** (S–M). Done (see

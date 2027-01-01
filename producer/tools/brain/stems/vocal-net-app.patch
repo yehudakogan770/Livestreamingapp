@@ -1,0 +1,401 @@
+diff --git a/producer/src/brain/stems/splitStems.ts b/producer/src/brain/stems/splitStems.ts
+index d135e832..5903801f 100644
+--- a/producer/src/brain/stems/splitStems.ts
++++ b/producer/src/brain/stems/splitStems.ts
+@@ -5,7 +5,21 @@
+ // training tools (producer/tools/brain/stems/stemfeat.py), kept in step.
+ 
+ import { fft } from '../sounds/fft';
+-import { HEAD_INPUTS, headHalo, runStemFrames, runStemHead, STEM_BLOCK, STEMS, type StemModel, type StemPart } from './stemModel';
++import {
++  HEAD_INPUTS,
++  headHalo,
++  runStemFrames,
++  runStemHead,
++  runVocalNet,
++  STEM_BLOCK,
++  STEMS,
++  VOCAL_HALO,
++  VOCAL_INPUTS,
++  VOCAL_TILE,
++  vocalScratch,
++  type StemModel,
++  type StemPart,
++} from './stemModel';
+ 
+ export const STEM_RATE = 44100;
+ /** Longest song split (seconds); longer ones are split up to this. */
+@@ -86,7 +100,9 @@ export async function stemMasks(
+   signal: SplitSignal,
+   /** Frames the head runs on at once (any number from its halo up gives the same masks). */
+   headTile = 256,
+-): Promise<{ masks: Float32Array; frames: number }> {
++  /** Also run the vocal network (when the model has one): `vocals` is then each band's vocals share (frames x bands). */
++  withVocals = false,
++): Promise<{ masks: Float32Array; frames: number; vocals?: Float32Array }> {
+   if (signal.cancelled) throw new SplitCancelled();
+   const { nfft: N, hop, edges, offsets, long, bands: B } = m.meta;
+   const bins = N / 2 + 1;
+@@ -183,6 +199,8 @@ export async function stemMasks(
+     }
+   }
+   if (!m.head.length) return { masks, frames: T };
++  const vocalsToo = withVocals && m.vocal.length > 0;
++  const span = vocalsToo ? 0.15 : 0.25;
+ 
+   // The head, a tile of frames at a time: its inputs are the network's
+   // answers (still as they were: the frames just before the tile were
+@@ -220,13 +238,59 @@ export async function stemMasks(
+     if (t0 + tile < T) kept.set(masks.subarray((t0 + tile - halo) * S * B, (t0 + tile) * S * B));
+     runStemHead(m, hin, tileLogits, tile, masks.subarray(t0 * S * B, (t0 + tile) * S * B), hs);
+     if (performance.now() - last > 100) {
+-      progress(0.6 + (0.15 * t0) / T, 'Hearing each instrument');
++      progress(0.6 + (span * 0.6 * t0) / T, 'Hearing each instrument');
+       await yieldNow();
+       if (signal.cancelled) throw new SplitCancelled();
+       last = performance.now();
+     }
+   }
+-  return { masks, frames: T };
++  if (!vocalsToo) return { masks, frames: T };
++
++  // The vocal network, a tile of VOCAL_TILE frames at a time with VOCAL_HALO
++  // more read either side (the song's first and last frames repeated past
++  // its ends), each block a multiple of 8 frames.
++  const vocals = new Float32Array(T * B);
++  const P = B + 2;
++  const maxL = Math.ceil((VOCAL_TILE + 2 * VOCAL_HALO) / 8) * 8;
++  const vx = new Float32Array(VOCAL_INPUTS * maxL * P);
++  const vs = vocalScratch(m.vocal, maxL, B);
++  const nl = n0 + B;
++  for (let t0 = 0; t0 < T; t0 += VOCAL_TILE) {
++    const n = Math.min(VOCAL_TILE, T - t0);
++    const Lb = Math.ceil((n + 2 * VOCAL_HALO) / 8) * 8;
++    vx.fill(0, 0, VOCAL_INPUTS * Lb * P);
++    for (let i = 0; i < Lb; i++) {
++      const t = Math.min(T - 1, Math.max(0, t0 - VOCAL_HALO + i));
++      const lo = Math.max(0, t - long);
++      const hi = Math.min(T, t + long + 1);
++      const r0 = i * P + 1;
++      const rs = (Lb + i) * P + 1;
++      const rl = (2 * Lb + i) * P + 1;
++      for (let b = 0; b < B; b++) {
++        vx[r0 + b] = (logp[t * B + b]! - m.mean[o0 + b]!) / m.std[o0 + b]!;
++        vx[rs + b] = (side[t * B + b]! - m.mean[n0 + b]!) / m.std[n0 + b]!;
++        vx[rl + b] = (Math.fround((cum[hi * B + b]! - cum[lo * B + b]!) / (hi - lo)) - m.mean[nl + b]!) / m.std[nl + b]!;
++      }
++      for (let c = 0; c < S; c++) vx.set(masks.subarray((t * S + c) * B, (t * S + c + 1) * B), ((3 + c) * Lb + i) * P + 1);
++    }
++    const g = runVocalNet(m.vocal, vx, Lb, B, vs);
++    for (let i = 0; i < n; i++) {
++      const t = t0 + i;
++      const gr = (VOCAL_HALO + i) * P + 1;
++      for (let b = 0; b < B; b++) {
++        const pv = masks[(t * S + 2) * B + b]!;
++        const z = Math.log(pv + 1e-4) - Math.log(1 - pv + 1e-4) + g[gr + b]!;
++        vocals[t * B + b] = 1 / (1 + Math.exp(-z));
++      }
++    }
++    if (performance.now() - last > 100) {
++      progress(0.69 + (0.06 * t0) / T, 'Hearing the vocals');
++      await yieldNow();
++      if (signal.cancelled) throw new SplitCancelled();
++      last = performance.now();
++    }
++  }
++  return { masks, frames: T, vocals };
+ }
+ 
+ /**
+@@ -247,8 +311,11 @@ export async function splitStems(
+     L = L.subarray(0, n);
+     R = R.subarray(0, n);
+   }
+-  const { masks, frames: T } = await stemMasks(m, L, R, progress, signal);
++  // The vocal network runs only when vocals and the other instruments are asked for apart.
++  const apart = groups.some((g) => g.parts.includes('vocals') !== g.parts.includes('other'));
++  const { masks, frames: T, vocals } = await stemMasks(m, L, R, progress, signal, 256, apart);
+   const { nfft: N, hop, edges, bands: B, alpha } = m.meta;
++  const vAlpha = m.meta.vocals?.alpha ?? 1;
+   const bins = N / 2 + 1;
+   const S = STEMS.length;
+   const alphas = STEMS.map((_, s) => (Array.isArray(alpha) ? alpha[s]! : alpha));
+@@ -287,7 +354,23 @@ export async function splitStems(
+         binMask[s * bins + k] = v;
+         sum += v;
+       }
+-      const inv = 1 / (sum + 1e-9);
++      let inv = 1 / (sum + 1e-9);
++      if (vocals) {
++        // The vocal network's share for the vocals; drums, bass and other
++        // keep their shares of what is left.
++        let q = vocals[t * B + l]! * (1 - f) + vocals[t * B + l + 1]! * f;
++        if (vAlpha !== 1) {
++          const a = Math.pow(q, vAlpha);
++          q = a / (a + Math.pow(1 - q, vAlpha) + 1e-9);
++        }
++        const rest = (binMask[k]! + binMask[bins + k]! + binMask[3 * bins + k]!) * inv;
++        const sc = (1 - q) / (rest + 1e-9);
++        binMask[k] = binMask[k]! * inv * sc;
++        binMask[bins + k] = binMask[bins + k]! * inv * sc;
++        binMask[3 * bins + k] = binMask[3 * bins + k]! * inv * sc;
++        binMask[2 * bins + k] = q;
++        inv = 1;
++      }
+       for (let g = 0; g < G; g++) {
+         const parts = partIdx[g]!;
+         let v = 0;
+diff --git a/producer/src/brain/stems/stemModel.ts b/producer/src/brain/stems/stemModel.ts
+index d49ee27f..f32e7379 100644
+--- a/producer/src/brain/stems/stemModel.ts
++++ b/producer/src/brain/stems/stemModel.ts
+@@ -30,6 +30,8 @@ export interface StemMeta {
+   head?: { dil: number[]; kernel: number; lowBands?: number };
+   /** Measured SDR (dB) on the held-out test mixes, by method and stem. */
+   sdr?: Record<string, Record<string, number>>;
++  /** The vocal network (Jan 2027): how sharply its vocals' share is made (as `alpha`). */
++  vocals?: { alpha: number };
+ }
+ 
+ export interface StemModel {
+@@ -44,6 +46,8 @@ export interface StemModel {
+   /** The low head's layers (the same dilations), on the lowest `lowBands` bands only (none: empty). */
+   low: { w: Float32Array; b: Float32Array; ins: number; outs: number; dil: number }[];
+   lowBands: number;
++  /** The vocal network's layers (VOCAL_LAYERS' order; none: empty, and vocals stay with the other instruments). */
++  vocal: VocalLayer[];
+ }
+ 
+ /** The head's input channels: the network's four answers, the band's level and its side share. */
+@@ -75,7 +79,18 @@ export function loadStemModel(bytes: Uint8Array): StemModel {
+     return out;
+   };
+   const lowBands = Math.min(meta.bands, meta.head?.lowBands ?? 0);
+-  return { meta, inputs, mean: tensors.mean!.data, std: tensors.std!.data, layers, head: stack('c', true), low: stack('l', lowBands > 0), lowBands };
++  const vocal: VocalLayer[] = [];
++  if (meta.vocals) {
++    for (const d of VOCAL_LAYERS) {
++      const w = tensors[`v${d.name}w`];
++      const b = tensors[`v${d.name}b`];
++      if (!w || !b || w.shape[2] !== (d.k3 ? 3 : 1)) throw new Error('This stem model does not fit this version of the app.');
++      vocal.push({ w: w.data, b: b.data, outs: w.shape[0]!, ins: w.shape[1]!, dil: d.dil, k3: d.k3 });
++    }
++    if (vocal[0]!.ins !== VOCAL_INPUTS || vocal[vocal.length - 1]!.outs !== 1 || meta.bands % 8)
++      throw new Error('This stem model does not fit this version of the app.');
++  }
++  return { meta, inputs, mean: tensors.mean!.data, std: tensors.std!.data, layers, head: stack('c', true), low: stack('l', lowBands > 0), lowBands, vocal };
+ }
+ 
+ /** Frames the network runs on at once (each weight row is read once for all of them; the inner loop is written for 8). */
+@@ -312,3 +327,211 @@ export function runStemHead(m: StemModel, hin: Float32Array, logits: Float32Arra
+   }
+   softmaxBands(logits, out, tile, B);
+ }
++
++// ---- The vocal network (Jan 1, 2027) -------------------------------------------------------------------------
++// A small U-Net over time and bands that splits the third version's
++// "vocals and other" share of each band into vocals and the rest. It reads
++// the band's level, side share and long average and the four shares, at
++// 256, 128, 64 and 32 bands (half, a quarter and an eighth of the frames),
++// about ±56 frames and ±56 bands around each band. Drums and bass are left
++// exactly as the third version makes them. Trained with
++// producer/tools/brain/stems/train_vocals.py (predict() there is the same steps).
++
++/** The vocal network's layers, in the order they run: name, time dilation, and whether its kernel is 3 x 3 (else 1 x 1). */
++export const VOCAL_LAYERS: { name: string; dil: number; k3: boolean }[] = [
++  { name: 'e0', dil: 1, k3: true },
++  { name: 'e0b', dil: 2, k3: true },
++  { name: 'e1', dil: 1, k3: true },
++  { name: 'e2', dil: 1, k3: true },
++  { name: 'e2b', dil: 2, k3: true },
++  { name: 'e3', dil: 1, k3: true },
++  { name: 'e3b', dil: 2, k3: true },
++  { name: 'e3c', dil: 4, k3: true },
++  { name: 'd2', dil: 1, k3: true },
++  { name: 'd1a', dil: 1, k3: false },
++  { name: 'd1', dil: 1, k3: true },
++  { name: 'd0', dil: 1, k3: false },
++  { name: 'out', dil: 1, k3: true },
++];
++
++/** The vocal network's input channels: the band's level, side share and long average (scaled), and the third version's four shares. */
++export const VOCAL_INPUTS = 7;
++/** Frames the vocal network reads either side of a tile, and the tile. */
++export const VOCAL_HALO = 32;
++export const VOCAL_TILE = 256;
++
++export interface VocalLayer {
++  w: Float32Array;
++  b: Float32Array;
++  ins: number;
++  outs: number;
++  dil: number;
++  k3: boolean;
++}
++
++/**
++ * One layer over a (channels x T x bands) block, each row of bands padded
++ * with a zero at both ends (rows of bands + 2): `src` to `dst`, zeros past
++ * the block's first and last frames. 3 x 3 kernels have a dilation in time.
++ */
++function vocalConv(l: VocalLayer, src: Float32Array, dst: Float32Array, T: number, B: number, relu: boolean): void {
++  const P = B + 2;
++  const { w, b, ins, outs, dil, k3 } = l;
++  dst.fill(0, 0, outs * T * P);
++  const kk = k3 ? 9 : 1;
++  for (let o = 0; o < outs; o += 4) {
++    const n4 = Math.min(4, outs - o);
++    for (let t = 0; t < T; t++) {
++      const a0 = (o * T + t) * P + 1;
++      const a1 = a0 + T * P;
++      const a2 = a1 + T * P;
++      const a3 = a2 + T * P;
++      for (let q = 0; q < n4; q++) dst.fill(b[o + q]!, a0 + q * T * P, a0 + q * T * P + B);
++      for (let c = 0; c < ins; c++) {
++        for (let kt = 0; kt < (k3 ? 3 : 1); kt++) {
++          const ts = k3 ? t + (kt - 1) * dil : t;
++          if (ts < 0 || ts >= T) continue;
++          const ib = (c * T + ts) * P;
++          const w0 = (o * ins + c) * kk + kt * 3;
++          const w1 = w0 + ins * kk;
++          const w2 = w1 + ins * kk;
++          const w3 = w2 + ins * kk;
++          if (!k3) {
++            const p0 = w[w0]!;
++            const p1 = n4 > 1 ? w[w1]! : 0;
++            const p2 = n4 > 2 ? w[w2]! : 0;
++            const p3 = n4 > 3 ? w[w3]! : 0;
++            for (let k = 0; k < B; k++) {
++              const x = src[ib + k + 1]!;
++              dst[a0 + k]! += p0 * x;
++              if (n4 > 1) dst[a1 + k]! += p1 * x;
++              if (n4 > 2) dst[a2 + k]! += p2 * x;
++              if (n4 > 3) dst[a3 + k]! += p3 * x;
++            }
++            continue;
++          }
++          if (n4 < 4) {
++            // The last layer (one output): plain.
++            for (let q = 0; q < n4; q++) {
++              const wq = w0 + q * ins * kk;
++              const p = w[wq]!,
++                r = w[wq + 1]!,
++                s = w[wq + 2]!;
++              const at = a0 + q * T * P;
++              for (let k = 0; k < B; k++) dst[at + k]! += p * src[ib + k]! + r * src[ib + k + 1]! + s * src[ib + k + 2]!;
++            }
++            continue;
++          }
++          const p0 = w[w0]!,
++            q0 = w[w0 + 1]!,
++            r0 = w[w0 + 2]!;
++          const p1 = w[w1]!,
++            q1 = w[w1 + 1]!,
++            r1 = w[w1 + 2]!;
++          const p2 = w[w2]!,
++            q2 = w[w2 + 1]!,
++            r2 = w[w2 + 2]!;
++          const p3 = w[w3]!,
++            q3 = w[w3 + 1]!,
++            r3 = w[w3 + 2]!;
++          let x0 = src[ib]!;
++          let x1 = src[ib + 1]!;
++          for (let k = 0; k < B; k++) {
++            const x2 = src[ib + k + 2]!;
++            dst[a0 + k]! += p0 * x0 + q0 * x1 + r0 * x2;
++            dst[a1 + k]! += p1 * x0 + q1 * x1 + r1 * x2;
++            dst[a2 + k]! += p2 * x0 + q2 * x1 + r2 * x2;
++            dst[a3 + k]! += p3 * x0 + q3 * x1 + r3 * x2;
++            x0 = x1;
++            x1 = x2;
++          }
++        }
++      }
++      if (relu)
++        for (let q = 0; q < n4; q++) {
++          const at = a0 + q * T * P;
++          for (let k = 0; k < B; k++) if (dst[at + k]! < 0) dst[at + k] = 0;
++        }
++    }
++  }
++}
++
++/** Average over 2 frames x 2 bands: (C x T x B) to (C x T/2 x B/2), padded rows both. */
++function vocalPool(src: Float32Array, dst: Float32Array, C: number, T: number, B: number): void {
++  const P = B + 2;
++  const T2 = T / 2;
++  const B2 = B / 2;
++  const P2 = B2 + 2;
++  dst.fill(0, 0, C * T2 * P2);
++  for (let c = 0; c < C; c++)
++    for (let t = 0; t < T2; t++) {
++      const i0 = (c * T + 2 * t) * P + 1;
++      const i1 = i0 + P;
++      const at = (c * T2 + t) * P2 + 1;
++      for (let k = 0; k < B2; k++) dst[at + k] = (src[i0 + 2 * k]! + src[i0 + 2 * k + 1]! + src[i1 + 2 * k]! + src[i1 + 2 * k + 1]!) / 4;
++    }
++}
++
++/** `src` (C x T/2 x B/2) doubled in frames and bands into channels from `c0` of `dst` (x T x B); padded rows both. */
++function vocalUp(src: Float32Array, C: number, T: number, B: number, dst: Float32Array, c0: number): void {
++  const P = B + 2;
++  const T2 = T / 2;
++  const B2 = B / 2;
++  const P2 = B2 + 2;
++  for (let c = 0; c < C; c++)
++    for (let t = 0; t < T; t++) {
++      const from = (c * T2 + (t >> 1)) * P2 + 1;
++      const at = ((c0 + c) * T + t) * P + 1;
++      dst[at - 1] = 0;
++      dst[at + B] = 0;
++      for (let k = 0; k < B; k++) dst[at + k] = src[from + (k >> 1)]!;
++    }
++}
++
++/**
++ * The vocal network on one block of `T` frames (a multiple of 8): `x` holds
++ * its input (VOCAL_INPUTS x T x bands, padded rows of bands + 2), `scratch`
++ * its buffers (vocalScratch). Returns the logit corrections (T x bands, padded rows) in a scratch buffer.
++ */
++export function runVocalNet(layers: VocalLayer[], x: Float32Array, T: number, B: number, scratch: Float32Array[]): Float32Array {
++  const L = Object.fromEntries(VOCAL_LAYERS.map((d, i) => [d.name, layers[i]!]));
++  const [e0, e1, e2, e3, t0, t1, t2] = scratch as [Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array, Float32Array];
++  const c0 = L.e0!.outs;
++  const c1 = L.e1!.outs;
++  const c2 = L.e2!.outs;
++  const c3 = L.e3!.outs;
++  // Each level's skip is kept at the start of a bigger buffer, so the upsampled level below is put after it (the concatenation).
++  vocalConv(L.e0!, x, t1, T, B, true);
++  vocalConv(L.e0b!, t1, e0, T, B, true);
++  vocalPool(e0, t0, c0, T, B);
++  vocalConv(L.e1!, t0, e1, T / 2, B / 2, true);
++  vocalPool(e1, t0, c1, T / 2, B / 2);
++  vocalConv(L.e2!, t0, t1, T / 4, B / 4, true);
++  vocalConv(L.e2b!, t1, e2, T / 4, B / 4, true);
++  vocalPool(e2, t0, c2, T / 4, B / 4);
++  vocalConv(L.e3!, t0, t1, T / 8, B / 8, true);
++  vocalConv(L.e3b!, t1, t2, T / 8, B / 8, true);
++  vocalConv(L.e3c!, t2, e3, T / 8, B / 8, true);
++  // d2: [up(e3), e2]
++  vocalUp(e3, c3, T / 4, B / 4, t0, 0);
++  t0.set(e2.subarray(0, c2 * (T / 4) * (B / 4 + 2)), c3 * (T / 4) * (B / 4 + 2));
++  vocalConv(L.d2!, t0, t1, T / 4, B / 4, true);
++  // d1: [up(d2), e1]
++  vocalUp(t1, c2, T / 2, B / 2, t0, 0);
++  t0.set(e1.subarray(0, c1 * (T / 2) * (B / 2 + 2)), c2 * (T / 2) * (B / 2 + 2));
++  vocalConv(L.d1a!, t0, t2, T / 2, B / 2, true);
++  vocalConv(L.d1!, t2, t1, T / 2, B / 2, true);
++  // d0: [up(d1), e0]
++  vocalUp(t1, c1, T, B, t0, 0);
++  t0.set(e0.subarray(0, c0 * T * (B + 2)), c1 * T * (B + 2));
++  vocalConv(L.d0!, t0, t2, T, B, true);
++  vocalConv(L.out!, t2, t1, T, B, false);
++  return t1;
++}
++
++/** Buffers for runVocalNet on blocks of up to `T` frames. */
++export function vocalScratch(layers: VocalLayer[], T: number, B: number): Float32Array[] {
++  const most = Math.max(VOCAL_INPUTS, ...layers.map((l) => Math.max(l.ins, l.outs)));
++  const size = most * T * (B + 2);
++  return Array.from({ length: 7 }, () => new Float32Array(size));
++}

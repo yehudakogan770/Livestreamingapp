@@ -12,11 +12,19 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../../src/brain
 const { loadStemModel } = await import(SRC + 'stems/stemModel.ts');
 const { splitStems } = await import(SRC + 'stems/splitStems.ts');
 // The app's three stems (stems.ts STEM_GROUPS; that file loads the model by URL, so it isn't imported here).
-const STEM_GROUPS = [
-  { name: 'Drums', parts: ['drums'] },
-  { name: 'Bass', parts: ['bass'] },
-  { name: 'Everything else', parts: ['vocals', 'other'] },
-];
+// STEM_VOCALS=1: vocals apart from everything else (runs a model file's vocal network, when it has one).
+const STEM_GROUPS = process.env.STEM_VOCALS
+  ? [
+      { name: 'Drums', parts: ['drums'] },
+      { name: 'Bass', parts: ['bass'] },
+      { name: 'Vocals', parts: ['vocals'] },
+      { name: 'Everything else', parts: ['other'] },
+    ]
+  : [
+      { name: 'Drums', parts: ['drums'] },
+      { name: 'Bass', parts: ['bass'] },
+      { name: 'Everything else', parts: ['vocals', 'other'] },
+    ];
 const secs = Number(process.argv[2] ?? 180);
 const m = loadStemModel(new Uint8Array(readFileSync(process.env.STEM_BIN ?? SRC + 'weights/stems.bin')));
 const n = secs * 44100;

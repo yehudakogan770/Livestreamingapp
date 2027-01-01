@@ -416,6 +416,86 @@ and a guitar part among its other parts), and the learned masks land about
 3 dB under the ideal ones for every stem so far: keys would come out near 4
 dB, under the 6 dB bar. Finer bands barely move the ceiling (see above).
 
+### A separate vocal network (Jan 1, later: tried, not shipped)
+
+The next try (`train_vocals.py`): the third version left as it is, and a
+separate vocal network after it, a small U-Net over time and frequency
+(256 bands and every frame, pooled to 128, 64 and 32 bands at half, a
+quarter and an eighth of the frames; it reads about ±56 frames and ±56
+bands around each band, where the third version's head reads ±8 and ±4).
+Its input per band: the level, side share and long average and the third
+version's four shares; it says each band's vocals share, and drums, bass
+and other keep their shares of the rest (so the four stems still add up to
+the song). The loss is each window's error over its vocals' weight, so
+quiet vocals count as much as loud ones. Made-up mixes in rounds of about
+1.45 million frames (`VOICES=2 VOCAL_P=0.8`, 8 s and 4 s plain mixes and
+6 s produced ones: a third produced in rounds 1–2, half in round 3):
+
+1. Channels 12, 16, 32 and 48 (at 256, 128, 64 and 32 bands), 10 epochs
+   (learning rate 2e-3, cosine).
+2. 10 more on new mixes (1.5e-3).
+3. Widened to 16, 24, 48 and 64 (starting with the same answers), 8 more
+   on new mixes (1.2e-3). About 340 s an epoch on 4 cores.
+
+First, where the split can go (the best possible masks from the true
+stems, median SDR, dB, plain / mastered held-out voice sets):
+
+| | Vocals |
+|---|---|
+| The third version's "vocals and other" split in two perfectly (drums and bass as they are) | 11.23 / 9.36 |
+| A perfect vocals share per band, the rest as above | 13.68 / 12.36 |
+| A perfect share per FFT bin for every stem (finer than the bands) | 13.79 / 12.56 (40 mixes) |
+
+So splitting only the third version's "vocals and other" can never reach
+10 dB on mastered mixes, which is why the vocal network takes its share of
+the whole band; and finer frequency barely helps (so the 256 bands are not
+what holds vocals back).
+
+Measured (median SDR, dB; "other" is everything else once vocals are
+apart):
+
+| Set | | Drums | Bass | Vocals | Other | Vocals and other together |
+|---|---|---|---|---|---|---|
+| Held-out voices, plain | The third version | 6.71 | 6.94 | 3.40 | 4.41 | 12.30 |
+| | Round 1 | 6.76 | 6.93 | 7.89 | 6.53 | 12.81 |
+| | Round 2 | 6.90 | 6.91 | 8.39 | 6.54 | 12.82 |
+| | Round 3 (wider) | 6.88 | 6.96 | 8.70 | 6.77 | 12.91 |
+| Held-out voices, mastered | The third version | 7.37 | 5.64 | 2.91 | 5.09 | 11.78 |
+| | Round 1 | 7.42 | 5.80 | 5.90 | 6.63 | 12.06 |
+| | Round 2 | 7.40 | 5.81 | 6.57 | 6.65 | 12.02 |
+| | Round 3 (wider) | 7.43 | 5.82 | 6.82 | 6.87 | 12.02 |
+| First test set, plain | The third version | 6.55 | 7.69 | 10.23 | 7.44 | 12.92 |
+| | Round 2 | 6.59 | 7.66 | 11.18 | 7.68 | 12.92 |
+| | Round 3 (wider) | 6.58 | 7.67 | 11.20 | 7.61 | 12.95 |
+| First test set, mastered | The third version | 7.24 | 5.94 | 8.97 | 7.09 | 12.17 |
+| | Round 2 | 7.16 | 5.94 | 9.96 | 7.53 | 12.17 |
+| | Round 3 (wider) | 7.07 | 5.95 | 9.84 | 7.32 | 12.17 |
+
+Better than the first try (6.54 / 5.02) and better on everything else,
+but still far under the 10 dB bar on both held-out sets, and the drums on
+the first mastered set drop 0.1–0.2 dB; so nothing changed in the app. Sharpening the vocals' share
+(1.25) moves it by under 0.15 dB. By how loud the vocals are against the
+whole mix (round 3, plain / mastered): 10 dB or more under, 2.7 / 2.8 dB
+(11 and 24 mixes); 5–10 dB under, 7.3 / 7.2; closer than 5 dB, 9.9 / 9.8.
+So even loud vocals only just reach 10, and quiet ones are where it fails.
+Each round still added 0.3–0.5 dB, with the training and held-out losses
+level (no overfitting), so it is not finished learning, but it is not
+close either.
+
+Speed and size: the vocal network adds 19.6 s to a 3-minute song at round
+1–2's size (54.6 s in all, over the 50 s budget) and 37 s at round 3's
+(72.3 s); the file would grow by about 0.4 and 0.8 MB. The app side is
+written and checked against Python (`vocal-net-app.patch`: `stemModel.ts`
+runs the network, `splitStems.ts` only when vocals are asked for apart
+from everything else, so "Make a beat from a song", which asks only for
+drums and bass, is unchanged; the stems agree with Python to 54 dB or
+better), but not applied. Next: more rounds and a faster network (the
+time budget is already used up), features the bands can't show (pitch and
+harmonicity per frame, made from the audio in `make_mixes.py`), or real
+multitracks with a clean license; with the current design a 10 dB median
+on mastered mixes needs the vocals within 2.4 dB of perfect masks, where
+every learned stem here lands 3–4 dB under.
+
 `make_groove_songs.py` and `groove-eval.ts` score "Make a beat from a
 song" on 24 test songs with known grooves (F1 per sixteenth; `STEM_BIN`
 scores another model file):
@@ -490,6 +570,15 @@ INIT_BIN=producer/src/brain/weights/stems.bin LR=4e-4 LR_MLP=2e-4 MODEL=<data>/m
 MODEL=<data>/m1.npz MODEL_ONLY=1 TEST=testv ALPHAS=1.5:1.0:1.25:1.25 python3 producer/tools/brain/stems/eval_stems.py <data>
 unset STEM_BANDS STEM_OFFSETS LOW_BANDS LC
 STEM_BANDS=256 python3 producer/tools/brain/stems/ceiling_parts.py <cache> 40   # the keys and guitar ceiling
+# the separate vocal network (Jan 1, later; not shipped): rounds of about 1.45M frames into <round dir> (STEM_BANDS=256 ...,
+#   VOICES=2 VOCAL_P=0.8: CLIP_S=8 NO_PRODUCE=1 800, CLIP_S=4 NO_PRODUCE=1 1400, CLIP_S=6 produced 900; round 3: 600, 1000, 1400;
+#   SEED=50000000, 51000000, 52000000), then (the inputs are made once into the round dir; its train_*.npz can then go)
+FLOOR=0.05 LR=2e-3 VCH=12,16,32,48 MODEL=<data>/v1.npz python3 producer/tools/brain/stems/train_vocals.py <round 1> 10
+FLOOR=0.05 LR=1.5e-3 VCH=12,16,32,48 INIT=<data>/v1.npz MODEL=<data>/v2.npz python3 producer/tools/brain/stems/train_vocals.py <round 2> 10
+FLOOR=0.05 LR=1.2e-3 VCH=16,24,48,64 INIT=<data>/v2.npz MODEL=<data>/v3.npz python3 producer/tools/brain/stems/train_vocals.py <round 3> 8
+IDEAL=1 VCH=16,24,48,64 MODEL=<data>/v3.npz python3 producer/tools/brain/stems/train_vocals.py --eval <data> testv,testv_m,test,test_m
+#   a model file with it (write_bin in train_vocals.py), the app side (git apply producer/tools/brain/stems/vocal-net-app.patch),
+#   then parity_stems.py / parity.ts with BIN= / STEM_BIN=, and bench.ts with STEM_VOCALS=1
 # measure a model file as it is (it says its own bands and frames); check the app against Python
 BIN=producer/src/brain/weights/stems.bin python3 producer/tools/brain/stems/eval_stems.py <data>
 python3 producer/tools/brain/stems/parity_stems.py <data> <dir> 3
