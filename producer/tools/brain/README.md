@@ -496,6 +496,74 @@ multitracks with a clean license; with the current design a 10 dB median
 on mastered mixes needs the vocals within 2.4 dB of perfect masks, where
 every learned stem here lands 3–4 dB under.
 
+### Pitch inputs and a faster vocal network (Jan 1, later still: tried, not shipped)
+
+The third try at vocals, from the round-2 network (channels 12, 16, 32 and
+48; 8.39 / 6.57), on one new round of about 1.6 million frames
+(`VOICES=2 VOCAL_P=0.8`: 800 8 s and 1,400 4 s plain mixes, 1,200 6 s
+produced ones, `SEED=53000000`):
+
+- Pitch inputs (`PITCH=1`, `pitch_feats`): per frame, the strongest pitch
+  from 80 to 1000 Hz on a quarter-tone grid, by a harmonic comb over the
+  bands that are single FFT bins (up to about 2.3 kHz): up to 12 harmonics
+  of the level's fourth root, each 0.85 of the one below, minus the same
+  sum halfway between them. Three more inputs per band: that frame's
+  harmonicity, the pitch, and how close the band sits to one of its
+  harmonics (times the harmonicity). It follows a sung line with vibrato
+  and costs under a second on a 3-minute song.
+- Half the frame rate (`HALF=1`): pairs of frames averaged in, each answer
+  used for both, so the network costs about half.
+- Trained for a set time (`END_AT`, the learning rate's cosine over it),
+  learning rate 5e-4, one thread each, three at once: A (pitch, half rate,
+  after 9 half-epochs at 1e-3: 21 more half-epochs), B (pitch, full rate,
+  10 half-epochs) and C (the same as B with the pitch inputs zeroed: the
+  control).
+
+Measured (median SDR, dB):
+
+| Set | | Drums | Bass | Vocals | Other | Vocals and other together |
+|---|---|---|---|---|---|---|
+| Held-out voices, plain | Round 2 (the start) | 6.90 | 6.91 | 8.39 | 6.54 | 12.82 |
+| | A: pitch, half rate | 6.87 | 6.90 | 8.58 | 6.65 | 12.79 |
+| | B: pitch | 6.93 | 6.96 | 8.52 | 6.73 | 12.83 |
+| | C: no pitch (control) | 6.90 | 6.96 | 8.53 | 6.68 | 12.82 |
+| Held-out voices, mastered | Round 2 | 7.40 | 5.81 | 6.57 | 6.65 | 12.02 |
+| | A | 7.44 | 5.79 | 6.41 | 6.86 | 12.04 |
+| | B | 7.41 | 5.85 | 6.69 | 6.86 | 12.05 |
+| | C | 7.41 | 5.85 | 6.70 | 6.85 | 12.06 |
+| First test set, plain | Round 2 | 6.59 | 7.66 | 11.18 | 7.68 | 12.92 |
+| | A | 6.58 | 7.67 | 11.02 | 7.61 | 12.93 |
+| | B | 6.58 | 7.66 | 11.03 | 7.68 | 12.93 |
+| | C | 6.58 | 7.66 | 11.13 | 7.66 | 12.93 |
+| First test set, mastered | Round 2 | 7.16 | 5.94 | 9.96 | 7.53 | 12.17 |
+| | A | 7.18 | 5.94 | 10.06 | 7.26 | 12.15 |
+| | B | 7.14 | 5.95 | 10.04 | 7.53 | 12.17 |
+| | C | 7.15 | 5.94 | 10.04 | 7.55 | 12.17 |
+
+(The third version alone: 6.55, 7.69, 10.23, 7.44, 12.92 on the first
+plain set and 7.24, 5.94, 8.97, 7.09, 12.17 mastered, so the drums there
+still drop 0.06–0.10 dB.)
+
+So the pitch inputs add nothing (B and C within 0.02 dB everywhere: the
+network already reads what the comb finds from the single-bin bands), half
+the frame rate costs about 0.3 dB on mastered mixes, and another round of
+the same network moves vocals by about 0.1 dB, where the wider round-3
+network reached 8.70 / 6.82. Nothing changed in the app.
+
+Speed and size: at half the frame rate the vocal network adds about 10–12 s
+to a 3-minute song (46.2 s in all with vocals against 33.8 s without, on
+the same busy 4-core machine; the 50 s budget holds), and about 0.4 MB to
+the file (2.81 MB). `vocal-net-app.patch` now reads `pitch` and `half` from
+the file's `meta.vocals` (the stems agree with Python to 67 dB or better on
+3 test mixes). Next: the same design is stuck about 3.5 dB short on
+mastered mixes, so what helps has to be new information or a new kind of
+model, not more of this: real multitracks with a clean license (the
+made-up voices may not teach what real singing sounds like through a
+master bus), phase or stereo cues per bin (the bands keep only level and
+side share), or a model that reads the spectrum at finer time and
+frequency for vocals alone (the learned stems land 3–4 dB under perfect
+band masks, and vocals need to be within 2.4).
+
 `make_groove_songs.py` and `groove-eval.ts` score "Make a beat from a
 song" on 24 test songs with known grooves (F1 per sixteenth; `STEM_BIN`
 scores another model file):
@@ -579,6 +647,10 @@ FLOOR=0.05 LR=1.2e-3 VCH=16,24,48,64 INIT=<data>/v2.npz MODEL=<data>/v3.npz pyth
 IDEAL=1 VCH=16,24,48,64 MODEL=<data>/v3.npz python3 producer/tools/brain/stems/train_vocals.py --eval <data> testv,testv_m,test,test_m
 #   a model file with it (write_bin in train_vocals.py), the app side (git apply producer/tools/brain/stems/vocal-net-app.patch),
 #   then parity_stems.py / parity.ts with BIN= / STEM_BIN=, and bench.ts with STEM_VOCALS=1
+# pitch inputs and half the frame rate (Jan 1, later still; not shipped): one round of about 1.6M frames into <round 4>
+#   (800 8 s, 1400 4 s plain, 1200 6 s produced; SEED=53000000, VOICES=2 VOCAL_P=0.8), then (END_AT: a clock time)
+PITCH=1 HALF=1 FLOOR=0.05 VCH=12,16,32,48 EPOCH_FRAC=0.5 LR=5e-4 END_AT=<time> INIT=<data>/v2.npz MODEL=<data>/vA.npz python3 producer/tools/brain/stems/train_vocals.py <round 4> 200
+#   (B: PITCH=1 HALF=0; C: the same with ZERO_PITCH=1; --eval with the same PITCH / HALF)
 # measure a model file as it is (it says its own bands and frames); check the app against Python
 BIN=producer/src/brain/weights/stems.bin python3 producer/tools/brain/stems/eval_stems.py <data>
 python3 producer/tools/brain/stems/parity_stems.py <data> <dir> 3

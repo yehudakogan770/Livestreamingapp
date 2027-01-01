@@ -644,7 +644,11 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   third version (a small U-Net over time and frequency, later Jan 1)
   reached 8.7 and 6.8, still under the bar (quiet vocals score under 3 dB),
   and would make a 3-minute split take 55–72 s, so it is not in the app
-  either (details in `producer/tools/brain/README.md`). The numbers are on made-up mixes (no real
+  either. A third try (pitch and harmonicity inputs per frame, and the
+  vocal network at half the frame rate so a 3-minute split stays under
+  50 s) reached 8.6 and 6.4 at the faster speed; the pitch inputs added
+  nothing, so it is not in the app either (details in
+  `producer/tools/brain/README.md`). The numbers are on made-up mixes (no real
   multitrack songs with a clean license were reachable here); heavily
   mastered real songs will bleed more. At 6–8 dB the drums and bass are
   good for chopping hits and loops and for remixing, not studio-clean: some
@@ -1342,9 +1346,16 @@ with no server. Collaboration and VST3 still wait on the owner.
    within about 2.4 dB of perfect on mastered mixes. Piano/keys and guitar: even perfect 256-band masks reach only
    7.4 dB (keys) and 9.9 dB (guitar) on held-out mixes, and the model
    lands about 3 dB under those, so keys can't reach the 6 dB bar with
-   this design; not trained. Next: features the bands can't show (pitch
-   and harmonicity per frame), a faster vocal network trained longer, or
-   real multitracks with a clean license.
+   this design; not trained. A third try (later Jan 1): pitch and
+   harmonicity inputs per frame (a harmonic comb from 80 to 1000 Hz) and
+   the vocal network at half the frame rate: 8.6 and 6.4 with a 3-minute
+   split at about 46 s, under the 50 s budget; with the pitch inputs
+   zeroed the full-rate network scores the same (8.5 and 6.7 both ways),
+   so they add nothing, and another round moves vocals about 0.1 dB. Not
+   shipped. Next: this design is stuck about 3.5 dB short on mastered
+   mixes, so what helps has to be new information or a new kind of model:
+   real multitracks with a clean license, phase or stereo cues per bin, or
+   a vocals model that reads the spectrum at finer time and frequency.
 2. **Audio to MIDI** (M): a sung or hummed melody, beatbox or solo into notes.
    Done (see "Convert audio to notes").
 3. **Multiband "OTT" compressor and transient shaper** (S–M). Done (see

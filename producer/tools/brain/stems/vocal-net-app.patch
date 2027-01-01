@@ -1,8 +1,8 @@
 diff --git a/producer/src/brain/stems/splitStems.ts b/producer/src/brain/stems/splitStems.ts
-index d135e832..5903801f 100644
+index d135e832..a6acba84 100644
 --- a/producer/src/brain/stems/splitStems.ts
 +++ b/producer/src/brain/stems/splitStems.ts
-@@ -5,7 +5,21 @@
+@@ -5,7 +5,22 @@
  // training tools (producer/tools/brain/stems/stemfeat.py), kept in step.
  
  import { fft } from '../sounds/fft';
@@ -16,7 +16,8 @@ index d135e832..5903801f 100644
 +  STEM_BLOCK,
 +  STEMS,
 +  VOCAL_HALO,
-+  VOCAL_INPUTS,
++  pitchInputs,
++  vocalInputs,
 +  VOCAL_TILE,
 +  vocalScratch,
 +  type StemModel,
@@ -25,7 +26,7 @@ index d135e832..5903801f 100644
  
  export const STEM_RATE = 44100;
  /** Longest song split (seconds); longer ones are split up to this. */
-@@ -86,7 +100,9 @@ export async function stemMasks(
+@@ -86,7 +101,9 @@ export async function stemMasks(
    signal: SplitSignal,
    /** Frames the head runs on at once (any number from its halo up gives the same masks). */
    headTile = 256,
@@ -36,7 +37,7 @@ index d135e832..5903801f 100644
    if (signal.cancelled) throw new SplitCancelled();
    const { nfft: N, hop, edges, offsets, long, bands: B } = m.meta;
    const bins = N / 2 + 1;
-@@ -183,6 +199,8 @@ export async function stemMasks(
+@@ -183,6 +200,8 @@ export async function stemMasks(
      }
    }
    if (!m.head.length) return { masks, frames: T };
@@ -45,7 +46,7 @@ index d135e832..5903801f 100644
  
    // The head, a tile of frames at a time: its inputs are the network's
    // answers (still as they were: the frames just before the tile were
-@@ -220,13 +238,59 @@ export async function stemMasks(
+@@ -220,13 +239,77 @@ export async function stemMasks(
      if (t0 + tile < T) kept.set(masks.subarray((t0 + tile - halo) * S * B, (t0 + tile) * S * B));
      runStemHead(m, hin, tileLogits, tile, masks.subarray(t0 * S * B, (t0 + tile) * S * B), hs);
      if (performance.now() - last > 100) {
@@ -64,14 +65,21 @@ index d135e832..5903801f 100644
 +  // its ends), each block a multiple of 8 frames.
 +  const vocals = new Float32Array(T * B);
 +  const P = B + 2;
-+  const maxL = Math.ceil((VOCAL_TILE + 2 * VOCAL_HALO) / 8) * 8;
-+  const vx = new Float32Array(VOCAL_INPUTS * maxL * P);
-+  const vs = vocalScratch(m.vocal, maxL, B);
++  // With meta.vocals.half the network runs at half the frame rate: each
++  // pair of frames averaged in, its answer used for both (blocks of 16).
++  const half = !!m.meta.vocals?.half;
++  const blk = half ? 16 : 8;
++  const VI = vocalInputs(m.meta);
++  const pitch = m.meta.vocals?.pitch ? pitchInputs(logp, T, edges, STEM_RATE / N) : null;
++  const maxL = Math.ceil((VOCAL_TILE + 2 * VOCAL_HALO) / blk) * blk;
++  const vx = new Float32Array(VI * maxL * P);
++  const vh = half ? new Float32Array(VI * (maxL / 2) * P) : vx;
++  const vs = vocalScratch(m.vocal, half ? maxL / 2 : maxL, B);
 +  const nl = n0 + B;
 +  for (let t0 = 0; t0 < T; t0 += VOCAL_TILE) {
 +    const n = Math.min(VOCAL_TILE, T - t0);
-+    const Lb = Math.ceil((n + 2 * VOCAL_HALO) / 8) * 8;
-+    vx.fill(0, 0, VOCAL_INPUTS * Lb * P);
++    const Lb = Math.ceil((n + 2 * VOCAL_HALO) / blk) * blk;
++    vx.fill(0, 0, VI * Lb * P);
 +    for (let i = 0; i < Lb; i++) {
 +      const t = Math.min(T - 1, Math.max(0, t0 - VOCAL_HALO + i));
 +      const lo = Math.max(0, t - long);
@@ -85,11 +93,22 @@ index d135e832..5903801f 100644
 +        vx[rl + b] = (Math.fround((cum[hi * B + b]! - cum[lo * B + b]!) / (hi - lo)) - m.mean[nl + b]!) / m.std[nl + b]!;
 +      }
 +      for (let c = 0; c < S; c++) vx.set(masks.subarray((t * S + c) * B, (t * S + c + 1) * B), ((3 + c) * Lb + i) * P + 1);
++      if (pitch) for (let c = 0; c < 3; c++) vx.set(pitch.subarray((t * 3 + c) * B, (t * 3 + c + 1) * B), ((3 + S + c) * Lb + i) * P + 1);
 +    }
-+    const g = runVocalNet(m.vocal, vx, Lb, B, vs);
++    const Ln = half ? Lb / 2 : Lb;
++    if (half) {
++      vh.fill(0, 0, VI * Ln * P);
++      for (let c = 0; c < VI; c++)
++        for (let i = 0; i < Ln; i++) {
++          const a = (c * Lb + 2 * i) * P + 1;
++          const at = (c * Ln + i) * P + 1;
++          for (let b = 0; b < B; b++) vh[at + b] = (vx[a + b]! + vx[a + P + b]!) * 0.5;
++        }
++    }
++    const g = runVocalNet(m.vocal, vh, Ln, B, vs);
 +    for (let i = 0; i < n; i++) {
 +      const t = t0 + i;
-+      const gr = (VOCAL_HALO + i) * P + 1;
++      const gr = (half ? (VOCAL_HALO + i) >> 1 : VOCAL_HALO + i) * P + 1;
 +      for (let b = 0; b < B; b++) {
 +        const pv = masks[(t * S + 2) * B + b]!;
 +        const z = Math.log(pv + 1e-4) - Math.log(1 - pv + 1e-4) + g[gr + b]!;
@@ -107,7 +126,7 @@ index d135e832..5903801f 100644
  }
  
  /**
-@@ -247,8 +311,11 @@ export async function splitStems(
+@@ -247,8 +330,11 @@ export async function splitStems(
      L = L.subarray(0, n);
      R = R.subarray(0, n);
    }
@@ -120,7 +139,7 @@ index d135e832..5903801f 100644
    const bins = N / 2 + 1;
    const S = STEMS.length;
    const alphas = STEMS.map((_, s) => (Array.isArray(alpha) ? alpha[s]! : alpha));
-@@ -287,7 +354,23 @@ export async function splitStems(
+@@ -287,7 +373,23 @@ export async function splitStems(
          binMask[s * bins + k] = v;
          sum += v;
        }
@@ -146,7 +165,7 @@ index d135e832..5903801f 100644
          const parts = partIdx[g]!;
          let v = 0;
 diff --git a/producer/src/brain/stems/stemModel.ts b/producer/src/brain/stems/stemModel.ts
-index d49ee27f..f32e7379 100644
+index d49ee27f..82d1f396 100644
 --- a/producer/src/brain/stems/stemModel.ts
 +++ b/producer/src/brain/stems/stemModel.ts
 @@ -30,6 +30,8 @@ export interface StemMeta {
@@ -154,7 +173,7 @@ index d49ee27f..f32e7379 100644
    /** Measured SDR (dB) on the held-out test mixes, by method and stem. */
    sdr?: Record<string, Record<string, number>>;
 +  /** The vocal network (Jan 2027): how sharply its vocals' share is made (as `alpha`). */
-+  vocals?: { alpha: number };
++  vocals?: { alpha: number; pitch?: boolean; half?: boolean };
  }
  
  export interface StemModel {
@@ -180,14 +199,14 @@ index d49ee27f..f32e7379 100644
 +      if (!w || !b || w.shape[2] !== (d.k3 ? 3 : 1)) throw new Error('This stem model does not fit this version of the app.');
 +      vocal.push({ w: w.data, b: b.data, outs: w.shape[0]!, ins: w.shape[1]!, dil: d.dil, k3: d.k3 });
 +    }
-+    if (vocal[0]!.ins !== VOCAL_INPUTS || vocal[vocal.length - 1]!.outs !== 1 || meta.bands % 8)
++    if (vocal[0]!.ins !== vocalInputs(meta) || vocal[vocal.length - 1]!.outs !== 1 || meta.bands % 8)
 +      throw new Error('This stem model does not fit this version of the app.');
 +  }
 +  return { meta, inputs, mean: tensors.mean!.data, std: tensors.std!.data, layers, head: stack('c', true), low: stack('l', lowBands > 0), lowBands, vocal };
  }
  
  /** Frames the network runs on at once (each weight row is read once for all of them; the inner loop is written for 8). */
-@@ -312,3 +327,211 @@ export function runStemHead(m: StemModel, hin: Float32Array, logits: Float32Arra
+@@ -312,3 +327,314 @@ export function runStemHead(m: StemModel, hin: Float32Array, logits: Float32Arra
    }
    softmaxBands(logits, out, tile, B);
  }
@@ -199,7 +218,10 @@ index d49ee27f..f32e7379 100644
 +// 256, 128, 64 and 32 bands (half, a quarter and an eighth of the frames),
 +// about ±56 frames and ±56 bands around each band. Drums and bass are left
 +// exactly as the third version makes them. Trained with
-+// producer/tools/brain/stems/train_vocals.py (predict() there is the same steps).
++// producer/tools/brain/stems/train_vocals.py (predict_f() there is the same
++// steps). A model may also give it three pitch inputs per band
++// (meta.vocals.pitch, pitchInputs below) and run it at half the frame rate
++// (meta.vocals.half).
 +
 +/** The vocal network's layers, in the order they run: name, time dilation, and whether its kernel is 3 x 3 (else 1 x 1). */
 +export const VOCAL_LAYERS: { name: string; dil: number; k3: boolean }[] = [
@@ -220,6 +242,106 @@ index d49ee27f..f32e7379 100644
 +
 +/** The vocal network's input channels: the band's level, side share and long average (scaled), and the third version's four shares. */
 +export const VOCAL_INPUTS = 7;
++/** With the pitch inputs (meta.vocals.pitch): harmonicity, pitch and closeness to a harmonic (pitchInputs). */
++export const VOCAL_PITCH_INPUTS = 3;
++
++/** The vocal network's input channels for a model. */
++export function vocalInputs(meta: StemMeta): number {
++  return VOCAL_INPUTS + (meta.vocals?.pitch ? VOCAL_PITCH_INPUTS : 0);
++}
++
++// The pitch inputs (train_vocals.py pitch_feats, the same steps): per frame,
++// the strongest pitch from 80 to 1000 Hz (a quarter-tone grid) by a harmonic
++// comb over the bands that are single FFT bins.
++const PITCH_LO = 80;
++const PITCH_STEPS = 88;
++const PITCH_H = 12;
++const PITCH_DECAY = 0.85;
++const PITCH_MAX_H = 24;
++
++/**
++ * The pitch inputs of every frame: `logp` (frames x bands) is the log band
++ * power against the song's mean. Returns (frames x 3 x bands): the frame's
++ * harmonicity, its pitch (-1 at 80 Hz, 1 at 1000 Hz), and how close each band
++ * sits to a harmonic of that pitch (1 on it, 0 a bin or more away) times the
++ * harmonicity.
++ */
++export function pitchInputs(logp: Float32Array, T: number, edges: number[], hz: number): Float32Array {
++  const B = edges.length - 1;
++  let K = 0;
++  while (K < B && edges[K] === K && edges[K + 1] === K + 1) K++;
++  const top = K - 2;
++  const f0s = new Float64Array(PITCH_STEPS);
++  for (let s = 0; s < PITCH_STEPS; s++) f0s[s] = PITCH_LO * Math.pow(2, s / 24);
++  // Where each candidate's harmonics and the points between them fall (bins), their weights and the weights' sum.
++  const H = PITCH_H;
++  const onI = new Int32Array(PITCH_STEPS * H);
++  const onF = new Float64Array(PITCH_STEPS * H);
++  const offI = new Int32Array(PITCH_STEPS * H);
++  const offF = new Float64Array(PITCH_STEPS * H);
++  const wt = new Float64Array(PITCH_STEPS * H);
++  const wsum = new Float64Array(PITCH_STEPS);
++  for (let s = 0; s < PITCH_STEPS; s++)
++    for (let h = 1; h <= H; h++) {
++      const j = s * H + h - 1;
++      const on = (f0s[s]! * h) / hz;
++      const off = (f0s[s]! * (h - 0.5)) / hz;
++      if (on > top) continue;
++      wt[j] = Math.pow(PITCH_DECAY, h - 1);
++      wsum[s] = wsum[s]! + wt[j]!;
++      onI[j] = Math.min(Math.floor(on), K - 2);
++      onF[j] = on - onI[j]!;
++      offI[j] = Math.min(Math.floor(off), K - 2);
++      offF[j] = off - offI[j]!;
++    }
++  const width = new Float64Array(B);
++  const center = new Float64Array(B);
++  for (let b = 0; b < B; b++) {
++    width[b] = Math.max(1, edges[b + 1]! - edges[b]!);
++    center[b] = ((edges[b]! + edges[b + 1]! - 1) / 2) * hz;
++  }
++  const top0 = Math.log2(f0s[PITCH_STEPS - 1]! / PITCH_LO);
++  const c = new Float64Array(K);
++  const out = new Float32Array(T * 3 * B);
++  for (let t = 0; t < T; t++) {
++    for (let k = 0; k < K; k++) c[k] = Math.exp(0.25 * logp[t * B + k]!);
++    let best = -Infinity;
++    let bi = 0;
++    let bOn = 0;
++    let bOff = 0;
++    for (let s = 0; s < PITCH_STEPS; s++) {
++      let on = 0;
++      let off = 0;
++      for (let j = s * H; j < s * H + H; j++) {
++        const w = wt[j]!;
++        if (!w) continue;
++        on += (c[onI[j]!]! * (1 - onF[j]!) + c[onI[j]! + 1]! * onF[j]!) * w;
++        off += (c[offI[j]!]! * (1 - offF[j]!) + c[offI[j]! + 1]! * offF[j]!) * w;
++      }
++      const score = (on - off) / wsum[s]!;
++      if (score > best) {
++        best = score;
++        bi = s;
++        bOn = on;
++        bOff = off;
++      }
++    }
++    const sal = (bOn - bOff) / (bOn + bOff + 1e-9);
++    const f0 = f0s[bi]!;
++    const pitch = (Math.log2(f0 / PITCH_LO) / top0) * 2 - 1;
++    const sp = Math.max(sal, 0);
++    const o = t * 3 * B;
++    for (let b = 0; b < B; b++) {
++      out[o + b] = sal;
++      out[o + B + b] = pitch;
++      const ratio = center[b]! / f0;
++      const hn = Math.floor(ratio + 0.5);
++      const d = (Math.abs(ratio - hn) * f0) / hz;
++      out[o + 2 * B + b] = hn >= 1 && hn <= PITCH_MAX_H ? sp * Math.max(0, 1 - d / width[b]!) : 0;
++    }
++  }
++  return out;
++}
 +/** Frames the vocal network reads either side of a tile, and the tile. */
 +export const VOCAL_HALO = 32;
 +export const VOCAL_TILE = 256;
@@ -395,7 +517,7 @@ index d49ee27f..f32e7379 100644
 +
 +/** Buffers for runVocalNet on blocks of up to `T` frames. */
 +export function vocalScratch(layers: VocalLayer[], T: number, B: number): Float32Array[] {
-+  const most = Math.max(VOCAL_INPUTS, ...layers.map((l) => Math.max(l.ins, l.outs)));
++  const most = Math.max(VOCAL_INPUTS + VOCAL_PITCH_INPUTS, ...layers.map((l) => Math.max(l.ins, l.outs)));
 +  const size = most * T * (B + 2);
 +  return Array.from({ length: 7 }, () => new Float32Array(size));
 +}

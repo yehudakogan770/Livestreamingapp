@@ -17,6 +17,16 @@
 # (widened so it gives the same answers). IDEAL=1 and IDEAL_BINS=1 add the
 # best possible masks to --eval.
 #
+# The third try (Jan 1, later still; not shipped either): PITCH=1 adds three
+# inputs per band from a cheap pitch tracker over the single-bin bands
+# (pitch_feats: the frame's harmonicity, its pitch, and how close the band
+# sits to a harmonic of it), HALF=1 runs the network at half the frame rate
+# (pairs of frames averaged in, each answer used for both; about half the
+# time in the app), ZERO_PITCH=1 trains with the pitch inputs zeroed (the
+# control). TIME_S or END_AT (seconds since 1970) train for a set time, the
+# learning rate's cosine over it. A model file says pitch / half in
+# meta.vocals, and vocal-net-app.patch reads them.
+#
 # Input per band and frame (7 channels): the band's level, side share and
 # long average (scaled as the third version reads them) and the third
 # version's four shares. Output: a correction to the logit of the third
@@ -40,7 +50,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 V3_BIN = os.environ.get('V3_BIN') or os.path.join(HERE, '../../../src/brain/weights/stems.bin')
 # Channels at each level (256, 128, 64 and 32 bands).
 CH = [int(c) for c in os.environ.get('VCH', '12,16,32,32').split(',')]
-VIN = 7
+# PITCH=1: three more input channels per band from a cheap pitch tracker (pitch_feats below).
+PITCH = bool(int(os.environ.get('PITCH', 0)))
+VIN = 10 if PITCH else 7
+# HALF=1: the network runs at half the frame rate (pairs of frames averaged in; each answer used for both).
+HALF = bool(int(os.environ.get('HALF', 0)))
+# ZERO_PITCH=1: train with the pitch inputs zeroed (their weights stay at zero; a control for PITCH=1).
+ZERO_PITCH = bool(int(os.environ.get('ZERO_PITCH', 0)))
 # Frames read either side of a tile, and the tile.
 HALO = 32
 TILE = 256
@@ -87,12 +103,81 @@ def feat_norm(norm):
 
 
 def vocal_inputs(base, probs, fn):
-    """Network input (T, 7, BANDS) from the song's base features (T, 3*BANDS, unpadded) and the third version's shares (T, 4, BANDS)."""
+    """Network input (T, VIN, BANDS) from the song's base features (T, 3*BANDS, unpadded) and the third version's shares (T, 4, BANDS)."""
     B = F.BANDS
     lv = base.reshape(-1, 3, B).astype(np.float32)
     # base holds level, side, long average
     x = (lv - fn[0][None]) / fn[1][None]
-    return np.concatenate([x, probs.astype(np.float32)], 1)
+    parts = [x, probs.astype(np.float32)]
+    if PITCH:
+        parts.append(pitch_feats(base[:, :B]))
+    return np.concatenate(parts, 1)
+
+
+# ---- Pitch (PITCH=1) ----------------------------------------------------------------------------------------
+# Per frame, the strongest pitch from 80 to 1000 Hz (a quarter-tone grid) by a harmonic comb over the bands that
+# are single FFT bins (up to about 2.3 kHz): the sum of up to 12 harmonics of the level's fourth root
+# (0.85 less for each harmonic up) minus the same sum halfway between them. The inputs: that frame's
+# harmonicity ((on - off) / (on + off) at the best pitch), the pitch itself (-1 at 80 Hz, 1 at 1000 Hz) and, per
+# band, how close it sits to a harmonic of that pitch (1 on it, 0 a bin or more away) times the harmonicity.
+
+PITCH_LO = 80.0
+PITCH_STEPS = 88
+PITCH_H = 12
+PITCH_DECAY = 0.85
+PITCH_MAX_H = 24
+
+
+def _pitch_tables():
+    B = F.BANDS
+    e = F.EDGES
+    K = 0
+    while K < B and e[K] == K and e[K + 1] == K + 1:
+        K += 1
+    hz = F.RATE / F.N_FFT
+    f0 = PITCH_LO * 2.0 ** (np.arange(PITCH_STEPS) / 24.0)
+    top = K - 2
+    h = np.arange(1, PITCH_H + 1)
+    on = f0[:, None] * h[None, :] / hz
+    off = f0[:, None] * (h[None, :] - 0.5) / hz
+    ok = on <= top
+    w = np.where(ok, PITCH_DECAY ** (h[None, :] - 1), 0.0)
+    wsum = w.sum(1)
+    return K, f0, on, off, w, wsum
+
+
+def pitch_feats(logp):
+    """(T, 3, BANDS) pitch inputs from the level channel (T, BANDS: the log band power against the song's mean)."""
+    K, f0, on, off, w, wsum = _pitch_tables()
+    B = F.BANDS
+    T = logp.shape[0]
+    c = np.exp(0.25 * logp[:, :K].astype(np.float64))
+
+    def at(pos):
+        i = np.floor(pos).astype(np.int64)
+        i = np.minimum(i, K - 2)
+        fr = pos - i
+        return c[:, i] * (1 - fr) + c[:, i + 1] * fr
+
+    hon = (at(on) * w).sum(2)
+    hoff = (at(off) * w).sum(2)
+    score = (hon - hoff) / wsum
+    best = np.argmax(score, 1)
+    r = np.arange(T)
+    sal = (hon[r, best] - hoff[r, best]) / (hon[r, best] + hoff[r, best] + 1e-9)
+    fb = f0[best]
+    hz = F.RATE / F.N_FFT
+    ratio = F.CENTERS[None, :] * hz / fb[:, None]
+    hn = np.floor(ratio + 0.5)
+    d = np.abs(ratio - hn) * fb[:, None] / hz
+    width = np.maximum(1.0, (F.EDGES[1:] - F.EDGES[:-1]).astype(np.float64))
+    g = np.maximum(0.0, 1.0 - d / width[None, :])
+    g = np.where((hn >= 1) & (hn <= PITCH_MAX_H), g, 0.0)
+    out = np.empty((T, 3, B), np.float32)
+    out[:, 0] = sal[:, None]
+    out[:, 1] = (np.log2(fb / PITCH_LO) / np.log2(f0[-1] / PITCH_LO) * 2 - 1)[:, None]
+    out[:, 2] = np.maximum(sal, 0)[:, None] * g
+    return out
 
 
 # ---- NumPy (as the app) ----------------------------------------------------------------------------------
@@ -125,7 +210,10 @@ def up(h):
 
 
 def unet_np(V, x):
-    """x (7, T, BANDS), T a multiple of 8 -> logit corrections (T, BANDS)."""
+    """x (VIN, T, BANDS), T a multiple of 8 (16 with HALF) -> logit corrections (T, BANDS)."""
+    if HALF:
+        C, T, B = x.shape
+        x = x.reshape(C, T // 2, 2, B).mean(2).astype(np.float32)
     L = {n: (V[n + 'w'], V[n + 'b'], d) for n, _, _, _, d in layer_names()}
 
     def c(n, h, relu=True):
@@ -139,7 +227,8 @@ def unet_np(V, x):
     d2 = c('d2', np.concatenate([up(e3), e2], 0))
     d1 = c('d1', c('d1a', np.concatenate([up(d2), e1], 0)))
     d0 = c('d0', np.concatenate([up(d1), e0], 0))
-    return c('out', d0, relu=False)[0]
+    g = c('out', d0, relu=False)[0]
+    return np.repeat(g, 2, 0) if HALF else g
 
 
 def tiles(T):
@@ -147,7 +236,8 @@ def tiles(T):
     out = []
     for s in range(0, T, TILE):
         n = min(TILE, T - s)
-        out.append((s, n, -(-(n + 2 * HALO) // 8) * 8))
+        m = 16 if HALF else 8
+        out.append((s, n, -(-(n + 2 * HALO) // m) * m))
     return out
 
 
@@ -210,7 +300,7 @@ def masks_full(probs, q, alpha, valpha):
 def prep(round_dir, P, norm):
     """Per frame: the inputs (T, 7, BANDS, float16), the true vocals and other shares (uint8) and the weights.
     Kept in the round's folder (vprep_*.npy), read back mapped from the disk."""
-    path = os.path.join(round_dir, 'vprep_%s.npy')
+    path = os.path.join(round_dir, ('vprep_%s.npy' if VIN == 7 else 'vprep%d_%%s.npy' % VIN))
     if not os.path.exists(path % 'frames'):
         fn = feat_norm(norm)
         names = sorted(f for f in os.listdir(round_dir) if f.startswith('train') and f.endswith('.npz'))
@@ -297,13 +387,14 @@ def build(torch):
                 self.layers['out'].bias.zero_()
 
         def forward(self, x):
-            """x (N, 7, T, BANDS) -> f (N, T, BANDS)."""
+            """x (N, VIN, T, BANDS) -> f (N, T, BANDS)."""
             tf = torch.nn.functional
             L = self.layers
             r = torch.relu
             pl = lambda h: tf.avg_pool2d(h, 2)
             upn = lambda h: tf.interpolate(h, scale_factor=2, mode='nearest')
-            e0 = r(L['e0b'](r(L['e0'](x))))
+            xin = tf.avg_pool2d(x, (2, 1)) if HALF else x
+            e0 = r(L['e0b'](r(L['e0'](xin))))
             e1 = r(L['e1'](pl(e0)))
             e2 = r(L['e2b'](r(L['e2'](pl(e1)))))
             e3 = r(L['e3c'](r(L['e3b'](r(L['e3'](pl(e2)))))))
@@ -311,6 +402,8 @@ def build(torch):
             d1 = r(L['d1'](r(L['d1a'](torch.cat([upn(d2), e1], 1)))))
             d0 = r(L['d0'](torch.cat([upn(d1), e0], 1)))
             g = L['out'](d0)[:, 0]
+            if HALF:
+                g = torch.repeat_interleave(g, 2, 1)
             z = torch.log(x[:, 5] + EPS) - torch.log(1 - x[:, 5] + EPS) + g
             return torch.sigmoid(z)
 
@@ -322,7 +415,7 @@ def save(net, path):
     for n, m in net.layers.items():
         V[n + 'w'] = m.weight.detach().numpy().copy()
         V[n + 'b'] = m.bias.detach().numpy().copy()
-    np.savez(path, ch=np.array(CH), **V)
+    np.savez(path, ch=np.array(CH), pitch=np.array(int(PITCH)), half=np.array(int(HALF)), **V)
 
 
 def load_v(path):
@@ -373,6 +466,10 @@ def train(round_dirs, epochs):
     net = build(torch)
     if os.environ.get('INIT'):
         V0 = load_v(os.environ['INIT'])
+        if V0['e0w'].shape[1] < VIN:
+            w0 = np.zeros((V0['e0w'].shape[0], VIN, 3, 3), np.float32)
+            w0[:, :V0['e0w'].shape[1]] = V0['e0w']
+            V0['e0w'] = w0
         if list(V0['ch']) != CH:
             V0 = widen(V0, rng=np.random.default_rng(5))
         with torch.no_grad():
@@ -395,7 +492,16 @@ def train(round_dirs, epochs):
     steps = int(n_train * float(os.environ.get('EPOCH_FRAC', 1.0)) // (C * NB))
     total = steps * epochs
     warm = min(200, total // 20)
-    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warm) * 0.5 * (1 + np.cos(np.pi * min(1.0, s / total))))
+    # TIME_S: train for that many seconds (from the first step), the learning rate's cosine over the time instead of the steps.
+    time_s = float(os.environ.get('TIME_S', 0)) or (1.0 if os.environ.get('END_AT') else 0.0)
+    t_start = [None]
+
+    def done_frac(s):
+        if time_s:
+            return 0.0 if t_start[0] is None else min(1.0, (time.time() - t_start[0]) / time_s)
+        return min(1.0, s / total)
+
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warm) * 0.5 * (1 + np.cos(np.pi * done_frac(s))))
     band = np.arange(F.BANDS) / F.BANDS
     fn = feat_norm(norm)
 
@@ -407,6 +513,8 @@ def train(round_dirs, epochs):
             curve = rng.normal(0, 0.8, (len(clips), 1)) * (band - 0.5) + rng.normal(0, 0.5, (len(clips), 1)) * np.sin(np.pi * (band * rng.uniform(1, 4, (len(clips), 1)) + rng.uniform(0, 2, (len(clips), 1))))
             xb[:, :, 0] += (curve / fn[1][0])[:, None]
             xb[:, :, 2] += (curve / fn[1][2])[:, None]
+        if ZERO_PITCH:
+            xb[:, :, 7:] = 0
         xt = torch.from_numpy(np.ascontiguousarray(xb.transpose(0, 2, 1, 3)))
         yb = torch.from_numpy(y[rows].astype(np.float32).reshape(len(clips), W, 2, F.BANDS) * (1 / 255))
         wb = torch.from_numpy(w[rows].astype(np.float32).reshape(len(clips), W, F.BANDS)) ** (WP / 1.0)
@@ -435,7 +543,13 @@ def train(round_dirs, epochs):
 
     print('clips', len(frames), 'train frames', n_train, 'steps/epoch', steps, 'val windows', len(vsets), flush=True)
     print(f'start val {val_loss():.5f}', flush=True)
+    t_start[0] = time.time()
+    if os.environ.get('END_AT'):
+        # END_AT: a clock time (seconds since 1970) to stop by, instead of TIME_S.
+        time_s = float(os.environ['END_AT']) - t_start[0]
     for ep in range(epochs):
+        if time_s and time.time() - t_start[0] >= time_s:
+            break
         t0 = time.time()
         tl = 0.0
         for s in range(steps):
@@ -563,7 +677,7 @@ def write_bin(V, out_path, valpha, sdr=None):
             a = np.ascontiguousarray(V[n + suf], np.float32)
             head['entries'].append({'name': f'v{n}{suf}', 'shape': list(a.shape), 'type': 'f32', 'offset': len(data)})
             data += a.tobytes()
-    head['meta']['vocals'] = {'alpha': valpha, **({'sdr': sdr} if sdr else {})}
+    head['meta']['vocals'] = {'alpha': valpha, **({'pitch': True} if PITCH else {}), **({'half': True} if HALF else {}), **({'sdr': sdr} if sdr else {})}
     hb = json.dumps(head, separators=(',', ':')).encode()
     hb += b' ' * ((4 - (8 + len(hb)) % 4) % 4)
     open(out_path, 'wb').write(struct.pack('<II', magic, len(hb)) + hb + bytes(data))
@@ -579,6 +693,11 @@ def vocal_from_bin(path):
     head = json.loads(b[8:8 + hl])
     if 'vocals' not in head['meta']:
         return None, 1.0
+    # The file says whether its network reads the pitch inputs and runs at half the frame rate.
+    global PITCH, HALF, VIN
+    PITCH = bool(head['meta']['vocals'].get('pitch'))
+    HALF = bool(head['meta']['vocals'].get('half'))
+    VIN = 10 if PITCH else 7
     data = b[8 + hl:]
     V = {}
     for e in head['entries']:
