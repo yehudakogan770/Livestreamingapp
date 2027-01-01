@@ -608,7 +608,9 @@ The commands are under the step models' "Run it" above.
 ## The chord model (`brain/sounds/chords.ts`)
 
 "Make a beat from a song" reads the chord on every beat and the key from
-those chords (Jan 1). The tools are in `producer/tools/brain/chords`.
+those chords (Jan 1; diminished and half-diminished chords, held notes
+and the phrase start added the same day). The tools are in
+`producer/tools/brain/chords`.
 
 ### Input
 
@@ -619,31 +621,42 @@ those chords (Jan 1). The tools are in `producer/tools/brain/chords`.
   each spectral peak counts for its pitch class (the square root of its
   level, less when it lies between two notes): the music from 100 Hz to
   4.2 kHz, the bass stem from 30 to 300 Hz.
-- For each found beat, from the frames between it and the next: the music's
-  12 pitch classes and the bass's 12, each as shares that add up to 1, and
-  the two levels (logs against the song's loud beats): 26 numbers.
+- For each found beat, from all the frames between it and the next: the
+  music's 12 pitch classes and the bass's 12, each as shares that add up
+  to 1, and the two levels (logs against the song's loud beats); then the
+  music's held notes, twice: each pitch class's lowest share over the
+  beat's frames, and its level where it sounds in two frames running (a
+  lead's passing note comes and goes inside the beat, the chord under it
+  stays): 50 numbers.
 
 ### Model
 
-- For each of the 12 roots, the 26 numbers turned so that the root comes
-  first → 32 → 32 → 7 kinds (major, minor, 7, maj7, m7, dim, sus4), the same
-  weights for every root; a softmax over the 84 chords.
-- The chord sequence: Viterbi over the beats. A change costs 0.5 (log) on a
-  bar line, 2 on the bar's third beat and 6.5 on its second and fourth.
-- The key: each of the 24 keys is scored from 10 numbers (time on its
+- For each of the 12 roots, the 50 numbers turned so that the root comes
+  first → 32 → 32 → 8 kinds (major, minor, 7, maj7, m7, dim, m7b5, sus4),
+  the same weights for every root; a softmax over the 96 chords.
+- The chord sequence: Viterbi over the beats. A change costs 1 (log) on a
+  bar line, 1.5 on the bar's third beat and 5 on its second and fourth; a
+  chord outside the key costs 0.5.
+- The key: each of the 24 keys is scored from 11 numbers (time on its
   tonic chord, on the chords a fourth and a fifth up, on its other chords
-  and outside it; how many 4-bar phrases start on its tonic; the first and
-  last chord; how the song's notes fit its Krumhansl profile; minor or
-  not), the highest wins. The chords are read once without a key, the key
-  from them, the chords again with the key, and the key again.
-- The weights are a TypeScript file (`chordWeights.ts`, 20 KB), so the song
-  reader's Worker needs nothing loaded. About 0.6 s on a 3-minute song.
+  and outside it; how many 4-bar phrases start on its tonic, counted from
+  the first bar and again from the bar where most of the found sections
+  start; the first and last chord; how the song's notes fit its Krumhansl
+  profile; minor or not), the highest wins. A loop such as Am F C G is the
+  same loop as C G Am F: where the song's phrases start tells A minor from
+  C major, so the key is read once the song's sections are found. The
+  chords are read once without a key, the key from them, the chords again
+  with the key, and the key again.
+- The weights are a TypeScript file (`chordWeights.ts`, 27 KB), so the song
+  reader's Worker needs nothing loaded. It reads about as fast as before
+(the pitch frames take most of the time: about 0.6 s on a 3-minute song).
 - Each bar keeps its chord on its first beat, plus the changes inside it;
-  `fromSong.ts` writes them the way the Song plays them ("F G", "C . . G7").
+  `fromSong.ts` writes them the way the Song plays them ("F G", "C . . G7"),
+  with the key's sharps or flats ("G# minor" with E, F# and B).
 
 ### Learned from
 
-`make_chord_songs.py`: 400 made-up songs of 30 s with the training sounds
+`make_chord_songs.py`: made-up songs of 30 s with the training sounds
 (built like `make_real_groove_songs.py`'s: a verse, a breakdown
 without drums and bass and a drop, fills, swing on some, starting anywhere
 in a bar, a third mastered loud), in major (40%) and minor keys with EDM
@@ -652,27 +665,52 @@ beat 3), chords of two bars, two a bar, a bar of three beats and one, or
 pushed an 8th early; played by one to three of pads, stabs, piano
 comping, plucked arpeggios (voicings turned and doubled), often a lead
 melody (chord notes on the beats, scale notes between) and sometimes a sung
-line; the bass on each chord's root. `chord-data.ts` reads them as the app
-does (split with the app's splitter, the app's beats and bars) and labels
-each found beat with the true chord at its middle. `train_chords.py`
-trains the network (PyTorch, AdamW, 40 epochs, the epoch with the lowest
-held-out loss kept), fits the key's weights (a softmax over the 24 keys,
-on chords read without and with a key), then picks the Viterbi's costs on
-80 held-out songs. Diminished chords are not in the songs (dance music
-hardly uses them), so the model hardly ever reads one.
+line; the bass on each chord's root. With `MORE=1` (400 of the 480
+training songs) also: progressions with ii° or iiø in minor and vii° in
+major (iiø when the song plays sevenths), a diminished chord passing a half
+step below the next chord on some, and leads that hold notes outside the
+chord over the beat (suspensions and passing notes) on 60% of the leads.
+The 48 test songs are made without it, exactly as before. `chord-data.ts`
+reads the songs as the app does (split with the app's splitter, the app's
+beats, bars and sections) and labels each found beat with the true chord
+at its middle. `train_chords.py` trains the network (PyTorch, AdamW, 40
+epochs, the epoch with the lowest held-out loss kept), fits the key's
+weights (a softmax over the 24 keys, on chords read without and with a
+key), then picks the Viterbi's costs on 160 held-out songs (80 with
+`MORE=1`, 80 without).
 
 ### Accuracy
 
-On the 80 held-out training-sound songs, on the found beats: the whole
-chord 86.7% (the network alone, each beat on its own: 81.2%), the root
-95.5%, the key 96%. On the 48 test songs (held-out sounds, 45 s,
+On the 160 held-out training-sound songs, on the found beats: the whole
+chord 84.9% (the network alone, each beat on its own: 80.1%), the root
+94.7%, the key 94%. On the 48 test songs (held-out sounds, 45 s,
 `chord-eval.ts`; every true beat, the chords as the made Song plays them):
 
 | | Key right | Root | Root and major/minor | Whole chord | Quality where the root is right | Chord changes F1 (P, R) |
 |---|---|---|---|---|---|---|
 | Before: a chord a bar from the whole song's pitch | 37 of 48 (43 with the same notes) | 75.0% | 68.6% | 44.0% | 58.7% | 0.755 (88%, 66%) |
-| The chord model | 43 (46) | 93.5% | 92.2% | 86.9% | 92.9% | 0.895 (91%, 88%) |
-| The chord model, the whole song (no stems) | 41 (45) | 89.0% | 85.5% | 76.8% | 86.3% | 0.810 |
+| The chord model (Jan 1, first) | 43 (46) | 93.5% | 92.2% | 86.9% | 92.9% | 0.895 (91%, 88%) |
+| The chord model now | 47 (48) | 93.8% | 92.3% | 87.4% | 93.2% | 0.895 (90%, 89%) |
+| The chord model (first), the whole song (no stems) | 41 (45) | 89.0% | 85.5% | 76.8% | 86.3% | 0.810 |
+| The chord model now, the whole song (no stems) | 43 (46) | 88.9% | 85.7% | 78.9% | 88.8% | 0.829 (84%, 82%) |
+
+By kind of song, the whole chord first → now: sevenths 77.1% → 79.0%,
+minor 87.0% → 87.4%, major 86.7% → 87.5%, mixed rhythms 80.8% → 86.8%.
+Where the root is right but the kind is not, in beats (first → now): m7
+read as minor 68 → 42, minor read as m7 52 → 35, 7 read as major 30 → 40,
+major read as 7 33 → 36, sus4 read as major 35 → 45. One key is still
+read as its relative major (before: 3 of the 5 wrong keys were).
+
+On 16 more test songs made with `MORE=1` (diminished and half-diminished
+chords, leads with notes outside the chord; held-out sounds, 45 s):
+
+| 16 songs with diminished chords | Key right | Root | Root and major/minor | Whole chord | Quality where the root is right | Chord changes F1 |
+|---|---|---|---|---|---|---|
+| The chord model (first) | 13 of 16 (15) | 85.7% | 84.8% | 74.2% | 86.6% | 0.910 |
+| The chord model now | 15 (16) | 92.3% | 91.4% | 85.5% | 92.6% | 0.924 |
+
+Before, a dim chord with its root right was read as minor on 34 beats and
+an m7b5 as m7 or minor on 20 (the model had no m7b5); now on none.
 
 Without stems the meter also has only the whole song, so the bar start is
 right on 31 of 48 instead of 45, and the chords move with it.
@@ -681,23 +719,33 @@ Tried and not kept (on the held-out songs): each beat also reading the
 beats before and after it (each beat alone got better, 80.8% → 81.9%, but
 after the Viterbi no better: 86.3% → 85.8%, both on 160 training songs);
 the music above 500 Hz as 12 more inputs (85.6% against 86.3%, the same
-songs); a hidden layer of 64 (86.4% against 86.7%); the key looking for the
-tonic at the found sections' starts in place of every 4th bar (the same on
-the held-out songs, a little worse on the training songs).
+songs); a hidden layer of 64 (86.4% against 86.7%), and of 48 with the
+held notes (83.7% against 82.5% on 80 held-out songs, but 86.4% on the
+test songs); training on all 560 songs with 80 held out (86.3% on the test
+songs); the key looking for
+the tonic at the found sections' starts in place of every 4th bar (the
+same on the held-out songs, a little worse on the training songs). Only
+the 26 numbers of before, or those and the lowest shares (no frame-to-frame
+notes), on 80 training songs: 79.6% and 80.3% against 81.3% with all 50.
 
 ### Run it
 
 ```bash
 python3 producer/tools/brain/stems/decode_samples.py <cache>
 python3 producer/tools/brain/chords/make_chord_songs.py <cache> <test> 48 test
-# 6 x 80 training songs of 30 s (seeds 90000000, 90001000, ... 90005000)
-CLIP_S=30 python3 producer/tools/brain/chords/make_chord_songs.py <cache> <train0> 80 train 90000000
+MORE=1 python3 producer/tools/brain/chords/make_chord_songs.py <cache> <testdim> 16 test 81000000
+# 8 x 80 training songs of 30 s: seeds 90000000, 90001000, ... 90007000,
+# with MORE=1 for 0 to 5, without for 6 and 7
+CLIP_S=30 MORE=1 python3 producer/tools/brain/chords/make_chord_songs.py <cache> <train0> 80 train 90000000
 node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/chords/chord-data.ts <train0> 80 <data>/train0.json
-#   (the same for train1 ... train5; the stems are kept next to the songs)
-python3 producer/tools/brain/chords/train_chords.py <data>/train2.json <data>/train0.json <data>/train1.json <data>/train3.json <data>/train4.json <data>/train5.json
+#   (the same for train1 ... train7; the stems are kept next to the songs)
+# held out: train2 and train7 in one file
+python3 -c "import json,sys; json.dump(json.load(open(sys.argv[1])) + json.load(open(sys.argv[2])), open(sys.argv[3], 'w'))" <data>/train2.json <data>/train7.json <data>/held.json
+python3 producer/tools/brain/chords/train_chords.py <data>/held.json <data>/train0.json <data>/train1.json <data>/train3.json <data>/train4.json <data>/train5.json <data>/train6.json
 node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/chords/chord-eval.ts <test> 48
 ```
 
 Splitting the 48 test songs takes about 7 minutes the first time, then
-scoring takes about 40 s. The 480 training songs and their stems take
-about 7 GB: delete them when done.
+scoring takes about 40 s (`VERBOSE=1` prints each song and which chord
+kinds were mixed up). The 640 training songs and their stems take about
+9 GB: delete them when done.

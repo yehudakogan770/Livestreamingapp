@@ -16,6 +16,9 @@ const { splitStems } = await import(SRC + 'brain/stems/splitStems.ts');
 const { analyzeSong } = await import(SRC + 'brain/sounds/songAnalysis.ts');
 const { resample } = await import(SRC + 'brain/sounds/fft.ts');
 const { CHORD_KINDS } = await import(SRC + 'brain/sounds/chords.ts');
+const { CHORD_WEIGHTS } = await import(SRC + 'brain/sounds/chordWeights.ts');
+// Only the inputs are wanted: the model isn't run (its weights may be for other inputs).
+CHORD_WEIGHTS.layers.length = 0;
 
 const [DIR, COUNT, OUT] = [process.argv[2]!, Number(process.argv[3]), process.argv[4]!];
 const truth = JSON.parse(readFileSync(DIR + '/truth.json', 'utf8'));

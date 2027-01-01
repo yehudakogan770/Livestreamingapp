@@ -3,7 +3,7 @@
 // the bass (the song less the drums and bass stems, when the stem splitter
 // ran) and the bass stem's low notes, beat by beat on the found beats. A
 // small model, the same for every root, says how much each beat sounds like
-// each of 84 chords (12 roots x 7 kinds); then the likeliest chord sequence
+// each of 96 chords (12 roots x 8 kinds); then the likeliest chord sequence
 // is chosen (Viterbi), where chords change mostly on bar lines and half
 // bars and stay in the key. Trained here on songs played with the app's own
 // sounds and split with its own splitter (producer/tools/brain/chords); the
@@ -12,11 +12,15 @@
 import { binHz, resample, Spectrum } from './fft';
 import { CHORD_WEIGHTS } from './chordWeights';
 
-export const CHORD_KINDS = ['maj', 'min', '7', 'maj7', 'min7', 'dim', 'sus4'] as const;
+export const CHORD_KINDS = ['maj', 'min', '7', 'maj7', 'min7', 'dim', 'sus4', 'm7b5'] as const;
 export type ChordKind = (typeof CHORD_KINDS)[number];
 
-/** Numbers read a beat (before turning to each root): the music's 12 pitch classes, the bass's 12, and their levels. */
-export const CHORD_BEAT_FEATURES = 26;
+/**
+ * Numbers read a beat (before turning to each root): the music's 12 pitch
+ * classes, the bass's 12, their levels, then the music's 12 held through the
+ * beat and the music's 12 held from frame to frame.
+ */
+export const CHORD_BEAT_FEATURES = 50;
 
 const RATE = 11025;
 const N = 4096;
@@ -75,15 +79,23 @@ export async function chordFrames(music: Float32Array, bass: Float32Array, rate:
 
 /**
  * The numbers read on each beat (beats x CHORD_BEAT_FEATURES), from the
- * frames between one beat and the next: each 12 pitch classes as shares
- * (adding up to 1), then the music's and the bass's levels (logs against
- * the song's loud beats).
+ * frames between one beat and the next (the whole beat, not only its
+ * start): each 12 pitch classes as shares (adding up to 1), then the
+ * music's and the bass's levels (logs against the song's loud beats), then
+ * the music's notes that are held (so a lead's passing note, which comes and
+ * goes within the beat, counts less than the chord under it).
  */
 export function chordBeatFeatures(f: ChordFrames, beats: number[]): Float32Array {
   const B = beats.length;
   const F = CHORD_BEAT_FEATURES;
   const out = new Float32Array(B * F);
   const lv = new Float64Array(B * 2);
+  const share = (v: Float64Array, o: number) => {
+    let s = 0;
+    for (let k = 0; k < 12; k++) s += v[k]!;
+    for (let k = 0; k < 12; k++) out[o + k] = s > 1e-9 ? v[k]! / s : 1 / 12;
+    return s;
+  };
   for (let i = 0; i < B; i++) {
     const a = beats[i]!;
     const e = beats[i + 1] ?? a + (i > 0 ? a - beats[i - 1]! : 0.5);
@@ -96,11 +108,24 @@ export function chordBeatFeatures(f: ChordFrames, beats: number[]): Float32Array
     ] as const) {
       const v = new Float64Array(12);
       for (let t = fa; t < fb; t++) for (let k = 0; k < 12; k++) v[k]! += src[t * 12 + k]!;
-      let s = 0;
-      for (let k = 0; k < 12; k++) s += v[k]!;
-      for (let k = 0; k < 12; k++) out[i * F + off + k] = s > 1e-9 ? v[k]! / s : 1 / 12;
-      lv[i * 2 + off / 12] = s / Math.max(1, fb - fa);
+      lv[i * 2 + off / 12] = share(v, i * F + off) / Math.max(1, fb - fa);
     }
+    // Held notes: each pitch class's lowest share over the beat's frames
+    // (a passing note of the lead is gone in some of them), and its level
+    // where it sounds in two frames running.
+    const low = new Float64Array(12).fill(Infinity);
+    const run = new Float64Array(12);
+    for (let t = fa; t < fb; t++) {
+      let s = 0;
+      for (let k = 0; k < 12; k++) s += f.music[t * 12 + k]!;
+      for (let k = 0; k < 12; k++) {
+        const v = f.music[t * 12 + k]!;
+        low[k] = Math.min(low[k]!, s > 1e-9 ? v / s : 0);
+        if (t > 0) run[k]! += Math.min(v, f.music[(t - 1) * 12 + k]!);
+      }
+    }
+    share(low, i * F + 26);
+    share(run, i * F + 38);
   }
   for (let c = 0; c < 2; c++) {
     const xs = Array.from({ length: B }, (_, i) => lv[i * 2 + c]!).sort((x, y) => x - y);
@@ -110,28 +135,26 @@ export function chordBeatFeatures(f: ChordFrames, beats: number[]): Float32Array
   return out;
 }
 
-/** The model's inputs for one beat turned to `root`: every pitch class counted from it. */
-function turned(x: Float32Array, o: number, root: number, into: Float64Array): void {
-  for (let k = 0; k < 12; k++) {
-    into[k] = x[o + ((k + root) % 12)]!;
-    into[12 + k] = x[o + 12 + ((k + root) % 12)]!;
-  }
+/** The model's `n` inputs for one beat turned to `root`: every pitch class counted from it. */
+function turned(x: Float32Array, o: number, root: number, into: Float64Array, n: number): void {
+  for (const g of [0, 12, 26, 38]) if (g < n) for (let k = 0; k < 12; k++) into[g + k] = x[o + g + ((k + root) % 12)]!;
   into[24] = x[o + 24]!;
   into[25] = x[o + 25]!;
 }
 
-/** Each beat's log chances of the 84 chords (root * 7 + kind), from chordBeatFeatures. */
+/** Each beat's log chances of the 96 chords (root * 8 + kind), from chordBeatFeatures. */
 export function chordChances(x: Float32Array, beats: number): Float32Array {
   const { mean, std, layers } = CHORD_WEIGHTS;
   const F = CHORD_BEAT_FEATURES;
+  const n = mean.length;
   const K = CHORD_KINDS.length;
   const out = new Float32Array(beats * 12 * K);
-  const inp = new Float64Array(F);
+  const inp = new Float64Array(n);
   const bufs = [inp, ...layers.map((l) => new Float64Array(l.b.length))];
   for (let i = 0; i < beats; i++) {
     for (let r = 0; r < 12; r++) {
-      turned(x, i * F, r, inp);
-      for (let j = 0; j < F; j++) inp[j] = (inp[j]! - mean[j]!) / std[j]!;
+      turned(x, i * F, r, inp, n);
+      for (let j = 0; j < n; j++) inp[j] = (inp[j]! - mean[j]!) / std[j]!;
       for (let l = 0; l < layers.length; l++) {
         const { w, b } = layers[l]!;
         const cur = bufs[l]!;
@@ -144,7 +167,7 @@ export function chordChances(x: Float32Array, beats: number): Float32Array {
       }
       out.set(bufs[layers.length]!, (i * 12 + r) * K);
     }
-    // Log softmax over the 84.
+    // Log softmax over the 96.
     const o = i * 12 * K;
     let mx = -Infinity;
     for (let c = 0; c < 12 * K; c++) mx = Math.max(mx, out[o + c]!);
@@ -166,6 +189,7 @@ const TONES: Record<ChordKind, number[]> = {
   min7: [0, 3, 7, 10],
   dim: [0, 3, 6],
   sus4: [0, 5, 7],
+  m7b5: [0, 3, 6, 10],
 };
 
 /** Whether chord (root, kind) uses only the notes of the key (minor keys also allow the raised 7th's V and V7). */
@@ -217,15 +241,30 @@ export function chordPath(lp: Float32Array, beats: number, place: number[], key:
 }
 
 /**
+ * The first beat of every 4th bar (`barStarts`), counted from the bar where
+ * most of the song's sections start (`sectionBars`, bars mod 4): where its
+ * phrases start, so where a loop that could be read in a key or its
+ * relative major or minor comes back to its first chord.
+ */
+export function phraseGrid(barStarts: number[], sectionBars: number[]): number[] {
+  const votes = [0, 0, 0, 0];
+  for (const b of sectionBars) if (b > 0 && b < barStarts.length) votes[b % 4]! += 1;
+  const o = votes.indexOf(Math.max(...votes));
+  return barStarts.filter((_, i) => i % 4 === o);
+}
+
+/**
  * The key from the chords: each of the 24 keys is scored by how long the
  * song stays on each of its chords (its tonic chord, the other chords of
- * the key, chords outside it), whether the song's sections start and end on
- * its tonic, and how well the song's pitch fits the key's profile.
+ * the key, chords outside it), whether every 4th bar and the song's phrases
+ * (`grid`, phraseGrid) start on its tonic, whether the song starts and ends
+ * on it, and how well the song's pitch fits the key's profile.
  */
 export function keyOfChords(
   path: number[],
   sectionStarts: number[],
   profile: (root: number, scale: 'major' | 'minor') => number,
+  grid: number[] = [],
 ): { root: number; scale: 'major' | 'minor'; score: number; second: number } {
   const K = CHORD_KINDS.length;
   const w = CHORD_WEIGHTS.key;
@@ -233,7 +272,7 @@ export function keyOfChords(
   const n = Math.max(1, path.length);
   for (const scale of ['major', 'minor'] as const)
     for (let root = 0; root < 12; root++) {
-      const x = keyFeatures(path, sectionStarts, { root, scale }, K, n, profile(root, scale));
+      const x = keyFeatures(path, sectionStarts, { root, scale }, K, n, profile(root, scale), w.length > 10 ? grid : undefined);
       let s = 0;
       for (let j = 0; j < x.length; j++) s += w[j]! * x[j]!;
       if (s > best.score) best = { root, scale, score: s, second: best.score };
@@ -250,6 +289,7 @@ export function keyFeatures(
   K: number,
   n: number,
   profile: number,
+  grid?: number[],
 ): number[] {
   const minor = key.scale === 'minor';
   // Time on the tonic chord, on the chord a fourth and a fifth up, on the other chords of the key, outside it.
@@ -271,5 +311,7 @@ export function keyFeatures(
   for (const s of sectionStarts) if (path[s] !== undefined && isTonic(path[s]!)) starts++;
   const first = path.length && isTonic(path[0]!) ? 1 : 0;
   const last = path.length && isTonic(path[path.length - 1]!) ? 1 : 0;
-  return [tonic / n, four / n, five / n, other / n, out / n, starts / Math.max(1, sectionStarts.length), first, last, profile, minor ? 1 : 0];
+  const x = [tonic / n, four / n, five / n, other / n, out / n, starts / Math.max(1, sectionStarts.length), first, last, profile, minor ? 1 : 0];
+  if (grid) x.push(grid.filter((g) => path[g] !== undefined && isTonic(path[g]!)).length / Math.max(1, grid.length));
+  return x;
 }

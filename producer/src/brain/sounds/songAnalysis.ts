@@ -7,7 +7,7 @@
 // browser can decode).
 
 import { BASS_BINS, bassStepChances, bassStepFeatures } from './bassSteps';
-import { CHORD_KINDS, chordBeatFeatures, chordChances, chordFrames, chordPath, keyOfChords } from './chords';
+import { CHORD_BEAT_FEATURES, CHORD_KINDS, chordBeatFeatures, phraseGrid, chordChances, chordFrames, chordPath, keyOfChords } from './chords';
 import { CHORD_WEIGHTS } from './chordWeights';
 import { BASS_STEP_WEIGHTS } from './bassStepsWeights';
 import { DRUM_STEP_BANDS, DRUM_STEP_OUTPUTS, bandLevels, stepChances, stepFeatures } from './drumSteps';
@@ -26,7 +26,7 @@ const CHOP = 2048;
 export const ROLES = ['kick', 'snare', 'clap', 'hat', 'openHat', 'perc'] as const;
 export type DrumRole = (typeof ROLES)[number];
 
-export type ChordQuality = 'maj' | 'min' | '7' | 'maj7' | 'min7' | 'dim' | 'sus4';
+export type ChordQuality = 'maj' | 'min' | '7' | 'maj7' | 'min7' | 'dim' | 'sus4' | 'm7b5';
 
 export interface BarChord {
   /** 0 = C … 11 = B. */
@@ -114,10 +114,21 @@ export interface SongAnalysis {
 export type Progress = (fraction: number, step: string) => void;
 
 const NOTE = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-const SUFFIX: Record<ChordQuality, string> = { maj: '', min: 'm', '7': '7', maj7: 'maj7', min7: 'm7', dim: 'dim', sus4: 'sus4' };
+const SUFFIX: Record<ChordQuality, string> = { maj: '', min: 'm', '7': '7', maj7: 'maj7', min7: 'm7', dim: 'dim', sus4: 'sus4', m7b5: 'm7b5' };
 
-export function chordLabel(root: number, quality: ChordQuality): string {
-  return NOTE[((root % 12) + 12) % 12] + SUFFIX[quality];
+export function chordLabel(root: number, quality: ChordQuality, names: readonly string[] = NOTE): string {
+  return names[((root % 12) + 12) % 12] + SUFFIX[quality];
+}
+
+const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+/** The note names a key is written with: sharps in G, D, A, E, B, F# major (E, B, F#, C#, G# minor), flats in F to Db (D to Bb minor). */
+export function keyNames(key: { root: number; scale: 'major' | 'minor' }): readonly string[] {
+  const r = ((key.root % 12) + 12) % 12;
+  if ((key.scale === 'major' ? [7, 2, 9, 4, 11, 6] : [4, 11, 6, 1, 8]).includes(r)) return SHARPS;
+  if ((key.scale === 'major' ? [5, 10, 3, 8, 1] : [2, 7, 0, 5, 10, 3]).includes(r)) return FLATS;
+  return NOTE;
 }
 
 // ---- Frame features ------------------------------------------------------
@@ -1035,6 +1046,8 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   // Lumora's chord model (chords.ts): a chord on every beat, from the music
   // without the drums and bass, and the bass's own notes; the key from them.
   let keyRead = false;
+  // The key and the chord on each beat are chosen once the song's sections are found (below): where its phrases start helps tell the key from its relative major or minor.
+  let readChords: ((sectionBars: number[]) => void) | null = null;
   if (CHORD_WEIGHTS.layers.length || stems.lookChords) {
     const { drums: sd, bass: sb } = stems;
     const music = sd && sb ? Float32Array.from(x, (v, i) => v - (sd[i] ?? 0) - (sb[i] ?? 0)) : x;
@@ -1049,37 +1062,40 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
     stems.lookChords?.({ x: cx, beats: beatTimes, place, profile });
     if (CHORD_WEIGHTS.layers.length && B && barStarts.length) {
       const lp = chordChances(cx, B);
-      const starts = barStarts.filter((_, b) => b % 4 === 0);
       const fit = (r: number, scale: 'major' | 'minor') => profile[(scale === 'major' ? 0 : 12) + r]!;
-      let path = chordPath(lp, B, place, null);
-      let k = keyOfChords(path, starts, fit);
-      path = chordPath(lp, B, place, k);
-      k = keyOfChords(path, starts, fit);
-      key = { root: k.root, scale: k.scale, name: `${NOTE[k.root]} ${k.scale}`, confidence: Math.max(0, Math.min(1, (k.score - k.second) * 2)) };
-      keyRead = true;
-      const S = 12 * CHORD_KINDS.length;
-      const audible = (i: number) => cx[i * 26 + 24]! > -4.5;
-      const named = (i: number): BarChord => {
-        const c = path[i]!;
-        const root = Math.floor(c / CHORD_KINDS.length);
-        const quality = CHORD_KINDS[c % CHORD_KINDS.length]!;
-        return { root, quality, name: chordLabel(root, quality), confidence: Math.exp(lp[i * S + c]!) };
-      };
-      chords = barStarts.map((first) => {
-        const four = [0, 1, 2, 3].map((j) => Math.min(B - 1, first + j));
-        if (!four.some(audible)) return { root: 0, quality: 'maj', name: '', confidence: 0 };
-        const head = named(four[0]!);
-        const changes = four
-          .slice(1)
-          .map((i, j) => ({ beat: j + 1, ...named(i) }))
-          .filter((c, j, all) => c.name !== (j ? all[j - 1]!.name : head.name));
-        const conf = four.reduce((sum, i) => sum + named(i).confidence, 0) / 4;
-        return {
-          ...head,
-          confidence: Math.max(0.06, conf),
-          ...(changes.length ? { changes: changes.map(({ beat, root, quality, name }) => ({ beat, root, quality, name })) } : {}),
+      readChords = (sectionBars) => {
+        const starts = barStarts.filter((_, b) => b % 4 === 0);
+        let path = chordPath(lp, B, place, null);
+        const grid = phraseGrid(barStarts, sectionBars);
+        let k = keyOfChords(path, starts, fit, grid);
+        path = chordPath(lp, B, place, k);
+        k = keyOfChords(path, starts, fit, grid);
+        key = { root: k.root, scale: k.scale, name: `${NOTE[k.root]} ${k.scale}`, confidence: Math.max(0, Math.min(1, (k.score - k.second) * 2)) };
+        keyRead = true;
+        const S = 12 * CHORD_KINDS.length;
+        const audible = (i: number) => cx[i * CHORD_BEAT_FEATURES + 24]! > -4.5;
+        const named = (i: number): BarChord => {
+          const c = path[i]!;
+          const root = Math.floor(c / CHORD_KINDS.length);
+          const quality = CHORD_KINDS[c % CHORD_KINDS.length]!;
+          return { root, quality, name: chordLabel(root, quality), confidence: Math.exp(lp[i * S + c]!) };
         };
-      });
+        chords = barStarts.map((first) => {
+          const four = [0, 1, 2, 3].map((j) => Math.min(B - 1, first + j));
+          if (!four.some(audible)) return { root: 0, quality: 'maj', name: '', confidence: 0 };
+          const head = named(four[0]!);
+          const changes = four
+            .slice(1)
+            .map((i, j) => ({ beat: j + 1, ...named(i) }))
+            .filter((c, j, all) => c.name !== (j ? all[j - 1]!.name : head.name));
+          const conf = four.reduce((sum, i) => sum + named(i).confidence, 0) / 4;
+          return {
+            ...head,
+            confidence: Math.max(0.06, conf),
+            ...(changes.length ? { changes: changes.map(({ beat, root, quality, name }) => ({ beat, root, quality, name })) } : {}),
+          };
+        });
+      };
     }
   }
   progress(0.8, 'Reading the drums');
@@ -1126,6 +1142,7 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
     return Math.min(1, n / 3);
   });
   const sections = findSections(barEnergy, barKick);
+  readChords?.(sections.map((x) => x.start));
   if (!keyRead) key = relativeKey(key, total, chords, sections);
   const barsOf = (s: SongSection) => Array.from({ length: s.bars }, (_, i) => s.start + i).filter((b) => (b + 1) * 16 <= grid.length);
   const sectionDrums = sections.map((s) => groove(hits, barsOf(s), offsets, swung));
@@ -1148,6 +1165,10 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   const bass = bassGroove(fb, p, grid, mainBars, chords, drums, bassChances);
   const character = characterOf(f, grid, mainBars, drums);
   progress(1, 'Done');
+  // The key and chords written the way the key is ("G# minor" with "E" and "F#", "F minor" with "Db").
+  const names = keyNames(key);
+  const spell = <C extends { root: number; quality: ChordQuality; name: string }>(c: C): C =>
+    c.name ? { ...c, name: chordLabel(c.root, c.quality, names) } : c;
   return {
     duration,
     bpm: tempo.bpm,
@@ -1155,8 +1176,8 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
     tempoConfidence: tempo.confidence,
     beats: beatTimes,
     barStarts,
-    key,
-    chords,
+    key: { ...key, name: `${names[key.root]} ${key.scale}` },
+    chords: chords.map((c) => (c.changes ? { ...spell(c), changes: c.changes.map(spell) } : spell(c))),
     barEnergy,
     energyCurve,
     sections,

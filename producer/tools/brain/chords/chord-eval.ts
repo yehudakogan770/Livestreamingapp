@@ -58,8 +58,32 @@ async function stemsOf(i: number, L: Float32Array, R: Float32Array) {
   return { drums: f32(dp), bass: f32(bp) };
 }
 
-const THIRD: Record<string, string> = { maj: 'maj', '7': 'maj', maj7: 'maj', min: 'min', min7: 'min', dim: 'min', sus4: 'sus', sus2: 'sus', '7sus4': 'sus' };
-const QUAL: Record<string, string> = { maj: 'maj', min: 'min', '7': '7', maj7: 'maj7', min7: 'min7', dim: 'dim', sus4: 'sus4', '7sus4': 'sus4', sus2: 'sus2' };
+const THIRD: Record<string, string> = {
+  maj: 'maj',
+  '7': 'maj',
+  maj7: 'maj',
+  min: 'min',
+  min7: 'min',
+  dim: 'min',
+  m7b5: 'min',
+  min7b5: 'min',
+  sus4: 'sus',
+  sus2: 'sus',
+  '7sus4': 'sus',
+};
+const QUAL: Record<string, string> = {
+  maj: 'maj',
+  min: 'min',
+  '7': '7',
+  maj7: 'maj7',
+  min7: 'min7',
+  dim: 'dim',
+  min7b5: 'm7b5',
+  m7b5: 'm7b5',
+  sus4: 'sus4',
+  '7sus4': 'sus4',
+  sus2: 'sus2',
+};
 
 /** The chord the made Song plays on each of the analysis's beats ({root, q} or null). */
 function playedBeats(a: Awaited<ReturnType<typeof analyzeSong>>): ({ root: number; q: string } | null)[] {
@@ -84,6 +108,8 @@ function playedBeats(a: Awaited<ReturnType<typeof analyzeSong>>): ({ root: numbe
 
 const tot = { songs: 0, key: 0, keyRel: 0, beats: 0, root: 0, majmin: 0, exact: 0, tc: 0, tp: 0, fp: 0, fn: 0, tempo: 0, bar: 0 };
 const byKind: Record<string, { beats: number; root: number; exact: number }> = {};
+// Where the root is right but the chord's kind is not: "true->read" beats.
+const confusion: Record<string, number> = {};
 const t0 = Date.now();
 for (let i = Number(process.env.FROM ?? 0); i < n; i++) {
   const raw = f32(`${DIR}/${i}.f32`);
@@ -126,6 +152,8 @@ for (let i = Number(process.env.FROM ?? 0); i < n; i++) {
     sb++;
     if (r && r.root === root) {
       sr++;
+      const kq = `${q}->${r.q}`;
+      if (r.q !== q) confusion[kq] = (confusion[kq] ?? 0) + 1;
       if (THIRD[r.q] === THIRD[q]) tot.majmin++;
       if (r.q === q) se++;
     }
@@ -191,3 +219,10 @@ console.log(
     .map(([k, g]) => `${k}: root ${pct(g.root, g.beats)} exact ${pct(g.exact, g.beats)}`)
     .join('  '),
 );
+if (process.env.VERBOSE)
+  console.log(
+    Object.entries(confusion)
+      .sort((x, y) => y[1] - x[1])
+      .map(([k, v]) => `${k} ${v}`)
+      .join('  '),
+  );

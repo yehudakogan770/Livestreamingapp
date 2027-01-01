@@ -54,6 +54,9 @@ export function matchGenre(a: Pick<SongAnalysis, 'bpm' | 'drums' | 'character' |
     if (bpm < 160) return say(c.plucky > 0.5 ? 'liquid-dnb' : 'drum-and-bass', 'two-step drums');
     return say(c.density > 0.6 && c.brightness < 0.5 ? 'liquid-dnb' : 'drum-and-bass', `${Math.round(bpm)} BPM breaks`);
   }
+  // Dembow: kick on the beat (often on all four), snares on the "and-a".
+  if (bpm >= 85 && bpm <= 112 && on(d.kick, 0, 8) && (on(back, 3, 6) || on(back, 6, 14) || on(back, 3, 11)))
+    return say(bpm > 100 ? 'moombahton' : 'reggaeton', 'dembow groove');
   if (fourFloor) {
     const why = `four on the floor at ${Math.round(bpm)} BPM`;
     if (bpm >= 147) return say('hardstyle', why);
@@ -68,9 +71,6 @@ export function matchGenre(a: Pick<SongAnalysis, 'bpm' | 'drums' | 'character' |
     if (offHats) return say(c.brightness > 0.5 ? 'progressive-house' : 'tech-house', why);
     return say('house', why);
   }
-  // Dembow: kick on the beat, snares on the "and-a".
-  if (bpm >= 85 && bpm <= 112 && on(d.kick, 0, 8) && (on(back, 3, 6) || on(back, 6, 14) || on(back, 3, 11)))
-    return say(bpm > 100 ? 'moombahton' : 'reggaeton', 'dembow groove');
   if (halfTime && bpm >= 125) {
     const why = `half-time drums at ${Math.round(bpm)} BPM`;
     if (c.kickBoom > 0.6 || c.subBass > 0.65) return say(hats.filter((v) => v > 0).length >= 8 ? 'trap' : 'drill', why);

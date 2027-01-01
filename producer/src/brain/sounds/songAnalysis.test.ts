@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeSong, chordOf, estimateKey } from './songAnalysis';
+import { analyzeSong, chordLabel, chordOf, estimateKey, keyNames } from './songAnalysis';
 import { testSong } from './testAudio';
 
 const hits = (row: number[]) => row.map((v) => (v ? 'x' : '.')).join('');
@@ -71,5 +71,14 @@ describe('reading a song', () => {
     const bass = new Array(12).fill(0);
     bass[7] = 1;
     expect(chordOf(g7, bass, { root: 0, scale: 'major' }).name).toBe('G7');
+  });
+
+  it("writes the key and its chords with the key's sharps or flats", () => {
+    const gsm = keyNames({ root: 8, scale: 'minor' });
+    expect(`${gsm[8]} minor`).toBe('G# minor');
+    expect([chordLabel(4, 'maj', gsm), chordLabel(6, 'maj', gsm), chordLabel(11, 'maj', gsm)]).toEqual(['E', 'F#', 'B']);
+    const fm = keyNames({ root: 5, scale: 'minor' });
+    expect([chordLabel(1, 'maj', fm), chordLabel(8, 'maj', fm), chordLabel(3, 'maj', fm)]).toEqual(['Db', 'Ab', 'Eb']);
+    expect(chordLabel(11, 'm7b5', keyNames({ root: 0, scale: 'major' }))).toBe('Bm7b5');
   });
 });

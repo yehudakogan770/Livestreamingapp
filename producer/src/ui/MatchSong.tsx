@@ -8,7 +8,7 @@ import type { SectionId, SongPart, Style } from '../model';
 import { SECTIONS, barTicks, newId } from '../model';
 import { change, getState, openStyle, setNotes, toast } from '../store/state';
 import { saveStyle } from '../store/library';
-import { readSong } from '../brain/sounds/readSong';
+import { readSong, SongCancelled } from '../brain/sounds/readSong';
 import { SONG_ACCEPT, SongDecodeError } from '../brain/sounds/decode';
 import { ROLES, type DrumRole, type SongAnalysis, type SongSection } from '../brain/sounds/songAnalysis';
 import { grooveNotes, mainFor, matchGenre, songChords, styleFromSong, type SongMatch } from '../brain/fromSong';
@@ -61,21 +61,43 @@ export function MatchSong({ onClose }: { onClose: () => void }) {
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const run = useRef(0);
-  useEffect(() => () => void (run.current += 1), []);
+  const stopper = useRef<AbortController | null>(null);
+  // Closing the dialog stops a reading that is still going.
+  useEffect(
+    () => () => {
+      run.current += 1;
+      stopper.current?.abort();
+    },
+    [],
+  );
 
   const read = async (file: File) => {
+    stopper.current?.abort();
     const me = ++run.current;
+    const stop = new AbortController();
+    stopper.current = stop;
     const name = baseName(file.name) || 'Song';
     setReading({ state: 'busy', name, progress: 0, step: 'Opening the file' });
     try {
-      const a = await readSong(file, (progress, step) => {
-        if (run.current === me) setReading({ state: 'busy', name, progress, step });
-      });
+      const a = await readSong(
+        file,
+        (progress, step) => {
+          if (run.current === me) setReading({ state: 'busy', name, progress, step });
+        },
+        stop.signal,
+      );
       if (run.current === me) setReading({ state: 'done', name, a });
     } catch (err) {
-      if (run.current !== me) return;
+      if (run.current !== me || err instanceof SongCancelled) return;
       setReading({ state: 'error', message: err instanceof SongDecodeError ? err.message : 'This song could not be read. Try another file (WAV or MP3).' });
     }
+  };
+
+  const cancel = () => {
+    run.current += 1;
+    stopper.current?.abort();
+    stopper.current = null;
+    setReading({ state: 'idle' });
   };
 
   const drop = (e: React.DragEvent) => {
@@ -90,6 +112,7 @@ export function MatchSong({ onClose }: { onClose: () => void }) {
     <Dialog label="Make a beat from a song" onClose={onClose} className="dialog msong">
       <div className="msong__head">
         <h2>Make a beat from a song</h2>
+        {reading.state === 'done' && <span className="msong__name">{reading.name}</span>}
         <button className="btn btn--small btn--ghost" onClick={onClose}>
           Done
         </button>
@@ -121,6 +144,9 @@ export function MatchSong({ onClose }: { onClose: () => void }) {
               <strong>{reading.name}</strong>
               <progress max={1} value={reading.progress} aria-label="Reading the song" />
               <span className="hint">{reading.step}…</span>
+              <button className="btn btn--small" onClick={cancel}>
+                Cancel
+              </button>
             </div>
           ) : (
             <>
@@ -212,8 +238,8 @@ function Result({ name, a, onAnother, onClose }: { name: string; a: SongAnalysis
         {loop.length ? (
           <div className="msong__chords">
             {loop.map((c, i) => (
-              <span key={i} className="msong__chord">
-                {c}
+              <span key={i} className="msong__chord" title={c.includes(' ') ? 'One bar that changes chord inside it' : undefined}>
+                {c.split(' ').map((x, j) => (x === '.' ? <i key={j}>·</i> : <b key={j}>{x}</b>))}
               </span>
             ))}
             {loop.length < songChords(a).filter(Boolean).length && <span className="hint">repeating</span>}
@@ -300,7 +326,8 @@ function EnergyGraph({ a }: { a: SongAnalysis }) {
             style={{ width: `${(s.bars / total) * 100}%` }}
             title={`${KIND_NAMES[s.kind]}: ${s.bars} bars`}
           >
-            {KIND_NAMES[s.kind]}
+            {/* The name only where it fits whole (about 7 px a letter in a 680 px wide graph). */}
+            {(s.bars / total) * 680 >= KIND_NAMES[s.kind].length * 7 + 8 ? KIND_NAMES[s.kind] : ''}
           </span>
         ))}
       </div>

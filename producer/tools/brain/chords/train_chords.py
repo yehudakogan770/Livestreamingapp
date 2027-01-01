@@ -19,15 +19,19 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('OUT') or os.path.normpath(os.path.join(HERE, '../../../src/brain/sounds/chordWeights.ts'))
-KINDS = ['maj', 'min', '7', 'maj7', 'min7', 'dim', 'sus4']
+KINDS = ['maj', 'min', '7', 'maj7', 'min7', 'dim', 'sus4', 'm7b5']
 K = len(KINDS)
 S = 12 * K
-F = 26
+# chord-data.ts writes FALL numbers a beat; the model reads the first F (26: the
+# music and bass pitch classes and levels; 38: and the music held through the
+# beat; 50: and the music held from frame to frame).
+FALL = 50
+F = int(os.environ.get('F', 38))
 # Where the key's score looks for the tonic starting things: the sections' first beats (STARTS=sections) or every 4th bar's.
 STARTS = os.environ.get('STARTS', 'phrases')
 H = int(os.environ.get('H', 32))
 EPOCHS = int(os.environ.get('EPOCHS', 40))
-TONES = {'maj': [0, 4, 7], 'min': [0, 3, 7], '7': [0, 4, 7, 10], 'maj7': [0, 4, 7, 11], 'min7': [0, 3, 7, 10], 'dim': [0, 3, 6], 'sus4': [0, 5, 7]}
+TONES = {'maj': [0, 4, 7], 'min': [0, 3, 7], '7': [0, 4, 7, 10], 'maj7': [0, 4, 7, 11], 'min7': [0, 3, 7, 10], 'dim': [0, 3, 6], 'sus4': [0, 5, 7], 'm7b5': [0, 3, 6, 10]}
 MAJOR = [0, 2, 4, 5, 7, 9, 11]
 MINOR = [0, 2, 3, 5, 7, 8, 10]
 
@@ -37,18 +41,19 @@ def load(paths):
     for p in paths:
         songs += json.load(open(p))
     for s in songs:
-        s['x'] = np.array(s['x'], np.float32).reshape(-1, F)
+        s['x'] = np.array(s['x'], np.float32).reshape(-1, FALL)[:, :F]
         s['label'] = np.array(s['label'], np.int64)
     return songs
 
 
 def turn(x):
-    """(beats, 26) -> (beats, 12 roots, 26): every pitch class counted from each root."""
+    """(beats, F) -> (beats, 12 roots, F): every pitch class counted from each root."""
     idx = (np.arange(12)[:, None] + np.arange(12)[None, :]) % 12  # [root, k] -> k + root
     music = x[:, :12][:, idx]
     bass = x[:, 12:24][:, idx]
     lv = np.repeat(x[:, None, 24:26], 12, 1)
-    return np.concatenate([music, bass, lv], 2)
+    more = [x[:, g:g + 12][:, idx] for g in range(26, x.shape[1], 12)]
+    return np.concatenate([music, bass, lv, *more], 2)
 
 
 def in_key(root, kind, key_root, minor):
@@ -86,7 +91,20 @@ def viterbi(lp, place, change, key_idx, out_of_key):
     return path
 
 
-def key_features(path, starts, key_root, minor, profile):
+KEYX = os.environ.get('KEYX', '1') == '1'
+
+
+def phrase_grid(s):
+    """Every 4th bar's first beat, counted from where most of the found sections start (their bar mod 4)."""
+    votes = [0, 0, 0, 0]
+    for b in s['sections']:
+        if 0 < b < len(s['bars']):
+            votes[b % 4] += 1
+    o = int(np.argmax(votes)) if any(votes) else 0
+    return [b for i, b in enumerate(s['bars']) if i % 4 == o]
+
+
+def key_features(path, starts, key_root, minor, profile, grid=None):
     n = max(1, len(path))
     tonic = four = five = other = out = 0
 
@@ -108,7 +126,10 @@ def key_features(path, starts, key_root, minor, profile):
     st = sum(1 for s in starts if s < len(path) and is_tonic(path[s]))
     first = 1 if path and is_tonic(path[0]) else 0
     last = 1 if path and is_tonic(path[-1]) else 0
-    return [tonic / n, four / n, five / n, other / n, out / n, st / max(1, len(starts)), first, last, profile, 1 if minor else 0]
+    x = [tonic / n, four / n, five / n, other / n, out / n, st / max(1, len(starts)), first, last, profile, 1 if minor else 0]
+    if grid is not None:
+        x.append(sum(1 for g in grid if g < len(path) and is_tonic(path[g])) / max(1, len(grid)))
+    return x
 
 
 def all_key_features(path, s):
@@ -116,7 +137,8 @@ def all_key_features(path, s):
         starts = [s['bars'][b] for b in s['sections'] if b < len(s['bars'])]
     else:
         starts = [b for i, b in enumerate(s['bars']) if i % 4 == 0]
-    return np.array([key_features(path, starts, r, m == 1, s['profile'][m * 12 + r]) for m in range(2) for r in range(12)], np.float32)
+    grid = phrase_grid(s) if KEYX else None
+    return np.array([key_features(path, starts, r, m == 1, s['profile'][m * 12 + r], grid) for m in range(2) for r in range(12)], np.float32)
 
 
 def best_key(kw, path, s):

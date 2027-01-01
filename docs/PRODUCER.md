@@ -564,42 +564,60 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   and arpeggio parts (the Song plays the song's chords bar by bar), so they
   are now read by a model of Lumora's own too (`brain/sounds/chords.ts`):
   it hears the music without the drums and bass (the song less those two
-  stems) and the bass stem's own notes, beat by beat on the found beats; a
-  small network, the same for every root, scores each beat against 84
-  chords (12 roots; major, minor, 7, maj7, m7, dim, sus4); the likeliest
-  chord sequence is then chosen (Viterbi), changing freely on bar lines,
-  less on the bar's middle and hardly between, and the key is read from the
-  chords (how long the song stays on each chord of a key, whether phrases
-  start and end on its tonic, and how its notes fit the key). A bar whose
-  chord changes inside it is written the way the Song plays it ("F G" for
-  a change on beat 3, "C . . G7" for one on beat 4). Trained on 400
-  made-up songs with the training sounds. Measured on 48 new test songs
-  with known chords (`producer/tools/brain/chords`): 45 s with a verse, a
-  breakdown and a drop, major and minor keys, EDM progressions (i–VI–III–VII,
-  I–V–vi–IV and others), sevenths, sus4 chords that resolve, chords that
-  last two bars, change on the bar's third beat or come an 8th early,
-  played as pads, stabs, piano, plucked arpeggios, a lead and a sung line,
-  a third mastered loud, only with held-out sounds. Scored on every beat,
-  as the made Song plays it:
+  stems) and the bass stem's own notes, beat by beat on the found beats,
+  across the whole beat, with the notes held through the beat counted
+  apart (so a lead's passing note weighs less than the chord under it); a
+  small network, the same for every root, scores each beat against 96
+  chords (12 roots; major, minor, 7, maj7, m7, dim, m7b5, sus4); the
+  likeliest chord sequence is then chosen (Viterbi), changing freely on
+  bar lines, less on the bar's middle and hardly between, and the key is
+  read from the chords (how long the song stays on each chord of a key,
+  whether its phrases start and end on its tonic, and how its notes fit
+  the key), once the song's parts are found: a loop like Am F C G is the
+  same loop as C G Am F, and where the phrases start tells A minor from C
+  major. A bar whose chord changes inside it is written the way the Song
+  plays it ("F G" for a change on beat 3, "C . . G7" for one on beat 4),
+  and every chord is written with the key's sharps or flats ("G# minor"
+  with E, F# and B; "F minor" with Db). Trained on 480 made-up songs with
+  the training sounds (400 of them with diminished and half-diminished
+  chords and leads that hold notes outside the chord). Measured on 48 new
+  test songs with known chords (`producer/tools/brain/chords`): 45 s with
+  a verse, a breakdown and a drop, major and minor keys, EDM progressions
+  (i–VI–III–VII, I–V–vi–IV and others), sevenths, sus4 chords that
+  resolve, chords that last two bars, change on the bar's third beat or
+  come an 8th early, played as pads, stabs, piano, plucked arpeggios, a
+  lead and a sung line, a third mastered loud, only with held-out sounds.
+  Scored on every beat, as the made Song plays it:
 
   | 48 chord test songs | Key right | Chord root | Root and major/minor | Whole chord | Chord changes (F1, within half a beat) |
   |---|---|---|---|---|---|
   | Before (a chord a bar, from the whole song) | 37 of 48 (43 with the same notes) | 75.0% | 68.6% | 44.0% | 0.76 |
-  | Lumora's chord model (Jan 1) | 43 (46) | 93.5% | 92.2% | 86.9% | 0.90 |
+  | Lumora's chord model (Jan 1, first) | 43 (46) | 93.5% | 92.2% | 86.9% | 0.90 |
+  | Lumora's chord model now | 47 (48) | 93.8% | 92.3% | 87.4% | 0.90 |
 
-  By kind of song, the whole chord before → now: sevenths 52% → 77%,
-  chords pushed an 8th early 43% → 87%, two chords a bar 38% → 88%,
-  mastered loud 48% → 91%. A song too long to split (over 10 minutes) is
-  read from the whole song: 89.0% of roots and 76.8% of whole chords on
-  the same test songs. The drums, bass, tempo, bar start and swing are read
-  exactly as before (the 24 groove test songs give the same numbers).
-  What is left: sevenths are the hardest (a lead's passing notes sound like
-  a seventh), a key is sometimes read as its relative major or minor (the
-  same notes) when the progression starts away from the tonic, and chords
-  follow the found bar lines, so a bar start read a beat off moves them
-  too. There is no reading of the song's lead melody or hook yet: the made
-  style plays its own. Reading the chords takes about 0.6 s on a 3-minute
-  song.
+  By kind of song, the whole chord before → first model → now: sevenths
+  52% → 77% → 79%, chords pushed an 8th early 43% → 87% → 86.5%, two
+  chords a bar 38% → 88% → 87%, mastered loud 48% → 91% → 91%. On 16 more
+  test songs with diminished and half-diminished chords (ii°, iiø, vii°
+  and passing dim chords) and leads with notes outside the chord: whole
+  chord 74.2% → 85.5%, root 85.7% → 92.3%, key 13 → 15 of 16; no dim or
+  m7b5 chord with its root right is read as another kind any more (before:
+  54 beats). A song too long to split (over 10 minutes) is read from the
+  whole song: 88.9% of roots and 78.9% of whole chords on the same test
+  songs (was 89.0% and 76.8%). The drums, bass, tempo, bar start and swing
+  are read exactly as before (the groove test songs give the same
+  numbers). What is left: sevenths are still the hardest (79% of whole
+  chords in the songs that use them; sus4 chords are sometimes read as the
+  major chord they resolve to), one key of the 48 is still read as its
+  relative major or minor, and chords follow the found bar lines, so a bar
+  start read a beat off moves them too. There is no reading of the song's
+  lead melody or hook yet: the made style plays its own. Reading the
+  chords takes about 0.6 s on a 3-minute song. The reading shows its
+  progress and can be stopped (Cancel, or closing the window stops it at
+  once); everything heavy runs in Workers, so the page stays smooth even
+  on a long song. A file that is too short or silent gets a clear message
+  instead of a made-up reading, and a dembow beat with a kick on every
+  beat is heard as reggaeton or moombahton, not four on the floor.
 - **Honest limits:** vocals are not offered as their own stem: the model only
   heard made-up singing, so its 10.2 dB says nothing about real singers; they
   stay in Everything else. The numbers are on made-up mixes (no real

@@ -24,7 +24,15 @@ import numpy as np
 import make_groove_songs as G
 import make_mixes as M
 
-TONES = {'maj': [0, 4, 7], 'min': [0, 3, 7], '7': [0, 4, 7, 10], 'maj7': [0, 4, 7, 11], 'min7': [0, 3, 7, 10], 'dim': [0, 3, 6], 'sus4': [0, 5, 7]}
+TONES = {'maj': [0, 4, 7], 'min': [0, 3, 7], '7': [0, 4, 7, 10], 'maj7': [0, 4, 7, 11], 'min7': [0, 3, 7, 10], 'dim': [0, 3, 6], 'sus4': [0, 5, 7], 'm7b5': [0, 3, 6, 10]}
+# MORE=1 (the training songs): also diminished and half-diminished chords
+# (ii° and iiø in minor, vii° in major, a diminished chord passing a half
+# step below the next chord) and leads with more notes outside the chord
+# (passing notes held across the beat). Off, the songs are the same as
+# before (the test songs).
+MORE = os.environ.get('MORE') == '1'
+MINOR_DIM_PROGS = [[0, 1, 4, 0], [5, 1, 4, 0], [3, 1, 4, 4], [0, 5, 1, 4]]
+MAJOR_DIM_PROGS = [[0, 3, 6, 0], [5, 3, 6, 0], [0, 1, 6, 0], [3, 4, 6, 5]]
 # Scale degrees (0-based) of EDM-typical progressions.
 MINOR_PROGS = [[0, 5, 2, 6], [0, 6, 5, 6], [0, 3, 5, 4], [5, 6, 0, 0], [0, 5, 3, 4], [0, 2, 6, 5], [5, 3, 0, 6], [0, 3, 6, 2], [0, 0, 5, 6], [3, 5, 6, 0]]
 MAJOR_PROGS = [[0, 4, 5, 3], [0, 5, 3, 4], [0, 3, 4, 3], [0, 4, 3, 3], [3, 4, 0, 0], [0, 3, 0, 4], [0, 1, 3, 4], [0, 2, 3, 4]]
@@ -54,6 +62,10 @@ def harmony(rng, song, n_bars):
     """The chord segments: (start 16th, end 16th, root pitch class, quality), and the 16th the parts play each from (pushes)."""
     minor = song.scale is M.MINOR
     prog = list((MINOR_PROGS if minor else MAJOR_PROGS)[int(rng.integers(0, len(MINOR_PROGS if minor else MAJOR_PROGS)))])
+    if MORE and rng.random() < 0.3:
+        progs = MINOR_DIM_PROGS if minor else MAJOR_DIM_PROGS
+        prog = list(progs[int(rng.integers(0, len(progs)))])
+    passing = MORE and rng.random() < 0.2
     rhythm = rng.choice(['bar', 'bar', 'two', 'half', 'push', 'mixed'])
     sevenths = rng.random() < 0.35
     dominant = minor and rng.random() < 0.5  # v becomes V (or V7), as in harmonic minor
@@ -82,6 +94,8 @@ def harmony(rng, song, n_bars):
         k += 1
         root = (song.root + song.scale[d % 7]) % 12
         q = seventh(song.scale, d) if sevenths and rng.random() < 0.8 else triad(song.scale, d)
+        if MORE and q == 'dim' and (sevenths or rng.random() < 0.3):
+            q = 'm7b5'
         if dominant and d == 4:
             q = '7' if rng.random() < 0.5 else 'maj'
         if sus and length >= 4 and q in ('maj', '7') and rng.random() < 0.6:
@@ -90,6 +104,12 @@ def harmony(rng, song, n_bars):
             segs.append([(beat + 2) * 4, (beat + length) * 4, root, q])
         elif sus and length >= 4 and rng.random() < 0.12:
             segs.append([beat * 4, (beat + length) * 4, root, 'sus4'])
+        elif passing and length >= 4:
+            # The chord's last two beats: a diminished chord a half step below the next one.
+            nl, nd = cycle[k % len(cycle)]
+            nxt = (song.root + song.scale[nd % 7]) % 12
+            segs.append([beat * 4, (beat + length - 2) * 4, root, q])
+            segs.append([(beat + length - 2) * 4, (beat + length) * 4, (nxt + 11) % 12, 'dim'])
         else:
             segs.append([beat * 4, (beat + length) * 4, root, q])
         beat += length
@@ -177,11 +197,17 @@ def render_parts(song, rng, pools, segs, plays, n_steps, kinds):
             # A lead melody: chord tones on the beats, scale steps between.
             st = 0
             pitch = 72 + song.root % 12
+            outside = MORE and rng.random() < 0.6
             while st < n_steps:
                 length = int(rng.choice([1, 2, 2, 3, 4, 6]))
                 if rng.random() < 0.8:
                     c = chord_at(segs, plays, st)
-                    if st % 4 == 0 or rng.random() < 0.4:
+                    if outside and rng.random() < 0.35:
+                        # A note outside the chord, often held over the beat (a suspension or passing note).
+                        tones = {(c[2] + t) % 12 for t in TONES[c[3]]}
+                        cands = [72 + ((song.root + x) % 12) for x in song.scale if (song.root + x) % 12 not in tones]
+                        length = int(rng.choice([2, 3, 4, 6]))
+                    elif st % 4 == 0 or rng.random() < 0.4:
                         cands = [72 + ((c[2] + t) % 12) for t in TONES[c[3]]]
                     else:
                         cands = [72 + ((song.root + x) % 12) for x in song.scale]
@@ -289,7 +315,7 @@ def song_of(seed, split):
     kinds = [str(rng.choice(harm))]
     if rng.random() < 0.6:
         kinds.append(str(rng.choice([k for k in harm if k != kinds[0]])))
-    if rng.random() < 0.45:
+    if rng.random() < (0.6 if MORE else 0.45):
         kinds.append('lead')
     other = render_parts(song, rng, pools, segs, plays, n_steps, kinds)
     lift = render_parts(song, rng, pools, segs, plays, n_steps, [str(rng.choice(harm))])

@@ -7,11 +7,12 @@ const K = CHORD_KINDS.length;
 const S = 12 * K;
 const id = (root: number, kind: string) => root * K + CHORD_KINDS.indexOf(kind as (typeof CHORD_KINDS)[number]);
 
-/** One beat's inputs: the chord's notes in the music, its root in the bass. */
-function beatOf(tones: number[], bassRoot: number): number[] {
+/** One beat's inputs: the chord's notes in the music, its root in the bass, the notes `held` through the beat. */
+function beatOf(tones: number[], bassRoot: number, held = tones): number[] {
   const x = new Array<number>(CHORD_BEAT_FEATURES).fill(0);
   for (const t of tones) x[t % 12] = 1 / tones.length;
   x[12 + bassRoot] = 1;
+  for (const g of [26, 38]) for (const t of held) x[g + (t % 12)] = 1 / held.length;
   return x;
 }
 
@@ -30,11 +31,24 @@ describe("Lumora's chord reader", () => {
     expect(best(3)).toBe(id(0, 'sus4'));
   });
 
+  it('hears diminished and half-diminished chords', () => {
+    const beats = [beatOf([11, 2, 5], 11), beatOf([11, 2, 5, 9], 11), beatOf([1, 4, 7], 1)];
+    const lp = chordChances(Float32Array.from(beats.flat()), beats.length);
+    const best = (i: number) => {
+      let c = 0;
+      for (let k = 1; k < S; k++) if (lp[i * S + k]! > lp[i * S + c]!) c = k;
+      return c;
+    };
+    expect(best(0)).toBe(id(11, 'dim'));
+    expect(best(1)).toBe(id(11, 'm7b5'));
+    expect(best(2)).toBe(id(1, 'dim'));
+  });
+
   it('keeps a chord through a passing note and changes on the bar line', () => {
     const am = beatOf([9, 0, 4], 9);
     const f = beatOf([5, 9, 0], 5);
     // A bar of Am with a passing note that sounds like F on its third beat, then a bar of F.
-    const beats = [am, am, beatOf([5, 9, 0, 4], 9), am, f, f, f, f];
+    const beats = [am, am, beatOf([5, 9, 0, 4], 9, [9, 0, 4]), am, f, f, f, f];
     const lp = chordChances(Float32Array.from(beats.flat()), beats.length);
     const path = chordPath(lp, beats.length, [0, 1, 2, 3, 0, 1, 2, 3], { root: 9, scale: 'minor' });
     expect(path.slice(0, 4)).toEqual([0, 1, 2, 3].map(() => id(9, 'min')));

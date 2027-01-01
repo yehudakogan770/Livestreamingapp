@@ -6,6 +6,8 @@ import { testSong } from './sounds/testAudio';
 import { GENRE_INFO } from './genres';
 import { grooveNotes, matchGenre, styleFromSong } from './fromSong';
 import { chordsSong } from '../ui/MatchSong';
+import { changeAt, songChordChanges, songNotes } from '../app/song';
+import { chordTones } from '../theory/chordSpec';
 
 describe('a beat from a song', () => {
   it('builds a whole style with the song’s tempo, chords and groove', async () => {
@@ -85,5 +87,22 @@ describe('a beat from a song', () => {
     expect(parts.length).toBeGreaterThan(0);
     expect(parts.every((p) => p.section === 'mainA')).toBe(true);
     expect(parts.flatMap((p) => p.chords)).toContain('Am');
+  });
+
+  it('plays its chord, pad and phrase parts in the song’s chords', async () => {
+    const a = await analyzeSong(testSong({ bpm: 124, bars: 16 }).audio);
+    const style = styleFromSong(a, 'Follow');
+    const changes = songChordChanges(style, style.song!);
+    // The Song names more than one chord, and every note of a part that follows the chord fits the chord it sounds in.
+    expect(new Set(changes.map((c) => c.chord.root)).size).toBeGreaterThan(1);
+    const follow = new Set(style.tracks.filter((t) => /^(chord|pad|phrase)/.test(t.part) && t.follow !== 'fixed').map((t) => t.id));
+    const notes = songNotes(style).filter((n) => follow.has(n.track));
+    expect(notes.length).toBeGreaterThan(50);
+    const fits = notes.filter((n) => {
+      const chord = changes[changeAt(changes, n.start)]!.chord;
+      const tones = chordTones(chord).map((t) => (((t + chord.root) % 12) + 12) % 12);
+      return tones.includes(n.pitch % 12) || /^phrase/.test(style.tracks.find((t) => t.id === n.track)!.part);
+    });
+    expect(fits.length / notes.length).toBeGreaterThan(0.9);
   });
 });

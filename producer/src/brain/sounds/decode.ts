@@ -3,6 +3,8 @@
 // device: the file is read from the disk and never sent anywhere.
 
 import { ANALYSIS_RATE } from './songAnalysis';
+import { resample } from './fft';
+import { decodeWav } from '../../formats/wav';
 
 /** File types offered in the open dialog (the browser decides in the end). */
 export const SONG_ACCEPT = 'audio/*,.wav,.mp3,.ogg,.oga,.opus,.flac,.m4a,.aac,.mp4,.webm,.aif,.aiff';
@@ -43,5 +45,23 @@ export async function decodeSong(file: Blob): Promise<{ samples: Float32Array; s
     mono = (await off.startRendering()).getChannelData(0).slice();
   }
   if (mono.length < ANALYSIS_RATE * 4) throw new SongDecodeError('This file is too short to read a beat from (it needs a few bars).');
+  let peak = 0;
+  for (let i = 0; i < mono.length; i++) peak = Math.max(peak, Math.abs(mono[i]!));
+  if (peak < 1e-3) throw new SongDecodeError('This file is silent, so there is nothing to read. Try another song.');
   return { samples: mono, seconds: mono.length / ANALYSIS_RATE };
+}
+
+/**
+ * A stem from the splitter (a WAV file) as one channel at ANALYSIS_RATE,
+ * `frames` long like the song as read (the stems end where it does).
+ */
+export function stemMono(wav: Uint8Array, frames: number): Float32Array {
+  const { sampleRate, channels } = decodeWav(wav);
+  const n = channels[0]!.length;
+  const m = new Float32Array(n);
+  for (const c of channels) for (let i = 0; i < n; i++) m[i]! += c[i]! / channels.length;
+  const out = resample(m, sampleRate, ANALYSIS_RATE);
+  const fit = new Float32Array(frames);
+  fit.set(out.subarray(0, frames));
+  return fit;
 }
