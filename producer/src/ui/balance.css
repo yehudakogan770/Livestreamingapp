@@ -1,0 +1,216 @@
+/* The master's Balance panel: Balance my mix (Balance.tsx). */
+
+.bal-wrap {
+  container-type: inline-size;
+}
+.mxr-fx.bal {
+  flex-wrap: nowrap;
+}
+.mxr-fx.bal .bal-side {
+  position: sticky;
+  top: 0;
+  flex: none;
+  width: 150px;
+  align-items: stretch;
+}
+.bal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.bal-field .input {
+  width: 100%;
+  min-width: 0;
+}
+.bal-styles {
+  display: flex;
+}
+.bal-styles .seg__btn {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+}
+.bal-go {
+  justify-content: center;
+}
+.bal-private {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.bal-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.bal-about {
+  max-width: 440px;
+  margin: 2px 0 0;
+  line-height: 1.45;
+}
+.bal-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.bal-result {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bal-result b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.bal-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  list-style: none;
+}
+.bal-part {
+  padding: 5px 8px 6px;
+  border-top: 1px solid var(--line);
+}
+.bal-part:first-child {
+  border-top: none;
+}
+.bal-part__head {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.bal-part__swatch {
+  align-self: stretch;
+  border-radius: 1px;
+}
+.bal-part__name {
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bal-part__levels {
+  color: var(--ink-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bal-part__levels small {
+  color: var(--ink-3);
+  font-size: 10px;
+}
+.bal-arrow {
+  color: var(--ink-3);
+}
+.bal-lock {
+  height: 22px;
+  min-width: 58px;
+  justify-content: center;
+  font-size: 11px;
+}
+.bal-lock[aria-pressed='true'] {
+  border-color: var(--line-2);
+  background: #3a3a41;
+  color: var(--ink);
+}
+.bal-part[data-locked='true'] .bal-part__name,
+.bal-part[data-locked='true'] .bal-part__levels {
+  color: var(--ink-3);
+}
+.bal-item {
+  display: grid;
+  grid-template-columns: 16px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  padding-left: 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.bal-item input {
+  margin: 0;
+}
+.bal-item__text {
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bal-item__why {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bal-none {
+  margin: 0;
+  padding-left: 12px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.bal-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.bal-foot {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: -4px 0;
+  padding: 4px 0;
+  background: var(--panel-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.bal-foot .mst-ab .seg__btn {
+  min-width: 64px;
+}
+
+/* A narrow panel (a tablet): the settings in a row over the list. */
+@container (max-width: 600px) {
+  .mxr-fx.bal {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mxr-fx.bal .bal-side {
+    position: static;
+    width: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  .bal-field {
+    width: 140px;
+  }
+  .bal-styles {
+    width: 170px;
+  }
+  .bal-private {
+    flex: 1 1 160px;
+    align-self: center;
+    text-align: left;
+  }
+}
+
+@media (max-width: 700px) {
+  .bal-item {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .bal-item__why {
+    display: none;
+  }
+}

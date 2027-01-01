@@ -361,6 +361,35 @@ export function eqResponse(eq: EqFx, freqs: readonly number[], rate = 48000): nu
   return freqs.map((f) => lin2db(stages.reduce((m, b) => m * magnitude(b, f, rate), 1)));
 }
 
+/**
+ * `channels` through `eq`'s filters, as the Web Audio biquads do it (new
+ * arrays; the EQ's on/off is ignored). For working out what an EQ does to a
+ * part already drawn, without drawing it again.
+ */
+export function eqFilter(eq: EqFx, channels: readonly Float32Array[], rate: number): Float32Array[] {
+  const stages = eqStages(eq).map((s) => biquad(s.type, s.f, s.q, s.gain, rate));
+  return channels.map((ch) => {
+    const out = Float32Array.from(ch);
+    for (const [b0, b1, b2, a0, a1, a2] of stages) {
+      const n0 = b0 / a0;
+      const n1 = b1 / a0;
+      const n2 = b2 / a0;
+      const d1 = a1 / a0;
+      const d2 = a2 / a0;
+      let z1 = 0;
+      let z2 = 0;
+      for (let i = 0; i < out.length; i++) {
+        const x = out[i]!;
+        const y = n0 * x + z1;
+        z1 = n1 * x - d1 * y + z2;
+        z2 = n2 * x - d2 * y;
+        out[i] = y;
+      }
+    }
+    return out;
+  });
+}
+
 // ---- Repair (files and storage) --------------------------------------------------------
 
 function isObject(x: unknown): x is Record<string, unknown> {

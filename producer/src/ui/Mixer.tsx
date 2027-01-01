@@ -50,11 +50,12 @@ import { openDialog } from './dialogs';
 import { Knob, Power, type KnobSpec } from './mixerControls';
 import { MasteringPanel, MasteringSlot, ReferencePanel } from './Mastering';
 import { Resample } from './Resample';
+import { BalancePanel } from './Balance';
 import { useRequest } from '../app/requests';
 import './mixer.css';
 
 type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck' | 'knobs';
-type MasterTab = 'eq' | 'glue' | 'multiband' | 'delay' | 'mastering' | 'reference';
+type MasterTab = 'eq' | 'glue' | 'multiband' | 'delay' | 'mastering' | 'reference' | 'balance';
 type Open = { kind: 'track'; id: string; tab: TrackTab } | { kind: 'master'; tab: MasterTab } | null;
 
 const TRACK_TABS: { id: TrackTab; label: string }[] = [
@@ -73,6 +74,7 @@ const MASTER_TABS: { id: MasterTab; label: string }[] = [
   { id: 'delay', label: 'Delay' },
   { id: 'mastering', label: 'Mastering' },
   { id: 'reference', label: 'Reference' },
+  { id: 'balance', label: 'Balance' },
 ];
 
 // ---- Values as shown -------------------------------------------------------------------
@@ -125,6 +127,7 @@ export function Mixer({ style }: { style: Style }) {
   // Asked for by the command search.
   useRequest('mixer:mastering', () => setOpen({ kind: 'master', tab: 'mastering' }));
   useRequest('mixer:reference', () => setOpen({ kind: 'master', tab: 'reference' }));
+  useRequest('mixer:balance', () => setOpen({ kind: 'master', tab: 'balance' }));
   useRequest('mixer:master-multiband', () => setOpen({ kind: 'master', tab: 'multiband' }));
   // A part's multiband compressor or transient shaper (the part chosen, else the first).
   const openPart = (tab: TrackTab) => {
@@ -436,6 +439,9 @@ function MasterStrip({ style, selected, onOpen, onResample }: { style: Style; se
         Delay {DELAY_TIME_NAMES[bus.time]} · {fmtPct(bus.feedback)}
       </button>
       <div className="mxr-strip__tools">
+        <button className="btn btn--small" title="Balance my mix: levels, pans, EQ and pump worked out from each part" onClick={() => onOpen('balance')}>
+          Balance
+        </button>
         <button className="btn btn--small" title="Compare the mix with a song you like, at the same loudness" onClick={() => onOpen('reference')}>
           Reference
         </button>
@@ -744,6 +750,7 @@ function MasterEditor({ style, tab, onTab, onClose }: { style: Style; tab: Maste
       )}
       {tab === 'mastering' && <MasteringPanel style={style} />}
       {tab === 'reference' && <ReferencePanel style={style} />}
+      {tab === 'balance' && <BalancePanel style={style} />}
       {tab === 'delay' && (
         <DelayPanel style={style} bus={delayBusOf(style.mixer)} onChange={(delay, k) => setMixer((m) => ({ ...m, delay }), k && `delay-${k}`)} />
       )}

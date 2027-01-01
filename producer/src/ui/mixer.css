@@ -488,3 +488,6 @@
   height: 24px;
   font-size: 11px;
 }
+.mxr-strip__tools .btn:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
