@@ -40,9 +40,9 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 64    |
+| ✅ Lumora has it         | 65    |
 | ◐ Partly, or another way | 4     |
-| ❌ Not yet               | 4     |
+| ❌ Not yet               | 3     |
 
 Since the last table (Dec 11), these moved to ✅: per-part effects and
 automation, sampling and slicing, recorded audio tracks, MP3, tempo changes in
@@ -90,7 +90,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | 808 glide between notes                                                      | ✅  |  ✅  |   ◐   |    ◐    |   ❌   |  ❌   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Capture MIDI (keep what you just played without pressing record)             | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅    |
 | Loop recording with count-in and overdub; a USB/Bluetooth MIDI keyboard      | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ✅   |  ✅  |   ❌    |    ✅    |     ✅     |
-| Performance FX pads (stutter, beat repeat, filter, tape stop)                |  ◐  |  ✅  |   ◐   |   ❌    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
+| Performance FX pads (stutter, beat repeat, filter, tape stop)                |  ◐  |  ✅  |   ◐   |   ❌    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | **Help from the app**                                                        |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | Song or loop starter (a whole idea from a few choices)                       | ✅  |  ◐   |   ◐   |   ✅    |   ✅   |  ❌   |    ◐     | ❌  |   ◐    |  ✅  |   ❌    |    ❌    |     ✅     |
 | Describe a beat in words and get it                                          | ❌  |  ❌  |  ❌   |    ◐    |   ◐    |  ❌   |    ❌    | ❌  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
