@@ -23,7 +23,7 @@ import { Voice, clamp, impulseBuffer } from './voice';
 import { createAutoNodes, pitchCents, type AutoNodes } from './automation';
 import { DelayBus, FxChain, Meter } from './channelFx';
 import { loadDynamics } from './dynamics/node';
-import { openMic, sidechainBus } from './vocoder/bus';
+import { closeMic, openMic, sidechainBus } from './vocoder/bus';
 import { VOCODER_SLOTS } from './vocoder/node';
 import { delayBusOf, duckShape, KICK_KEYS, KICK_SOURCE } from './mixFx';
 import { onSynthTempo, synthTempo } from './synth/patch';
@@ -317,10 +317,14 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       strip(src.slice(5)).input.connect(sidechainBus(ctx, src));
     } else if (src === 'mic') void openMic(ctx);
     const next = new Set<string>();
+    let mic = false;
     for (const x of strips.values()) {
       const v = x.settings?.vocoder;
       if (v?.on && !v.heard && v.source.startsWith('part:')) next.add(v.source.slice(5));
+      if (v?.on && v.source === 'mic') mic = true;
     }
+    // No vocoder listens to the mic any more: let it go (the browser's recording light goes off).
+    if (!mic && 'baseLatency' in ctx) closeMic();
     const was = hidden;
     hidden = next;
     for (const x of strips.values())

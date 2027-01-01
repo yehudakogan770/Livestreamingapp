@@ -385,6 +385,9 @@ export class Transport {
     return null;
   }
 
+  /** The tracks whose mix the engine was told (to let go of those that leave the style). */
+  private mixed = new Set<string>();
+
   setStyle(style: Style | null) {
     this.style = style;
     if (!style) {
@@ -395,7 +398,13 @@ export class Transport {
     const all = withSongTracks(style);
     if (this.engine) this.engine.preload(trackVoices(all.tracks));
     else preloadVoices(trackVoices(all.tracks));
-    if (this.engine) for (const t of all.tracks) this.engine.mix(t.id, this.mixOf(t, this.mode === 'song' ? all : style));
+    if (this.engine) {
+      // A part gone (deleted, or another style opened) is let go: silent, its effects off, so a vocoder it had no longer keeps its modulator hidden.
+      const now = new Set(all.tracks.map((t) => t.id));
+      for (const id of this.mixed) if (!now.has(id)) this.engine.mix(id, { volume: 0, pan: 0, reverb: 0, mute: true });
+      this.mixed = now;
+      for (const t of all.tracks) this.engine.mix(t.id, this.mixOf(t, this.mode === 'song' ? all : style));
+    }
     this.engine?.bus?.(style.mixer);
     masterBus.setMastering(style.mixer?.master?.mastering, this.engine);
     const old = this.sectionTickSec;
@@ -597,6 +606,7 @@ export class Transport {
     if (!this.style) return;
     this.mode = 'song';
     for (const t of all.tracks) engine.mix(t.id, this.mixOf(t, all));
+    for (const t of all.tracks) this.mixed.add(t.id);
     engine.bus?.(style.mixer);
     this.stopSounding(this.ctx!.currentTime);
     this.recTrack = null;
@@ -738,6 +748,7 @@ export class Transport {
     if (!engine) return;
     if (!this.style?.sections[section]) return;
     for (const t of this.style.tracks) engine.mix(t.id, this.mixOf(t, this.style));
+    for (const t of this.style.tracks) this.mixed.add(t.id);
     engine.bus?.(this.style.mixer);
     this.stopSounding(this.ctx!.currentTime);
     this.sectionTickSec = tickSeconds(this.style.tempo);

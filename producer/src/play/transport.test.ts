@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Transport } from './transport';
 import { controlChange, hands, statusAfterFailure } from './input';
 import { blankStyle } from '../app/files';
+import { DEFAULT_VOCODER } from '../audio/vocoder/settings';
+import type { SoundEngine, TrackMix } from '../audio/types';
 
 describe('the transport', () => {
   it('plays in C major until a chord is played (the style itself stays written over C Maj7)', () => {
@@ -47,5 +49,26 @@ describe('the sustain pedal (MIDI CC 64)', () => {
     // Other controllers change nothing.
     controlChange(1, 127);
     expect(hands.sustaining()).toBe(false);
+  });
+});
+
+describe('parts that leave the style', () => {
+  it('are let go on the engine (a deleted vocoder part no longer keeps its modulator silent)', () => {
+    const t = new Transport();
+    const mixes: [string, TrackMix][] = [];
+    t.engine = { mix: (id: string, m: TrackMix) => mixes.push([id, m]), preload: () => undefined } as unknown as SoundEngine;
+    const s = blankStyle();
+    const [a, b] = s.tracks;
+    const voc = { ...DEFAULT_VOCODER, on: true, source: `part:${b!.id}`, heard: false };
+    t.setStyle({ ...s, tracks: s.tracks.map((x) => (x.id === a!.id ? { ...x, fx: { vocoder: voc } } : x)) });
+    mixes.length = 0;
+    // The vocoder part deleted.
+    t.setStyle({ ...s, tracks: s.tracks.filter((x) => x.id !== a!.id) });
+    const gone = mixes.filter(([id]) => id === a!.id);
+    expect(gone).toHaveLength(1);
+    expect(gone[0]![1].mute).toBe(true);
+    expect(gone[0]![1].fx).toBeUndefined();
+    // Every part still there is mixed as before, and told only once more.
+    expect(mixes.filter(([id]) => id === b!.id)).toHaveLength(1);
   });
 });

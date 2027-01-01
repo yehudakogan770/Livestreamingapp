@@ -1,10 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createEngine } from './engine';
 import { FakeBiquad, FakeBufferSource, FakeCompressor, FakeContext, FakeDelay, FakeGain, FakeNode, FakeShaper, asContext } from './fakeAudio';
 import { fakeSource } from './fakeSamples';
 import { setSampleSource } from './sampler';
 import { COMP_LATENCY, DEFAULT_COMP, DEFAULT_DUCK, FLAT_EQ, duckLength, duckShape } from './mixFx';
 import { setSynthTempo, synthTempo } from './synth/patch';
+import { DEFAULT_VOCODER } from './vocoder/settings';
+import { micStatus } from './vocoder/bus';
 import type { TrackMix } from './types';
 import type { TrackFx } from '../model';
 
@@ -42,6 +44,39 @@ function path(from: FakeNode, to: FakeNode): FakeNode[] {
 }
 
 describe('engine: mixer effects', () => {
+  it('lets go of the live mic once no vocoder listens to it', async () => {
+    const ctx = new FakeContext();
+    const live = Object.assign(ctx, { baseLatency: 0.01, createMediaStreamSource: () => new FakeNode(ctx) });
+    let stopped = 0;
+    const stream = { getTracks: () => [{ stop: () => void stopped++ }] };
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => Promise.resolve(stream) } });
+    try {
+      const e = createEngine(asContext(live));
+      e.mix('voc', mix({ vocoder: { ...DEFAULT_VOCODER, on: true, source: 'mic', heard: false } }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(micStatus().status).toBe('on');
+      e.mix('voc', mix({ vocoder: { ...DEFAULT_VOCODER, on: false, source: 'mic', heard: false } }));
+      expect(stopped).toBe(1);
+      expect(micStatus().status).toBe('off');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('opens a hidden modulator again once its vocoder part is let go (muted, no effects)', () => {
+    const { ctx, e } = setup();
+    const before = ctx.created.length;
+    e.mix('mod', mix());
+    const fader = ctx.created.slice(before)[1] as FakeGain;
+    expect(fader.gain.value).toBeCloseTo(0.64);
+    e.mix('voc', mix({ vocoder: { ...DEFAULT_VOCODER, on: true, source: 'part:mod', heard: false } }));
+    // Heard only through the vocoder.
+    expect(fader.gain.value).toBe(0);
+    // The vocoder part deleted: the transport lets it go.
+    e.mix('voc', { volume: 0, pan: 0, reverb: 0, mute: true });
+    expect(fader.gain.value).toBeCloseTo(0.64);
+  });
+
   it('leaves a track without effects as a plain channel (styles from before the mixer sound the same)', () => {
     const { ctx, e } = setup();
     const before = ctx.created.length;
