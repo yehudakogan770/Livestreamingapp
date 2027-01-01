@@ -17,6 +17,7 @@ import {
 } from './balance';
 import { FLAT_EQ, eqFilter, eqResponse } from '../audio/mixFx';
 import { readProject, writeProject } from '../formats/project';
+import { DEFAULT_SHAPER } from '../audio/shaper/settings';
 
 const RATE = 48000;
 const SECONDS = 4;
@@ -328,5 +329,21 @@ describe('the lock in project files', () => {
     const back = readProject(writeProject(s))!;
     expect(back.tracks[2]!.mixLock).toBe(true);
     expect(back.tracks[1]!.mixLock).toBeUndefined();
+  });
+});
+
+describe('parts that already pump', () => {
+  it('get no pump from the kick when a Shaper already shapes their volume', () => {
+    const base = styleFromBuiltIn(BUILT_IN_TEMPLATES[0]!);
+    const ms = measureAll(base, houseParts());
+    const section = pickWindow(base)!.section;
+    const pumped = (s: Style) => new Set(planBalance(s, ms, section, { mix: 'club', focus: null }).proposals.filter((p) => p.kind === 'pump').map((p) => p.track));
+    const before = pumped(base);
+    expect(before.size).toBeGreaterThan(0);
+    const shaped = { ...base, tracks: base.tracks.map((t) => (before.has(t.id) ? { ...t, fx: { ...t.fx, shaper: { ...DEFAULT_SHAPER } } } : t)) };
+    expect(pumped(shaped).size).toBe(0);
+    // A Shaper on the filter or left-right only leaves the volume free to pump.
+    const panOnly = { ...base, tracks: base.tracks.map((t) => (before.has(t.id) ? { ...t, fx: { ...t.fx, shaper: { ...DEFAULT_SHAPER, depth: 0, pan: 0.8 } } } : t)) };
+    expect(pumped(panOnly)).toEqual(before);
   });
 });

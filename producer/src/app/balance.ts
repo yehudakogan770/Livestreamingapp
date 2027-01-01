@@ -15,6 +15,7 @@ import type { DuckFx, EqFx, PartId, SectionId, Style, Track } from '../model';
 import { PART_NAMES, SECTIONS, sectionTicks, tickSeconds } from '../model';
 import { FLAT_EQ, KICK_KEYS, KICK_SOURCE, eqActive, eqResponse } from '../audio/mixFx';
 import { playedFx } from '../audio/oneKnob';
+import { shaperActive } from '../audio/shaper/settings';
 import { measure } from '../audio/mastering/mastering';
 import { fft } from '../brain/sounds/fft';
 
@@ -367,6 +368,12 @@ function eqBase(t: Track): EqFx | null {
   return eqActive({ ...eq, on: true }) ? null : { ...FLAT_EQ };
 }
 
+/** True when a part already pumps: its own sidechain pump, or a Shaper shaping its volume (a second pump would double it). */
+function pumps(t: Track): boolean {
+  const fx = playedFx(t);
+  return !!fx?.duck?.on || (shaperActive(fx?.shaper) && fx.shaper.depth > 0);
+}
+
 /** The proposals that aren't volumes, for the parts not locked (the same every time for the same measures). */
 function shapeProposals(style: Style, measures: ReadonlyMap<string, PartMeasure>, opts: PlanOptions, focus: string | null, section: SectionId): Proposal[] {
   const out: Proposal[] = [];
@@ -449,7 +456,7 @@ function shapeProposals(style: Style, measures: ReadonlyMap<string, PartMeasure>
         });
       }
       const pumpAt = mix === 'chill' ? 0.8 : 0.5;
-      if (kick && !playedFx(t)?.duck?.on && mask > pumpAt) {
+      if (kick && !pumps(t) && mask > pumpAt) {
         const amount = mix === 'club' ? 0.6 : mix === 'radio' ? 0.45 : 0.35;
         out.push({
           id: `${t.id}:pump`,
@@ -463,7 +470,7 @@ function shapeProposals(style: Style, measures: ReadonlyMap<string, PartMeasure>
       }
     }
     // Pads under the kick: the classic pump when they clash in the lows.
-    if (role === 'pad' && drumM && kick && !playedFx(t)?.duck?.on && t.id !== focus) {
+    if (role === 'pad' && drumM && kick && !pumps(t) && t.id !== focus) {
       const clash = masking(drumM, m) > 0.5 || bandShare(m, 20, 250) > 0.1 || mix === 'club';
       if (clash) {
         const amount = mix === 'club' ? 0.6 : mix === 'radio' ? 0.4 : 0.3;
