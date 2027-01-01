@@ -11,6 +11,7 @@ import type { Groove } from './theory/groove';
 import type { ScaleId, ScaleLock } from './theory/scales';
 import type { BeatBrief } from './app/describe';
 import type { PlayerSettings } from './app/players';
+import type { MultibandSettings, TransientSettings } from './audio/dynamics/dsp';
 
 /** Ticks a quarter note (Yamaha styles use 1920; 480 converts exactly to it). */
 export const PPQ = 480;
@@ -324,10 +325,24 @@ export interface DuckFx {
 }
 
 /** A track's insert effects (in this order: EQ, drive, compressor, ducking) and its delay send. */
+/** The multiband ("OTT") compressor: three bands squashed from above and lifted from below (audio/dynamics). */
+export interface MultibandFx extends MultibandSettings {
+  on: boolean;
+}
+
+/** The transient shaper: harder or softer hits, longer or shorter ring (audio/dynamics). */
+export interface TransientFx extends TransientSettings {
+  on: boolean;
+}
+
 export interface TrackFx {
+  /** First in the chain (shapes the hits as they come). */
+  transient?: TransientFx;
   eq?: EqFx;
   drive?: DriveFx;
   comp?: CompFx;
+  /** After the compressor. */
+  multiband?: MultibandFx;
   duck?: DuckFx;
   /** 0–1: how much goes to the shared tempo delay. */
   delay?: number;
@@ -392,6 +407,8 @@ export interface MasteringFx {
 export interface MasterFx {
   eq?: EqFx;
   glue?: CompFx;
+  /** After the glue compressor. */
+  multiband?: MultibandFx;
   mastering?: MasteringFx;
 }
 

@@ -8,7 +8,8 @@
 // (Style.mixer): a style without them plays exactly as before, and a style
 // saved for the keyboard (.sty) leaves them out (Yamaha styles can't hold them).
 
-import type { CompFx, DelayBusFx, DelayTime, DriveFx, DuckCurve, DuckFx, DuckSync, EqFx, MasterFx, MixerFx, TrackFx } from '../model';
+import type { CompFx, DelayBusFx, DelayTime, DriveFx, DuckCurve, DuckFx, DuckSync, EqFx, MasterFx, MixerFx, MultibandFx, TrackFx, TransientFx } from '../model';
+import { DEFAULT_MULTIBAND, DEFAULT_TRANSIENT, multibandSettings, transientSettings } from './dynamics/settings';
 import { repairMastering } from './mastering/mastering';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -16,7 +17,18 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 // ---- Defaults and ranges ---------------------------------------------------------------
 
 /** A flat EQ (on, changing nothing). */
-export const FLAT_EQ: EqFx = { on: true, lowCut: 20, highCut: 20000, lowGain: 0, lowFreq: 100, midGain: 0, midFreq: 1000, midQ: 1, highGain: 0, highFreq: 8000 };
+export const FLAT_EQ: EqFx = {
+  on: true,
+  lowCut: 20,
+  highCut: 20000,
+  lowGain: 0,
+  lowFreq: 100,
+  midGain: 0,
+  midFreq: 1000,
+  midQ: 1,
+  highGain: 0,
+  highFreq: 8000,
+};
 export const DEFAULT_COMP: CompFx = { on: true, threshold: -18, ratio: 4, attack: 10, release: 150, makeup: 0 };
 export const DEFAULT_DRIVE: DriveFx = { on: true, amount: 0.3, mix: 1 };
 /** The classic pump: down on each kick, back up just in time for the next beat. */
@@ -70,6 +82,8 @@ export const compOf = (x: CompFx | undefined, glue = false): CompFx => x ?? { ..
 export const driveOf = (x: DriveFx | undefined): DriveFx => x ?? { ...DEFAULT_DRIVE, on: false };
 export const duckOf = (x: DuckFx | undefined): DuckFx => x ?? { ...DEFAULT_DUCK, on: false };
 export const delayBusOf = (m: MixerFx | undefined): DelayBusFx => m?.delay ?? DEFAULT_DELAY_BUS;
+export const multibandOf = (x: MultibandFx | undefined): MultibandFx => x ?? { ...DEFAULT_MULTIBAND, on: false };
+export const transientOf = (x: TransientFx | undefined): TransientFx => x ?? { ...DEFAULT_TRANSIENT, on: false };
 
 /** True when an EQ changes anything (on, with a cut or a band not at 0 dB). */
 export function eqActive(eq: EqFx | undefined): boolean {
@@ -78,7 +92,7 @@ export function eqActive(eq: EqFx | undefined): boolean {
 
 /** True when any of a track's effects is in use (an insert on, or a delay send). */
 export function fxActive(fx: TrackFx | undefined): boolean {
-  return !!fx && (eqActive(fx.eq) || !!fx.comp?.on || !!fx.drive?.on || !!fx.duck?.on || (fx.delay ?? 0) > 0);
+  return !!fx && (eqActive(fx.eq) || !!fx.comp?.on || !!fx.drive?.on || !!fx.duck?.on || !!fx.multiband?.on || !!fx.transient?.on || (fx.delay ?? 0) > 0);
 }
 
 // ---- Sidechain ducking -----------------------------------------------------------------
@@ -268,8 +282,22 @@ function biquad(type: 'lowshelf' | 'highshelf' | 'peaking' | 'highpass' | 'lowpa
       const alpha = (sin / 2) * Math.SQRT2;
       const s = 2 * Math.sqrt(A) * alpha;
       if (type === 'lowshelf')
-        return [A * (A + 1 - (A - 1) * cos + s), 2 * A * (A - 1 - (A + 1) * cos), A * (A + 1 - (A - 1) * cos - s), A + 1 + (A - 1) * cos + s, -2 * (A - 1 + (A + 1) * cos), A + 1 + (A - 1) * cos - s];
-      return [A * (A + 1 + (A - 1) * cos + s), -2 * A * (A - 1 + (A + 1) * cos), A * (A + 1 + (A - 1) * cos - s), A + 1 - (A - 1) * cos + s, 2 * (A - 1 - (A + 1) * cos), A + 1 - (A - 1) * cos - s];
+        return [
+          A * (A + 1 - (A - 1) * cos + s),
+          2 * A * (A - 1 - (A + 1) * cos),
+          A * (A + 1 - (A - 1) * cos - s),
+          A + 1 + (A - 1) * cos + s,
+          -2 * (A - 1 + (A + 1) * cos),
+          A + 1 + (A - 1) * cos - s,
+        ];
+      return [
+        A * (A + 1 + (A - 1) * cos + s),
+        -2 * A * (A - 1 + (A + 1) * cos),
+        A * (A + 1 + (A - 1) * cos - s),
+        A + 1 - (A - 1) * cos + s,
+        2 * (A - 1 - (A + 1) * cos),
+        A + 1 - (A - 1) * cos - s,
+      ];
     }
   }
 }
@@ -369,16 +397,30 @@ function repairDuck(x: unknown): DuckFx | undefined {
   };
 }
 
+function repairMultiband(x: unknown): MultibandFx | undefined {
+  if (!isObject(x)) return undefined;
+  return { on: x.on !== false, ...multibandSettings(x) };
+}
+
+function repairTransient(x: unknown): TransientFx | undefined {
+  if (!isObject(x)) return undefined;
+  return { on: x.on !== false, ...transientSettings(x) };
+}
+
 /** A track's effects from anything (undefined when it has none worth keeping). */
 export function repairTrackFx(x: unknown): TrackFx | undefined {
   if (!isObject(x)) return undefined;
   const out: TrackFx = {};
+  const transient = repairTransient(x.transient);
+  if (transient) out.transient = transient;
   const eq = repairEq(x.eq);
   if (eq) out.eq = eq;
   const drive = repairDrive(x.drive);
   if (drive) out.drive = drive;
   const comp = repairComp(x.comp, DEFAULT_COMP);
   if (comp) out.comp = comp;
+  const multiband = repairMultiband(x.multiband);
+  if (multiband) out.multiband = multiband;
   const duck = repairDuck(x.duck);
   if (duck) out.duck = duck;
   const delay = num(x.delay, 0, [0, 1]);
@@ -407,6 +449,8 @@ export function repairMixer(x: unknown): MixerFx | undefined {
     if (eq) master.eq = eq;
     const glue = repairComp(x.master.glue, DEFAULT_GLUE);
     if (glue) master.glue = glue;
+    const multiband = repairMultiband(x.master.multiband);
+    if (multiband) master.multiband = multiband;
     const mastering = repairMastering(x.master.mastering);
     if (mastering) master.mastering = mastering;
     if (Object.keys(master).length) out.master = master;

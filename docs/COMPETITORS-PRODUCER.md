@@ -97,6 +97,8 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Help assistant that answers questions about the app                          | ✅  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ❌     |
 | **Mixing and finishing**                                                     |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | Effects per part (EQ, compressor, delay), sidechain pump                     | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ◐   |   ❌    |    ◐     |     ✅     |
+| Multiband upward and downward compressor (OTT style), transient shaper        | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ◐     | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Capture audio (keep the last minute of sound without pressing record)       |  ◐  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Automation and EDM build-ups                                                 | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
 | Recorded audio tracks (voice, guitar)                                        | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Vocal pitch correction                                                       | ✅  |  ❌  |  ✅   |   ✅    |   ❌   |   ◐   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ◐     |     ✅     |

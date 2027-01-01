@@ -39,6 +39,7 @@ import { withSongTracks } from './songTracks';
 type GlidedNote = TimedNote & { steps?: GlideStep[] };
 import type { MasteringFx } from '../model';
 import { fitInWorker } from '../audio/mastering/jobs';
+import { loadDynamics } from '../audio/dynamics/node';
 
 /** A sound's keyboard voice for saving: a voice of the keyboard itself with its exact numbers, else the bank's match. */
 export const soundMatch = (id: string): SoundMatch | undefined => {
@@ -768,6 +769,8 @@ async function renderPiece(
   const lead = LEAD - offset;
   const seconds = (piece.to - piece.from) / rate;
   const ctx = new OfflineAudioContext(2, piece.to - piece.from, rate);
+  // The multiband compressor and transient shaper: the same audio-thread code as when playing.
+  await loadDynamics(ctx);
   const engine = createEngine(ctx, undefined, { origin: offset, limiter });
   // Automation from the piece's first frame on (what came before it sets where each lane starts).
   if (timeline.size) {

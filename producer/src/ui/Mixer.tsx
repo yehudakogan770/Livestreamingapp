@@ -1,16 +1,17 @@
 // The Mix page: a channel strip for every part (its sound, mute and solo,
-// volume, left-right, reverb and delay sends, and its insert effects: EQ,
-// drive, compressor and the sidechain pump), and the master strip (level
-// meter, master EQ and glue compressor, the shared tempo delay). Open a strip
+// volume, left-right, reverb and delay sends, and its insert effects:
+// transient shaper, EQ, drive, compressor, multiband compressor and the
+// sidechain pump), and the master strip (level meter, master EQ, glue and
+// multiband compressors, the shared tempo delay). Open a strip
 // (or one of its effects) to edit it beside the strips.
 //
 // Everything here is Lumora's own mix: it is played, exported as WAV and
 // stems and kept in project files, and left out of the .sty for the keyboard.
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MasterFx, MixerFx, Style, Track, TrackFx } from '../model';
+import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MasterFx, MixerFx, MultibandFx, Style, Track, TrackFx, TransientFx } from '../model';
 import { PART_COLOR, PART_NAMES } from '../model';
-import { change, setTrack } from '../store/state';
+import { change, getState, setTrack } from '../store/state';
 import { transport } from '../play/transport';
 import { useFrames } from './canvas';
 import { SoundPicker, useSoundName } from './SoundPicker';
@@ -39,26 +40,32 @@ import {
   eqActive,
   eqOf,
   eqResponse,
+  multibandOf,
+  transientOf,
 } from '../audio/mixFx';
+import { MultibandPanel, TransientPanel } from './DynamicsPanels';
 import { Knob, Power, type KnobSpec } from './mixerControls';
 import { MasteringPanel, MasteringSlot, ReferencePanel } from './Mastering';
 import { Resample } from './Resample';
 import { useRequest } from '../app/requests';
 import './mixer.css';
 
-type TrackTab = 'eq' | 'drive' | 'comp' | 'duck';
-type MasterTab = 'eq' | 'glue' | 'delay' | 'mastering' | 'reference';
+type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck';
+type MasterTab = 'eq' | 'glue' | 'multiband' | 'delay' | 'mastering' | 'reference';
 type Open = { kind: 'track'; id: string; tab: TrackTab } | { kind: 'master'; tab: MasterTab } | null;
 
 const TRACK_TABS: { id: TrackTab; label: string }[] = [
+  { id: 'transient', label: 'Transient' },
   { id: 'eq', label: 'EQ' },
   { id: 'drive', label: 'Drive' },
   { id: 'comp', label: 'Comp' },
+  { id: 'multiband', label: 'Multiband' },
   { id: 'duck', label: 'Pump' },
 ];
 const MASTER_TABS: { id: MasterTab; label: string }[] = [
   { id: 'eq', label: 'EQ' },
   { id: 'glue', label: 'Glue' },
+  { id: 'multiband', label: 'Multiband' },
   { id: 'delay', label: 'Delay' },
   { id: 'mastering', label: 'Mastering' },
   { id: 'reference', label: 'Reference' },
@@ -76,9 +83,11 @@ const fmtRatio = (v: number) => `${trimNum(v, 1)}:1`;
 /** Effects with nothing left in them are dropped, so the track keeps no empty object. */
 function tidy(fx: TrackFx): TrackFx | undefined {
   const out: TrackFx = {};
+  if (fx.transient) out.transient = fx.transient;
   if (fx.eq) out.eq = fx.eq;
   if (fx.drive) out.drive = fx.drive;
   if (fx.comp) out.comp = fx.comp;
+  if (fx.multiband) out.multiband = fx.multiband;
   if (fx.duck) out.duck = fx.duck;
   if ((fx.delay ?? 0) > 0) out.delay = fx.delay;
   return Object.keys(out).length ? out : undefined;
@@ -93,9 +102,9 @@ function setMixer(patch: (m: MixerFx) => MixerFx, merge?: string) {
     const m = patch(s.mixer ?? {});
     const out: MixerFx = {};
     if (m.delay) out.delay = m.delay;
-    if (m.master && (m.master.eq || m.master.glue || m.master.mastering)) {
-      const { eq, glue, mastering } = m.master;
-      out.master = { ...(eq ? { eq } : {}), ...(glue ? { glue } : {}), ...(mastering ? { mastering } : {}) };
+    if (m.master && (m.master.eq || m.master.glue || m.master.multiband || m.master.mastering)) {
+      const { eq, glue, multiband, mastering } = m.master;
+      out.master = { ...(eq ? { eq } : {}), ...(glue ? { glue } : {}), ...(multiband ? { multiband } : {}), ...(mastering ? { mastering } : {}) };
     }
     const { mixer: _old, ...rest } = s;
     return Object.keys(out).length ? { ...rest, mixer: out } : rest;
@@ -112,6 +121,15 @@ export function Mixer({ style }: { style: Style }) {
   // Asked for by the command search.
   useRequest('mixer:mastering', () => setOpen({ kind: 'master', tab: 'mastering' }));
   useRequest('mixer:reference', () => setOpen({ kind: 'master', tab: 'reference' }));
+  useRequest('mixer:master-multiband', () => setOpen({ kind: 'master', tab: 'multiband' }));
+  // A part's multiband compressor or transient shaper (the part chosen, else the first).
+  const openPart = (tab: TrackTab) => {
+    const { ui } = getState();
+    const t = style.tracks.find((x) => x.id === ui.track) ?? style.tracks[0];
+    if (t) setOpen({ kind: 'track', id: t.id, tab });
+  };
+  useRequest('mixer:multiband', () => openPart('multiband'));
+  useRequest('mixer:transient', () => openPart('transient'));
   const openTrack = open?.kind === 'track' ? style.tracks.find((t) => t.id === open.id) : undefined;
   const shown = open?.kind === 'track' && !openTrack ? null : open;
   return (
@@ -167,6 +185,7 @@ function Slot({
   onToggle,
   onOpen,
   title,
+  wide,
 }: {
   label: string;
   on: boolean;
@@ -174,9 +193,11 @@ function Slot({
   onToggle: () => void;
   onOpen: () => void;
   title: string;
+  /** Across the strip (the master's). */
+  wide?: boolean;
 }) {
   return (
-    <span className="mxr-slot" data-on={on} data-used={used}>
+    <span className={wide ? 'mxr-slot mxr-slot--wide' : 'mxr-slot'} data-on={on} data-used={used}>
       <button
         className="mxr-slot__lamp"
         aria-pressed={on}
@@ -235,7 +256,7 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
   const sound = useSoundName(track.voice);
   const fx = track.fx ?? {};
   const pan = Math.round(track.pan * 50);
-  const toggle = <K extends 'eq' | 'drive' | 'comp' | 'duck'>(key: K, fallback: NonNullable<TrackFx[K]>) =>
+  const toggle = <K extends 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck'>(key: K, fallback: NonNullable<TrackFx[K]>) =>
     setFx(track, (f) => {
       const cur = (f[key] ?? { ...fallback, on: false }) as { on: boolean };
       return { ...f, [key]: { ...cur, on: !cur.on } };
@@ -272,6 +293,14 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
         </span>
       </div>
       <div className="mxr-slots" role="group" aria-label={`${track.name} effects`}>
+        <Slot
+          label="Transient"
+          title="Transient shaper"
+          on={!!fx.transient?.on}
+          used={!!fx.transient?.on}
+          onToggle={() => toggle('transient', transientOf(undefined))}
+          onOpen={() => onOpen('transient')}
+        />
         <Slot label="EQ" title="EQ" on={!!fx.eq?.on} used={eqActive(fx.eq)} onToggle={() => toggle('eq', FLAT_EQ)} onOpen={() => onOpen('eq')} />
         <Slot
           label="Drive"
@@ -288,6 +317,14 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
           used={!!fx.comp?.on}
           onToggle={() => toggle('comp', compOf(undefined))}
           onOpen={() => onOpen('comp')}
+        />
+        <Slot
+          label="Multiband"
+          title="Multiband compressor"
+          on={!!fx.multiband?.on}
+          used={!!fx.multiband?.on}
+          onToggle={() => toggle('multiband', multibandOf(undefined))}
+          onOpen={() => onOpen('multiband')}
         />
         <Slot
           label="Pump"
@@ -345,9 +382,9 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
 
 function MasterStrip({ style, selected, onOpen, onResample }: { style: Style; selected: boolean; onOpen: (tab: MasterTab) => void; onResample: () => void }) {
   const master = style.mixer?.master ?? {};
-  const toggle = (key: 'eq' | 'glue') =>
+  const toggle = (key: 'eq' | 'glue' | 'multiband') =>
     setMixer((m) => {
-      const cur = key === 'eq' ? eqOf(m.master?.eq) : compOf(m.master?.glue, true);
+      const cur = key === 'eq' ? eqOf(m.master?.eq) : key === 'glue' ? compOf(m.master?.glue, true) : multibandOf(m.master?.multiband);
       return { ...m, master: { ...m.master, [key]: { ...cur, on: !cur.on } } };
     });
   const bus = delayBusOf(style.mixer);
@@ -367,6 +404,15 @@ function MasterStrip({ style, selected, onOpen, onResample }: { style: Style; se
           used={!!master.glue?.on}
           onToggle={() => toggle('glue')}
           onOpen={() => onOpen('glue')}
+        />
+        <Slot
+          label="Multiband"
+          title="Master multiband compressor"
+          wide
+          on={!!master.multiband?.on}
+          used={!!master.multiband?.on}
+          onToggle={() => toggle('multiband')}
+          onOpen={() => onOpen('multiband')}
         />
         <MasteringSlot style={style} onOpen={() => onOpen('mastering')} />
       </div>
@@ -556,7 +602,7 @@ function TrackEditor({
   );
   const tabs = TRACK_TABS.map((t) => ({
     ...t,
-    on: !!(t.id === 'eq' ? fx.eq?.on : t.id === 'drive' ? fx.drive?.on : t.id === 'comp' ? fx.comp?.on : fx.duck?.on),
+    on: !!fx[t.id]?.on,
   }));
   return (
     <Editor
@@ -575,7 +621,22 @@ function TrackEditor({
       }
       onClose={onClose}
     >
+      {tab === 'transient' && (
+        <TransientPanel
+          fx={transientOf(fx.transient)}
+          color={color}
+          onChange={(transient: TransientFx, k?: string) => setFx(track, (f) => ({ ...f, transient }), k && merge(k))}
+        />
+      )}
       {tab === 'eq' && <EqPanel eq={eqOf(fx.eq)} color={color} onChange={(eq, k) => setFx(track, (f) => ({ ...f, eq }), k && merge(k))} />}
+      {tab === 'multiband' && (
+        <MultibandPanel
+          fx={multibandOf(fx.multiband)}
+          color={color}
+          label="Multiband"
+          onChange={(multiband: MultibandFx, k?: string) => setFx(track, (f) => ({ ...f, multiband }), k && merge(k))}
+        />
+      )}
       {tab === 'drive' && <DrivePanel drive={driveOf(fx.drive)} color={color} onChange={(drive, k) => setFx(track, (f) => ({ ...f, drive }), k && merge(k))} />}
       {tab === 'comp' && (
         <CompPanel comp={compOf(fx.comp)} color={color} label="Compressor" onChange={(comp, k) => setFx(track, (f) => ({ ...f, comp }), k && merge(k))} />
@@ -620,7 +681,16 @@ function MasterEditor({ style, tab, onTab, onClose }: { style: Style; tab: Maste
   );
   const tabs = MASTER_TABS.map((t) => ({
     ...t,
-    on: t.id === 'eq' ? !!master.eq?.on : t.id === 'glue' ? !!master.glue?.on : t.id === 'mastering' ? !!master.mastering?.on : undefined,
+    on:
+      t.id === 'eq'
+        ? !!master.eq?.on
+        : t.id === 'glue'
+          ? !!master.glue?.on
+          : t.id === 'multiband'
+            ? !!master.multiband?.on
+            : t.id === 'mastering'
+              ? !!master.mastering?.on
+              : undefined,
   }));
   return (
     <Editor
@@ -635,6 +705,14 @@ function MasterEditor({ style, tab, onTab, onClose }: { style: Style; tab: Maste
       {tab === 'eq' && <EqPanel eq={eqOf(master.eq)} color={color} onChange={(eq, k) => setMaster({ eq }, k && `eq-${k}`)} />}
       {tab === 'glue' && (
         <CompPanel comp={compOf(master.glue, true)} color={color} label="Glue compressor" onChange={(glue, k) => setMaster({ glue }, k && `glue-${k}`)} />
+      )}
+      {tab === 'multiband' && (
+        <MultibandPanel
+          fx={multibandOf(master.multiband)}
+          color={color}
+          label="Master multiband"
+          onChange={(multiband: MultibandFx, k?: string) => setMaster({ multiband }, k && `multiband-${k}`)}
+        />
       )}
       {tab === 'mastering' && <MasteringPanel style={style} />}
       {tab === 'reference' && <ReferencePanel style={style} />}

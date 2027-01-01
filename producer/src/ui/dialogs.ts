@@ -23,6 +23,7 @@ export type AppDialog =
   | { kind: 'describe' }
   | { kind: 'resample'; track: string | null; section?: SectionId | 'song' }
   | { kind: 'capture' }
+  | { kind: 'capture-audio' }
   | { kind: 'reroll' }
   | { kind: 'pads' }
   | { kind: 'practice' }

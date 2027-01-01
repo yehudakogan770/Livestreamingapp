@@ -5,7 +5,8 @@
 // the clock or the order notes arrive in, so a file drawn offline (in pieces,
 // app/files.ts) sounds exactly as the song played live.
 
-import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx } from '../model';
+import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MultibandFx, TransientFx } from '../model';
+import { dynamicsLoaded, loadDynamics, makeDynNode, type DynNode } from './dynamics/node';
 import { COMP_KNEE, COMP_LATENCY, CUT_Q_DB, compressorAutoMakeup, delaySeconds, driveCurve, duckSamples, eqActive, MAX_DELAY, type DuckShape } from './mixFx';
 
 /** Set a parameter: at once (`fresh`, nothing playing yet) or smoothly. */
@@ -13,9 +14,11 @@ export type SetParam = (p: AudioParam, value: number, fresh: boolean) => void;
 
 /** The inserts of a channel, in the order they run. */
 export interface InsertFx {
+  transient?: TransientFx;
   eq?: EqFx;
   drive?: DriveFx;
   comp?: CompFx;
+  multiband?: MultibandFx;
   duck?: DuckFx;
 }
 
@@ -63,6 +66,11 @@ export class FxChain {
   private comp: { node: DynamicsCompressorNode; makeup: GainNode } | null = null;
   private align: DelayNode | null = null;
   private duckUnit: { gain: GainNode; shaper: WaveShaperNode; amount: GainNode } | null = null;
+  private transient: DynNode<'transient'> | null = null;
+  private multiband: DynNode<'multiband'> | null = null;
+  /** The last settings, to put the multiband and transient effects in once their audio thread is ready. */
+  private last: { fx: InsertFx | undefined; align: boolean } | null = null;
+  private waiting = false;
   private wiring = '';
   /** The pieces in the path now (their outputs are let go of when it is rewired). */
   private segs: Segment[] = [];
@@ -94,11 +102,28 @@ export class FxChain {
   }
 
   set(fx: InsertFx | undefined, align: boolean, fresh: boolean) {
+    this.last = { fx, align };
     const segs: Segment[] = [];
+    const tr = fx?.transient?.on ? fx.transient : null;
+    if (tr) {
+      const n = (this.transient ??= makeDynNode(this.ctx, 'transient', tr));
+      if (n) {
+        n.set(tr);
+        segs.push({ id: 'transient', input: n.node, output: n.node });
+      } else this.later();
+    }
     const eq = fx?.eq;
     if (eq && eqActive(eq)) {
       const f = (this.eq ??= this.makeEq());
-      const [hp1, hp2, low, mid, high, lp1, lp2] = f as [BiquadFilterNode, BiquadFilterNode, BiquadFilterNode, BiquadFilterNode, BiquadFilterNode, BiquadFilterNode, BiquadFilterNode];
+      const [hp1, hp2, low, mid, high, lp1, lp2] = f as [
+        BiquadFilterNode,
+        BiquadFilterNode,
+        BiquadFilterNode,
+        BiquadFilterNode,
+        BiquadFilterNode,
+        BiquadFilterNode,
+        BiquadFilterNode,
+      ];
       if (eq.lowCut > 20) {
         for (const h of [hp1, hp2]) this.setParam(h.frequency, eq.lowCut, fresh);
         segs.push({ id: 'hp1', input: hp1, output: hp1 }, { id: 'hp2', input: hp2, output: hp2 });
@@ -142,6 +167,14 @@ export class FxChain {
       this.align ??= this.makeAlign();
       segs.push({ id: 'align', input: this.align, output: this.align });
     }
+    const mb = fx?.multiband?.on ? fx.multiband : null;
+    if (mb) {
+      const n = (this.multiband ??= makeDynNode(this.ctx, 'multiband', mb));
+      if (n) {
+        n.set(mb);
+        segs.push({ id: 'multiband', input: n.node, output: n.node });
+      } else this.later();
+    }
     this.latency = comp || align ? COMP_LATENCY : 0;
     this.duck = fx?.duck?.on && fx.duck.amount > 0 ? fx.duck : null;
     if (this.duck) {
@@ -164,6 +197,16 @@ export class FxChain {
       last.disconnect();
     }
     last.connect(this.output);
+  }
+
+  /** The multiband or transient effect is on but its audio thread is still loading: put it in once it is ready. */
+  private later() {
+    if (this.waiting || dynamicsLoaded(this.ctx)) return;
+    this.waiting = true;
+    void loadDynamics(this.ctx).then((ok) => {
+      this.waiting = false;
+      if (ok && this.last) this.set(this.last.fx, this.last.align, false);
+    });
   }
 
   /**

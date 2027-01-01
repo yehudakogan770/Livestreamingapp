@@ -22,6 +22,7 @@ import type { NoteBend, NoteExtra, NoteHandle, SoundEngine, SoundInfo, TrackMix 
 import { Voice, clamp, impulseBuffer } from './voice';
 import { createAutoNodes, pitchCents, type AutoNodes } from './automation';
 import { DelayBus, FxChain, Meter } from './channelFx';
+import { loadDynamics } from './dynamics/node';
 import { delayBusOf, duckShape, KICK_KEYS, KICK_SOURCE } from './mixFx';
 import { onSynthTempo, synthTempo } from './synth/patch';
 import type { DelayBusFx, MixerFx, TrackFx } from '../model';
@@ -212,6 +213,8 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
   limiter.connect(trim);
   trim.connect(dest);
   let meter: Meter | null = null;
+  // The multiband compressor's and transient shaper's audio thread, ready before anyone turns them on (a file's context loads it before drawing).
+  if ('baseLatency' in ctx) void loadDynamics(ctx);
 
   // The shared tempo delay (made when a track first sends to it).
   let delayBus: DelayBus | null = null;
@@ -592,7 +595,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       setParam(masterGain.gain, faderGain(volume), false);
     },
     bus(mixer: MixerFx | undefined) {
-      masterChain.set({ eq: mixer?.master?.eq, comp: mixer?.master?.glue }, false, false);
+      masterChain.set({ eq: mixer?.master?.eq, comp: mixer?.master?.glue, multiband: mixer?.master?.multiband }, false, false);
       delaySettings = delayBusOf(mixer);
       delayBus?.set(delaySettings, synthTempo(), false);
     },

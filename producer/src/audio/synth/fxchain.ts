@@ -1,5 +1,6 @@
 // Lumora Synth's effects chain (the Sound Designer's FX rack): distortion, EQ,
-// filter, compressor, chorus, phaser, flanger, delay and reverb, in any order,
+// filter, compressor, multiband compressor, transient shaper, chorus, phaser,
+// flanger, delay and reverb, in any order,
 // each with a bypass switch and a dry/wet mix. Made once per track in front of
 // its channel (like the presets' own effects, fx.ts), from the browser's own
 // nodes, so it costs little and renders the same in an OfflineAudioContext.
@@ -10,6 +11,16 @@
 // (chainKey changes).
 
 import { onSynthTempo, synthTempo, type FxUnit, type FxUnitKind } from './patch';
+import {
+  DEFAULT_MULTIBAND,
+  DEFAULT_TRANSIENT,
+  MULTIBAND_PRESETS,
+  MULTIBAND_RANGES,
+  TRANSIENT_PRESETS,
+  TRANSIENT_RANGES,
+  type DynRange,
+} from '../dynamics/settings';
+import { loadDynamics, makeDynNode } from '../dynamics/node';
 
 export interface FxParamSpec {
   key: string;
@@ -25,7 +36,15 @@ export interface FxParamSpec {
   rebuild?: boolean;
 }
 
-const p = (key: string, label: string, min: number, max: number, def: number, unit: FxParamSpec['unit'] = '', extra: Partial<FxParamSpec> = {}): FxParamSpec => ({
+const p = (
+  key: string,
+  label: string,
+  min: number,
+  max: number,
+  def: number,
+  unit: FxParamSpec['unit'] = '',
+  extra: Partial<FxParamSpec> = {},
+): FxParamSpec => ({
   key,
   label,
   min,
@@ -40,7 +59,13 @@ export const DIST_TYPES = ['Soft', 'Hard', 'Fold', 'Tube', 'Crush'];
 export const DELAY_BEATS = [0.125, 0.25, 1 / 3, 0.375, 0.5, 2 / 3, 0.75, 1, 1.5, 2];
 export const DELAY_BEAT_NAMES = ['1/32', '1/16', '1/8T', '1/16D', '1/8', '1/4T', '1/8D', '1/4', '1/4D', '1/2'];
 
+/** The multiband compressor's and transient shaper's settings as knobs (the same ranges as the Mixer's). */
+const dynParams = (ranges: readonly DynRange[], d: Record<string, number>): FxParamSpec[] =>
+  ranges.map((r) => p(r.key, r.label, r.min, r.max, d[r.key] ?? 0, r.unit, r.log ? { log: true } : {}));
+
 export const FX_PARAMS: Record<FxUnitKind, FxParamSpec[]> = {
+  multiband: dynParams(MULTIBAND_RANGES, DEFAULT_MULTIBAND as unknown as Record<string, number>),
+  transient: dynParams(TRANSIENT_RANGES, DEFAULT_TRANSIENT as unknown as Record<string, number>),
   distortion: [
     p('type', 'Type', 0, 4, 0, '', { names: DIST_TYPES, rebuild: true }),
     p('drive', 'Drive', 0, 1, 0.4),
@@ -111,6 +136,8 @@ export const FX_NAMES: Record<FxUnitKind, string> = {
   eq: 'EQ',
   filter: 'Filter',
   compressor: 'Compressor',
+  multiband: 'Multiband',
+  transient: 'Transient shaper',
   chorus: 'Chorus',
   phaser: 'Phaser',
   flanger: 'Flanger',
@@ -123,11 +150,19 @@ const DEFAULT_MIX: Record<FxUnitKind, number> = {
   eq: 1,
   filter: 1,
   compressor: 1,
+  multiband: 1,
+  transient: 1,
   chorus: 0.5,
   phaser: 0.5,
   flanger: 0.5,
   delay: 0.3,
   reverb: 0.3,
+};
+
+/** Named settings for the units that have them (the same presets as the Mixer's). */
+export const FX_PRESETS: Partial<Record<FxUnitKind, readonly { id: string; name: string; about: string; params: Record<string, number> }[]>> = {
+  multiband: MULTIBAND_PRESETS.map((x) => ({ id: x.id, name: x.name, about: x.about, params: { ...x.settings } as unknown as Record<string, number> })),
+  transient: TRANSIENT_PRESETS.map((x) => ({ id: x.id, name: x.name, about: x.about, params: { ...x.settings } as unknown as Record<string, number> })),
 };
 
 /** A new unit of `kind` at its default settings. */
@@ -155,6 +190,13 @@ export function chainKey(units: readonly FxUnit[]): string {
     .join('|');
 }
 
+/** A unit's settings as the multiband or transient effect takes them. */
+function dynSettings(u: FxUnit): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of FX_PARAMS[u.kind]) out[s.key] = fxValue(u, s.key);
+  return out;
+}
+
 /** The legacy one-word effect of a preset (Patch.fx) as units of the chain, for editing it. */
 export function chainFromFx(fx: string | undefined): FxUnit[] {
   switch (fx) {
@@ -169,7 +211,10 @@ export function chainFromFx(fx: string | undefined): FxUnit[] {
     case 'wide':
       return [fxUnit('chorus'), { ...fxUnit('reverb', { size: 0.6 }), mix: 0.22 }];
     case 'space':
-      return [{ ...fxUnit('delay'), mix: 0.24 }, { ...fxUnit('reverb', { size: 0.6 }), mix: 0.26 }];
+      return [
+        { ...fxUnit('delay'), mix: 0.24 },
+        { ...fxUnit('reverb', { size: 0.6 }), mix: 0.26 },
+      ];
     default:
       return [];
   }
@@ -360,6 +405,39 @@ function makeUnit(ctx: BaseAudioContext, u: FxUnit, lfo: LfoMaker): Made {
       set(u, 0);
       return { input: c, output: g, set };
     }
+    case 'multiband':
+    case 'transient': {
+      // On the audio thread (dynamics/node.ts). Until it is ready there (the first moment a page plays), the
+      // sound passes as it is, and the effect is put in between the same two nodes once it is.
+      const kind = u.kind;
+      const input = ctx.createGain();
+      const output = ctx.createGain();
+      let cur = u;
+      let n = makeDynNode(ctx, kind, dynSettings(u) as never);
+      const wire = () => {
+        if (!n) return false;
+        input.connect(n.node);
+        n.node.connect(output);
+        return true;
+      };
+      if (!wire()) {
+        input.connect(output);
+        void loadDynamics(ctx).then((ok) => {
+          if (!ok) return;
+          n = makeDynNode(ctx, kind, dynSettings(cur) as never);
+          input.disconnect();
+          wire();
+        });
+      }
+      return {
+        input,
+        output,
+        set: (x: FxUnit) => {
+          cur = x;
+          n?.set(dynSettings(x) as never);
+        },
+      };
+    }
     case 'chorus': {
       const input = ctx.createGain();
       const output = ctx.createGain();
@@ -481,7 +559,8 @@ function makeUnit(ctx: BaseAudioContext, u: FxUnit, lfo: LfoMaker): Made {
       }
       merger.connect(output);
       let cur = u;
-      const time = (x: FxUnit) => (fxValue(x, 'sync') === 1 ? Math.min(1.9, (60 / synthTempo()) * (DELAY_BEATS[fxValue(x, 'beats')] ?? 0.75)) : fxValue(x, 'ms') / 1000);
+      const time = (x: FxUnit) =>
+        fxValue(x, 'sync') === 1 ? Math.min(1.9, (60 / synthTempo()) * (DELAY_BEATS[fxValue(x, 'beats')] ?? 0.75)) : fxValue(x, 'ms') / 1000;
       const set = (x: FxUnit, now: number) => {
         cur = x;
         const t = time(x);

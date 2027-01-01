@@ -44,6 +44,7 @@ import { bendsOf, glideChains, glideTimed, glides, type GlideStep } from '../app
 import type { NoteExtra } from '../audio/types';
 import { withSongTracks } from '../app/songTracks';
 import { captureMemory } from './capture';
+import { retro } from './retro';
 import { followContext, nextBarLine, type ClipGrid } from './clipGrid';
 import { chordName } from '../theory/chords';
 
@@ -89,6 +90,20 @@ const AHEAD = 0.12;
 const TICK_MS = 25;
 
 export type PlayState = 'stopped' | 'counting' | 'playing';
+
+/**
+ * The bar grid of a playing (Capture audio lines recorded sound up with it):
+ * ticks at an audio-clock time and back, between `from` and `to` (seconds).
+ * `song`: song mode (tick 0 is the song's first bar), else a section's loop.
+ */
+export interface BarGrid {
+  song: boolean;
+  barTicks: number;
+  from: number;
+  to: number;
+  tickAt(t: number): number;
+  timeAt(tick: number): number;
+}
 
 export interface Position {
   state: PlayState;
@@ -323,7 +338,48 @@ export class Transport {
     return () => this.listeners.delete(l);
   }
   private emit() {
+    // Capture audio keeps silence too while playing (the bars must stay in place).
+    retro.hold(this.state !== 'stopped');
+    const grid = this.gridNow();
+    if (grid) this.lastGrid = grid;
+    else if (this.lastGrid && this.lastGrid.to === Infinity) this.lastGrid = { ...this.lastGrid, to: this.ctx?.currentTime ?? 0 };
     for (const l of this.listeners) l();
+  }
+
+  /** Audio-clock time the current playing started (its bar grid holds from then). */
+  private runFrom = 0;
+  /** The last playing's bar grid, kept at Stop. */
+  private lastGrid: BarGrid | null = null;
+
+  /** The bar grid of the playing now, or of the last one (null: nothing has played yet). */
+  barGrid(): BarGrid | null {
+    return this.gridNow() ?? this.lastGrid;
+  }
+
+  private gridNow(): BarGrid | null {
+    const style = this.style;
+    if (!style || !this.ctx || this.state === 'stopped') return null;
+    const bt = barTicks(style);
+    const from = this.runFrom;
+    if (this.mode === 'section' && this.section) {
+      const tickSec = this.sectionTickSec || tickSeconds(style.tempo);
+      const runTicks = this.runTicks;
+      const passStart = this.passStart;
+      return {
+        song: false,
+        barTicks: bt,
+        from,
+        to: Infinity,
+        tickAt: (t) => runTicks + (t - passStart) / tickSec,
+        timeAt: (k) => passStart + (k - runTicks) * tickSec,
+      };
+    }
+    if (this.mode === 'song') {
+      const tempos = this.songTempos;
+      const start = this.songStart;
+      return { song: true, barTicks: bt, from, to: Infinity, tickAt: (t) => tempoTick(tempos, t - start), timeAt: (k) => start + tempoSeconds(tempos, k) };
+    }
+    return null;
   }
 
   setStyle(style: Style | null) {
@@ -557,6 +613,7 @@ export class Transport {
     this.songStart = begin - this.songFrom;
     this.songTempo = 0;
     this.run++;
+    this.runFrom = begin;
     midiOut.started(begin);
     this.songCursor = this.firstNoteFrom(this.songTo);
     this.songShown = -1;
@@ -689,6 +746,7 @@ export class Transport {
     const t0 = this.ctx!.currentTime + 0.06;
     this.countBars = countIn;
     this.passStart = t0 + countIn * barTicks(this.style) * tickSeconds(this.style.tempo);
+    this.runFrom = this.passStart;
     midiOut.started(this.passStart);
     this.scheduledTo = 0;
     this.clickedTo = countIn > 0 ? -countIn * this.beatsPerBar() - 1 : -1;
@@ -714,6 +772,8 @@ export class Transport {
     this.timer = undefined;
     if (this.ctx) this.stopSounding(this.ctx.currentTime);
     if (this.ctx && this.engine && this.style) resetAutomation(this.engine, this.style, this.ctx.currentTime);
+    const grid = this.gridNow();
+    if (grid && this.ctx) this.lastGrid = { ...grid, to: this.ctx.currentTime };
     this.state = 'stopped';
     this.next = null;
     // A song part's own tempo is over: the synths follow the style's again.

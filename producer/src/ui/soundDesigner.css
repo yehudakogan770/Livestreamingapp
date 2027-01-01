@@ -456,6 +456,11 @@
   padding-top: 4px;
   border-top: 1px solid var(--line);
 }
+.sd-fx__preset {
+  flex: 0 0 100%;
+  height: 24px;
+  font-size: 11px;
+}
 
 /* ---- Matrix ------------------------------------------------------------------------- */
 

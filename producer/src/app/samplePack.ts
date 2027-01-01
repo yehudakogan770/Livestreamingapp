@@ -7,6 +7,7 @@
 // OfflineAudioContext, so the files sound as the sound does in the app.
 
 import { soundDef } from '../audio/bank';
+import { loadDynamics } from '../audio/dynamics/node';
 import { requestSound } from '../audio/sampler';
 import { Voice } from '../audio/voice';
 import { zipBlob, zipEntry, type ZipEntry } from './zip';
@@ -88,6 +89,8 @@ async function renderRoot(id: string, root: number, seconds: number, hold: numbe
   const d = soundDef(id);
   if (!d) throw new Error('This sound could not be found.');
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.round(seconds * SR)), SR);
+  // The FX rack's multiband compressor and transient shaper run on the audio thread.
+  await loadDynamics(ctx);
   const lfo = (hz: number) => {
     const o = ctx.createOscillator();
     o.frequency.value = hz;

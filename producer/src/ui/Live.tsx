@@ -30,6 +30,7 @@ import { Keyboard as KeysIcon, Stop as StopIcon } from './icons';
 import { usePhoneSideways } from './layout';
 import { JamButton } from './Jam';
 import { CaptureButton } from './Capture';
+import { CaptureAudioButton } from './CaptureAudio';
 import { PerfPads } from './PerfPads';
 import { useRequest } from '../app/requests';
 import { chordLooper } from '../play/looper';
@@ -436,6 +437,7 @@ export function Live() {
             {stopNow}
             <JamButton short />
             <CaptureButton />
+            <CaptureAudioButton />
             <button
               className="btn live__keys"
               aria-pressed={keysOn}
@@ -465,6 +467,7 @@ export function Live() {
             {stopNow}
             <JamButton />
             <CaptureButton label />
+            <CaptureAudioButton label />
             {status}
             {more}
           </div>

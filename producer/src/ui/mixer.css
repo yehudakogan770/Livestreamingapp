@@ -36,6 +36,9 @@
 .mxr-strip--master .mxr-slots {
   grid-template-columns: repeat(2, 1fr);
 }
+.mxr-slot--wide {
+  grid-column: 1 / -1;
+}
 .mxr-slot {
   display: flex;
   align-items: stretch;
@@ -176,6 +179,7 @@
 .mxr-ed__head {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
@@ -189,6 +193,7 @@
   border-radius: 2px;
 }
 .mxr-ed__title {
+  flex: none;
   max-width: 140px;
   overflow: hidden;
   white-space: nowrap;
@@ -302,6 +307,15 @@
 .mxr-graph--square {
   flex: none;
   width: 96px;
+}
+.mxr-graph--dyn {
+  flex: none;
+  width: 120px;
+}
+.mxr-fx__preset {
+  height: 26px;
+  width: 100%;
+  max-width: 150px;
 }
 .mxr-graph--pump {
   flex: none;
