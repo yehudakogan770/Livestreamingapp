@@ -242,7 +242,8 @@ Made-up songs, played with the app's own recorded sounds
 - One to three other parts: pads, stabs, piano comping, arpeggios, leads,
   low strings or brass, sometimes rain or crowd noise, with reverb.
 - Vocals: a sung-voice synth (vowels, vibrato, slides, consonants) or the
-  app's choir and voice sounds, with reverb.
+  app's choir and voice sounds, with reverb. `VOICES=2` adds the many kinds
+  of voice of `voices.py` (see "Vocals you can trust" below).
 - Random levels, EQ, panning and kick sidechain ducking; sometimes a stem is
   left out.
 
@@ -360,6 +361,61 @@ after about 4 epochs on the same mixes: fresh mixes are what helped.
 The app offers Drums, Bass and Everything else. Vocals stay hidden: the
 model learned voices only from the sung-voice synth and the choir sounds.
 
+### Vocals you can trust, and keys and guitar (Jan 1: tried, not shipped)
+
+The bar for showing a Vocals stem: at least 10 dB median on held-out voices,
+on plain and on mastered mixes, with drums, bass and everything else no
+worse. Not met, so the app is unchanged (the third version, as above).
+
+`voices.py` makes far more varied voices than the first synth, all
+synthesized (no recordings): a glottal source (harmonics with a tilt,
+jitter, shimmer and breath noise pulsed with each cycle) through five moving
+formants, a singer's formant and a nose; consonant bursts and hiss (s, sh,
+ch, f, t, k, p, d), nasals, h, breaths between phrases. What they sing is a
+score of syllables: sung lines (vibrato, scoops, slides, runs, legato),
+hard-tuned lines, rap and talk (speech rhythm and falling pitch), EDM vocal
+chops (short syllables re-pitched to the scale, gated, stuttered, some
+reversed, some an octave up), doubles, harmonies a third or fifth away and
+ad-libs, then a vocal chain (high-pass, saturation, sometimes a telephone
+sound, tempo delay throws; reverb as before). Held-out voices: the test
+mixes sing other vowels, and their formant size, vibrato rate, tilt and
+breath come from the gaps between the training ranges.
+
+Two held-out sets of 80 mixes with those voices (vocals in 90% of them),
+plain and mastered (`VOICES=2 VOCAL_P=0.9 TEST_SEED=30000000`, `TEST_NAME`
+`testv` and `testv_m`). Median SDR (dB), plain / mastered:
+
+| | Drums | Bass | Vocals | Vocals and other together |
+|---|---|---|---|---|
+| The third version (as shipped) | 6.71 / 7.37 | 6.94 / 5.64 | 3.40 / 2.91 | 12.30 / 11.78 |
+| Trained on the new voices (rounds 2–4 averaged) | 6.69 / 7.19 | 6.76 / 5.28 | 6.54 / 5.02 | 12.94 / 11.77 |
+| The ideal 256-band masks | 10.67 / 10.98 | 10.28 / 9.10 | 13.68 / 12.36 | 16.29 / 15.61 |
+
+So the shipped model's 10.2 dB on the first synth's voices said little:
+on voices it never heard it gets 3.4. Training on the new voices
+(`train_stems_v3.py` from the third version, four rounds of about 1.15
+million frames of fresh mixes each, 3–4 epochs a round, the heads at
+4e-4 and the network at 1e-4 or 2e-4; from round 3, 60% of the training
+vocals from `voices.py` and the rest the first synth and the choir sounds,
+85% and the choir sounds before; `VOCAL_P=0.7`) doubled that, but it levelled off at about 6.5 and
+5: far from 10. The same models on the first test sets (plain / mastered):
+drums 6.62 / 7.37, bass 7.71 / 5.73, everything else 12.74 / 11.91, a
+little worse than the third version (6.55 / 7.24, 7.69 / 5.94, 12.92 /
+12.17), so they are not shipped either. Also tried: each round alone
+(vocals 6.4–6.7 and 4.5–4.9, the other stems up and down by 0.2–0.5 dB
+from round to round), the vocals' masks sharpened less (1.0: +0.2 dB) or more (no better), and the
+third version and a new round averaged half and half (the first test sets
+nearly as before, vocals 5.0 / 3.9). Quiet vocals are the hard part: with
+the vocals 10 dB or more under the mix most score under 4 dB. A bigger
+network or a real multitrack set is what's next.
+
+Piano/keys and guitar as split-outs of everything else: not trained, as
+even the ideal 256-band masks only reach a median of 7.4 dB for keys and
+9.9 dB for guitar (`ceiling_parts.py`, 40 held-out mixes, each with a keys
+and a guitar part among its other parts), and the learned masks land about
+3 dB under the ideal ones for every stem so far: keys would come out near 4
+dB, under the 6 dB bar. Finer bands barely move the ceiling (see above).
+
 `make_groove_songs.py` and `groove-eval.ts` score "Make a beat from a
 song" on 24 test songs with known grooves (F1 per sixteenth; `STEM_BIN`
 scores another model file):
@@ -425,6 +481,15 @@ INIT=<data>/r4.npz TRAIN_FILES=train_l,train_m,train_n,train_o LR=3e-4 LR_MLP=1e
 #   then average r4 and r5 (every tensor but mean, std, dil and low_bands) into <data>/r45.npz
 MODEL=<data>/r45.npz ALPHA=1.5:1.0:1.25:1.25 ALPHAS=1.5:1.0:1.25:1.25 python3 producer/tools/brain/stems/eval_stems.py <data> --write
 unset STEM_BANDS STEM_OFFSETS LOW_BANDS LC
+# vocals from many kinds of voice (Jan 1, not shipped): the held-out voice sets, then rounds of fresh mixes
+export STEM_BANDS=256 STEM_OFFSETS=-16,-8,-4,-2,-1,0,1,2,4,8,16 LOW_BANDS=32 LC=24
+CLIP_S=8 VOICES=2 VOCAL_P=0.9 TEST_SEED=30000000 TEST_NAME=testv python3 producer/tools/brain/stems/make_mixes.py <cache> <data> 0 80
+#   (and testv_m: the same with PRODUCE_TEST=1; each round r: 600 8 s and 1200 4 s plain mixes, 700 6 s produced ones,
+#    VOICES=2 VOCAL_P=0.7 SEED=40000000+100000*r, TRAIN_NAME train_a/b/c, into <round dir>)
+INIT_BIN=producer/src/brain/weights/stems.bin LR=4e-4 LR_MLP=2e-4 MODEL=<data>/m1.npz python3 producer/tools/brain/stems/train_stems_v3.py <round dir> 4
+MODEL=<data>/m1.npz MODEL_ONLY=1 TEST=testv ALPHAS=1.5:1.0:1.25:1.25 python3 producer/tools/brain/stems/eval_stems.py <data>
+unset STEM_BANDS STEM_OFFSETS LOW_BANDS LC
+STEM_BANDS=256 python3 producer/tools/brain/stems/ceiling_parts.py <cache> 40   # the keys and guitar ceiling
 # measure a model file as it is (it says its own bands and frames); check the app against Python
 BIN=producer/src/brain/weights/stems.bin python3 producer/tools/brain/stems/eval_stems.py <data>
 python3 producer/tools/brain/stems/parity_stems.py <data> <dir> 3
@@ -434,7 +499,9 @@ node --experimental-transform-types --no-warnings --import ./producer/tools/brai
 ```
 
 The made-up mixes take about 8 GB (96 bands) or 3 GB per 1,000 8 s mixes
-(256 bands); delete them when done. Training the 256-band model takes about
+(256 bands; about 2 GB since Jan 1, when `make_mixes.py` started keeping the
+shares as 8-bit as training does); delete them when done. `PROCS` sets how
+many processes make them (4). Training the 256-band model takes about
 10 GB of memory for 2.5 million frames: make mixes while it isn't running.
 
 ## The drum-step and bass-step models (`brain/sounds/drumSteps.ts`, `bassSteps.ts`)

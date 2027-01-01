@@ -64,7 +64,7 @@ def load(data_dir):
         m = len(t)
         for s in range(0, m, 65536):
             # The shares kept as 8-bit (0-255), to fit more mixes in memory.
-            target[ot + s: ot + min(m, s + 65536)] = np.round(t[s:s + 65536].astype(np.float32) * 255)
+            target[ot + s: ot + min(m, s + 65536)] = t[s:s + 65536] if t.dtype == np.uint8 else np.round(t[s:s + 65536].astype(np.float32) * 255)
         del t
         weight[ot: ot + m] = z['weight']
         ot += m

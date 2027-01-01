@@ -77,6 +77,9 @@ def train(data_dir, epochs):
     zs = [np.load(os.path.join(data_dir, f)) for f in sorted(os.listdir(data_dir)) if f.startswith('train') and f.endswith('.npz') and (not use or f[:-4] in use)]
     base = np.concatenate([z['base'] for z in zs])
     target = np.concatenate([z['target'] for z in zs])
+    if target.dtype == np.uint8:
+        # make_mixes.py keeps the shares as 8-bit (0-255) since Jan 1.
+        target = (target.astype(np.float32) / 255).astype(np.float16)
     weight = np.concatenate([z['weight'] for z in zs])
     frames = np.concatenate([z['frames'] for z in zs])
     del zs

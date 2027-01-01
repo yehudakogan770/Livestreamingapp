@@ -229,6 +229,13 @@ Marks explained where they are not obvious:
   no one-click target. **Live** and **Maschine** have no mastering assistant.
 - **MPC and Koala, stems:** MPC's stems need the paid Pro Pack (free with the
   MPC Live III).
+- **Lumora, stems (◐):** drums, bass and everything else, on the device
+  (median 6.6, 7.7 and 12.9 dB on held-out test mixes; 7.2, 5.9 and 12.2
+  mastered). Logic, FL, Live and BandLab split out vocals too (Logic also
+  guitar and piano); Lumora's vocals measured only 3.4 dB on
+  held-out voices (6.5 after training on more varied made-up voices, Jan 1),
+  under the 10 dB it needs to be offered, and keys can't reach 6 dB with
+  its band masks (7.4 dB even with perfect masks), so neither is offered yet.
 - **Live, capture:** Capture MIDI; **Logic**, Capture Recording; **FL**, Score
   Logger; **MPC**, Retrospective Record.
 - **Logic, Session Players:** Drummer, Bass, Keyboard and (Logic 12) Synth
