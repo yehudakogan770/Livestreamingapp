@@ -2,6 +2,7 @@
 // MIDI file for other apps, the sound itself (.wav), and Lumora Producer's own
 // project file (.lumbeat), which keeps everything.
 
+import { reorders, withStepOrder } from './stepOrder';
 import type { SectionId, SongPart, Style, Track } from '../model';
 import { PARTS, SECTIONS, newId, noteVelocity, PPQ, sectionTicks, soundAt, tickSeconds, trackVoices, PART_NAMES } from '../model';
 import type { SoundEngine } from '../audio/types';
@@ -77,14 +78,16 @@ export function styBytes(style: Style): Uint8Array {
 
 /**
  * What a file for the keyboard (.sty, MIDI) plays differently from Lumora:
- * glides as plain notes, layered keys as their main sound. Empty when
- * nothing differs.
+ * glides as plain notes, layered keys as their main sound; and a part's
+ * step order, written as the notes play. Empty when nothing differs.
  */
 export function keyboardFileNotes(style: Style): string[] {
   const out: string[] = [];
   const gliding = style.tracks.some((t) => !t.part.startsWith('rhythm') && (t.glide?.on || Object.values(style.sections).some((s) => s?.notes[t.id]?.some((n) => (n.slide ?? 0) > 0))));
   if (gliding) out.push('Glides play as plain notes, each held to the next.');
   if (style.tracks.some((t) => t.follow === 'fixed' && Object.values(t.keyLayers ?? {}).some((l) => l.length))) out.push('Layered drum keys play their main sound.');
+  const ordered = style.tracks.filter((t) => reorders(t.order));
+  if (ordered.length) out.push(`${ordered.map((t) => t.name).join(', ')}: the step order is written as the notes play (the keyboard plays them as a fixed pattern).`);
   return out;
 }
 
@@ -118,7 +121,9 @@ export async function saveProject(style: Style) {
  * and one starting after it is left out (left over after Bars was lowered or
  * the time signature changed), as the .sty and MIDI files do.
  */
-export function sectionNotes(style: Style, sections: readonly SectionId[], times = 1): { notes: TimedNote[]; length: number } {
+export function sectionNotes(written: Style, sections: readonly SectionId[], times = 1): { notes: TimedNote[]; length: number } {
+  // Each part's step order, as it plays (app/stepOrder.ts).
+  const style = withStepOrder(written);
   const order: SectionId[] = [];
   for (const s of sections) for (let i = 0; i < (s.startsWith('main') ? times : 1); i++) order.push(s);
   const notes: TimedNote[] = [];

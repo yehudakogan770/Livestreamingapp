@@ -3,6 +3,7 @@
 // every bar. Everything here is pure: the transport, the exports and the Song
 // view all build on these functions.
 
+import { withStepOrder } from './stepOrder';
 import type { Chord, LaneSetting, Note, SectionId, SongPart, Style } from '../model';
 import { SECTIONS, barTicks, newId, noteVelocity, tickSeconds } from '../model';
 import { chordName, mod12 } from '../theory/chords';
@@ -505,7 +506,9 @@ export function songMarkers(style: Pick<Style, 'beatsPerBar' | 'beatUnit'>, song
  * keeps its pitch, it simply goes on sounding. A part whose section no
  * longer exists is silent. Muted tracks are included (callers decide).
  */
-export function songNotes(style: Style, song: readonly SongPart[] = songOf(style)): SongNote[] {
+export function songNotes(played: Style, song: readonly SongPart[] = songOf(played)): SongNote[] {
+  // Each part's step order, as it plays (app/stepOrder.ts).
+  const style = withStepOrder(played);
   const bar = barTicks(style);
   const changes = songChordChanges(style, song);
   const chordAt = (tick: number) => changes[changeAt(changes, tick)]?.chord ?? style.source;

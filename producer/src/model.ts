@@ -12,6 +12,7 @@ import type { ScaleId, ScaleLock } from './theory/scales';
 import type { BeatBrief } from './app/describe';
 import type { PlayerSettings } from './app/players';
 import type { MultibandSettings, TransientSettings } from './audio/dynamics/dsp';
+import type { StepOrder } from './app/stepOrder';
 
 /** Ticks a quarter note (Yamaha styles use 1920; 480 converts exactly to it). */
 export const PPQ = 480;
@@ -243,6 +244,12 @@ export interface Track {
    * the keyboard plays the key's main sound.
    */
   keyLayers?: Record<number, KeyLayer[]>;
+  /**
+   * The order the part's steps play in (app/stepOrder.ts): reverse,
+   * ping-pong, shuffle, wander or random, each bar worked out from a seed.
+   * None: forward, as written. Heard and written into every file as it plays.
+   */
+  order?: StepOrder;
 }
 
 /** A part's glide: on or off, and how long a slide takes (ms). */

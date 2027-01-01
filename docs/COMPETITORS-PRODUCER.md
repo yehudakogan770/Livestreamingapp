@@ -40,9 +40,9 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 52    |
+| ✅ Lumora has it         | 59    |
 | ◐ Partly, or another way | 4     |
-| ❌ Not yet               | 9     |
+| ❌ Not yet               | 5     |
 
 Since the last table (Dec 11), these moved to ✅: per-part effects and
 automation, sampling and slicing, recorded audio tracks, MP3, tempo changes in
@@ -82,6 +82,9 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Other parts shown faintly in the piano roll (ghost notes)                    | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅    |
 | Scale lock, chord progressions, arpeggiator, groove and swing                | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |   ◐   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Generate and transform notes (new variations, fills, humanize)               |  ◐  |  ✅  |   ◐   |   ❌    |   ◐    |  ❌   |    ◐     |  ◐  |   ❌   |  ✅  |   ❌    |    ❌    |     ✅     |
+| Euclidean rhythm and chord-shape generators, previewed before writing        |  ◐  |  ✅  |   ◐   |   ❌    |   ❌   |  ❌   |    ◐     | ❌  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
+| Step playback order per part (reverse, ping-pong, shuffle, random)           |  ◐  |  ◐   |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Chord name of the chosen notes and under the playhead                        |  ◐  |  ◐   |  ✅   |   ❌    |   ❌   |  ❌   |    ◐     | ❌  |   ◐    |  ✅  |   ❌    |    ❌    |     ✅     |
 | Drum rolls and note repeat on pads                                           | ✅  |  ✅  |   ◐   |   ❌    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | 808 glide between notes                                                      | ✅  |  ✅  |   ◐   |    ◐    |   ❌   |  ❌   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Capture MIDI (keep what you just played without pressing record)             | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅    |

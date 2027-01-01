@@ -335,3 +335,86 @@
   height: 10px;
   border-radius: 2px;
 }
+
+/* ---- Generators, step order and the chord name (Generators.tsx, PianoRoll.tsx) ---- */
+.rbar__chord {
+  flex: none;
+  min-width: 0;
+  max-width: 120px;
+  overflow: hidden;
+  padding: 1px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gen {
+  white-space: normal;
+}
+.gen__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gen__steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  height: 14px;
+}
+.gen__step {
+  border-radius: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.gen__step[data-on='true'] {
+  background: var(--ink-2);
+  border-color: var(--ink-2);
+}
+.gen__step[data-accent='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.gen__src {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.gen .gen__prog {
+  min-width: 0;
+  max-width: 190px;
+}
+.gen__modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.gen__modes .gen__mode {
+  border-left: 1px solid var(--line-2);
+  height: 28px;
+}
+.gen__modes .gen__mode:nth-child(3n + 1) {
+  border-left: none;
+}
+.gen__modes .gen__mode:nth-child(n + 4) {
+  border-top: 1px solid var(--line-2);
+}
+.gen .ntools__row > .seg {
+  justify-self: start;
+}
+.gen__two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+.gen__two > select.input {
+  min-width: 0;
+  height: 26px;
+}

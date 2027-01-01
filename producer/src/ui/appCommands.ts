@@ -766,6 +766,33 @@ export function appCommands(): Command[] {
       run: () => inEditor('roll:ghosts'),
     },
     {
+      id: 'rhythm-generator',
+      title: 'Rhythm generator (Euclidean)…',
+      group: 'Make',
+      words: 'euclidean euclid bjorklund rhythm generator pattern pulses steps rotate hits polyrhythm',
+      enabled: hasStyle,
+      run: () => inEditor('roll:rhythm'),
+    },
+    {
+      id: 'chord-shapes',
+      title: 'Chord shapes: write voicings from chords…',
+      group: 'Make',
+      words: 'chord shapes stacks voicings triad seventh open spread stabs supersaw progression generator',
+      enabled: () => {
+        const t = chosenTrack();
+        return !!t && !isDrums(t);
+      },
+      run: () => inEditor('roll:shapes'),
+    },
+    {
+      id: 'step-order',
+      title: 'Step order: reverse, ping-pong, shuffle, random…',
+      group: 'Make',
+      words: 'playback order direction reverse backwards ping pong pingpong shuffle wander random step sequencer',
+      enabled: () => !!chosenTrack(),
+      run: () => inEditor('roll:order'),
+    },
+    {
       id: 'reroll',
       title: 'Keep and reroll parts…',
       group: 'Make',
