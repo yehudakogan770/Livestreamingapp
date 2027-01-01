@@ -7,6 +7,8 @@
 // browser can decode).
 
 import { BASS_BINS, bassStepChances, bassStepFeatures } from './bassSteps';
+import { CHORD_KINDS, chordBeatFeatures, chordChances, chordFrames, chordPath, keyOfChords } from './chords';
+import { CHORD_WEIGHTS } from './chordWeights';
 import { BASS_STEP_WEIGHTS } from './bassStepsWeights';
 import { DRUM_STEP_BANDS, DRUM_STEP_OUTPUTS, bandLevels, stepChances, stepFeatures } from './drumSteps';
 import { DRUM_STEP_WEIGHTS } from './drumStepsWeights';
@@ -33,6 +35,8 @@ export interface BarChord {
   /** "Am", "F", "G7"; "" when nothing clear was heard. */
   name: string;
   confidence: number;
+  /** Chords that come in later in the bar (beat 1–3 of 0–3), when the chord changes inside it. */
+  changes?: { beat: number; root: number; quality: ChordQuality; name: string }[];
 }
 
 export type SectionKind = 'intro' | 'verse' | 'build' | 'drop' | 'breakdown' | 'outro';
@@ -912,6 +916,8 @@ export interface SongStems {
   bass?: Float32Array;
   /** For the meter's trainer (producer/tools/brain/drums): what each tempo reading's inputs were. */
   look?: (reads: { bpm: number; x: number[]; grid: number[]; phase: number[][] }[]) => void;
+  /** For the chord model's trainer (producer/tools/brain/chords): what each beat's inputs were. */
+  lookChords?: (read: { x: Float32Array; beats: number[]; place: number[]; profile: number[] }) => void;
 }
 
 export async function analyzeSong(x: Float32Array, progress: Progress = () => {}, stems: SongStems = {}): Promise<SongAnalysis> {
@@ -1022,10 +1028,60 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
   let key = estimateKey(total, true);
   const barTime = (b: number) => beatTimes[barStarts[b]!]!;
   const barEnd = (b: number) => beatTimes[barStarts[b]! + 4] ?? barTime(b) + (4 * 60) / tempo.bpm;
-  const chords = barStarts.map((_, b) => {
+  let chords = barStarts.map((_, b) => {
     const c = chromaAt(barTime(b), barEnd(b));
     return chordOf(c.chroma, c.bass, key);
   });
+  // Lumora's chord model (chords.ts): a chord on every beat, from the music
+  // without the drums and bass, and the bass's own notes; the key from them.
+  let keyRead = false;
+  if (CHORD_WEIGHTS.layers.length || stems.lookChords) {
+    const { drums: sd, bass: sb } = stems;
+    const music = sd && sb ? Float32Array.from(x, (v, i) => v - (sd[i] ?? 0) - (sb[i] ?? 0)) : x;
+    const cf = await chordFrames(music, sb ?? x, ANALYSIS_RATE, pause);
+    const B = beatTimes.length;
+    const cx = chordBeatFeatures(cf, beatTimes);
+    const place = beatTimes.map((_, i) => (((i - phase) % 4) + 4) % 4);
+    // How well the song's pitch fits each key's profile (major keys, then minor).
+    const pitch = new Float64Array(12);
+    for (let t = 0; t < cf.count; t++) for (let k = 0; k < 12; k++) pitch[k]! += cf.music[t * 12 + k]! + 0.5 * cf.bass[t * 12 + k]!;
+    const profile = [MAJOR, MINOR].flatMap((pr) => Array.from({ length: 12 }, (_, r) => correlate(pitch, pr, r)));
+    stems.lookChords?.({ x: cx, beats: beatTimes, place, profile });
+    if (CHORD_WEIGHTS.layers.length && B && barStarts.length) {
+      const lp = chordChances(cx, B);
+      const starts = barStarts.filter((_, b) => b % 4 === 0);
+      const fit = (r: number, scale: 'major' | 'minor') => profile[(scale === 'major' ? 0 : 12) + r]!;
+      let path = chordPath(lp, B, place, null);
+      let k = keyOfChords(path, starts, fit);
+      path = chordPath(lp, B, place, k);
+      k = keyOfChords(path, starts, fit);
+      key = { root: k.root, scale: k.scale, name: `${NOTE[k.root]} ${k.scale}`, confidence: Math.max(0, Math.min(1, (k.score - k.second) * 2)) };
+      keyRead = true;
+      const S = 12 * CHORD_KINDS.length;
+      const audible = (i: number) => cx[i * 26 + 24]! > -4.5;
+      const named = (i: number): BarChord => {
+        const c = path[i]!;
+        const root = Math.floor(c / CHORD_KINDS.length);
+        const quality = CHORD_KINDS[c % CHORD_KINDS.length]!;
+        return { root, quality, name: chordLabel(root, quality), confidence: Math.exp(lp[i * S + c]!) };
+      };
+      chords = barStarts.map((first) => {
+        const four = [0, 1, 2, 3].map((j) => Math.min(B - 1, first + j));
+        if (!four.some(audible)) return { root: 0, quality: 'maj', name: '', confidence: 0 };
+        const head = named(four[0]!);
+        const changes = four
+          .slice(1)
+          .map((i, j) => ({ beat: j + 1, ...named(i) }))
+          .filter((c, j, all) => c.name !== (j ? all[j - 1]!.name : head.name));
+        const conf = four.reduce((sum, i) => sum + named(i).confidence, 0) / 4;
+        return {
+          ...head,
+          confidence: Math.max(0.06, conf),
+          ...(changes.length ? { changes: changes.map(({ beat, root, quality, name }) => ({ beat, root, quality, name })) } : {}),
+        };
+      });
+    }
+  }
   progress(0.8, 'Reading the drums');
   await pause();
 
@@ -1070,7 +1126,7 @@ export async function analyzeSong(x: Float32Array, progress: Progress = () => {}
     return Math.min(1, n / 3);
   });
   const sections = findSections(barEnergy, barKick);
-  key = relativeKey(key, total, chords, sections);
+  if (!keyRead) key = relativeKey(key, total, chords, sections);
   const barsOf = (s: SongSection) => Array.from({ length: s.bars }, (_, i) => s.start + i).filter((b) => (b + 1) * 16 <= grid.length);
   const sectionDrums = sections.map((s) => groove(hits, barsOf(s), offsets, swung));
   // The groove of the song: the loudest section with drums (the drop).

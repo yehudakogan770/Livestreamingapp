@@ -171,9 +171,20 @@ function playable(g: DrumGroove | undefined): g is DrumGroove {
   return !!g && count(g.steps.kick) + count(g.steps.snare) + count(g.steps.clap) >= 2 && count(g.steps.hat) + count(g.steps.openHat) + count(g.steps.kick) >= 3;
 }
 
-/** The song's chord names, one a bar ("" where none was clear). */
+/**
+ * The song's chords, one entry a bar ("" where none was clear). A bar whose
+ * chord changes inside it names each beat's chord ("Am G" for a change on
+ * its third beat, "Am . . G" on its fourth).
+ */
 export function songChords(a: Pick<SongAnalysis, 'chords'>): string[] {
-  return a.chords.map((c) => (c.confidence > 0.05 ? c.name : ''));
+  return a.chords.map((c) => {
+    if (!(c.confidence > 0.05) || !c.name) return '';
+    if (!c.changes?.length) return c.name;
+    const beats = [c.name, '.', '.', '.'];
+    for (const x of c.changes) if (x.beat >= 1 && x.beat <= 3) beats[x.beat] = x.name;
+    if (beats[1] === '.' && beats[3] === '.') return `${beats[0]} ${beats[2]}`;
+    return beats.join(' ');
+  });
 }
 
 /**
@@ -256,7 +267,15 @@ export function styleFromSong(a: SongAnalysis, title: string, match: SongMatch =
   style.tempo = Math.max(40, Math.min(280, Math.round(a.bpm)));
   style.beatsPerBar = 4;
   style.beatUnit = 4;
-  const chordList = [...new Set(songChords(a).filter(Boolean))].slice(0, 6).join(' ');
+  const chordList = [
+    ...new Set(
+      songChords(a)
+        .flatMap((c) => c.split(' '))
+        .filter((c) => c && c !== '.'),
+    ),
+  ]
+    .slice(0, 6)
+    .join(' ');
   style.notes = `Made from a song: ${Math.round(a.bpm)} BPM, ${a.key.name}${chordList ? `, chords ${chordList}` : ''}. Sounds like ${info.name}${match.reasons.length ? ` (${match.reasons.join(', ')})` : ''}.`;
 
   // Sounds.
