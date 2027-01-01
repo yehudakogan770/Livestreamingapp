@@ -48,9 +48,11 @@ export interface KnobProps {
   title?: string;
   /** Show the value in place of the label. */
   disabled?: boolean;
+  /** MIDI learn's id for this knob (right-click it, or pick it in Learn). */
+  learn?: string;
 }
 
-export function Knob({ label, value, range, onChange, ring, target, path, size = 'normal', title, disabled }: KnobProps) {
+export function Knob({ label, value, range, onChange, ring, target, path, size = 'normal', title, disabled, learn }: KnobProps) {
   const [typing, setTyping] = useState<string | null>(null);
   const drag = useRef<{ y: number; k: number; moved: boolean } | null>(null);
   const k = toKnob(range, value);
@@ -100,7 +102,7 @@ export function Knob({ label, value, range, onChange, ring, target, path, size =
   };
 
   return (
-    <div className="sd-knob" data-size={size} data-mod-target={target} data-path={path} title={title ?? `${label}: ${shown}. Drag up or down (Shift: fine), double-click to reset, Enter to type.`}>
+    <div className="sd-knob" data-size={size} data-mod-target={target} data-path={path} data-learn={learn} title={title ?? `${label}: ${shown}. Drag up or down (Shift: fine), double-click to reset, Enter to type.`}>
       <div
         className="sd-knob__dial"
         role="slider"

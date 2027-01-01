@@ -124,7 +124,7 @@ export interface PackProgress {
 export async function makeSamplePack(id: string, name: string, range: [number, number] = [36, 96], progress?: (p: PackProgress) => void): Promise<Blob> {
   const d = soundDef(id);
   if (!d) throw new Error('This sound could not be found.');
-  await Promise.all(d.samples.map((s) => requestSound(s)));
+  await Promise.all([...d.samples.map((s) => requestSound(s)), d.prepare?.()]);
   const folder = name.replace(/[^A-Za-z0-9 &'.-]/g, '').trim() || 'My Sound';
   const zones = packZones(range);
   const entries: ZipEntry[] = [];

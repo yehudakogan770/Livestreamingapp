@@ -79,6 +79,20 @@ const VOICE_TARGETS: TargetInfo[] = [
   { key: 'pan', label: 'Pan', param: 'pan', kind: 'linear', range: 2 },
 ];
 
+/** The granular engine's targets (when the patch has one). */
+const GRAIN_TARGETS: TargetInfo[] = [
+  { key: 'grain.position', label: 'Grain position', param: 'grain.position', kind: 'linear', range: 1 },
+  { key: 'grain.scan', label: 'Grain scan', param: 'grain.scan', kind: 'linear', range: 4 },
+  { key: 'grain.spray', label: 'Grain spray', param: 'grain.spray', kind: 'linear', range: 1 },
+  { key: 'grain.size', label: 'Grain size', param: 'grain.size', kind: 'linear', range: 495 },
+  { key: 'grain.density', label: 'Grain density', param: 'grain.density', kind: 'linear', range: 99 },
+  { key: 'grain.semi', label: 'Grain pitch', param: 'grain.semi', kind: 'cents', range: 48 * 100 },
+  { key: 'grain.pitchSpray', label: 'Grain pitch spray', param: 'grain.pitchSpray', kind: 'linear', range: 2400 },
+  { key: 'grain.spread', label: 'Grain spread', param: 'grain.spread', kind: 'linear', range: 1 },
+  { key: 'grain.reverse', label: 'Grain reverse', param: 'grain.reverse', kind: 'linear', range: 1 },
+  { key: 'grain.level', label: 'Grain level', param: 'grain.level', kind: 'linear', range: 1 },
+];
+
 /** Most oscillators and LFOs the matrix reaches. */
 export const MOD_OSCS = 4;
 export const MOD_LFOS = 3;
@@ -98,7 +112,7 @@ export function targetInfo(key: string): TargetInfo | undefined {
     if (i >= MOD_LFOS) return undefined;
     return { key, label: `LFO ${i + 1} rate`, param: 'lfo[].rate', kind: 'cents', range: OCT(0.01, 40) };
   }
-  return VOICE_TARGETS.find((t) => t.key === key);
+  return VOICE_TARGETS.find((t) => t.key === key) ?? GRAIN_TARGETS.find((t) => t.key === key);
 }
 
 /** Every target of `p` (its oscillators and LFOs), for the matrix's lists. */
@@ -112,6 +126,7 @@ export function modTargets(p: Patch): TargetInfo[] {
       out.push(targetInfo(`osc.${i}.${k}`)!);
     }
   });
+  if (p.grain) out.push(...GRAIN_TARGETS);
   out.push(...VOICE_TARGETS);
   p.lfo.slice(0, MOD_LFOS).forEach((_l, i) => out.push(targetInfo(`lfo.${i}.rate`)!));
   return out;

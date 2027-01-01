@@ -40,7 +40,7 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 65    |
+| ✅ Lumora has it         | 69    |
 | ◐ Partly, or another way | 4     |
 | ❌ Not yet               | 3     |
 
@@ -69,6 +69,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | **Sounds and samples**                                                       |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | Recorded instruments and drum kits built in                                  | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |   ◐   |    ✅    | ✅  |   ✅   |  ✅  |   ❌    |    ✅    |     ✅     |
 | Synth with wavetables and macros                                             | ✅  |  ✅  |  ✅   |    ◐    |   ◐    |  ❌   |    ✅    | ✅  |   ◐    |  ❌  |   ❌    |    ◐     |     ✅     |
+| Granular synth: any sound played as grains, modulated, saved, exported      | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ◐     |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Sample your own sounds, slice a recording, keep it as an instrument or kit   | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ❌  |   ❌    |    ◐     |     ✅     |
 | Layer 2–3 sounds on one drum key                                             | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |   ◐   |    ✅    | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Loop and FX library                                                          | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |   ◐   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
@@ -217,6 +218,18 @@ Marks explained where they are not obvious:
   song" does the same from audio.
 - **Lumora, registrations:** Registration Memory 1–8 and One Touch Settings
   work inside Play live; they are not saved as a keyboard `.rgt` file.
+- **Granular (added 2027-01-01):** FL Studio has Fruity Granulizer, Live
+  Suite Granulator III, Logic Alchemy's granular mode; Maschine and MPC
+  only through their bundled instruments and plugins (◐). Lumora's engine
+  plays one sound per patch (an app sound, a song's clip, recording or stem,
+  a file, or a new recording) with position, scan, spray, size, density,
+  smooth or sharp grains, key / keep formants / fixed pitch, pitch spray
+  snapped to a scale, spread, reverse and freeze, every knob on the
+  modulation matrix and MIDI learn, 14 presets. It has fewer grain shapes
+  than Pigments or Granulator III (no per-grain filter or envelope
+  drawing, no grain position sync to the beat) and reads grains with linear
+  interpolation (pitched-up grains read a pre-filtered copy at half, a
+  quarter or an eighth of the rate, so they don't alias).
 - **Lumora, Expansion Manager:** the Sampler writes a keyboard sound pack
   (WAVs with loop points) to install through Yamaha Expansion Manager; there
   is no `.ppf` export (the owner skipped it).

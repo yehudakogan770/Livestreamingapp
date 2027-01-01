@@ -29,6 +29,7 @@ import {
   forEditing,
   initPatch,
   newDoc,
+  newGrain,
   rackUnits,
   randomize,
   record,
@@ -47,7 +48,26 @@ import * as I from './icons';
 import { createPortal } from 'react-dom';
 import { useDialog } from './Dialog';
 import { Choice, Knob, Panel, Switch, Tabs, type KnobRange } from './sdControls';
-import { EnvView, FilterView, LfoView, OscView, OutputView, type OutputTaps } from './sdViews';
+import { EnvView, FilterView, GrainView, LfoView, OscView, OutputView, type OutputTaps } from './sdViews';
+import { GRAIN_PRESETS } from '../audio/synth/grainPresets';
+import {
+  grainSource,
+  grainSourceState,
+  keepGrainSamples,
+  keepGrainSource,
+  loadGrainSource,
+  MAX_SOURCE_SECONDS,
+  onGrainSources,
+} from '../audio/synth/grainSources';
+import { canRecord, Recorder, recordError } from '../audio/sampling/input';
+import { encodeWav } from '../formats/wav';
+import { GRAIN_SOURCES, grainSourceName } from '../app/grainSourceList';
+import { GRAIN_MODES, GRAIN_SHAPES, GRAIN_SNAPS } from '../audio/synth/patch';
+import type { GrainParamName } from '../audio/synth/grainWorklet';
+import { audioIds } from '../app/audioTracks';
+import { AUDIO_ACCEPT, audioStore, audioType, newAudioId } from '../store/audioStore';
+import { decodeAudio, keepLoaded } from '../play/audioBuffers';
+import { getState } from '../store/state';
 import './soundDesigner.css';
 
 const TRACK = '__designer';
@@ -94,10 +114,37 @@ function liveFor(path: string, v: number): LiveChange | undefined {
   if (m) return { path: 'mod.amount', index: Number(m[1]), value: v };
   m = /^macros\.(\d+)\.value$/.exec(path);
   if (m) return { path: 'macro', index: Number(m[1]), value: v };
+  m = /^grain\.(position|scan|spray|size|density|pitchSpray|spread|reverse|level|semi)$/.exec(path);
+  if (m) return m[1] === 'semi' ? { path: 'grain', key: 'detune', value: v * 100 } : { path: 'grain', key: m[1] as GrainParamName, value: v };
   return undefined;
 }
 
-type OscTab = number | 'sub' | 'noise';
+type OscTab = number | 'sub' | 'noise' | 'grain';
+
+const GRAIN_SHAPE_NAMES: Record<string, string> = { smooth: 'Smooth', sharp: 'Sharp' };
+const GRAIN_MODE_NAMES: Record<string, string> = { key: 'Follow key', formant: 'Keep formants', fixed: 'Fixed pitch' };
+const GRAIN_SNAP_NAMES: Record<string, string> = {
+  off: 'Off',
+  semi: 'Semitones',
+  oct: 'Octaves',
+  fifth: 'Fifths',
+  major: 'Major scale',
+  minor: 'Minor scale',
+  penta: 'Pentatonic',
+};
+/** The granular knobs MIDI learn can take (grain.<key>), with their names. */
+const GRAIN_LEARN: [string, string][] = [
+  ['position', 'Position'],
+  ['scan', 'Scan'],
+  ['spray', 'Spray'],
+  ['size', 'Size'],
+  ['density', 'Density'],
+  ['semi', 'Transpose'],
+  ['pitchSpray', 'Pitch spray'],
+  ['spread', 'Spread'],
+  ['reverse', 'Reverse'],
+  ['level', 'Level'],
+];
 type ModTab = 'env1' | 'env2' | 'env3' | 'lfo0' | 'lfo1' | 'lfo2';
 
 export interface SoundDesignerProps {
@@ -114,7 +161,7 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
   const [saved, setSaved] = useState<string>(() => JSON.stringify(first));
   const [hist, setHist] = useState<History>(emptyHistory);
   const [ab, setAb] = useState<{ side: 'A' | 'B'; other: Patch | null }>({ side: 'A', other: null });
-  const [oscTab, setOscTab] = useState<OscTab>(0);
+  const [oscTab, setOscTab] = useState<OscTab>(first.patch.grain && first.patch.osc.length === 0 ? 'grain' : 0);
   const [modTab, setModTab] = useState<ModTab>('env1');
   const [fxSel, setFxSel] = useState(0);
   const [outMode, setOutMode] = useState<'scope' | 'spectrum'>('scope');
@@ -187,6 +234,37 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
           if (docRef.current.patch.macros?.[i]) setPathRef.current(`macros.${i}.value`, v, false);
         },
         () => docRef.current.patch.macros?.[i]?.value ?? 0,
+      ),
+    );
+    // The granular knobs and Freeze (while the sound has grains).
+    for (const [key] of GRAIN_LEARN) {
+      const path = `grain.${key}`;
+      const s = specOf(path)!;
+      const lo = s.min ?? 0;
+      const hi = s.max ?? 1;
+      offs.push(
+        provide(
+          path,
+          (v) => {
+            if (!docRef.current.patch.grain) return;
+            const x = lo + (hi - lo) * v;
+            setPathRef.current(path, s.type === 'int' ? Math.round(x) : x, false);
+          },
+          () => {
+            const g = docRef.current.patch.grain as unknown as Record<string, number> | undefined;
+            return g ? ((g[key] ?? lo) - lo) / (hi - lo) : 0;
+          },
+        ),
+      );
+    }
+    offs.push(
+      provide(
+        'grain.freeze',
+        (v) => {
+          const g = docRef.current.patch.grain;
+          if (g && !!g.freeze !== v > 0.5) setPathRef.current('grain.freeze', v > 0.5 || undefined);
+        },
+        () => (docRef.current.patch.grain?.freeze ? 1 : 0),
       ),
     );
     return () => offs.forEach((off) => off());
@@ -381,7 +459,7 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
   };
 
   // ---- A knob for a parameter path --------------------------------------------------------------
-  const knob = (path: string, label?: string, extra: Partial<KnobRange> = {}, size: 'small' | 'normal' = 'small') => {
+  const knob = (path: string, label?: string, extra: Partial<KnobRange> = {}, size: 'small' | 'normal' = 'small', learn?: string) => {
     const s = specOf(path);
     if (!s) return null;
     const range: KnobRange = {
@@ -404,6 +482,7 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
         size={size}
         target={t}
         ring={t ? ringAmount(p, path) : undefined}
+        learn={learn}
         onChange={(v, final) => setPath(path, v, final)}
       />
     );
@@ -450,7 +529,7 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
     setAb({ side: 'A', other: null });
     setDoc(d);
     setSaved(JSON.stringify(d));
-    setOscTab(0);
+    setOscTab(d.patch.grain && d.patch.osc.length === 0 ? 'grain' : 0);
     setBrowsing(false);
   };
   const flipAb = (side: 'A' | 'B') => {
@@ -478,6 +557,218 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
   const oscCount = p.osc.length;
   const curOsc = typeof oscTab === 'number' ? p.osc[Math.min(oscTab, oscCount - 1)] : undefined;
   const oi = typeof oscTab === 'number' ? Math.min(oscTab, oscCount - 1) : -1;
+
+  // ---- The granular engine ----------------------------------------------------------------------
+  const g = p.grain;
+  const [, grainBump] = useState(0);
+  useEffect(() => onGrainSources(() => grainBump((x) => x + 1)), []);
+  useEffect(() => {
+    if (g?.source) void loadGrainSource(g.source);
+  }, [g?.source]);
+  const [songAudio, setSongAudio] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (oscTab !== 'grain') return;
+    const style = getState().style;
+    const ids = style ? audioIds(style) : [];
+    let live = true;
+    void Promise.all(
+      ids.map(async (id) => ({
+        id,
+        name:
+          (
+            await audioStore()
+              .get(id)
+              .catch(() => undefined)
+          )?.name ?? 'Audio',
+      })),
+    ).then((list) => {
+      if (live) setSongAudio(list.slice(0, 60));
+    });
+    return () => {
+      live = false;
+    };
+  }, [oscTab]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const loadFile = async (file: File) => {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const buffer = await decodeAudio(bytes);
+      const id = newAudioId();
+      await audioStore().put({ id, name: file.name.slice(0, 120), type: audioType(file.name, file.type), bytes, created: Date.now() });
+      keepLoaded(id, buffer);
+      keepGrainSource(id, buffer);
+      const name = file.name.replace(/\.[^.]+$/, '').slice(0, 60);
+      commit({ ...docRef.current.patch, grain: { ...(docRef.current.patch.grain ?? newGrain()), source: id, name } }, null, true);
+    } catch {
+      toast(`“${file.name}” could not be read as audio (WAV, MP3, OGG and FLAC files open).`);
+    }
+  };
+  // Record a sound for the grains (a microphone or line input), up to MAX_SOURCE_SECONDS.
+  const [rec, setRec] = useState<{ r: Recorder; sec: number } | null>(null);
+  const recRef = useRef(rec);
+  recRef.current = rec;
+  const stopRecording = useCallback(async () => {
+    const cur = recRef.current;
+    if (!cur) return;
+    recRef.current = null;
+    setRec(null);
+    const clip = cur.r.stop();
+    cur.r.close();
+    const n = clip.channels[0]?.length ?? 0;
+    if (n < clip.rate * 0.1) {
+      toast('The recording was too short.');
+      return;
+    }
+    const id = newAudioId();
+    const name = `Grain recording ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    try {
+      await audioStore().put({ id, name: `${name}.wav`, type: 'audio/wav', bytes: encodeWav(clip.channels, clip.rate, 16), created: Date.now() });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'The recording could not be kept on this device.');
+      return;
+    }
+    keepGrainSamples(id, clip.channels, clip.rate);
+    commit({ ...docRef.current.patch, grain: { ...(docRef.current.patch.grain ?? newGrain()), source: id, name } }, null, true);
+  }, [commit]);
+  const startRecording = async () => {
+    try {
+      await transport.start();
+      const ctx = transport.ctx!;
+      const r = await Recorder.open(ctx);
+      r.start();
+      setRec({ r, sec: 0 });
+    } catch (e) {
+      toast(recordError(e));
+    }
+  };
+  useEffect(() => {
+    if (!rec) return;
+    const t = window.setInterval(() => {
+      const sec = rec.r.seconds();
+      if (sec >= MAX_SOURCE_SECONDS) void stopRecording();
+      else setRec((x) => (x ? { ...x, sec } : x));
+    }, 200);
+    return () => window.clearInterval(t);
+  }, [rec?.r, stopRecording]);
+  useEffect(() => () => recRef.current?.r.close(), []);
+
+  const setSource = (id: string) => {
+    if (!g) return;
+    const song = songAudio.find((a) => a.id === id);
+    const next = { ...g, source: id };
+    if (song) next.name = song.name.replace(/\.[^.]+$/, '').slice(0, 60);
+    else delete next.name;
+    commit({ ...docRef.current.patch, grain: next }, null, true);
+  };
+  const gsrc = g ? grainSource(g.source) : undefined;
+  const gstate = g ? grainSourceState(g.source) : 'none';
+  const gknob = (key: string, label: string) => knob(`grain.${key}`, label, {}, 'small', `grain.${key}`);
+  const sourceOptions =
+    g && !GRAIN_SOURCES.some((x) => x.id === g.source) && !songAudio.some((a) => a.id === g.source)
+      ? [{ id: g.source, name: grainSourceName(g.source, g.name) }]
+      : [];
+  const grainBody = (
+    <div className="sd-osc__body">
+      <div className="sd-row">
+        <Switch
+          label="Grains on"
+          on={!!g}
+          title="Play a recorded sound as grains, beside the oscillators"
+          onChange={(on) => setPath('grain', on ? newGrain() : undefined)}
+        />
+        {g && (
+          <label className="sd-choice sd-grain__source">
+            <span className="sd-choice__label">Sound</span>
+            <select className="input sd-choice__select" aria-label="Grain sound" value={g.source} onChange={(e) => setSource(e.target.value)}>
+              {sourceOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+              {['Pads and voices', 'Plucks and bells', 'Textures and risers', 'Recorded sounds'].map((grp) => (
+                <optgroup key={grp} label={grp}>
+                  {GRAIN_SOURCES.filter((x) => x.group === grp).map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              {songAudio.length > 0 && (
+                <optgroup label="This song's audio (clips, recordings, stems)">
+                  {songAudio.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
+        )}
+        {g && (
+          <button className="btn btn--small" onClick={() => fileInput.current?.click()} title="Use a sound file of your own (WAV, MP3, OGG, FLAC)">
+            Load file
+          </button>
+        )}
+        {g && canRecord() && (
+          <button
+            className="btn btn--small"
+            aria-pressed={!!rec}
+            onClick={() => void (rec ? stopRecording() : startRecording())}
+            title={`Record a sound from a microphone or line input (up to ${MAX_SOURCE_SECONDS} seconds)`}
+          >
+            {rec ? `Stop ${Math.floor(rec.sec)} s` : 'Record'}
+          </button>
+        )}
+        <input
+          ref={fileInput}
+          type="file"
+          accept={AUDIO_ACCEPT}
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void loadFile(file);
+          }}
+        />
+      </div>
+      {g && (
+        <div className="sd-row sd-grain__opts">
+          <Choice label="Shape" value={g.shape} options={GRAIN_SHAPES} names={GRAIN_SHAPE_NAMES} onChange={(v) => setPath('grain.shape', v)} />
+          <Choice label="Pitch" value={g.mode} options={GRAIN_MODES} names={GRAIN_MODE_NAMES} onChange={(v) => setPath('grain.mode', v)} />
+          <Choice label="Snap" value={g.snap} options={GRAIN_SNAPS} names={GRAIN_SNAP_NAMES} onChange={(v) => setPath('grain.snap', v)} />
+          <span data-learn="grain.freeze">
+            <Switch label="Freeze" on={!!g.freeze} title="Hold the play position where it is" onChange={(on) => setPath('grain.freeze', on || undefined)} />
+          </span>
+        </div>
+      )}
+      {g && (
+        <GrainView
+          peaks={gsrc?.peaks ?? null}
+          position={g.position}
+          spray={g.spray}
+          label={gstate === 'missing' ? 'This sound is not on this device' : grainSourceName(g.source, g.name)}
+          onPosition={(v, final) => setPath('grain.position', v, final)}
+        />
+      )}
+      {g && gstate === 'missing' && <p className="sd-empty">This sound is not on this device. Pick another, or load the file again.</p>}
+      {g && (
+        <div className="sd-knobs">
+          {gknob('level', 'Level')}
+          {gknob('position', 'Position')}
+          {gknob('scan', 'Scan')}
+          {gknob('spray', 'Spray')}
+          {gknob('size', 'Size')}
+          {gknob('density', 'Density')}
+          {gknob('semi', 'Transpose')}
+          {gknob('pitchSpray', 'Pitch rnd')}
+          {gknob('spread', 'Spread')}
+          {gknob('reverse', 'Reverse')}
+        </div>
+      )}
+    </div>
+  );
 
   const oscPanel = (
     <Panel
@@ -515,13 +806,14 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
     >
       <Tabs<string>
         label="Oscillators"
-        value={String(oscTab === 'sub' || oscTab === 'noise' ? oscTab : oi)}
+        value={String(oscTab === 'sub' || oscTab === 'noise' || oscTab === 'grain' ? oscTab : oi)}
         items={[
           ...p.osc.map((o, i) => ({ id: String(i), label: `Osc ${i + 1}${o.level <= 0 ? ' (off)' : ''}` })),
           { id: 'sub', label: 'Sub' },
           { id: 'noise', label: 'Noise' },
+          { id: 'grain', label: p.grain ? 'Grains' : 'Grains (off)' },
         ]}
-        onChange={(v) => setOscTab(v === 'sub' || v === 'noise' ? v : Number(v))}
+        onChange={(v) => setOscTab(v === 'sub' || v === 'noise' || v === 'grain' ? v : Number(v))}
       />
       {curOsc && (
         <div className="sd-osc__body">
@@ -609,6 +901,7 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
           <div className="sd-knobs">{p.sub && knob('sub.level', 'Level')}</div>
         </div>
       )}
+      {oscTab === 'grain' && grainBody}
       {oscTab === 'noise' && (
         <div className="sd-osc__body">
           <div className="sd-row">
@@ -1300,7 +1593,7 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
 
 function PresetBrowser({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
-  const [group, setGroup] = useState<'mine' | Group>('Synth Lead');
+  const [group, setGroup] = useState<'mine' | 'granular' | Group>('Synth Lead');
   const [, bump] = useState(0);
   useEffect(() => onUserPatchesChange(() => bump((x) => x + 1)), []);
   const words = q.trim().toLowerCase();
@@ -1308,11 +1601,13 @@ function PresetBrowser({ onPick, onClose }: { onPick: (id: string) => void; onCl
   const list = useMemo(() => {
     const all = [
       ...mine.map((u) => ({ id: u.id, name: u.name, group: u.group, sub: 'My sounds' })),
+      ...GRAIN_PRESETS.map((s) => ({ id: s.id, name: s.name, group: s.group, sub: s.sub })),
       ...SYNTH_PRESETS.map((s) => ({ id: s.id, name: s.name, group: s.group, sub: s.sub })),
     ];
     if (words) return all.filter((s) => `${s.name} ${s.group} ${s.sub}`.toLowerCase().includes(words)).slice(0, 400);
     if (group === 'mine') return all.filter((s) => s.id.startsWith('p-'));
-    return all.filter((s) => s.group === group && !s.id.startsWith('p-'));
+    if (group === 'granular') return all.filter((s) => s.id.startsWith('g-'));
+    return all.filter((s) => s.group === group && !s.id.startsWith('p-') && !s.id.startsWith('g-'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [words, group, mine.length]);
   return (
@@ -1337,6 +1632,9 @@ function PresetBrowser({ onPick, onClose }: { onPick: (id: string) => void; onCl
           <div className="sd-browser__groups" role="tablist" aria-label="Groups">
             <button role="tab" className="sd-tab" aria-selected={!words && group === 'mine'} onClick={() => setGroup('mine')}>
               My sounds ({mine.length})
+            </button>
+            <button role="tab" className="sd-tab" aria-selected={!words && group === 'granular'} onClick={() => setGroup('granular')}>
+              Granular
             </button>
             {GROUPS.map((g) => (
               <button key={g} role="tab" className="sd-tab" aria-selected={!words && group === g} onClick={() => setGroup(g)}>

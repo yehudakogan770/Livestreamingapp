@@ -105,11 +105,14 @@ export function sectionsMidi(style: Style, sections: readonly SectionId[] | 'all
 
 /**
  * The project file (.lumbeat): the style, with a copy of each Sound Designer
- * sound it uses and the audio of its song's audio tracks (what is on this
- * device), so it opens whole on another device.
+ * sound it uses and the audio of its song's audio tracks and of its granular
+ * sounds (what is on this device), so it opens whole on another device.
  */
 export async function projectBytes(style: Style): Promise<Uint8Array> {
-  return writeProject(style, withPatches(style).synths ?? [], await packAudio(audioIds(style)));
+  const synths = withPatches(style).synths ?? [];
+  // A granular sound's own audio (a file, clip, recording or stem) travels with it.
+  const grains = synths.map((u) => u.patch.grain?.source ?? '').filter((id) => id.startsWith('au-'));
+  return writeProject(style, synths, await packAudio([...new Set([...audioIds(style), ...grains])]));
 }
 
 export async function saveProject(style: Style) {

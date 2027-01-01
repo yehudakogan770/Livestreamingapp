@@ -7,7 +7,7 @@
 // is a preset file, parsePatch(JSON.parse(text)) reads one back (checked and
 // clamped to the table's ranges, missing values filled from the defaults).
 
-import { DEFAULT_FILTER, FX_KINDS, MOD_SOURCES, WAVES, adsr, osc, type FxUnit, type FxUnitKind, type ModRoute, type Patch, type SynthFx, SYNTH_FX } from './patch';
+import { DEFAULT_FILTER, FX_KINDS, GRAIN_MODES, GRAIN_SHAPES, GRAIN_SNAPS, MOD_SOURCES, WAVES, adsr, osc, type FxUnit, type FxUnitKind, type Grain, type ModRoute, type Patch, type SynthFx, SYNTH_FX } from './patch';
 import { FX_PARAMS, fxValue } from './fxchain';
 import { targetInfo } from './mod';
 import { WARPS, WAVETABLE_IDS } from './wavetables';
@@ -27,7 +27,7 @@ export interface ParamSpec {
   /** Values of an enum. */
   values?: readonly (string | number)[];
   default: number | string | boolean;
-  unit: '' | 'Hz' | 's' | 'semitones' | 'cents' | 'octaves' | 'dB' | 'x' | 'beats' | '%';
+  unit: '' | 'Hz' | 's' | 'ms' | 'semitones' | 'cents' | 'octaves' | 'dB' | 'x' | 'beats' | '%';
   /** Shown as a logarithmic knob (frequencies, times). */
   log?: boolean;
   /** Changed on notes that are already sounding (applyLive in play.ts); otherwise from the next note. */
@@ -121,6 +121,21 @@ export const SYNTH_PARAMS: readonly ParamSpec[] = [
   n('pan', 'Pan', -1, 1, 0, '', { live: true }),
   n('voices', 'Voices (0: no limit)', 0, 32, 0, '', { type: 'int' }),
   { path: 'legato', type: 'bool', default: false, unit: '', label: 'Legato' },
+  // The granular engine (grainDsp.ts)
+  n('grain.position', 'Position', 0, 1, 0.3, '%', { live: true }),
+  n('grain.scan', 'Scan speed', -2, 2, 0, 'x', { live: true }),
+  n('grain.spray', 'Spray', 0, 1, 0.05, '%', { live: true }),
+  n('grain.size', 'Grain size', 5, 500, 80, 'ms', { log: true, live: true }),
+  n('grain.density', 'Density', 1, 100, 20, '', { log: true, live: true }),
+  e('grain.shape', 'Grain shape', GRAIN_SHAPES, 'smooth'),
+  e('grain.mode', 'Pitch', GRAIN_MODES, 'key'),
+  n('grain.semi', 'Transpose', -24, 24, 0, 'semitones', { type: 'int', live: true }),
+  n('grain.pitchSpray', 'Pitch spray', 0, 2400, 0, 'cents', { live: true }),
+  e('grain.snap', 'Snap', GRAIN_SNAPS, 'off'),
+  n('grain.spread', 'Stereo spread', 0, 1, 0.5, '%', { live: true }),
+  n('grain.reverse', 'Reverse', 0, 1, 0, '%', { live: true }),
+  { path: 'grain.freeze', type: 'bool', default: false, unit: '', label: 'Freeze', live: true },
+  n('grain.level', 'Level', 0, 1, 0.8, '%', { live: true }),
 ];
 
 const SPEC = new Map(SYNTH_PARAMS.map((p) => [p.path, p]));
@@ -261,6 +276,13 @@ export function parsePatch(input: unknown): Patch {
   if (o.legato === true) p.legato = true;
   if (typeof o.volume === 'number') p.volume = num(o, 'volume', 'volume');
   if (typeof o.pan === 'number' && o.pan !== 0) p.pan = num(o, 'pan', 'pan');
+  if (isObj(o.grain) && typeof o.grain.source === 'string' && /^(y-[a-z0-9-]+([@~][0-9.]+)?|s-[a-z0-9-]+|au-[A-Za-z0-9-]+)$/.test(o.grain.source)) {
+    const g = section(o, 'grain', 'grain', ['position', 'scan', 'spray', 'size', 'density', 'shape', 'mode', 'semi', 'pitchSpray', 'snap', 'spread', 'reverse', 'level']) as unknown as Grain;
+    g.source = o.grain.source.slice(0, 80);
+    if (typeof o.grain.name === 'string' && o.grain.name.trim()) g.name = o.grain.name.trim().slice(0, 60);
+    if (o.grain.freeze === true) g.freeze = true;
+    p.grain = g;
+  }
   return p;
 }
 

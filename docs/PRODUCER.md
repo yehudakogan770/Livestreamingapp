@@ -1292,6 +1292,80 @@ Layer and Write notes, Replace adds three rows and mutes the clip, one undo
 takes them away; a melody clip is warned about; no overlap or overflow at
 1440 × 900 and 1024 × 768).
 
+## Granular engine in the Sound Designer (2027-01-01)
+
+As Ableton's Granulator, Arturia Pigments' sample engine and FL Studio's
+Granulizer do: any sound played as many short pieces ("grains") at once, for
+pads, textures, risers, vocal-chop stutters and atmospheres. Open the Sound
+Designer's **Grains** tab (beside Sub and Noise) and turn **Grains on**, or
+pick a preset under **Presets → Granular** (command search: "granular").
+
+- **The sound**: an app sound (synth presets of the library played as a held
+  note, a chord or a phrase, always there offline; four recorded vocal and
+  pad sounds of the bank), the song's own audio (clips, recordings, stems),
+  **Load file** (WAV, MP3, OGG, FLAC), or **Record** (a microphone or line
+  input, up to 20 seconds). Up to 20 seconds of it is used. The waveform
+  shows the play position (click or drag it) and the spray around it.
+- **Knobs**: Level, Position, Scan (−2 to 2 × the sound's own speed),
+  Spray (random start, share of the sound), Size 5–500 ms, Density 1–100
+  grains a second, Transpose, Pitch rnd (random pitch per grain, up to two
+  octaves either way), Spread (stereo), Reverse (share of grains played
+  backward). **Shape** smooth (raised cosine) or sharp (2.5 ms edges, flat
+  middle); **Pitch** follows the key, keeps formants (grains two periods
+  long start once a period, so the note's pitch comes from their rate and
+  the sound's tone color stays), or stays fixed; **Snap** puts the random
+  pitch on semitones, octaves, fifths, or the major, minor or pentatonic
+  scale over the note; **Freeze** holds the play position.
+- **Modulation**: every knob is a target of the matrix (drag an envelope,
+  LFO, macro, velocity, key, mod wheel or random onto it); the grains go
+  through the filter, envelopes, FX rack and macros like the oscillators,
+  which still play beside them. Every knob and Freeze can be MIDI-learned
+  (right-click it) while the Sound Designer is open. Knob changes are heard
+  on held notes.
+- **Presets** (14, made from the app's sounds): Glass Cloud, Choir Haze,
+  Frozen Horizon, Reverse Bloom (pads), Vocal Stutter, Chop Shop (vocal
+  chops), Formant Voice (lead), Glitch Stutter, Bell Dust, Kalimba Rain
+  (textures), Grain Riser, Shimmer Rise (risers), Space Drift, Desert Air
+  (atmospheres). Each has four macros (Position, Size, Density, Spray, or its own).
+- **Saved and exported**: a granular sound is a "My sounds" patch like any
+  other, so it plays in parts, songs and Live; the project file carries it,
+  and the audio of a file, clip or recording it uses. WAV and MP3 exports
+  and the **Keyboard sample pack** (Yamaha Expansion Manager) render it with
+  the same code that plays live.
+
+How it runs: each note is one AudioWorklet node (the grain code is sent to
+the audio thread as text, as the multiband compressor's is, so the tests,
+the file renders and live playing run the very same code); the sound's
+samples are put on the audio thread once per audio context. A note plays at
+most 64 grains (an older grain fades out over 2 ms to make room). Every grain
+starts and ends at zero through its window, so there are no clicks: a steady
+sound played as 5–500 ms grains, smooth or sharp, moves at most 8% of full
+scale from one sample to the next, and a sample pack made in Chromium has no
+step larger than 8 times the sound's own steps around it. Grains pitched up
+read a copy of the sound filtered and halved in rate (up to an eighth), so
+they don't alias. Speed, measured on this container (4-core Xeon): 8 notes at
+50 grains a second of 150 ms render 45 times faster than real time, 8 notes
+at the most (100 grains a second of 500 ms, two octaves up) 8.5 times.
+
+Limits: one sound per patch; grains read with linear interpolation; no
+per-grain filter, no grain rate synced to the beat (an LFO synced to the
+tempo can move the position on the beat); the play position isn't shown
+moving while notes play; a file, clip or recording stays on the device when
+the style syncs through the account (the project file carries it).
+
+Tests: `audio/synth/grain.test.ts` (no clicks smooth or sharp, a sine stays a
+sine, the key's octave, keep formants, snapping, the grain cap and freeze,
+the speed, the worklet text against the plain code), `audio/synth/grainPresets.test.ts`
+(14 presets from app sounds, each sounds under full scale and reads back the
+same, the matrix's targets), `app/grainProject.test.ts` (every setting and
+the sound's own audio in a project file, presets opened as a copy,
+Randomize, help search), and in a browser `e2e/producer-granular.mjs`
+(command search opens Glass Cloud on the Grains tab, the waveform, the knobs
+and their MIDI learn marks, the sound picker, turning Size, clicking the
+waveform, notes held, the preset browser, a keyboard sample pack with sound
+in every file and no clicks; no overlap or overflow at 1440 × 900 and
+1024 × 768).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1

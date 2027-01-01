@@ -21,9 +21,11 @@ import {
 } from './patch';
 import { HARMONICS, noiseSamples, series, unisonPhase } from './waves';
 import { DC_CUT, DC_Q, hasFm } from './play';
-import { lfoShape } from './mod';
+import { fixedDelta, lfoShape, noteRandom } from './mod';
 import { tableSeries } from './wavetables';
 import type { Series } from './waves';
+import { GRAIN_DSP } from './grainDsp';
+import { grainSource } from './grainSources';
 
 /** One note of a recorded sound, as the sampler would play it (for the Brass, Strings and Bass layers). */
 export interface SampleNote {
@@ -302,6 +304,10 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
     }
   }
 
+  // The granular engine (its source must be loaded: a synth preset's always is), with the note-long modulation.
+  const grain = renderGrains(patch, pitch, vel, sr, n);
+  if (grain) stereo = true;
+
   // Pitch modulation (cents).
   const pe = patch.pitch && patch.pitch.semis !== 0 && patch.pitch.time > 0 ? patch.pitch : undefined;
   const pitchLfos = patch.lfo.filter((l) => l.target === 'pitch' && l.depth !== 0);
@@ -402,6 +408,10 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
       l += a;
       r += b;
     }
+    if (grain) {
+      l += grain.L[i]!;
+      r += grain.R[i]!;
+    }
     if (dc) {
       l = dc.run(0, l);
       r = dc.run(1, r);
@@ -444,6 +454,38 @@ export function renderNote(patch: Patch, pitch: number, vel: number, opts: Rende
     R[i] = r * patch.gain;
   }
   return { left: L, right: R, sampleRate: sr };
+}
+
+/** The grains of one note of `patch` (before the filter and amp), or null when it has none or its sound isn't loaded. */
+export function renderGrains(patch: Patch, pitch: number, vel: number, sr: number, n: number): { L: Float32Array; R: Float32Array } | null {
+  const g = patch.grain;
+  if (!g) return null;
+  const src = grainSource(g.source);
+  if (!src) return null;
+  const note = { velocity: vel, pitch, random: (patch.mod ?? []).some((r) => r.source === 'random' && !r.off) ? noteRandom() : 0 };
+  const fx = (k: string) => (patch.mod ? fixedDelta(patch, `grain.${k}`, note) : 0);
+  const seed = (Math.floor((noteRandom() + 1) * 1e6) * 131 + pitch * 7919) >>> 0;
+  const v = GRAIN_DSP.makeVoice(sr, src, { shape: g.shape, mode: g.mode, snap: g.snap, seed, rootHz: mtof(src.root) });
+  const params = {
+    position: g.position + fx('position'),
+    scan: g.scan + fx('scan'),
+    spray: g.spray + fx('spray'),
+    size: g.size + fx('size'),
+    density: g.density + fx('density'),
+    pitchSpray: g.pitchSpray + fx('pitchSpray'),
+    spread: g.spread + fx('spread'),
+    reverse: g.reverse + fx('reverse'),
+    level: g.level + fx('level'),
+    detune: g.semi * 100 + fx('semi') + (g.mode === 'fixed' ? 0 : (pitch - src.root) * 100),
+    freeze: g.freeze ? 1 : 0,
+  };
+  const L = new Float32Array(n);
+  const R = new Float32Array(n);
+  for (let at = 0; at < n; at += 128) {
+    const m = Math.min(128, n - at);
+    v.process(L.subarray(at, at + m), R.subarray(at, at + m), m, params);
+  }
+  return { L, R };
 }
 
 /** Seconds a note of `patch` takes to fall silent after release (for how long to render). */

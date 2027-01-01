@@ -12,7 +12,9 @@ import { RECIPE_KIT_SOUNDS, isRecipeKit } from './kits/recipeKits';
 import { keyboardVoiceFallback } from './keyboardVoice';
 import { RETIRED, SAMPLED, type SampledSound, type SoundFx } from './sampled';
 import type { SynthFx } from './synth/patch';
-import { playSample } from './sampler';
+import { playSample, requestSound, sampleNote } from './sampler';
+import { loadGrainSource, setSourceLoader } from './synth/grainSources';
+import { loadAudio } from '../play/audioBuffers';
 import { playSynth, type LayerPlayer } from './synth/play';
 import { SYNTH_PRESETS, presetLevel, synthPreset, type SynthPreset } from './synth/presets';
 import { buildChain, chainFromFx, chainKey, registerChain, tapChain } from './synth/fxchain';
@@ -39,6 +41,8 @@ export interface SoundDef extends SoundInfo {
   insert?: () => SoundInsert | undefined;
   /** The sample sets the sound plays (loaded before it sounds): itself for a recorded sound, its layers for a synth preset (often none). */
   samples: string[];
+  /** Load what the sound needs beyond its sample sets (a granular sound's source), before it sounds. */
+  prepare?: () => Promise<unknown>;
   /** Add the nodes of one note to `v` (`vel` 0–1). Returns false when this key plays nothing (or the samples aren't in yet). */
   build(v: Voice, pitch: number, vel: number): boolean;
 }
@@ -116,6 +120,10 @@ function patchDef(u: UserPatch): SoundDef {
     get samples() {
       return [...new Set((current().patch.layers ?? []).map((l) => l.sound))];
     },
+    prepare: async () => {
+      const src = current().patch.grain?.source;
+      if (src) await loadGrainSource(src);
+    },
     insert: () => {
       const p = current().patch;
       // The sound being edited always gets one (its meters listen there).
@@ -142,6 +150,15 @@ function patchDef(u: UserPatch): SoundDef {
     build: (v, pitch, vel) => playSynth(v, id, current().patch, pitch, vel, layer),
   };
 }
+
+// Where the granular engine's recorded sounds and the device's audio come from.
+setSourceLoader({
+  sampled: async (id) => {
+    await requestSound(id);
+    return sampleNote(id, 60);
+  },
+  audio: async (id) => (await loadAudio(id))?.buffer ?? null,
+});
 
 const info = ({ id, name, category, drums, match, tags }: SoundDef): SoundInfo => ({ id, name, category, drums, match, tags });
 
