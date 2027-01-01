@@ -1024,6 +1024,84 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   "bitcrushed" and "shimmering" are made of reverb, delay, drive, EQ and
   band-limiting.
 
+## Convert audio to notes (2027-01-01)
+
+Audio to MIDI, as in Logic, Live, FL and Melodyne: any audio clip on the
+song (a recorded take, an opened sound file, a stem from the splitter) can be
+read into notes. Right-click the clip (or **To notes…** in the clip's row
+below the song, or command search: "convert melody to notes") and choose:
+
+- **Melody**: one note at a time (sung, hummed or whistled, a lead synth, a
+  solo instrument). Pitch is tracked every 10 ms (YIN with the first deep
+  enough dip, so high notes are not read an octave low), the readings joined
+  into notes along the likeliest path of semitones and silence (vibrato and
+  scoops stay one note), and a small learned onset model splits a note played
+  twice on the same pitch and puts each start on its attack.
+- **Chords**: the chord model of "Make a beat from a song" (`chords.ts`),
+  read on every beat of the song's grid, written as close voicings with the
+  bass note under them (slash chords kept).
+- **Drums**: the drum-step model (`drumSteps.ts`) on the song's 16ths: kick,
+  snare, clap, closed and open hats and percussion on the drum part's keys
+  (36, 38, 39, 42, 46, 75), each hit at its attack.
+
+The dialog reads the clip in a Worker (nothing is uploaded; it works offline)
+and shows the notes before anything is written: a piano roll (or drum rows)
+over the clip's bars, the note count and the chords found. Options: quantize
+(as played, 1/8, 1/16, 1/32), snap to the scale (the song's scale lock, or
+else the key the notes fit), octave, and the bass note for chords. **Listen**
+plays the notes over the clip. **Write notes** writes them in one undo step
+to:
+
+- **A new row over the song** (melody and chords): played as heard, not
+  fitted to the chords, with a lead or piano sound; the rows show in the
+  Clips view, which opens.
+- **A part of a section**: from the section's first bar, replacing the
+  part's notes there or adding to them, and lengthening the section when the
+  notes run past its end. Drums go to a part (Rhythm 1 by default).
+
+When the clip doesn't suit the mode, the dialog says so above the preview
+("This clip sounds like a melody, not drums. Try Melody or Chords.", or
+"This clip sounds like drums, not a melody. Try Drums.") with one-click
+buttons, and Write notes is no longer the main button. The check is a quick
+harmonic / percussive split (`brain/notes/soundKind.ts`): on the app's own
+sounds, lines and chords on 13 instruments read 0.72–0.92 steady, drum loops
+on 8 kits 0.25–0.43; a clip in between (drums under chords) gets no advice.
+
+The clip's timing follows the song: warped clips are read on the song's
+grid, and the clip's transpose moves the notes with it.
+
+Measured on 30 clips of each kind made from the app's own sounds that the
+models never learned from (the voice is a made-up singer with vibrato,
+scoops and breaths), the same way the app reads a clip:
+
+| Kind | Note F1 (start ±50 ms, exact pitch) | Notes on pitch |
+|---|---:|---:|
+| Lead synth lines | 0.908 | 99.4% |
+| Solo instruments (flute, sax, violin, guitar, …) | 0.855 | 97.2% |
+| Sung | 0.970 | 97.7% |
+| Hummed | 0.931 | 95.3% |
+| Whistled | 1.000 | 100% |
+
+Chords: the whole chord right on 75.0% of beats, the root on 87.4% (476
+beats; most misses are a seventh chord read as its triad). Drums, F1 per
+16th: kick 0.930, snare or clap 0.898, hi-hats 0.912. A minute of audio
+reads in about 1.5 s. Details and how to run it: `producer/tools/brain/README.md`
+("Audio to notes").
+
+Limits: Melody reads one note at a time (a chord or a doubled lead reads as
+its strongest note); a hummed line in a loud mix reads best from the vocal
+stem. Chords are read on the beat, so chords that change faster than a beat
+are merged.
+
+Tests: `brain/notes/notes.test.ts` (pitch, melody, same-pitch repeats, key,
+drums and chords), `app/toNotes.test.ts` (placing, quantize, scale,
+voicings, drum keys, writing to a row or a part), and in a browser
+`e2e/producer-to-notes.mjs` (a WAV of known notes opened on the song, read
+from the clip's right-click menu, all three modes, written to a new row and
+undone; drums on that melody and a melody on a drum loop show the advice,
+and one click switches; no overlap or overflow at 1440 × 900 and
+1024 × 768).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -1161,6 +1239,7 @@ with no server. Collaboration and VST3 still wait on the owner.
 
 1. **Vocal stem and more stems** (L): vocals, then guitar and piano.
 2. **Audio to MIDI** (M): a sung or hummed melody, beatbox or solo into notes.
+   Done (see "Convert audio to notes").
 3. **Multiband "OTT" compressor and transient shaper** (S–M). Done (see
    "Multiband compressor, transient shaper and Capture audio").
 4. **Follow the keyboard: MIDI clock in** (S): tempo, Start/Stop and

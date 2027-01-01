@@ -75,6 +75,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Loops follow the song's key and chords                                       |  ◐  |  ◐   |  ✅   |    ◐    |   ✅   |  ❌   |    ◐     |  ◐  |   ✅   |  ✅  |   ✅    |    ✅    |     ✅     |
 | Audio stretched to the song's tempo (warping)                                | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Split a finished song into stems                                             | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ◐    |
+| Audio to MIDI (a melody, chords or drums from audio into notes)              | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
 | Find sounds like this one, tag your own sounds                               | ✅  |  ✅  |   ◐   |    ◐    |   ✅   |  ❌   |    ◐     | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Plugins (VST3/AU)                                                            | ✅  |  ✅  |  ✅   |   ❌    |   ◐    |   ◐   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ❌     |
 | **Making beats and parts**                                                   |     |      |       |         |        |       |          |     |        |      |         |          |            |
@@ -183,6 +184,12 @@ Marks explained where they are not obvious:
   buttons to the mixer, Play live's voices, FX pads, sections, Start and Stop
   and the Sound Designer's macros. Smart Chord follows the Genos2's: a key,
   major or minor, and Pop & Rock, EDM, Jazz or Simple.
+- **Lumora, audio to MIDI:** an audio clip's melody (one note at a time),
+  chords or drums are read into notes on the device, as Live's Convert
+  Melody / Harmony / Drums to MIDI, and previewed before they are written to a
+  new row or a part. Melody is one note at a time (Melodyne's polyphonic
+  notes are not matched). MPC reads only drums into a pad sequence;
+  Band-in-a-Box's Audio Chord Wizard reads chords only.
 - **Lumora, MIDI song to style:** a MIDI song's channels go to the style's
   parts (guessed, and changeable), its sections are found from markers or
   its phrases and become Intro, Main A–D and Ending, fills come from the bar

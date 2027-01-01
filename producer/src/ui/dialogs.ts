@@ -21,6 +21,7 @@ export type AppDialog =
   | { kind: 'voices' }
   | { kind: 'from-song' }
   | { kind: 'stems'; from?: 'tracks' | 'sampler' }
+  | { kind: 'to-notes'; clip: string; mode?: 'melody' | 'chords' | 'drums' }
   | { kind: 'describe' }
   | { kind: 'resample'; track: string | null; section?: SectionId | 'song' }
   | { kind: 'capture' }

@@ -1,0 +1,112 @@
+/* Convert to notes (ToNotes.tsx). */
+
+.tonotes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(760px, calc(100vw - 32px));
+}
+.tonotes__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tonotes__head h2 {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tonotes__clip {
+  margin-left: 6px;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.tonotes__modes,
+.tonotes__opts,
+.tonotes__write {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.tonotes__modes .btn {
+  min-width: 84px;
+}
+.tonotes__modehint {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.tonotes__advice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.tonotes__advice > span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.tonotes__roll {
+  position: relative;
+  height: 180px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #1d1d21;
+  overflow: hidden;
+}
+.tonotes__over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  color: var(--ink-2);
+  text-align: center;
+  background: rgb(29 29 33 / 0.7);
+}
+.tonotes__err {
+  color: var(--warn);
+}
+.tonotes__info {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 18px;
+  padding-top: 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.tonotes__chords {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tonotes__field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tonotes__field > span {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.tonotes__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.tonotes__write {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
