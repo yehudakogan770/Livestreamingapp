@@ -4,13 +4,14 @@
 // on the shortcuts sheet; the shortcuts are run by one key handler (App.tsx).
 
 import type { Command } from '../app/commands';
-import { SECTIONS, newId, type SectionId, type Style } from '../model';
+import { SECTIONS, newId, type MultibandFx, type SectionId, type Style, type TransientFx } from '../model';
 import { addSection, change, closeStyle, getState, openStyle, redo, removeSection, setTrack, setUi, toast, undo, type Panel, type View } from '../store/state';
 import { saveStyle } from '../store/library';
 import { saveVersion } from '../store/history';
 import { transport } from '../play/transport';
 import { padRepeat, repeatSettings, setRepeat } from '../play/noteRepeat';
 import { MASTERING_PRESETS } from '../audio/mastering/mastering';
+import { DEFAULT_MULTIBAND, DEFAULT_TRANSIENT, MULTIBAND_PRESETS, TRANSIENT_PRESETS } from '../audio/dynamics/settings';
 import { request } from '../app/requests';
 import { blankStyle, openFile, sectionsOf } from '../app/files';
 import { isDesktop } from '../app/platform';
@@ -20,6 +21,7 @@ import { startRecording, stopAll } from './TopBar';
 import { sectionName } from './sectionNames';
 import { openError } from './Library';
 import { openCapture } from './Capture';
+import { openCaptureAudio } from './CaptureAudio';
 import { perfPads } from '../play/perfPads';
 import { pads } from '../play/pads';
 import { pressPad } from './MultiPads';
@@ -64,6 +66,75 @@ function inEditor(what: string) {
 function inMakeScreen(what: string) {
   goView('create');
   request(what);
+}
+
+/** The part the Mix page's commands act on (the one chosen, else the first). */
+function chosenPart() {
+  const { style, ui } = getState();
+  return style?.tracks.find((t) => t.id === ui.track) ?? style?.tracks[0];
+}
+
+/** The multiband compressor and transient shaper: on a part (the one chosen) or the master, with their presets. */
+function dynamicsCommands(): Command[] {
+  const part = (key: 'multiband' | 'transient', fx: MultibandFx | TransientFx | null) => {
+    const t = chosenPart();
+    if (!t) return;
+    if (fx) setTrack(t.id, { fx: { ...t.fx, [key]: fx } });
+    else if (!t.fx?.[key]?.on) setTrack(t.id, { fx: { ...t.fx, [key]: { ...(t.fx?.[key] ?? (key === 'multiband' ? DEFAULT_MULTIBAND : DEFAULT_TRANSIENT)), on: true } } });
+    inMakeScreen(`mixer:${key}`);
+  };
+  return [
+    {
+      id: 'multiband',
+      title: 'Multiband compressor (OTT) on this part',
+      group: 'Make',
+      words: 'ott multiband compressor upward downward squash loud detail three band dynamics mixer effect',
+      enabled: hasStyle,
+      run: () => part('multiband', null),
+    },
+    {
+      id: 'transient',
+      title: 'Transient shaper on this part',
+      group: 'Make',
+      words: 'transient shaper designer attack sustain punch snap drums mixer effect',
+      enabled: hasStyle,
+      run: () => part('transient', null),
+    },
+    {
+      id: 'master-multiband',
+      title: 'Master multiband compressor',
+      group: 'Make',
+      words: 'ott multiband compressor master mix bus upward downward',
+      enabled: hasStyle,
+      run: () => {
+        change((s) => {
+          const m = s.mixer?.master?.multiband;
+          return m?.on ? s : { ...s, mixer: { ...s.mixer, master: { ...s.mixer?.master, multiband: { ...(m ?? DEFAULT_MULTIBAND), on: true } } } };
+        });
+        inMakeScreen('mixer:master-multiband');
+      },
+    },
+    ...MULTIBAND_PRESETS.map(
+      (p): Command => ({
+        id: `multiband-${p.id}`,
+        title: `Multiband: ${p.name} on this part`,
+        group: 'Make',
+        words: `ott multiband compressor preset ${p.about.toLowerCase()}`,
+        enabled: hasStyle,
+        run: () => part('multiband', { ...p.settings, on: true }),
+      }),
+    ),
+    ...TRANSIENT_PRESETS.map(
+      (p): Command => ({
+        id: `transient-${p.id}`,
+        title: `Transient shaper: ${p.name} on this part`,
+        group: 'Make',
+        words: `transient shaper preset drums ${p.about.toLowerCase()}`,
+        enabled: hasStyle,
+        run: () => part('transient', { ...p.settings, on: true }),
+      }),
+    ),
+  ];
 }
 
 /** Play or stop, as the Play button does on the screen shown. */
@@ -252,6 +323,15 @@ export function appCommands(): Command[] {
       keys: ['Alt+C'],
       enabled: hasStyle,
       run: openCapture,
+    },
+    {
+      id: 'capture-audio',
+      title: 'Capture audio: keep what I just heard…',
+      group: 'Play',
+      words: 'capture audio retro retrospective record recover keep heard last minute sound wav bounce take',
+      keys: ['Alt+Shift+C'],
+      enabled: hasStyle,
+      run: openCaptureAudio,
     },
     {
       id: 'fx-pads',
@@ -495,6 +575,7 @@ export function appCommands(): Command[] {
       enabled: hasStyle,
       run: () => inMakeScreen('make:tab:mix'),
     },
+    ...dynamicsCommands(),
     {
       id: 'editor',
       title: 'Note and drum editor',

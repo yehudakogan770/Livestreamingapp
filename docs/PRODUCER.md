@@ -727,6 +727,67 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   chops are sung-sound synth patches. Rendered items stay in the audio store
   until the browser's data is cleared.
 
+## Multiband compressor, transient shaper and Capture audio (2027-01-01)
+
+- **Multiband compressor** (Mix page: a part's Multiband slot, and the
+  master's; the Sound Designer's FX rack, "Add effect"): three bands split by
+  Linkwitz-Riley crossovers (24 dB/octave, Low/mid and Mid/high adjustable;
+  the bands add back up flat), each squashed from above (near-limiting) and
+  lifted from below (quiet detail up to +24 dB, nothing lifted out of
+  silence), as Xfer's OTT and Live's Multiband Dynamics do. Depth, Time
+  (the detectors' speed, 10–400%), Upward, Downward, In and Out, and each
+  band's gain. A fast detector beside each band's own catches a hit after a
+  quiet stretch, so the lift never lets a kick through loud. Presets: OTT,
+  Gentle glue, Bright lift, Tight low (the OTT preset keeps a mix at about
+  −20 dBFS RMS level, squashing louder ones). The panel draws each band's
+  level in against level out.
+- **Transient shaper** (a part's Transient slot, first in its chain; the FX
+  rack): Attack and Sustain (−100% to +100%) and Output. Four envelope
+  followers compared in dB, so the same hit played softer or louder is
+  shaped the same; a new hit ends the lifted ring of the one before.
+  Presets: Punchy kick, Snappy snare, Tighten, Room. The panel draws a hit
+  before and after.
+- Both run on the audio thread (an AudioWorklet made from the very text of
+  `audio/dynamics/dsp.ts`), while playing and in every OfflineAudioContext
+  that draws a WAV, MP3, stems or a keyboard sample pack, so the file sounds
+  as it played (a test runs the worklet's text block by block and checks it
+  sample for sample against the plain code). Kept in project files; left out
+  of the .sty (the keyboard can't play them; checked by a test).
+- **Capture audio** (the waveform button beside Capture in Make and Play
+  live; Alt+Shift+C; command search): the master output is always kept for
+  the last 30, 60 or 120 seconds (setting in its window; 60 by default), in
+  a 16-bit ring on the audio thread (about 11 MB for a minute; a
+  ScriptProcessor where there is no AudioWorklet). While stopped and silent
+  for a second it rests and keeps nothing. The window shows the played part
+  (silence before and after trimmed); when the transport was playing it is
+  lined up with the bars (starts and ends on bar lines, so it drops onto the
+  grid in time). "Add to a new audio track" puts it on a new audio track (at
+  the song bar it was played at in song mode, else bar 1; one undo step),
+  or "Save WAV". Nothing is uploaded.
+- Commands: "Multiband compressor (OTT) on this part", "Transient shaper on
+  this part", "Master multiband compressor", a command per preset
+  ("Multiband: OTT on this part", "Transient shaper: Punchy kick on this
+  part"…), "Capture audio: keep what I just heard…".
+- CPU (headless Chromium in the cloud container, 4 cores): a 16-part House
+  beat, 64.5 s long, drawn offline: 9.9–10.0 s with no multiband, 13.2–13.6
+  s with the OTT preset on 4 parts and the master (in one piece on one
+  thread: 7.9 s against 10.6 s). Each multiband costs about 1% of one core
+  while playing; the transient shaper less. A silent part's effect rests.
+- `audio/dynamics/dsp.ts`, `settings.ts`, `node.ts`, `audio/channelFx.ts`,
+  `audio/synth/fxchain.ts`, `ui/DynamicsPanels.tsx`, `play/retro.ts`,
+  `app/retroAudio.ts`, `ui/CaptureAudio.tsx`, `play/transport.ts`
+  (`barGrid`).
+- Tests: `audio/dynamics/dynamics.test.ts` (bands sum flat, the LR4
+  identity, compression curves up and down, attack and sustain change the
+  hit's start and ring, level-independence, the ring's wraparound and rest,
+  the worklet against the plain code), `app/retroAudio.test.ts` (trim, bar
+  alignment, padding), `formats/projectMixer.test.ts` (project round trip,
+  .sty unchanged).
+- Limits: the master multiband, like the master EQ and glue, is on the
+  parts (the song's audio tracks join after it). Band thresholds are fixed
+  (OTT's); Depth, Upward, Downward and the band gains set how hard it
+  works. No live gain-reduction meters yet.
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1
@@ -855,13 +916,15 @@ with no server. Collaboration and VST3 still wait on the owner.
 
 1. **Vocal stem and more stems** (L): vocals, then guitar and piano.
 2. **Audio to MIDI** (M): a sung or hummed melody, beatbox or solo into notes.
-3. **Multiband "OTT" compressor and transient shaper** (S–M).
+3. **Multiband "OTT" compressor and transient shaper** (S–M). Done (see
+   "Multiband compressor, transient shaper and Capture audio").
 4. **Follow the keyboard: MIDI clock in** (S): tempo, Start/Stop and
    sections from the SX720.
 5. **MIDI learn** (S–M): the keyboard's sliders, knobs and buttons, or a pad
    controller, drive macros, the mixer, FX pads and sections.
 6. **Help assistant** (M): ask how to do something and get the steps, offline.
 7. **Retrospective audio recording** (S): keep the last minute of sound.
+   Done (Capture audio).
 8. **Smart Chord** (S): one finger plays chords that fit a key and kind of
    music, as on Genos2 V2.
 9. **Rhythm and chord generators, step playback modes** (S–M): Euclidean

@@ -4,14 +4,19 @@ import { blankStyle, playNotes, stemStyle } from '../app/files';
 import { styleToSty } from './sty';
 import { DEFAULT_DUCK, FLAT_EQ, MASTER_PRESETS, TRACK_PRESETS } from '../audio/mixFx';
 import type { SoundEngine, TrackMix } from '../audio/types';
+import { MULTIBAND_PRESETS, TRANSIENT_PRESETS } from '../audio/dynamics/settings';
 import type { Style } from '../model';
 
 function mixedStyle(): Style {
   const s = blankStyle('Mixed');
   const [drums, , bass, , , pad] = s.tracks;
-  pad!.fx = structuredClone(TRACK_PRESETS.find((p) => p.id === 'edm-pump')!.fx);
+  pad!.fx = { ...structuredClone(TRACK_PRESETS.find((p) => p.id === 'edm-pump')!.fx), multiband: { ...MULTIBAND_PRESETS[0]!.settings, on: true } };
   bass!.fx = { comp: { on: true, threshold: -20, ratio: 4, attack: 10, release: 100, makeup: 2 }, duck: { ...DEFAULT_DUCK, source: drums!.id }, delay: 0.2 };
-  s.mixer = { delay: { time: '1/16', feedback: 0.4, lowCut: 300, highCut: 7000, pingPong: false }, master: structuredClone(MASTER_PRESETS[0]!.master) };
+  drums!.fx = { transient: { ...TRANSIENT_PRESETS[0]!.settings, on: true } };
+  s.mixer = {
+    delay: { time: '1/16', feedback: 0.4, lowCut: 300, highCut: 7000, pingPong: false },
+    master: { ...structuredClone(MASTER_PRESETS[0]!.master), multiband: { ...MULTIBAND_PRESETS[1]!.settings, on: false } },
+  };
   return s;
 }
 
@@ -44,7 +49,13 @@ describe('mixer effects in files', () => {
 
   it('leaves the effects out of the style for the keyboard', () => {
     const plain = blankStyle('X');
-    const mixed = { ...mixedStyle(), id: plain.id, tracks: mixedStyle().tracks.map((t, i) => ({ ...t, id: plain.tracks[i]!.id })), created: plain.created, updated: plain.updated };
+    const mixed = {
+      ...mixedStyle(),
+      id: plain.id,
+      tracks: mixedStyle().tracks.map((t, i) => ({ ...t, id: plain.tracks[i]!.id })),
+      created: plain.created,
+      updated: plain.updated,
+    };
     const lookup = () => ({ program: 0, msb: 0, lsb: 0 });
     expect(styleToSty({ ...mixed, mixer: undefined, tracks: mixed.tracks.map(({ fx: _fx, ...t }) => t) }, lookup)).toEqual(styleToSty(mixed, lookup));
   });
@@ -86,10 +97,15 @@ describe('playNotes with the mixer', () => {
     const pad = s.tracks[5]!;
     const one = stemStyle({ ...s, tracks: s.tracks.map((t) => ({ ...t, mute: false })) }, pad.id);
     const r = recorder();
-    playNotes(r.engine, one, [
-      { track: drums.id, pitch: 36, velocity: 100, start: 0, length: 60 },
-      { track: pad.id, pitch: 60, velocity: 100, start: 0, length: 480 },
-    ], 0);
+    playNotes(
+      r.engine,
+      one,
+      [
+        { track: drums.id, pitch: 36, velocity: 100, start: 0, length: 60 },
+        { track: pad.id, pitch: 60, velocity: 100, start: 0, length: 480 },
+      ],
+      0,
+    );
     expect(r.calls.play).toEqual([pad.id]);
     expect(r.calls.cue.map((c) => c[0])).toEqual([drums.id]);
   });

@@ -231,7 +231,7 @@ export interface Macro {
 }
 
 /** Units of the effects chain (fxchain.ts). */
-export const FX_KINDS = ['distortion', 'eq', 'filter', 'compressor', 'chorus', 'phaser', 'flanger', 'delay', 'reverb'] as const;
+export const FX_KINDS = ['distortion', 'eq', 'filter', 'compressor', 'multiband', 'transient', 'chorus', 'phaser', 'flanger', 'delay', 'reverb'] as const;
 export type FxUnitKind = (typeof FX_KINDS)[number];
 export interface FxUnit {
   kind: FxUnitKind;

@@ -19,6 +19,7 @@ import { Practice } from './Practice';
 import { saveStyle } from '../store/library';
 import { openStyle } from '../store/state';
 import { CaptureDialog } from './Capture';
+import { CaptureAudioDialog } from './CaptureAudio';
 import { RerollDialog } from './Reroll';
 import { openDialog } from './dialogs';
 import { Players } from './Players';
@@ -62,6 +63,8 @@ export function DialogHost() {
       return <Resample track={d.track} section={d.section} onClose={close} />;
     case 'capture':
       return <CaptureDialog onClose={close} />;
+    case 'capture-audio':
+      return <CaptureAudioDialog onClose={close} />;
     case 'reroll':
       return <RerollDialog onClose={close} />;
     case 'pads':

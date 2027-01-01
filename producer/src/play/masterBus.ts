@@ -13,6 +13,7 @@ import type { MeterReading } from '../audio/channelFx';
 import { LiveMaster, type LiveReading } from '../audio/mastering/live';
 import { bypassSettings, chainSettings } from '../audio/mastering/mastering';
 import { perfFx } from './perfFx';
+import { retro } from './retro';
 
 /** Which side of a comparison is heard. */
 export type Listen = 'mastered' | 'original';
@@ -64,6 +65,8 @@ class MasterBus {
     if (this.ctx === ctx && this.live) return this.fxInput ?? this.live.input;
     this.ctx = ctx;
     this.live = new LiveMaster(ctx);
+    // Capture audio keeps the last minute of what comes out (play/retro.ts).
+    retro.attach(ctx, this.live.output);
     void this.live.ready.then(() => {
       this.engine = engineOf();
       this.apply();

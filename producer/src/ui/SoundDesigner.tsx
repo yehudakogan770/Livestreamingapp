@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { GROUPS, type Group } from '../audio/synth/archetypes';
-import { applyChainLive, FX_NAMES, FX_PARAMS, fxUnit, onChainTap } from '../audio/synth/fxchain';
+import { applyChainLive, FX_NAMES, FX_PARAMS, FX_PRESETS, fxUnit, onChainTap } from '../audio/synth/fxchain';
 import { DEFAULT_POINTS, modTargets, ringAmount, SOURCE_INFO, targetInfo } from '../audio/synth/mod';
 import { applyLive, controllerValue, setController, type LiveChange } from '../audio/synth/play';
 import { adsr, FX_KINDS, MOD_SOURCES, osc as newOsc, WAVES, type FxUnit, type FxUnitKind, type Lfo, type ModSource, type Patch } from '../audio/synth/patch';
@@ -696,6 +696,24 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
       </div>
       {sel && (
         <div className="sd-knobs sd-fx__params" aria-label={`${FX_NAMES[sel.kind]} settings`}>
+          {FX_PRESETS[sel.kind] && (
+            <select
+              className="input sd-fx__preset"
+              aria-label={`${FX_NAMES[sel.kind]} preset`}
+              value=""
+              onChange={(e) => {
+                const pr = FX_PRESETS[sel.kind]?.find((x) => x.id === e.target.value);
+                if (pr) setUnit(selIdx, { ...sel, on: true, params: { ...pr.params } }, null);
+              }}
+            >
+              <option value="">Preset…</option>
+              {FX_PRESETS[sel.kind]!.map((pr) => (
+                <option key={pr.id} value={pr.id} title={pr.about}>
+                  {pr.name}
+                </option>
+              ))}
+            </select>
+          )}
           {FX_PARAMS[sel.kind].map((s) => (
             <Knob
               key={`${selIdx}.${s.key}`}
