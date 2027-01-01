@@ -199,6 +199,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* The effect tabs wrap onto a second line in a narrow editor (iPad) rather than run off it. */
+.mxr-ed__head > .seg {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
 .mxr-ed__tab {
   display: inline-flex;
   align-items: center;
@@ -537,4 +542,8 @@
 .mxr-learn {
   display: flex;
   border-radius: 4px;
+}
+
+.mxr-strip__tools .btn:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }

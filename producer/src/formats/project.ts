@@ -204,6 +204,7 @@ function repairTrack(x: unknown, used: Set<string>): Track | null {
     reverb: num(x.reverb, 0.2, 0, 1),
     mute: bool(x.mute),
     solo: bool(x.solo),
+    ...(x.mixLock === true ? { mixLock: true } : {}),
     ...repairSff(x),
     ...repairKeySounds(x.keySounds, part),
     ...repairKeyLayers(x.keyLayers, part),

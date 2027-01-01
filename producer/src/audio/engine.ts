@@ -27,6 +27,7 @@ import { openMic, sidechainBus } from './vocoder/bus';
 import { VOCODER_SLOTS } from './vocoder/node';
 import { delayBusOf, duckShape, KICK_KEYS, KICK_SOURCE } from './mixFx';
 import { onSynthTempo, synthTempo } from './synth/patch';
+import { shaperWrap } from './shaper/settings';
 import type { DelayBusFx, MixerFx, TrackFx } from '../model';
 
 /** Most notes sounding at once; the oldest is faded out to make room. */
@@ -374,6 +375,18 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     return out;
   }
 
+  /** Start again the Shapers that retrigger on a note of `track` at `t` (`kick`: a drum kit's kick). */
+  function shaperFrom(track: string, kick: boolean, t: number) {
+    for (const s of strips.values()) {
+      const sh = s.chain.shaper;
+      if (!sh || sh.retrigger !== 'note' || s.muted || !s.chain.shaperNode) continue;
+      if (sh.source === KICK_SOURCE ? !kick : sh.source !== track) continue;
+      s.chain.shaperNode.trigger(t + s.chain.latency);
+    }
+  }
+  /** The bar length the Shapers last heard of (a strip made later starts with it). */
+  let shaperBar = 4;
+
   /** Take back ducks that have not started by `at`. */
   function cancelDucks(ducks: readonly AudioBufferSourceNode[], from: number, at: number) {
     if (at >= from) return;
@@ -395,6 +408,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
     const send = ctx.createGain();
     const chain = new FxChain(ctx, input, fader, setParam);
+    chain.setBar(shaperBar);
     const post: AudioNode = pan ?? fader;
     if (pan) fader.connect(pan);
     post.connect(masterGain);
@@ -597,7 +611,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       start: t,
       end: Infinity,
       oneShot: voice.oneShotEnd !== undefined,
-      ducks: extra?.layer ? [] : duckFrom(track, isKick(d, key), t),
+      ducks: extra?.layer ? [] : (shaperFrom(track, isKick(d, key), t), duckFrom(track, isKick(d, key), t)),
       exclusive,
       fadedAt: Infinity,
       released: Infinity,
@@ -683,6 +697,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       const key = Math.round(clamp(Number.isFinite(pitch) ? pitch : 60, 0, 127));
       const t = Math.max(Number.isFinite(when) ? when : 0, ctx.currentTime);
       const ducks = duckFrom(track, isKick(d, key), t);
+      shaperFrom(track, isKick(d, key), t);
       return {
         stop(at: number) {
           cancelDucks(ducks, t, Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime));
@@ -716,6 +731,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
           sl.until = now;
         });
       }
+      for (const x of strips.values()) x.chain.shaperNode?.cancel(now);
     },
     preload(ids) {
       for (const id of ids) {
@@ -730,6 +746,17 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       // A recipe kit plays once its main keys are rendered and renders the others meanwhile; a file waits for all.
       const Offline = (globalThis as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext;
       if (Offline && ctx instanceof Offline) await Promise.all(sets.filter(isRecipeKit).map(recipeKitComplete));
+    },
+    beat(when, qn, tempo, barQn) {
+      shaperBar = barQn;
+      for (const x of strips.values()) {
+        x.chain.setBar(barQn);
+        if (x.chain.shaper) x.chain.shaperNode?.mark(when + x.chain.latency, qn, tempo, shaperWrap(barQn));
+      }
+    },
+    shaperPhase(track) {
+      const x = strips.get(track);
+      return x?.chain.shaper ? (x.chain.shaperNode?.phase() ?? null) : null;
     },
     voiceCount(at?: number) {
       const t = at ?? ctx.currentTime;

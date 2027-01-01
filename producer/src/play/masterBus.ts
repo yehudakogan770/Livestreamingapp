@@ -52,6 +52,9 @@ class MasterBus {
   /** The mix's loudness to match the reference to (LUFS; null: not measured). */
   mixLoudness: number | null = null;
 
+  /** dB the mix is turned down by while Balance my mix compares before and after at the same loudness. */
+  private balanceTrim = 0;
+
   private ref: ReferenceSound | null = null;
   private refGain: GainNode | null = null;
   private refSrc: AudioBufferSourceNode | null = null;
@@ -168,6 +171,14 @@ class MasterBus {
     this.emit();
   }
 
+  /** Balance my mix's before/after level match (dB, 0 or less; 0: off). */
+  setBalanceTrim(db: number) {
+    const v = Number.isFinite(db) ? Math.min(0, db) : 0;
+    if (v === this.balanceTrim) return;
+    this.balanceTrim = v;
+    this.levels();
+  }
+
   /** The reference's place (seconds) now. */
   referenceTime(): number {
     const r = this.ref;
@@ -205,7 +216,7 @@ class MasterBus {
       else refDb = d;
     }
     // While comparing, the mix stays at the matched level, so switching is fair either way.
-    live.setLevel(comparing ? -Infinity : mixDb);
+    live.setLevel(comparing ? -Infinity : mixDb + this.balanceTrim);
     if (this.refGain && this.ctx) {
       this.refGain.gain.cancelScheduledValues(this.ctx.currentTime);
       this.refGain.gain.setTargetAtTime(comparing ? 10 ** (refDb / 20) : 0, this.ctx.currentTime, 0.01);

@@ -1414,7 +1414,159 @@ a voice; no clicks at note starts, knob moves or band-count changes (click
 score 6.3, below the voice's own onsets; a plain click scores 13.6); 40 bands
 about 28–35 times faster than real time in Node; the worklet equals the plain
 code sample for sample in an OfflineAudioContext. Screen checks at 1440×900
-and 1024×768 (the effect tabs tighten below 1140 px wide so all 8 fit).
+and 1024×768 (no overlap or overflow; the effect tabs sit a little
+tighter below 1140 px wide).
+
+## Balance my mix: an on-device mix assistant (2027-01-02)
+
+As iZotope Neutron's Mix Assistant does, inside the app and on the device.
+Open it from the master strip's **Balance** button on the Mix page (or the
+master's Balance tab, or command search: "Balance my mix").
+
+- Pick the **focus** part (the lead by default) and a **style**: Club (kick
+  and bass up front, a firm pump, pads well under), Radio (the lead or vocal
+  forward, the low end a little lower) or Chill (softer low end, pads and
+  chords closer, a gentle pump). Press **Balance my mix**.
+- Each part is drawn on its own, offline and without the master limiter,
+  over the busiest Main section repeated to about 8 bars, and measured
+  (`app/balance.ts`): loudness (integrated LUFS, gated, the mastering
+  meter's), the spectrum in third-octave bands, crest factor, stereo width
+  and correlation, the strongest frequency between 40 and 120 Hz, and the
+  40–120 Hz spectrum frame by frame (for masking).
+- Target balance against the drums (dB), Club / Radio / Chill: bass −1 / −3
+  / −3, the focus −2 / −0.5 / −2, other phrases −7 / −6 / −7, chords −9 /
+  −8 / −6, percussion −9 / −10 / −11, pads −12 / −11 / −7; the other melodic
+  parts 1 dB further under a melodic focus. Without drums, the bass is the
+  anchor.
+- What it proposes, using only the Mix page's own effects: **volume** per
+  part; **pan** (drums, bass and the focus to the center, a part panned past
+  L30/R30 back to L20/R20, two centered chord parts spread to L15 and R15);
+  a **low cut** on parts that aren't drums or bass where they have real low
+  content (percussion 120 Hz, chords and pad 150, phrases 200; three
+  quarters of that for Chill; the focus gets a gentler 80 Hz cut, a lead
+  none); a **dip in the bass** at the kick's own low frequency (−3, −2.5 or
+  −2 dB, Q 2.5) when the bass sits on the kick; a **presence dip** (3 kHz)
+  on pads and chords under a melodic focus; and the **pump** from the kick
+  on the bass (when they hit together) and the pad (when it clashes, and
+  always for Club). A part whose EQ is bypassed with settings of its own is
+  left out of EQ moves; a part already pumping keeps its pump.
+- The parts whose pan or pump changes are drawn again with the change (an
+  EQ change alone is worked out on the part as drawn, with the same
+  filters), so their volumes land exactly; then the parts are added up at
+  their new volumes to keep the mix's peaks 1 dB under −6 dBFS before
+  mastering (drum kits vary their hits a little each time, so a mix drawn
+  whole peaks a little differently; with the master's glue or multiband on,
+  the mix is drawn whole instead). Everything comes down together if it
+  peaks higher. No fader goes past full: with nothing locked,
+  everything comes down together instead.
+- The list shows each part's level against the drums now, after and its
+  target, with a checkbox for each change and why. **Lock** keeps a part as
+  it is (kept in the project; the others are set against the locked ones);
+  muted parts are left out. **Listen** plays the section and switches
+  **Before** and **After** at the same loudness (the louder turned down to
+  the quieter, on the master bus); unchecking a change is heard at once.
+  **Apply** keeps the checked changes as one undo step.
+- Measured in Chromium (`e2e/producer-balance.mjs`) on beats made from the
+  five templates with every part's volume moved at random by up to ±12 dB
+  and panned at random (10 beats, each style three or four times), every
+  part drawn again after Balance: the worst part was 9.4–29.9 dB off its
+  target before and 0.0–0.4 dB after (all within ±2 dB); the mix peaked
+  at −6.6 to −7.5 dBFS (never over −6); the kick–bass overlap went down on
+  every beat (120 → 102%, 200 → 149%, 226 → 190%, 117 → 88%, 99 → 87%,
+  119 → 109%, 200 → 133%, 230 → 185%, 117 → 99%, 98 → 84%: 8–34% less).
+  Time to analyze: 14–19 s for the 8-bar window (17 s on average), 25 s for
+  a 16-bar window, in headless Chromium on a 4-core cloud machine (drawing
+  each part takes about 0.9 s; drawing several at once was no faster). The
+  overlap measure is the bass's 40–120 Hz level where and when the kick
+  sounds, against its own average there (100%: as loud under the kick as
+  anywhere).
+- Tests: `app/balance.test.ts` (measuring made-up signals: loudness, the
+  kick's frequency, crest and width; the masking measure; EQ level changes;
+  the window; on a template with made-up parts at random levels, every part
+  within ±2 dB of its target for all three styles with faders in range; the
+  low-end moves; focus and styles; locked and muted parts untouched;
+  measured levels, headroom trim, unchecked changes; the lock in project
+  files), and `e2e/producer-balance.mjs` (the measurements above, then the
+  panel at 1440 × 900 and 1024 × 768: run, uncheck, Listen Before/After,
+  Apply, one Undo; no overlap or overflow).
+- Limits: it sets levels for the busiest section only (quieter sections
+  keep their own balance from the faders); it balances against fixed
+  targets by role (part slot), not by what each sound is, so a bass sound on
+  a Pad part is treated as a pad (its low cut is skipped when most of it is
+  low); the headroom check is of that section, not the whole song.
+
+## Shaper: drawn volume shapes in time (2027-01-01)
+
+As Xfer's LFOTool, Cableguys' ShaperBox and Nicky Romero's Kickstart do: a
+curve you draw, in time with the song, that shapes a part's volume (and, if
+asked, a low-pass filter's cutoff and its left-right place). Open a part's
+**Shaper** on the Mix page (its slot on the strip, or the Shaper tab), or
+command search "Shaper on this part" / "Shaper: Trance gate 1/16 on this part".
+
+- **Drawing** (the Sound Designer's envelope look: white points, the part's
+  color, a light fill): click to add a point on the grid (Shift: off it),
+  drag points, drag the hollow handle in the middle of a line to bend it
+  (tension), double-click a point to remove it. **Steps** paints flat steps
+  on the grid (gates). **Flip**, **Reverse**, **Clear**. While the style or
+  song plays, a line moves along the curve where the sound is.
+- **Length** 1/4 bar to 4 bars; **Grid** 1/4 to 1/32 and triplets (1/4t to
+  1/32t); **Restart**: with the song (it loops in time), every beat, every
+  bar, or on a part's notes (the kick of the drum parts, or any part: the
+  curve starts at each note and holds its end until the next).
+- **Knobs** (each MIDI-learnable, right-click): Depth (how far the volume
+  follows), Smooth 0–10 ms (anti-click), Filter (how far a low-pass cutoff
+  follows) and Cutoff (its lowest point), Left–right, and Split with the
+  **Band**: the whole sound, **Lows only** (a sidechain that leaves the
+  highs alone) or **Highs only** (a 24 dB/octave Linkwitz-Riley split; the
+  two bands add back up to the same level at every frequency).
+- **16 presets**: Classic pump 1/4, Hard duck, Soft duck, Half-time pump,
+  Trance gate 1/16, Stutter gate, Swing gate, Rise, Chop 1/8, Dotted 3/16,
+  Triplet gate, Reverse swell, Wobble filter 1/8, Dub pan, Tremolo,
+  Off-beat bounce (each one a command too, except Stutter gate: "stutter"
+  stays the FX pads' beat repeat in the search).
+- **Describe an effect** understands "gate", "trance gate", "stutter gate",
+  "chop", "tremolo", "wobble", "half time pump", "hard duck", "soft duck",
+  "swell", "dub pan" (the Shaper with that preset) and "no gate" (off);
+  plain "pump" and "duck" stay the sidechain pump.
+- Last in the part's chain (after the Pump). Kept in project files (repaired
+  on opening; a trigger part whose id changes is followed), played in songs
+  and Live, and in every WAV, MP3 and stem export.
+
+How it runs: the Shaper's sample code is one function sent as text to the
+audio thread (it joins the multiband compressor's AudioWorklet), so the
+tests, live playing and every exported file run the very same code. The
+song's place reaches it as AudioParam events, which land on the exact frame
+live and in a file: on every beat the transport (and a file, a beat at a
+time as it draws) marks the quarter note and how many frames before it the
+beat fell; between marks the place runs on from the last one counted in
+whole frames. The curve is drawn into a table whenever it or the tempo
+changes, smoothed by a centered average (no lag: the curve is known ahead);
+a jump the table can't see (a retrigger) is ramped over the same time.
+Measured (`audio/shaper/shaper.test.ts`, 48 kHz): the gain follows the drawn
+curve within 0.016 dB at the middle of every 1/32 note (all 16 presets, 1 ms
+smoothing, 128 and 174 BPM; the bound is 0.5 dB); with 1 ms smoothing a
+220 Hz sine through the trance gate or a note-retriggered hard duck never
+steps more than 0.036 from one sample to the next (the sine alone steps
+0.029; the bound is 0.052, and without smoothing the gate steps 0.25); 0
+samples of drift over 64 bars at 128 and 174 BPM (with beat marks and with
+none); the heaviest setting (filter and band split on) runs 90 times faster
+than real time in Node. In Chromium (`e2e/producer-shaper.mjs`) the pad's
+WAV from "Each part as its own file" is gated in time (the quietest 2 ms in
+each quarter second far under the loudest) with no clicks.
+
+Limits: one curve per part (volume, filter and left-right follow the same
+curve); the filter is a low-pass only; lengths are whole parts of a bar (no
+3/16-long curve: Dotted 3/16 is a bar with the dotted rhythm in it); the
+moving line shows only while a style or song plays (not for notes played by
+hand); the master has no Shaper.
+
+Tests: `audio/shaper/shaper.test.ts` (the curve, 16 presets, repair, the grid,
+accuracy, clicks, drift, note retrigger, the bands, filter and left-right,
+speed, the worklet text against the plain code, Describe an effect), and in
+a browser `e2e/producer-shaper.mjs` (command search opens the Shaper with a
+preset; 16 presets, the curve, six MIDI-learnable knobs; a point added,
+steps painted, the line moving while playing; the pad's exported stem gated
+with no clicks; no overlap or overflow at 1440 × 900 and 1024 × 768).
 
 ## Not yet checked on real hardware
 

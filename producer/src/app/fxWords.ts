@@ -10,6 +10,7 @@ import { PART_NAMES } from '../model';
 import { TRAITS, masterCannot, masterWithTraits, withTraits, type Trait, type Traits } from '../audio/oneKnob';
 import { VOCODER_PRESETS } from '../audio/vocoder/settings';
 import { vocoderOf } from '../audio/mixFx';
+import { SHAPER_PRESETS, withShaperPreset } from '../audio/shaper/settings';
 
 type Weights = Partial<Record<Trait, number>>;
 
@@ -259,6 +260,51 @@ const LEXICON: Record<string, Weights> = {
   'side chain': { pump: 1 },
 };
 
+/**
+ * Words for the Shaper's rhythmic shapes (audio/shaper): the preset each
+ * turns on. Longer phrases first. Plain "pump" and "duck" stay the
+ * sidechain pump above; these are the shapes drawn in time.
+ */
+const SHAPER_WORDS: [string, string][] = (
+  [
+    ['trance gate', 'trance-gate'],
+    ['stutter gate', 'stutter'],
+    ['swing gate', 'swing-gate'],
+    ['swung gate', 'swing-gate'],
+    ['triplet gate', 'triplet'],
+    ['dotted gate', 'dotted'],
+    ['half time pump', 'half-time'],
+    ['halftime pump', 'half-time'],
+    ['hard duck', 'hard-duck'],
+    ['soft duck', 'soft-duck'],
+    ['shaper pump', 'classic-pump'],
+    ['lfo pump', 'classic-pump'],
+    ['volume shaper', 'classic-pump'],
+    ['reverse swell', 'reverse-swell'],
+    ['off beat bounce', 'offbeat'],
+    ['offbeat bounce', 'offbeat'],
+    ['dub pan', 'dub-pan'],
+    ['auto pan', 'dub-pan'],
+    ['autopan', 'dub-pan'],
+    ['wobble filter', 'wobble'],
+    ['gate', 'trance-gate'],
+    ['gating', 'trance-gate'],
+    ['stutter', 'stutter'],
+    ['stuttering', 'stutter'],
+    ['chop', 'chop'],
+    ['chopped', 'chop'],
+    ['choppy', 'chop'],
+    ['chops', 'chop'],
+    ['tremolo', 'tremolo'],
+    ['trem', 'tremolo'],
+    ['wobble', 'wobble'],
+    ['wobbly', 'wobble'],
+    ['wub', 'wobble'],
+    ['swell', 'reverse-swell'],
+    ['shaper', 'classic-pump'],
+  ] as [string, string][]
+).sort((a, b) => b[0].split(' ').length - a[0].split(' ').length);
+
 /** "very punchy", "a bit dark": how much of the next trait word. */
 const AMOUNTS: Record<string, number> = {
   very: 1.4,
@@ -475,6 +521,8 @@ export interface FxReading {
   target: FxTarget;
   /** The vocoder preset the words asked for ("robot voice", "talk box"), if any. */
   vocoder?: string;
+  /** A Shaper preset the words asked for ("trance gate", "chop"), or 'off' ("no gate"). */
+  shaper?: string;
 }
 
 /** Read a description into traits. */
@@ -484,6 +532,7 @@ export function readFx(text: string): FxReading {
   const understood: string[] = [];
   const unknown: string[] = [];
   let target: FxTarget = null;
+  let shaper: string | undefined;
   let amount = 1;
   let sign = 1;
   let i = 0;
@@ -503,6 +552,17 @@ export function readFx(text: string): FxReading {
     if (voc?.used.has(i)) {
       understood.push(w);
       i++;
+      continue;
+    }
+    // A Shaper shape ("trance gate", "chop", "tremolo"): the word's traits too, if it has any.
+    const shape = SHAPER_WORDS.find(([p]) => p.split(' ').every((x, k) => words[i + k] === x));
+    if (shape) {
+      shaper = sign < 0 ? 'off' : shape[1];
+      if (LEXICON[shape[0]]) addTraits(LEXICON[shape[0]]!);
+      understood.push(shape[0]);
+      i += shape[0].split(' ').length;
+      amount = 1;
+      sign = 1;
       continue;
     }
     // Phrases first ("in your face", "ping pong", "lo fi").
@@ -563,7 +623,7 @@ export function readFx(text: string): FxReading {
     if (Math.abs(r) < 0.01) delete traits[k];
     else traits[k] = r;
   }
-  return { traits, understood, unknown, target, ...(voc ? { vocoder: voc.preset } : {}) };
+  return { traits, understood, unknown, target, ...(voc ? { vocoder: voc.preset } : {}), ...(shaper ? { shaper } : {}) };
 }
 
 /** The track a target names in `style` (the first of its parts that the style has). */
@@ -616,6 +676,8 @@ export function chainLines(before: { fx: TrackFx | undefined; reverb: number }, 
     out.push(v?.on ? `Vocoder: ${p ? p.name : `${Math.round(v.bands)} bands`}${v.source ? '' : ' (choose its modulator in the Mix page)'}` : 'Vocoder off');
   }
   if (!same(b.duck, a.duck)) out.push(a.duck?.on ? `Sidechain pump from the kick: ${pct(a.duck.amount)}` : 'Sidechain pump off');
+  if (!same(b.shaper, a.shaper))
+    out.push(a.shaper?.on ? `Shaper: ${SHAPER_PRESETS.find((p) => same(p.fx.points, a.shaper!.points))?.name ?? 'drawn shape'}` : 'Shaper off');
   if ((b.delay ?? 0) !== (a.delay ?? 0)) out.push(`Delay send ${pct(a.delay ?? 0)}`);
   if (before.reverb !== after.reverb) out.push(`Reverb send ${pct(after.reverb)}`);
   return out;
@@ -669,6 +731,9 @@ export function planForPart(text: string, before: Pick<Track, 'fx' | 'reverb'>):
     const was = vocoderOf(before.fx?.vocoder);
     made.fx = { ...(made.fx ?? {}), vocoder: { ...was, ...preset.settings, on: true } };
   }
+  // A Shaper shape named: its preset in (the trigger part kept), or off.
+  if (reading.shaper === 'off' && made.fx?.shaper) made.fx = { ...made.fx, shaper: { ...made.fx.shaper, on: false } };
+  else if (reading.shaper && reading.shaper !== 'off') made.fx = { ...(made.fx ?? {}), shaper: withShaperPreset(own?.shaper, reading.shaper) };
   // The part's One Knob settings stay as they were.
   const fx = before.fx?.knobs ? { ...(made.fx ?? {}), knobs: before.fx.knobs } : made.fx;
   return { reading, fx, reverb: made.reverb, lines: chainLines({ fx: own, reverb: before.reverb }, made) };

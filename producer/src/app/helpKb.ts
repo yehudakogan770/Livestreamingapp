@@ -562,6 +562,20 @@ export const HELP: readonly HelpEntry[] = [
     doLabel: 'Pump on this part',
   },
   {
+    id: 'shaper',
+    title: 'Shaper: draw a gate, trance gate or tremolo in time',
+    ask: ['how do i make a trance gate', 'gate the pad in sixteenths', 'draw a volume shape', 'tremolo effect', 'shape only the low end in time'],
+    words: 'shaper shaperbox kickstart trance gate gating tremolo curve draw volume shape rhythmic stutter wobble filter tempo synced retrigger',
+    steps: [
+      'Choose the part and open its Shaper in the Mixer.',
+      'Pick a preset (Trance gate 1/16, Tremolo, Half-time pump…) or draw: click to add points, drag the hollow handles to bend a line, Steps paints gates on the grid.',
+      'Length, Grid and Restart keep it in time; Restart on a part’s notes follows the kick.',
+      'Lows only shapes just the low end, like a sidechain that leaves the highs; Smooth stops clicks.',
+    ],
+    command: 'shaper',
+    doLabel: 'Shaper on this part',
+  },
+  {
     id: 'punchy-kick',
     title: 'Make the kick or drums punchier',
     ask: ['make the kick punchier', 'drums sound weak', 'more punch', 'kick is not hitting'],
@@ -670,6 +684,19 @@ export const HELP: readonly HelpEntry[] = [
       'It measures the song and masters it to the target; compare Mastered and Original at the same loudness.',
     ],
     command: 'mastering',
+  },
+  {
+    id: 'balance-mix',
+    title: 'Balance my mix (mix assistant)',
+    ask: ['balance my mix for me', 'mix assistant', 'auto mix my beat', 'set all the levels automatically'],
+    words: 'assistant automatic auto mixing neutron gain staging headroom starting point',
+    steps: [
+      'Open Balance my mix (Mixer, master strip, Balance).',
+      'Pick the focus part and a style: Club, Radio or Chill. Lock any part to keep it as it is.',
+      'Press Balance my mix: each part is heard on this device and the changes are listed.',
+      'Uncheck any you don’t want, Listen to Before and After at the same loudness, then Apply (one undo step).',
+    ],
+    command: 'balance-mix',
   },
   {
     id: 'reference',

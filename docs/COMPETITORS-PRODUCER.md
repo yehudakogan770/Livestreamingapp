@@ -40,7 +40,7 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 70    |
+| ✅ Lumora has it         | 72    |
 | ◐ Partly, or another way | 4     |
 | ❌ Not yet               | 3     |
 
@@ -103,6 +103,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Help assistant that answers questions about the app                          | ✅  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | **Mixing and finishing**                                                     |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | Effects per part (EQ, compressor, delay), sidechain pump                     | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ◐   |   ❌    |    ◐     |     ✅     |
+| Drawn volume shaper in time (gates, pump, tremolo), lows only, kick retrigger | ✅  |  ✅  |  ◐   |    ❌    |   ❌   |   ◐   |    ◐     |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Multiband upward and downward compressor (OTT style), transient shaper        | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ◐     | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Vocoder and talk box on a part (voice from a part, an audio track or the mic) | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |   ◐   |    ❌    | ❌  |   ◐    |  ❌  |   ❌    |    ❌    |     ✅     |
 | Describe an effect in words and get an effect chain                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
@@ -113,6 +114,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Vocal pitch correction                                                       | ✅  |  ❌  |  ✅   |   ✅    |   ❌   |   ◐   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ◐     |     ✅     |
 | Note-by-note pitch editing (move, center, drift and vibrato per note)        | ✅  |  ❌  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | One-click mastering to a loudness target                                     |  ◐  |  ❌  |  ✅   |   ✅    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Mix assistant: levels, pan, EQ and pump proposed per part from listening     | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Compare with a reference song at matched loudness                            | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Resample a part or the mix into a new sound                                  | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
 | **Songs and playing live**                                                   |     |      |       |         |        |       |          |     |        |      |         |          |            |
@@ -146,6 +148,14 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Project backup file to open on another device                                | ✅  |  ✅  |  ✅   |   ✅    |   ◐    |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ✅    |    ✅    |     ✅     |
 
 Marks explained where they are not obvious:
+
+- **Drawn volume shaper:** FL Studio (Gross Beat and the Peak Controller in
+  its top edition) and Ableton Live Suite (Shaper and LFO devices) draw a
+  shape in time and retrigger it; Logic's Tremolo and Step FX, Koala's and
+  Maschine's gate and tremolo effects and the MPC's gate are fixed shapes
+  rather than a drawn curve (◐). Lumora's Shaper draws points with tension
+  and steps, 16 presets, shapes only the lows or highs if asked, and
+  restarts on the kick; its filter is a low-pass only.
 
 - **Lumora, loop library:** the loops (12 kinds of EDM, drums to leads) are
   written as notes, so they follow the song's tempo and chords and can be
@@ -265,6 +275,12 @@ Marks explained where they are not obvious:
   knobs of **Live**'s racks, **Logic**'s Smart Controls, **FL**'s Patcher
   macros, **Maschine**'s and **MPC**'s macro controls and **Koala**'s few-knob
   effects, but ready-made for each part.
+- **Lumora, Balance my mix:** each part heard on the device, then volumes,
+  pans, low cuts, a kick dip in the bass, a presence dip under the lead and
+  the pump proposed against a Club, Radio or Chill target, with Before/After
+  at the same loudness and one undo step. The nearest tool is iZotope
+  Neutron's Mix Assistant (a paid plug-in, not in this table); **Logic**'s
+  assistant is for mastering only (Mastering Assistant, the row above).
 - **FL, mastering:** Maximus and the Emphasis limiter (All Plugins Edition),
   no one-click target. **Live** and **Maschine** have no mastering assistant.
 - **MPC and Koala, stems:** MPC's stems need the paid Pro Pack (free with the

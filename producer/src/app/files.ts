@@ -2,6 +2,7 @@
 // MIDI file for other apps, the sound itself (.wav), and Lumora Producer's own
 // project file (.lumbeat), which keeps everything.
 
+import { shaperListens, shaperSeconds } from '../audio/shaper/settings';
 import { playedFx, trackMix } from '../audio/oneKnob';
 import { reorders, withStepOrder } from './stepOrder';
 import type { SectionId, SongPart, Style, Track } from '../model';
@@ -588,7 +589,9 @@ async function renderStemsZip(
     // With a part ducking from another, each part is drawn with every note in
     // place and the other parts muted: muted parts still make it duck (playNotes).
     // The same for a vocoder listening to another part.
-    const ducking = style.tracks.some((t) => playedFx(t)?.duck?.on || (t.fx?.vocoder?.on && t.fx.vocoder.source.startsWith('part:')));
+    const ducking = style.tracks.some(
+      (t) => playedFx(t)?.duck?.on || shaperListens(playedFx(t)) || (t.fx?.vocoder?.on && t.fx.vocoder.source.startsWith('part:')),
+    );
     const runs: { name: string; notes: readonly TimedNote[]; style: Style }[] = [
       { name: 'Full mix', notes, style },
       ...stems.map((s) => (ducking ? { name: s.name, notes, style: stemStyle(style, s.track) } : { name: s.name, notes: s.notes, style })),
@@ -754,6 +757,16 @@ export async function renderBuffer(
   // How long each drum hit rings (its sample's length), worked out once per key and strength.
   const rings = new Map<string, number>();
   const probe = new OfflineAudioContext(1, QUANTUM, rate);
+  // Shapers started again by a part's notes (Retrigger: on a part's notes): how long each trigger part's notes shape the sound.
+  const shaperHold = new Map<string, number>();
+  for (const t of style.tracks) {
+    const sh = playedFx(t)?.shaper;
+    if (!sh || !shaperListens(playedFx(t))) continue;
+    const secs = shaperSeconds(sh, (style.beatsPerBar * 4) / style.beatUnit, style.tempo) + 0.1;
+    for (const src of style.tracks) {
+      if (sh.source === 'kick' ? src.part.startsWith('rhythm') : sh.source === src.id) shaperHold.set(src.id, Math.max(shaperHold.get(src.id) ?? 0, secs));
+    }
+  }
   const spans: NoteSpan[] = sorted.map((n) => {
     const at = LEAD + clock(n.start);
     const t = tracks.get(n.track);
@@ -761,13 +774,15 @@ export async function renderBuffer(
     const echoes = echo.tracks.has(n.track) ? echo.ring : 0;
     // A layered key's later layers start up to LAYER_DELAY ms after it.
     const late = t && layersOf(t, n.pitch).length ? LAYER_DELAY / 1000 : 0;
-    if (!sound || !soundDef(sound.voice)?.drums) return { at, until: at + dur(n) + RELEASE_RING + Math.max(REVERB_RING, echoes) };
+    // A note a Shaper starts again on: the piece that holds it reaches back to it for as long as the curve runs.
+    const held = shaperHold.get(n.track) ?? 0;
+    if (!sound || !soundDef(sound.voice)?.drums) return { at, until: at + Math.max(held, dur(n) + RELEASE_RING + Math.max(REVERB_RING, echoes)) };
     const key = `${sound.voice} ${sound.pitch} ${n.velocity}`;
     let ring = rings.get(key);
     if (ring === undefined) rings.set(key, (ring = Math.min(DRUM_RING, (noteRing(probe, sound.voice, sound.pitch, n.velocity) ?? DRUM_RING) + 0.05)));
     // Drum Setup: a key pitched down rings longer (its echo, the DSP, rings on too: counted with the reverb's tail).
     const tone = t ? keyTone(t, n.pitch) : undefined;
-    return { at, until: at + late + toneRing(tone, ring) + Math.max(REVERB_RING, echoes) + (tone?.variation ? 2 : 0) };
+    return { at, until: at + Math.max(held, late + toneRing(tone, ring) + Math.max(REVERB_RING, echoes) + (tone?.variation ? 2 : 0)) };
   });
   const pieces =
     typeof OfflineAudioContext.prototype.suspend === 'function' ? renderPieces(frames, rate, spans, pieceCount(seconds)) : [{ from: 0, keep: 0, to: frames }];
@@ -841,8 +856,11 @@ async function renderPiece(
     playNotes(engine, style, [], lead, true, clock);
     scheduleAutomation(engine, style, timeline, (tick) => lead + clock(tick), 0);
   }
+  // The Shapers: the song's place on every beat, the same as when playing.
+  const marks = shaperMarks(engine, style, clock, lead);
   if (typeof ctx.suspend !== 'function') {
     playNotes(engine, style, notes, lead, true, clock);
+    marks(seconds);
     return ctx.startRendering();
   }
   // Drawn a step at a time: the browser stops (suspend) at the end of each
@@ -857,6 +875,7 @@ async function renderPiece(
     while (next < notes.length && lead + clock(notes[next]!.start) < until) next++;
     playNotes(engine, style, notes.slice(from, next), lead, !mixed, clock);
     mixed = true;
+    marks(until);
   };
   // Steps of about a 200th of the piece (a quarter second at least), on the browser's 128-frame blocks.
   const quantum = QUANTUM / rate;
@@ -890,6 +909,28 @@ async function renderPiece(
 }
 
 /**
+ * The Shapers' beat marks for a piece drawn `lead` seconds in: call it with
+ * a time (the piece's seconds) to tell the engine every beat up to then not
+ * told yet. Nothing when no part has a Shaper on.
+ */
+function shaperMarks(engine: SoundEngine, style: Style, clock: TickClock, lead: number): (until: number) => void {
+  if (!engine.beat || !style.tracks.some((t) => playedFx(t)?.shaper?.on)) return () => undefined;
+  const barQn = (style.beatsPerBar * 4) / style.beatUnit;
+  // From the last beat before the piece starts (a piece drawn from the middle of the song).
+  let qn = 0;
+  while (lead + clock((qn + 1) * PPQ) <= 0) qn++;
+  return (until) => {
+    for (;;) {
+      const at = lead + clock(qn * PPQ);
+      if (at >= until) return;
+      const next = lead + clock((qn + 1) * PPQ);
+      engine.beat!(at, qn, 60 / Math.max(1e-6, next - at), barQn);
+      qn++;
+    }
+  };
+}
+
+/**
  * Schedule `notes` on `engine` with the style's mix (muted and unsoloed tracks
  * left out, each drum key with its own sound), `lead` seconds in.
  */
@@ -900,7 +941,7 @@ export function playNotes(engine: SoundEngine, style: Style, notes: readonly Tim
     for (const t of style.tracks) engine.mix(t.id, { volume: t.volume, pan: t.pan, ...trackMix(t), mute: t.mute || (solo && !t.solo) });
     engine.bus?.(style.mixer);
   }
-  const ducking = !!engine.cue && style.tracks.some((t) => playedFx(t)?.duck?.on);
+  const ducking = !!engine.cue && style.tracks.some((t) => playedFx(t)?.duck?.on || shaperListens(playedFx(t)));
   for (const n of notes) {
     const t = tracks.get(n.track);
     if (!t) continue;

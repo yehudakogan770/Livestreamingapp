@@ -47,17 +47,20 @@ import {
 import { VocoderPanel } from './VocoderPanel';
 import { DEFAULT_VOCODER } from '../audio/vocoder/settings';
 import { MultibandPanel, TransientPanel } from './DynamicsPanels';
+import { ShaperPanel } from './ShaperPanel';
+import { shaperOf } from '../audio/shaper/settings';
 import { knobsActive, playedFx } from '../audio/oneKnob';
 import { OneKnobPanel } from './OneKnobs';
 import { openDialog } from './dialogs';
 import { Knob, Power, type KnobSpec } from './mixerControls';
 import { MasteringPanel, MasteringSlot, ReferencePanel } from './Mastering';
 import { Resample } from './Resample';
+import { BalancePanel } from './Balance';
 import { useRequest } from '../app/requests';
 import './mixer.css';
 
-type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'vocoder' | 'duck' | 'knobs';
-type MasterTab = 'eq' | 'glue' | 'multiband' | 'delay' | 'mastering' | 'reference';
+type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'vocoder' | 'duck' | 'shaper' | 'knobs';
+type MasterTab = 'eq' | 'glue' | 'multiband' | 'delay' | 'mastering' | 'reference' | 'balance';
 type Open = { kind: 'track'; id: string; tab: TrackTab } | { kind: 'master'; tab: MasterTab } | null;
 
 const TRACK_TABS: { id: TrackTab; label: string }[] = [
@@ -68,6 +71,7 @@ const TRACK_TABS: { id: TrackTab; label: string }[] = [
   { id: 'multiband', label: 'Multiband' },
   { id: 'vocoder', label: 'Vocoder' },
   { id: 'duck', label: 'Pump' },
+  { id: 'shaper', label: 'Shaper' },
   { id: 'knobs', label: 'One Knob' },
 ];
 const MASTER_TABS: { id: MasterTab; label: string }[] = [
@@ -77,6 +81,7 @@ const MASTER_TABS: { id: MasterTab; label: string }[] = [
   { id: 'delay', label: 'Delay' },
   { id: 'mastering', label: 'Mastering' },
   { id: 'reference', label: 'Reference' },
+  { id: 'balance', label: 'Balance' },
 ];
 
 // ---- Values as shown -------------------------------------------------------------------
@@ -98,6 +103,7 @@ function tidy(fx: TrackFx): TrackFx | undefined {
   if (fx.multiband) out.multiband = fx.multiband;
   if (fx.vocoder) out.vocoder = fx.vocoder;
   if (fx.duck) out.duck = fx.duck;
+  if (fx.shaper) out.shaper = fx.shaper;
   if ((fx.delay ?? 0) > 0) out.delay = fx.delay;
   return Object.keys(out).length ? out : undefined;
 }
@@ -130,6 +136,7 @@ export function Mixer({ style }: { style: Style }) {
   // Asked for by the command search.
   useRequest('mixer:mastering', () => setOpen({ kind: 'master', tab: 'mastering' }));
   useRequest('mixer:reference', () => setOpen({ kind: 'master', tab: 'reference' }));
+  useRequest('mixer:balance', () => setOpen({ kind: 'master', tab: 'balance' }));
   useRequest('mixer:master-multiband', () => setOpen({ kind: 'master', tab: 'multiband' }));
   // A part's multiband compressor or transient shaper (the part chosen, else the first).
   const openPart = (tab: TrackTab) => {
@@ -141,6 +148,7 @@ export function Mixer({ style }: { style: Style }) {
   useRequest('mixer:transient', () => openPart('transient'));
   useRequest('mixer:vocoder', () => openPart('vocoder'));
   useRequest('mixer:duck', () => openPart('duck'));
+  useRequest('mixer:shaper', () => openPart('shaper'));
   useRequest('mixer:eq', () => openPart('eq'));
   useRequest('mixer:knobs', () => openPart('knobs'));
   const openTrack = open?.kind === 'track' ? style.tracks.find((t) => t.id === open.id) : undefined;
@@ -269,7 +277,7 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
   const sound = useSoundName(track.voice);
   const fx = track.fx ?? {};
   const pan = Math.round(track.pan * 50);
-  const toggle = <K extends 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'vocoder' | 'duck'>(key: K, fallback: NonNullable<TrackFx[K]>) =>
+  const toggle = <K extends 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'vocoder' | 'duck' | 'shaper'>(key: K, fallback: NonNullable<TrackFx[K]>) =>
     setFx(track, (f) => {
       const cur = (f[key] ?? { ...fallback, on: false }) as { on: boolean };
       return { ...f, [key]: { ...cur, on: !cur.on } };
@@ -356,8 +364,17 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
           onOpen={() => onOpen('duck')}
         />
         <Slot
+          label="Shaper"
+          title="Shaper"
+          on={!!fx.shaper?.on}
+          used={!!fx.shaper?.on}
+          onToggle={() => toggle('shaper', shaperOf(undefined))}
+          onOpen={() => onOpen('shaper')}
+        />
+        <Slot
           label="One Knob"
           title="One Knob effects"
+          wide
           on={knobsActive(fx)}
           used={knobsActive(fx)}
           onToggle={() => onOpen('knobs')}
@@ -449,6 +466,9 @@ function MasterStrip({ style, selected, onOpen, onResample }: { style: Style; se
         Delay {DELAY_TIME_NAMES[bus.time]} · {fmtPct(bus.feedback)}
       </button>
       <div className="mxr-strip__tools">
+        <button className="btn btn--small" title="Balance my mix: levels, pans, EQ and pump worked out from each part" onClick={() => onOpen('balance')}>
+          Balance
+        </button>
         <button className="btn btn--small" title="Compare the mix with a song you like, at the same loudness" onClick={() => onOpen('reference')}>
           Reference
         </button>
@@ -680,6 +700,15 @@ function TrackEditor({
           onChange={(vocoder: VocoderFx, k?: string) => setFx(track, (f) => ({ ...f, vocoder }), k && merge(k))}
         />
       )}
+      {tab === 'shaper' && (
+        <ShaperPanel
+          style={style}
+          track={track}
+          fx={shaperOf(fx.shaper)}
+          color={color}
+          onChange={(shaper, k) => setFx(track, (f) => ({ ...f, shaper }), k && merge(k))}
+        />
+      )}
       {tab === 'duck' && (
         <DuckPanel
           style={style}
@@ -766,6 +795,7 @@ function MasterEditor({ style, tab, onTab, onClose }: { style: Style; tab: Maste
       )}
       {tab === 'mastering' && <MasteringPanel style={style} />}
       {tab === 'reference' && <ReferencePanel style={style} />}
+      {tab === 'balance' && <BalancePanel style={style} />}
       {tab === 'delay' && (
         <DelayPanel style={style} bus={delayBusOf(style.mixer)} onChange={(delay, k) => setMixer((m) => ({ ...m, delay }), k && `delay-${k}`)} />
       )}

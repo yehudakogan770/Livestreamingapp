@@ -8,6 +8,7 @@
 // (Style.mixer): a style without them plays exactly as before, and a style
 // saved for the keyboard (.sty) leaves them out (Yamaha styles can't hold them).
 
+import { repairShaper } from './shaper/settings';
 import type {
   CompFx,
   DelayBusFx,
@@ -365,6 +366,35 @@ export function eqResponse(eq: EqFx, freqs: readonly number[], rate = 48000): nu
   return freqs.map((f) => lin2db(stages.reduce((m, b) => m * magnitude(b, f, rate), 1)));
 }
 
+/**
+ * `channels` through `eq`'s filters, as the Web Audio biquads do it (new
+ * arrays; the EQ's on/off is ignored). For working out what an EQ does to a
+ * part already drawn, without drawing it again.
+ */
+export function eqFilter(eq: EqFx, channels: readonly Float32Array[], rate: number): Float32Array[] {
+  const stages = eqStages(eq).map((s) => biquad(s.type, s.f, s.q, s.gain, rate));
+  return channels.map((ch) => {
+    const out = Float32Array.from(ch);
+    for (const [b0, b1, b2, a0, a1, a2] of stages) {
+      const n0 = b0 / a0;
+      const n1 = b1 / a0;
+      const n2 = b2 / a0;
+      const d1 = a1 / a0;
+      const d2 = a2 / a0;
+      let z1 = 0;
+      let z2 = 0;
+      for (let i = 0; i < out.length; i++) {
+        const x = out[i]!;
+        const y = n0 * x + z1;
+        z1 = n1 * x - d1 * y + z2;
+        z2 = n2 * x - d2 * y;
+        out[i] = y;
+      }
+    }
+    return out;
+  });
+}
+
 // ---- Repair (files and storage) --------------------------------------------------------
 
 function isObject(x: unknown): x is Record<string, unknown> {
@@ -460,6 +490,8 @@ export function repairTrackFx(x: unknown): TrackFx | undefined {
   if (vocoder) out.vocoder = vocoder;
   const duck = repairDuck(x.duck);
   if (duck) out.duck = duck;
+  const shaper = repairShaper(x.shaper);
+  if (shaper) out.shaper = shaper;
   const delay = num(x.delay, 0, [0, 1]);
   if (delay > 0) out.delay = delay;
   const knobs = repairKnobs(x.knobs);
@@ -516,6 +548,10 @@ export function renameDuckSource(fx: TrackFx | undefined, ids: ReadonlyMap<strin
     const to = ids.get(vs.slice(5));
     if (to !== undefined && to !== vs.slice(5)) fx = { ...fx, vocoder: { ...fx.vocoder, source: `part:${to}` } };
   }
+  // The Shaper's trigger part follows too.
+  const sh = fx?.shaper?.source;
+  const shTo = sh && sh !== KICK_SOURCE ? ids.get(sh) : undefined;
+  if (fx?.shaper && shTo !== undefined && shTo !== sh) fx = { ...fx, shaper: { ...fx.shaper, source: shTo } };
   const src = fx?.duck?.source;
   if (!fx?.duck || !src || src === KICK_SOURCE) return fx;
   const to = ids.get(src);

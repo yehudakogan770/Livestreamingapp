@@ -94,6 +94,8 @@ export const QUESTIONS: [string, string][] = [
   ['master my song for spotify', 'mastering'],
   ['how loud should my track be in lufs', 'mastering'],
   ['compare my mix to a pro song', 'reference'],
+  ['mix my beat for me automatically', 'balance-mix'],
+  ['like neutron mix assistant', 'balance-mix'],
   ['freeze a part into audio', 'resample'],
   ['automate a filter sweep', 'automation'],
   ['fade in the pad', 'automation'],

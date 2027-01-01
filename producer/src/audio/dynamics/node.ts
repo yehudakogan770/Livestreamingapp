@@ -11,6 +11,7 @@
 
 import { GRAIN_WORKLET } from '../synth/grainWorklet';
 import { VOCODER_WORKLET } from '../vocoder/worklet';
+import { SHAPER_WORKLET } from '../shaper/worklet';
 import { dynamicsDsp, type MultibandSettings, type TransientSettings } from './dsp';
 
 const WORKLET = `
@@ -69,7 +70,8 @@ class LumoraRing extends AudioWorkletProcessor {
 }
 registerProcessor('lumora-ring', LumoraRing);
 ${GRAIN_WORKLET}
-${VOCODER_WORKLET}`;
+${VOCODER_WORKLET}
+${SHAPER_WORKLET}`;
 
 /** The worklet's text (exported for the test that runs it). */
 export const DYNAMICS_WORKLET = WORKLET;

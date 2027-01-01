@@ -5,7 +5,10 @@
 // the clock or the order notes arrive in, so a file drawn offline (in pieces,
 // app/files.ts) sounds exactly as the song played live.
 
-import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MultibandFx, TransientFx, VocoderFx } from '../model';
+import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MultibandFx, ShaperFx, TransientFx, VocoderFx } from '../model';
+import { makeShaperNode, type ShaperNode } from './shaper/node';
+import { shaperActive, shaperDspSettings } from './shaper/settings';
+import { synthTempo } from './synth/patch';
 import { dynamicsLoaded, loadDynamics, makeDynNode, type DynNode } from './dynamics/node';
 import { makeVocoderNode, type VocoderNode } from './vocoder/node';
 import { sidechainBus } from './vocoder/bus';
@@ -24,6 +27,7 @@ export interface InsertFx {
   multiband?: MultibandFx;
   vocoder?: VocoderFx;
   duck?: DuckFx;
+  shaper?: ShaperFx;
 }
 
 /** A piece of the chain: sound goes into `input` and comes out of `output` (the same node for a single filter). */
@@ -83,6 +87,11 @@ export class FxChain {
   private segs: Segment[] = [];
   /** The duck in use (null: off). */
   duck: DuckFx | null = null;
+  /** The Shaper in use (null: off) and its audio-thread node (kept once made). */
+  shaper: ShaperFx | null = null;
+  shaperNode: ShaperNode | null = null;
+  /** Quarter notes in a bar (the Shaper's lengths are in bars). */
+  private barQn = 4;
   /** Seconds this chain delays the sound by (a compressor's look-ahead, or the delay matching one). */
   latency = 0;
 
@@ -198,6 +207,15 @@ export class FxChain {
       this.setParam(u.amount.gain, this.duck.amount, fresh);
       segs.push({ id: 'duck', input: u.gain, output: u.gain });
     }
+    this.shaper = shaperActive(fx?.shaper) ? fx.shaper : null;
+    if (this.shaper) {
+      const settings = shaperDspSettings(this.shaper, this.barQn);
+      const n = (this.shaperNode ??= makeShaperNode(this.ctx, settings, synthTempo()));
+      if (n) {
+        n.set(settings);
+        segs.push({ id: 'shaper', input: n.node, output: n.node });
+      } else this.later();
+    }
 
     const wiring = segs.map((s) => s.id).join(' ');
     if (wiring === this.wiring) return;
@@ -232,6 +250,13 @@ export class FxChain {
     }
     this.modKey = key;
     if (key) sidechainBus(this.ctx, key).connect(this.voc.node, 0, 1);
+  }
+
+  /** A bar of `qn` quarter notes from now on (the Shaper's lengths follow it). */
+  setBar(qn: number) {
+    if (!(qn > 0) || qn === this.barQn) return;
+    this.barQn = qn;
+    if (this.shaper && this.shaperNode) this.shaperNode.set(shaperDspSettings(this.shaper, qn));
   }
 
   /** The multiband or transient effect is on but its audio thread is still loading: put it in once it is ready. */
