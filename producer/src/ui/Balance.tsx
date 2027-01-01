@@ -116,8 +116,11 @@ export function BalancePanel({ style }: { style: Style }) {
     if (l.made && getState().style === l.made) undo();
     l.made = null;
     if (s === 'after') {
+      const was = getState().style;
       change(() => applyProposals(l.before, p.proposals));
-      l.made = getState().style ?? null;
+      // Nothing to change (every proposal unchecked): no undo step was made, so none is taken back later.
+      const now = getState().style ?? null;
+      l.made = now !== was ? now : null;
     }
     masterBus.setBalanceTrim(trimFor(s, p));
     setSide(s);
