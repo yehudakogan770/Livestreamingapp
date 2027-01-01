@@ -764,7 +764,9 @@ export async function renderBuffer(
   for (const t of style.tracks) {
     const sh = playedFx(t)?.shaper;
     if (!sh || !shaperListens(playedFx(t))) continue;
-    const secs = shaperSeconds(sh, (style.beatsPerBar * 4) / style.beatUnit, style.tempo) + 0.1;
+    // As long as the curve runs, or a bar if shorter (with no note for a bar it restarts with the bar).
+    const barQn = (style.beatsPerBar * 4) / style.beatUnit;
+    const secs = Math.max(shaperSeconds(sh, barQn, style.tempo), (barQn * 60) / Math.max(1, style.tempo)) + 0.1;
     for (const src of style.tracks) {
       if (sh.source === 'kick' ? src.part.startsWith('rhythm') : sh.source === src.id) shaperHold.set(src.id, Math.max(shaperHold.get(src.id) ?? 0, secs));
     }

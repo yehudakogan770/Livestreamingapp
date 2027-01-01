@@ -310,7 +310,8 @@ export function shaperDspSettings(fx: ShaperFx, barQn: number): ShaperDspSetting
   return {
     points: tidyPoints(fx.points).flatMap((p) => [p.x, p.y, p.c]),
     length: shaperLengthQn(fx.length, barQn),
-    period: fx.retrigger === 'beat' ? 1 : fx.retrigger === 'bar' ? barQn : 0,
+    // Retrigger: note follows the bar while no note of its trigger part comes.
+    period: fx.retrigger === 'beat' ? 1 : fx.retrigger === 'bar' || fx.retrigger === 'note' ? barQn : 0,
     note: fx.retrigger === 'note',
     wrap: shaperWrap(barQn),
     smooth: fx.smooth,

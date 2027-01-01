@@ -4,10 +4,11 @@
 // length, grid, retrigger and band; and its knobs (each can be MIDI-learned).
 
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import type { ShaperFx, ShaperPoint, Style, Track } from '../model';
+import type { SectionId, ShaperFx, ShaperPoint, Style, Track } from '../model';
 import { PART_NAMES } from '../model';
 import { transport } from '../play/transport';
-import { KICK_SOURCE } from '../audio/mixFx';
+import { useApp } from '../store/state';
+import { KICK_KEYS, KICK_SOURCE } from '../audio/mixFx';
 import {
   SHAPER_BANDS,
   SHAPER_BAND_NAMES,
@@ -32,6 +33,15 @@ import './shaper.css';
 
 type OnFx = (v: ShaperFx, merge?: string) => void;
 
+/** True when the trigger part plays a note in `section` (with none, the Shaper restarts with the bar instead). */
+function triggerPlays(style: Style, source: string, section: SectionId): boolean {
+  const notes = style.sections[section]?.notes ?? {};
+  if (source !== KICK_SOURCE) return (notes[source] ?? []).length > 0;
+  return style.tracks.some((t) => t.part.startsWith('rhythm') && (notes[t.id] ?? []).some((n) => KICK_KEYS.has(n.pitch)));
+}
+
+const NO_NOTES = ' (no notes here — restarts each bar)';
+
 const trimNum = (x: number, d: number) => Number(x.toFixed(d)).toString();
 const fmtPct = (v: number) => `${Math.round(v * 100)}%`;
 const fmtHz = (v: number) => (v >= 1000 ? `${trimNum(v / 1000, 2)} kHz` : `${Math.round(v)} Hz`);
@@ -53,6 +63,9 @@ const K = {
 export function ShaperPanel({ style, track, fx, color, onChange }: { style: Style; track: Track; fx: ShaperFx; color: string; onChange: OnFx }) {
   const sources = style.tracks.filter((t) => t.id !== track.id);
   const sourceKnown = fx.source === KICK_SOURCE || sources.some((t) => t.id === fx.source);
+  const section = useApp().ui.section;
+  const silent = sourceKnown && !triggerPlays(style, fx.source, section);
+  const heard = (id: string) => (silent && id === fx.source ? NO_NOTES : '');
   const on = (patch: Partial<ShaperFx>, merge?: string) => onChange({ ...fx, ...patch, on: true }, merge);
   const knob = (key: keyof typeof K, label: string, disabled = false) => (
     <div className="shp__knob" data-learn={`shaper.${track.part}.${key}`}>
@@ -119,11 +132,12 @@ export function ShaperPanel({ style, track, fx, color, onChange }: { style: Styl
         {fx.retrigger === 'note' && (
           <label className="shp__field">
             <span>Part</span>
-            <select className="input shp__select" value={sourceKnown ? fx.source : KICK_SOURCE} onChange={(e) => on({ source: e.target.value })}>
-              <option value={KICK_SOURCE}>The kick (drum parts)</option>
+            <select className="input shp__select" value={fx.source} onChange={(e) => on({ source: e.target.value })}>
+              {!sourceKnown && <option value={fx.source}>Part removed (restarts each bar)</option>}
+              <option value={KICK_SOURCE}>{`The kick (drum parts)${heard(KICK_SOURCE)}`}</option>
               {sources.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name === PART_NAMES[t.part] ? t.name : `${PART_NAMES[t.part]}: ${t.name}`}
+                  {`${t.name === PART_NAMES[t.part] ? t.name : `${PART_NAMES[t.part]}: ${t.name}`}${heard(t.id)}`}
                 </option>
               ))}
             </select>

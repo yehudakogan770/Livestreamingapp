@@ -245,13 +245,30 @@ describe('Shaper sound', () => {
       depth: 1,
     });
     const out = run(s, new Float32Array(SR * 2).fill(1), 120, { trigs: [12000, 60000] });
-    expect(out.L[11999]).toBeCloseTo(1, 5);
+    // Before the first note it follows the bar (half a beat in: half way up).
+    expect(out.L[11999]).toBeCloseTo(0.5, 2);
     expect(out.L[12000]).toBeCloseTo(0, 5);
     // Half a beat (0.25 s) in: half way up.
     expect(out.L[12000 + 12000]).toBeCloseTo(0.5, 2);
     // After the beat: held at the top until the next note.
     expect(out.L[50000]).toBeCloseTo(1, 5);
     expect(out.L[60000]).toBeCloseTo(0, 5);
+  });
+
+  it('restarts with the bar when no note of the trigger part comes (Reverse swell never goes silent)', () => {
+    const swell = withShaperPreset(fx({}), 'reverse-swell');
+    const s = shaperDspSettings({ ...swell, retrigger: 'note' }, 4);
+    const loud = (o: Run, from: number, to: number) => o.L.subarray(from, to).reduce((m, v) => Math.max(m, v), 0);
+    // No note at all (the part is gone, or plays nothing here): it swells up into each beat, as with Restart: bar.
+    const none = run(s, new Float32Array(SR * 4).fill(1), 120);
+    const bar = run(shaperDspSettings({ ...swell, retrigger: 'bar' }, 4), new Float32Array(SR * 4).fill(1), 120);
+    for (let b = 0; b < 8; b++) expect(loud(none, b * 24000, (b + 1) * 24000)).toBeGreaterThan(0.9);
+    // The same but for the smoothing at the curve's ends (held there, not round the loop).
+    expect(none.L.reduce((m, v, i) => Math.max(m, Math.abs(v - bar.L[i]!)), 0)).toBeLessThan(0.02);
+    // Notes, then none: it holds the curve's end (silent) for at most a bar, then restarts with the bar again.
+    const gap = run(s, new Float32Array(SR * 6).fill(1), 120, { trigs: [0, 24000] });
+    expect(loud(gap, 48000, 120000)).toBeLessThan(0.01);
+    expect(loud(gap, 150000, 174000)).toBeGreaterThan(0.9);
   });
 
   it('low band mode shapes only the lows; the bands add back up to the same level', () => {

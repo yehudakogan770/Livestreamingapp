@@ -12,7 +12,9 @@
 // marks the place runs on from the last one at `tempo`, counted in whole
 // frames (no error builds up). `trig` changes on each note of the trigger
 // part (Retrigger: note): the curve starts again there, then holds its last
-// value until the next note.
+// value until the next note. With no note for a bar (or the curve's length,
+// if longer) it restarts with the bar until a note comes: a trigger part gone
+// or silent here never leaves the part held (silent, for Reverse swell).
 //
 // The curve is drawn once into a table (again when the settings or the
 // tempo change): points with a tension for the line after each, then
@@ -31,7 +33,7 @@ export interface ShaperDspSettings {
   length: number;
   /** Start again every this many quarter notes (a beat, a bar; 0: never, it loops in time with the song). */
   period: number;
-  /** Start again on each note of the trigger part (period is then unused). */
+  /** Start again on each note of the trigger part (period is then the bar, followed while no note comes). */
   note: boolean;
   /** Quarter notes the song's place is counted modulo (marks carry it so). */
   wrap: number;
@@ -276,12 +278,9 @@ export function shaperDsp(): ShaperDsp {
           trigFrame = f;
         }
         if (dirty || (lastTempo > 0 && Math.abs(lastTempo - tableTempo) > 1e-3)) build(lastTempo > 0 ? lastTempo : 120);
-        if (s.note) {
-          if (trigFrame < 0) x = 1;
-          else {
-            const q = (f - trigFrame) * qpf;
-            x = q >= len ? 1 : q / len;
-          }
+        const sinceTrig = trigFrame < 0 ? Infinity : (f - trigFrame) * qpf;
+        if (s.note && sinceTrig < Math.max(len, period)) {
+          x = sinceTrig >= len ? 1 : sinceTrig / len;
         } else {
           let q = anchorQn + (f - anchorFrame) * qpf;
           q = q - Math.floor(q / wrap) * wrap;
