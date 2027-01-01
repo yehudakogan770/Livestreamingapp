@@ -88,9 +88,12 @@ export async function runScenario(product: string, steps: Step[], opts: RunOptio
     opts.echo?.(entry);
   };
   const results: StepResult[] = [];
+  // Set once a step is cut off by the scenario's own limit: timers can fire a
+  // millisecond early by the clock, so "time left" alone can't be trusted.
+  let outOfTime = false;
   for (const step of steps) {
     const left = opts.timeoutMs - (now() - start);
-    if (left <= 0) {
+    if (outOfTime || left <= 0) {
       results.push({ name: step.name, ok: false, skipped: true, ms: 0, message: 'Not run: the scenario ran out of time' });
       say(`SKIP ${step.name}`);
       continue;
@@ -108,6 +111,7 @@ export async function runScenario(product: string, steps: Step[], opts: RunOptio
       say(`PASS ${step.name}`);
     } catch (e) {
       const message = describe(e);
+      if (e instanceof TimeoutError && limit === left) outOfTime = true;
       results.push({ name: step.name, ok: false, ms: now() - began, message });
       say(`FAIL ${step.name}: ${message}`);
     }
