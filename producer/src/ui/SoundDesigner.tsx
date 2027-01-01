@@ -50,7 +50,15 @@ import { useDialog } from './Dialog';
 import { Choice, Knob, Panel, Switch, Tabs, type KnobRange } from './sdControls';
 import { EnvView, FilterView, GrainView, LfoView, OscView, OutputView, type OutputTaps } from './sdViews';
 import { GRAIN_PRESETS } from '../audio/synth/grainPresets';
-import { grainSource, grainSourceState, keepGrainSamples, keepGrainSource, loadGrainSource, MAX_SOURCE_SECONDS, onGrainSources } from '../audio/synth/grainSources';
+import {
+  grainSource,
+  grainSourceState,
+  keepGrainSamples,
+  keepGrainSource,
+  loadGrainSource,
+  MAX_SOURCE_SECONDS,
+  onGrainSources,
+} from '../audio/synth/grainSources';
 import { canRecord, Recorder, recordError } from '../audio/sampling/input';
 import { encodeWav } from '../formats/wav';
 import { GRAIN_SOURCES, grainSourceName } from '../app/grainSourceList';
@@ -115,7 +123,15 @@ type OscTab = number | 'sub' | 'noise' | 'grain';
 
 const GRAIN_SHAPE_NAMES: Record<string, string> = { smooth: 'Smooth', sharp: 'Sharp' };
 const GRAIN_MODE_NAMES: Record<string, string> = { key: 'Follow key', formant: 'Keep formants', fixed: 'Fixed pitch' };
-const GRAIN_SNAP_NAMES: Record<string, string> = { off: 'Off', semi: 'Semitones', oct: 'Octaves', fifth: 'Fifths', major: 'Major scale', minor: 'Minor scale', penta: 'Pentatonic' };
+const GRAIN_SNAP_NAMES: Record<string, string> = {
+  off: 'Off',
+  semi: 'Semitones',
+  oct: 'Octaves',
+  fifth: 'Fifths',
+  major: 'Major scale',
+  minor: 'Minor scale',
+  penta: 'Pentatonic',
+};
 /** The granular knobs MIDI learn can take (grain.<key>), with their names. */
 const GRAIN_LEARN: [string, string][] = [
   ['position', 'Position'],
@@ -555,7 +571,17 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
     const style = getState().style;
     const ids = style ? audioIds(style) : [];
     let live = true;
-    void Promise.all(ids.map(async (id) => ({ id, name: (await audioStore().get(id).catch(() => undefined))?.name ?? 'Audio' }))).then((list) => {
+    void Promise.all(
+      ids.map(async (id) => ({
+        id,
+        name:
+          (
+            await audioStore()
+              .get(id)
+              .catch(() => undefined)
+          )?.name ?? 'Audio',
+      })),
+    ).then((list) => {
       if (live) setSongAudio(list.slice(0, 60));
     });
     return () => {
@@ -637,7 +663,10 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
   const gsrc = g ? grainSource(g.source) : undefined;
   const gstate = g ? grainSourceState(g.source) : 'none';
   const gknob = (key: string, label: string) => knob(`grain.${key}`, label, {}, 'small', `grain.${key}`);
-  const sourceOptions = g && !GRAIN_SOURCES.some((x) => x.id === g.source) && !songAudio.some((a) => a.id === g.source) ? [{ id: g.source, name: grainSourceName(g.source, g.name) }] : [];
+  const sourceOptions =
+    g && !GRAIN_SOURCES.some((x) => x.id === g.source) && !songAudio.some((a) => a.id === g.source)
+      ? [{ id: g.source, name: grainSourceName(g.source, g.name) }]
+      : [];
   const grainBody = (
     <div className="sd-osc__body">
       <div className="sd-row">

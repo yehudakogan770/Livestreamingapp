@@ -113,7 +113,9 @@ describe('granular engine', () => {
   it('is fast: 8 notes at 50 grains a second render more than 5 times faster than real time', () => {
     const src = sine(300, 8);
     const seconds = 4;
-    const voices = Array.from({ length: 8 }, (_x, k) => GRAIN_DSP.makeVoice(SR, src, { shape: k % 2 ? 'sharp' : 'smooth', mode: 'key', snap: 'off', seed: k + 1, rootHz: 261.63 }));
+    const voices = Array.from({ length: 8 }, (_x, k) =>
+      GRAIN_DSP.makeVoice(SR, src, { shape: k % 2 ? 'sharp' : 'smooth', mode: 'key', snap: 'off', seed: k + 1, rootHz: 261.63 }),
+    );
     const L = new Float32Array(128);
     const R = new Float32Array(128);
     const p = { ...base, density: 50, size: 150, scan: 0.5, pitchSpray: 300, reverse: 0.3 };

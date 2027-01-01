@@ -36,7 +36,15 @@ const grain = (source: string, g: Partial<Grain>): Grain => ({
   ...g,
 });
 
-const lfo = (shape: Lfo['shape'], rate: number, extra: Partial<Lfo> = {}): Lfo => ({ target: 'pitch', shape, rate, depth: 0, delay: 0, route: 'none', ...extra });
+const lfo = (shape: Lfo['shape'], rate: number, extra: Partial<Lfo> = {}): Lfo => ({
+  target: 'pitch',
+  shape,
+  rate,
+  depth: 0,
+  delay: 0,
+  route: 'none',
+  ...extra,
+});
 const route = (source: ModRoute['source'], target: string, amount: number): ModRoute => ({ source, target, amount });
 /** The usual four macros: position, size, density and spray (each moves its knob from where it is). */
 const usual = (): Pick<Patch, 'macros'> & { mod: ModRoute[] } => ({
@@ -91,11 +99,24 @@ export const GRAIN_PRESETS: GrainPreset[] = [
     name: 'Choir Haze',
     group: 'Synth Pad',
     sub: 'Granular pad',
-    patch: patch(grain('y-angel-choir-pad@60.63.67', { position: 0.4, spray: 0.2, size: 260, density: 22, pitchSpray: 1200, snap: 'oct', spread: 1, reverse: 0.3, level: 0.7 }), {
-      gain: 1.75,
-      amp: adsr(1.2, 1, 1, 2.5),
-      chain: [reverb(0.4, 0.9)],
-    }),
+    patch: patch(
+      grain('y-angel-choir-pad@60.63.67', {
+        position: 0.4,
+        spray: 0.2,
+        size: 260,
+        density: 22,
+        pitchSpray: 1200,
+        snap: 'oct',
+        spread: 1,
+        reverse: 0.3,
+        level: 0.7,
+      }),
+      {
+        gain: 1.75,
+        amp: adsr(1.2, 1, 1, 2.5),
+        chain: [reverb(0.4, 0.9)],
+      },
+    ),
   },
   {
     id: 'g-frozen-horizon',
@@ -138,11 +159,24 @@ export const GRAIN_PRESETS: GrainPreset[] = [
     name: 'Chop Shop',
     group: 'Chords & Stabs',
     sub: 'Vocal chops',
-    patch: patch(grain('y-vocal-chop-pluck~60.62.67.65.63.60', { position: 0.5, spray: 0.5, size: 110, density: 10, shape: 'sharp', pitchSpray: 1200, snap: 'minor', spread: 0.6, level: 0.9 }), {
-      gain: 1.5,
-      amp: adsr(0.005, 0.3, 1, 0.4),
-      chain: [delay(0.3, 5), reverb(0.2)],
-    }),
+    patch: patch(
+      grain('y-vocal-chop-pluck~60.62.67.65.63.60', {
+        position: 0.5,
+        spray: 0.5,
+        size: 110,
+        density: 10,
+        shape: 'sharp',
+        pitchSpray: 1200,
+        snap: 'minor',
+        spread: 0.6,
+        level: 0.9,
+      }),
+      {
+        gain: 1.5,
+        amp: adsr(0.005, 0.3, 1, 0.4),
+        chain: [delay(0.3, 5), reverb(0.2)],
+      },
+    ),
   },
   {
     id: 'g-formant-voice',
@@ -160,7 +194,12 @@ export const GRAIN_PRESETS: GrainPreset[] = [
         { name: 'Width', value: 0 },
         { name: 'Spray', value: 0 },
       ],
-      mod: [route('macro1', 'grain.position', 0.6), route('macro2', 'grain.scan', 0.15), route('macro3', 'grain.spread', 0.8), route('macro4', 'grain.spray', 0.3)],
+      mod: [
+        route('macro1', 'grain.position', 0.6),
+        route('macro2', 'grain.scan', 0.15),
+        route('macro3', 'grain.spread', 0.8),
+        route('macro4', 'grain.spray', 0.3),
+      ],
     }),
   },
   {
@@ -168,35 +207,64 @@ export const GRAIN_PRESETS: GrainPreset[] = [
     name: 'Glitch Stutter',
     group: 'Arp & Sequence',
     sub: 'Granular texture',
-    patch: patch(grain('y-future-pluck~60.67.72.67', { position: 0.3, scan: 2, spray: 0.08, size: 18, density: 70, shape: 'sharp', spread: 0.7, reverse: 0.2 }), {
-      gain: 1.8,
-      amp: adsr(0.005, 0.2, 1, 0.3),
-      lfo: [lfo('square', 2, { beats: 0.5 })],
-      mod: [route('lfo1', 'grain.position', 0.2), route('lfo1', 'grain.size', 0.05)],
-      chain: [delay(0.2, 3)],
-    }),
+    patch: patch(
+      grain('y-future-pluck~60.67.72.67', { position: 0.3, scan: 2, spray: 0.08, size: 18, density: 70, shape: 'sharp', spread: 0.7, reverse: 0.2 }),
+      {
+        gain: 1.8,
+        amp: adsr(0.005, 0.2, 1, 0.3),
+        lfo: [lfo('square', 2, { beats: 0.5 })],
+        mod: [route('lfo1', 'grain.position', 0.2), route('lfo1', 'grain.size', 0.05)],
+        chain: [delay(0.2, 3)],
+      },
+    ),
   },
   {
     id: 'g-bell-dust',
     name: 'Bell Dust',
     group: 'Keys & Bells',
     sub: 'Granular texture',
-    patch: patch(grain('y-bell-pluck~72.76.79.84', { position: 0.1, scan: 0.2, spray: 0.6, size: 45, density: 55, pitchSpray: 1200, snap: 'penta', spread: 1, level: 0.75 }), {
-      gain: 1.3,
-      amp: adsr(0.3, 1, 1, 2),
-      chain: [delay(0.25, 6), reverb(0.4)],
-    }),
+    patch: patch(
+      grain('y-bell-pluck~72.76.79.84', {
+        position: 0.1,
+        scan: 0.2,
+        spray: 0.6,
+        size: 45,
+        density: 55,
+        pitchSpray: 1200,
+        snap: 'penta',
+        spread: 1,
+        level: 0.75,
+      }),
+      {
+        gain: 1.3,
+        amp: adsr(0.3, 1, 1, 2),
+        chain: [delay(0.25, 6), reverb(0.4)],
+      },
+    ),
   },
   {
     id: 'g-kalimba-rain',
     name: 'Kalimba Rain',
     group: 'Pluck',
     sub: 'Granular texture',
-    patch: patch(grain('y-thumb-piano-pluck~60.64.67.72', { position: 0.2, spray: 1, size: 28, density: 40, shape: 'sharp', pitchSpray: 700, snap: 'fifth', spread: 1, level: 0.8 }), {
-      gain: 1.1,
-      amp: adsr(0.1, 1, 1, 1.5),
-      chain: [reverb(0.35)],
-    }),
+    patch: patch(
+      grain('y-thumb-piano-pluck~60.64.67.72', {
+        position: 0.2,
+        spray: 1,
+        size: 28,
+        density: 40,
+        shape: 'sharp',
+        pitchSpray: 700,
+        snap: 'fifth',
+        spread: 1,
+        level: 0.8,
+      }),
+      {
+        gain: 1.1,
+        amp: adsr(0.1, 1, 1, 1.5),
+        chain: [reverb(0.35)],
+      },
+    ),
   },
   {
     id: 'g-grain-riser',
