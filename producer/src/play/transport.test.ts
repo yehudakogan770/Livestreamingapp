@@ -53,7 +53,7 @@ describe('the sustain pedal (MIDI CC 64)', () => {
 });
 
 describe('parts that leave the style', () => {
-  it('are let go on the engine (another style opened: the last one's vocoders, mic and Shapers stop)', () => {
+  it('are let go on the engine (another style opened: the last one’s vocoders, mic and Shapers stop)', () => {
     const t = new Transport();
     const mixes: [string, TrackMix][] = [];
     t.engine = { mix: (id: string, m: TrackMix) => mixes.push([id, m]), preload: () => undefined } as unknown as SoundEngine;
