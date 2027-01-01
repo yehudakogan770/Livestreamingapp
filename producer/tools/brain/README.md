@@ -1084,3 +1084,26 @@ node --experimental-transform-types --no-warnings --import ./producer/tools/brai
 
 `KINDS=sung,hum` scores some kinds only, `VERBOSE=1` prints every clip. The
 clips take about 1 GB: delete them when done.
+
+## Replace drums (`brain/notes/drumReplace.ts`)
+
+"Replace drums" on an audio clip (`ui/ReplaceDrums.tsx`, `app/drumReplace.ts`)
+finds each kick, snare or clap and hat hit with no grid: onsets from the
+drum-step model's eight bands, the drum-step model read at each one (its
+beat-position inputs averaged over the four), then each hit's start found to
+the sample in its own band, filtered forward and back. Nothing is trained for
+it; the model's thresholds per row (kick 0.5, snare 0.3, hats 0.5) were set
+on one set of loops and measured on another (`docs/PRODUCER.md`, "Replace
+drums").
+
+### Run it
+
+```bash
+python3 producer/tools/brain/drums/make_replace_loops.py <tune> 28 7
+python3 producer/tools/brain/drums/make_replace_loops.py <test> 28 11
+node --experimental-transform-types --no-warnings --import ./producer/tools/brain/ts-loader.mjs producer/tools/brain/drums/replace-eval.ts <test>
+```
+
+The loops are played with the app's recorded and EDM kits (ffmpeg decodes
+them) at 88–174 BPM, straight and swung, and each is also mastered (+12 dB
+into a limiter). About 50 MB; takes about 10 s to make and 10 s to measure.

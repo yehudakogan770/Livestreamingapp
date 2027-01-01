@@ -54,7 +54,7 @@ const DRUM_ROWS: { pitch: number; name: string }[] = [
 type Reading = { state: 'reading' } | { state: 'done'; found: NotesFound } | { state: 'error'; message: string };
 
 /** The clip's audio, one channel, from where it begins to where it ends. */
-async function clipMono(clip: AudioClip): Promise<{ samples: Float32Array; rate: number } | null> {
+export async function clipMono(clip: AudioClip): Promise<{ samples: Float32Array; rate: number } | null> {
   const a = await loadAudio(clip.audio);
   if (!a) return null;
   const b = a.buffer;

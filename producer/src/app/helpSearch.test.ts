@@ -78,6 +78,8 @@ export const QUESTIONS: [string, string][] = [
   ['stretch a loop to my tempo', 'warp-tune'],
   ['drag a sung note up like melodyne', 'pitch-edit'],
   ['less vibrato on one note of the lead vocal', 'pitch-edit'],
+  ['use a drum replacer on my loop', 'replace-drums'],
+  ['swap the kick in my drum recording for an 808', 'replace-drums'],
   ['turn down the volume of the bass', 'mixer'],
   ['pan the hats left', 'mixer'],
   ['how do i use ott', 'ott'],

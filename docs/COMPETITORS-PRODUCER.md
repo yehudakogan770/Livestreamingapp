@@ -76,6 +76,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | Audio stretched to the song's tempo (warping)                                | ✅  |  ✅  |  ✅   |   ✅    |   ✅   |  ✅   |    ✅    | ✅  |   ◐    |  ✅  |   ❌    |    ◐     |     ✅     |
 | Split a finished song into stems                                             | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ◐    |
 | Audio to MIDI (a melody, chords or drums from audio into notes)              | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ❌   |  ◐   |   ❌    |    ❌    |     ✅     |
+| Replace or layer a drum recording's hits with a kit (drum replacer)          | ❌  |  ◐   |  ✅   |   ❌    |   ❌   |  ❌   |    ❌    |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Find sounds like this one, tag your own sounds                               | ✅  |  ✅  |   ◐   |    ◐    |   ✅   |  ❌   |    ◐     | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Plugins (VST3/AU)                                                            | ✅  |  ✅  |  ✅   |   ❌    |   ◐    |   ◐   |    ✅    | ✅  |   ❌   |  ✅  |   ❌    |    ❌    |     ❌     |
 | **Making beats and parts**                                                   |     |      |       |         |        |       |          |     |        |      |         |          |            |
@@ -198,6 +199,16 @@ Marks explained where they are not obvious:
   new row or a part. Melody is one note at a time (Melodyne's polyphonic
   notes are not matched). MPC reads only drums into a pad sequence;
   Band-in-a-Box's Audio Chord Wizard reads chords only.
+- **Lumora, replace drums:** a drum loop or drums stem's kick, snare or clap
+  and hat hits are found to the sample with their loudness, shown per row
+  with a threshold, and played by any of the app's kits (a kit and sound per
+  row, velocity from loudness), replacing the clip (muted, kept) or layered
+  under it with a mix per row, or written to a drum part, as Logic's Drum
+  Replacer does. Live's Convert Drums to New MIDI Track and the MPC's audio
+  to drum program read the hits into notes but have no per-row threshold or
+  layer step. Only kick, snare or clap and hats are read (no toms or
+  cymbals), and the new hits play to the tick (under half a millisecond at
+  usual tempos), not to the sample.
 - **Lumora, MIDI song to style:** a MIDI song's channels go to the style's
   parts (guessed, and changeable), its sections are found from markers or
   its phrases and become Intro, Main A–D and Ending, fills come from the bar

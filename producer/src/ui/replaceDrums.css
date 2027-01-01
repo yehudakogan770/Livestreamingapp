@@ -1,0 +1,182 @@
+/* Replace drums (ReplaceDrums.tsx). */
+
+.repdrums {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(880px, calc(100vw - 32px));
+}
+.repdrums__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.repdrums__head h2 {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.repdrums__clip {
+  margin-left: 6px;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.repdrums__modes,
+.repdrums__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.repdrums__modes .btn {
+  min-width: 84px;
+}
+.repdrums__modehint {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.repdrums__advice {
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.repdrums__lanes {
+  position: relative;
+  height: 150px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #1d1d21;
+  overflow: hidden;
+}
+.repdrums__over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  color: var(--ink-2);
+  text-align: center;
+  background: rgb(29 29 33 / 0.7);
+}
+.repdrums__err {
+  color: var(--warn);
+}
+.repdrums__info {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 18px;
+  padding-top: 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.repdrums__info > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.repdrums__rows {
+  display: grid;
+  grid-template-columns: 150px minmax(120px, 1fr) 118px minmax(150px, 1.2fr) minmax(140px, 1fr);
+  gap: 6px 10px;
+  align-items: center;
+}
+.repdrums__rows[data-mode='notes'] {
+  grid-template-columns: 150px minmax(200px, 360px);
+}
+.repdrums__row {
+  display: contents;
+}
+.repdrums__on {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.repdrums__count {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.repdrums__kit {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  justify-content: flex-start;
+}
+.repdrums__key {
+  min-width: 0;
+  width: 100%;
+}
+.repdrums__slider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+.repdrums__slider > span:first-child {
+  color: var(--ink-2);
+}
+.repdrums__slider input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 60px;
+}
+.repdrums__val {
+  flex: none;
+  width: 44px;
+  color: var(--ink-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.repdrums__act {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.repdrums__field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.repdrums__field > span {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.repdrums__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.repdrums__warn {
+  color: var(--warn);
+  font-size: 12px;
+}
+
+/* A phone: each row's controls wrap under its name. */
+@media (max-width: 640px) {
+  .repdrums__rows,
+  .repdrums__rows[data-mode='notes'] {
+    grid-template-columns: 1fr 1fr;
+  }
+  .repdrums__on {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A short screen (a phone held sideways): smaller lanes, so the rows show with them. */
+@media (max-height: 500px) {
+  .repdrums__lanes {
+    height: 96px;
+  }
+}

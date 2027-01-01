@@ -446,7 +446,7 @@ export function AudioLanes({
   );
 }
 
-/** A clip's right-click menu: convert it to notes (ToNotes.tsx). */
+/** A clip's right-click menu: convert it to notes (ToNotes.tsx), or replace its drums (ReplaceDrums.tsx). */
 function ClipMenu({ at, onClose }: { at: { x: number; y: number; clip: string }; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -463,7 +463,7 @@ function ClipMenu({ at, onClose }: { at: { x: number; y: number; clip: string };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const W = 280;
-  const H = 170;
+  const H = 220;
   const left = Math.max(8, Math.min(at.x, window.innerWidth - W - 8));
   const top = Math.max(8, Math.min(at.y, window.innerHeight - H - 8));
   const go = (mode: NotesMode) => {
@@ -478,6 +478,16 @@ function ClipMenu({ at, onClose }: { at: { x: number; y: number; clip: string };
           <span>{m.hint}</span>
         </button>
       ))}
+      <button
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          openDialog({ kind: 'replace-drums', clip: at.clip });
+        }}
+      >
+        Replace drums…
+        <span>Play a kit’s sounds on the clip’s hits, or layer them under it.</span>
+      </button>
     </div>
   );
 }
@@ -906,6 +916,13 @@ export function AudioPanel({
             onClick={() => openDialog({ kind: 'to-notes', clip: clip.id })}
           >
             To notes…
+          </button>
+          <button
+            className="btn"
+            title="Play a kit’s sounds on the clip’s kick, snare and hat hits, or layer them under it (also on the clip’s right-click menu)"
+            onClick={() => openDialog({ kind: 'replace-drums', clip: clip.id })}
+          >
+            Replace drums…
           </button>
           <button
             className="btn"

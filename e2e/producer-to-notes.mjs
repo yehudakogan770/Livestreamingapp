@@ -170,7 +170,7 @@ try {
     // Right-click: the menu offers the three modes.
     await clip.click({ button: 'right', position: { x: 30, y: 20 } });
     const items = page.locator('.aclip__menu [role="menuitem"]');
-    check((await items.count()) === 3, `${name}: the clip's menu offers melody, chords and drums`);
+    check((await items.count()) === 4, `${name}: the clip's menu offers melody, chords and drums (and Replace drums)`);
     await page.screenshot({ path: join(shots, `to-notes-menu-${name}.png`) });
     await items.first().click();
     const dialog = page.getByRole('dialog', { name: 'Convert to notes' });
