@@ -100,9 +100,11 @@
 @media (max-width: 700px) {
   .shp__main {
     flex-direction: column;
+    align-self: stretch;
   }
   .shp__knobs {
-    grid-template-columns: repeat(6, 58px);
+    /* Six in a row where they fit; a phone held upright wraps them (rather than run off the screen). */
+    grid-template-columns: repeat(auto-fill, 58px);
   }
   .shp__canvas {
     height: 140px;

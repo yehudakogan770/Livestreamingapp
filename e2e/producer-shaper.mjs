@@ -5,9 +5,9 @@
 // style played (the line on the curve must move), and (desktop) the parts
 // exported as WAV files: the shaped part's file must be gated in time, with
 // no clicks (the same audio-thread code, drawn in an OfflineAudioContext).
-// The layout is checked for overlap and overflow at a desktop (1440 × 900)
-// and an iPad (1024 × 768) size. Screenshots go to SHOTS (default: a
-// temporary folder), at deviceScaleFactor 1.
+// The layout is checked for overlap and overflow at a desktop (1440 × 900),
+// an iPad (1024 × 768) and a phone (390 × 844) size. Screenshots go to
+// SHOTS (default: a temporary folder), at deviceScaleFactor 1.
 //
 //   npm run producer:build && node e2e/producer-shaper.mjs
 // Needs Playwright with Chromium (PLAYWRIGHT_MODULE and CHROMIUM_PATH can
@@ -140,6 +140,8 @@ try {
   for (const [name, viewport] of [
     ['desktop', { width: 1440, height: 900 }],
     ['ipad', { width: 1024, height: 768 }],
+    // A phone held upright: it must work, the knobs wrapping rather than running off the screen.
+    ['phone', { width: 390, height: 844 }],
   ]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1, acceptDownloads: true });
     const errors = [];

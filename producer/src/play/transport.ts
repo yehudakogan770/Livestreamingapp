@@ -400,7 +400,7 @@ export class Transport {
     if (this.engine) this.engine.preload(trackVoices(all.tracks));
     else preloadVoices(trackVoices(all.tracks));
     if (this.engine) {
-      // A part gone (deleted, or another style opened) is let go: silent, its effects off, so a vocoder it had no longer keeps its modulator hidden.
+      // A part gone (another style opened, a version brought back) is let go: silent, its effects off (its vocoder no longer holds the mic or hides its modulator).
       const now = new Set(all.tracks.map((t) => t.id));
       for (const id of this.mixed) if (!now.has(id)) this.engine.mix(id, { volume: 0, pan: 0, reverb: 0, mute: true });
       this.mixed = now;

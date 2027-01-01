@@ -53,7 +53,7 @@ describe('the sustain pedal (MIDI CC 64)', () => {
 });
 
 describe('parts that leave the style', () => {
-  it('are let go on the engine (a deleted vocoder part no longer keeps its modulator silent)', () => {
+  it('are let go on the engine (another style opened: the last one's vocoders, mic and Shapers stop)', () => {
     const t = new Transport();
     const mixes: [string, TrackMix][] = [];
     t.engine = { mix: (id: string, m: TrackMix) => mixes.push([id, m]), preload: () => undefined } as unknown as SoundEngine;
@@ -62,7 +62,7 @@ describe('parts that leave the style', () => {
     const voc = { ...DEFAULT_VOCODER, on: true, source: `part:${b!.id}`, heard: false };
     t.setStyle({ ...s, tracks: s.tracks.map((x) => (x.id === a!.id ? { ...x, fx: { vocoder: voc } } : x)) });
     mixes.length = 0;
-    // The vocoder part deleted.
+    // A style without that part opened.
     t.setStyle({ ...s, tracks: s.tracks.filter((x) => x.id !== a!.id) });
     const gone = mixes.filter(([id]) => id === a!.id);
     expect(gone).toHaveLength(1);

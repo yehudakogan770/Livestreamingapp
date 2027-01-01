@@ -72,7 +72,7 @@ describe('engine: mixer effects', () => {
     e.mix('voc', mix({ vocoder: { ...DEFAULT_VOCODER, on: true, source: 'part:mod', heard: false } }));
     // Heard only through the vocoder.
     expect(fader.gain.value).toBe(0);
-    // The vocoder part deleted: the transport lets it go.
+    // The vocoder part gone from the style: the transport lets it go.
     e.mix('voc', { volume: 0, pan: 0, reverb: 0, mute: true });
     expect(fader.gain.value).toBeCloseTo(0.64);
   });
