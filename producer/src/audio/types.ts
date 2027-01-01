@@ -117,4 +117,12 @@ export interface SoundEngine {
   ready(ids: readonly string[]): Promise<void>;
   /** A track's automation nodes (audio/automation.ts), made on first use unless `create` is false. */
   automation?(track: string, create?: boolean): AutoNodes | undefined;
+  /**
+   * The song's place for the Shaper (audio/shaper): at audio-clock time
+   * `when` the song is at quarter note `qn`, at `tempo`, in bars of `barQn`
+   * quarter notes. Told on every beat while a style plays and in files.
+   */
+  beat?(when: number, qn: number, tempo: number, barQn: number): void;
+  /** Where a track's Shaper is in its curve now (0–1) and its value (null: none, or not known here). */
+  shaperPhase?(track: string): { phase: number; value: number } | null;
 }

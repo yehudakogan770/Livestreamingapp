@@ -3,6 +3,7 @@
 // zoom, Song's "Add part") while they show. Listed in the command search and
 // on the shortcuts sheet; the shortcuts are run by one key handler (App.tsx).
 
+import { SHAPER_PRESETS, shaperOf, withShaperPreset } from '../audio/shaper/settings';
 import type { Command } from '../app/commands';
 import { SECTIONS, liveSetupOf, newId, type MultibandFx, type SectionId, type Style, type TransientFx } from '../model';
 import {
@@ -100,6 +101,38 @@ function inMixer(what: string) {
 function chosenPart() {
   const { style, ui } = getState();
   return style?.tracks.find((t) => t.id === ui.track) ?? style?.tracks[0];
+}
+
+/** The Shaper (drawn, tempo-synced volume shape) on the chosen part, and each of its presets. */
+function shaperCommands(): Command[] {
+  const put = (preset: string | null) => {
+    const t = chosenPart();
+    if (!t) return;
+    if (preset) setTrack(t.id, { fx: { ...t.fx, shaper: withShaperPreset(t.fx?.shaper, preset) } });
+    else if (!t.fx?.shaper?.on) setTrack(t.id, { fx: { ...t.fx, shaper: { ...shaperOf(t.fx?.shaper), on: true } } });
+    inMixer('mixer:shaper');
+  };
+  return [
+    {
+      id: 'shaper',
+      title: 'Shaper on this part',
+      group: 'Make',
+      words: 'shaper lfo tool shaperbox kickstart volume shape curve draw gate trance chop tremolo pump duck tempo sync mixer effect',
+      enabled: hasStyle,
+      run: () => put(null),
+    },
+    // "Stutter" stays the FX pads' beat repeat in the search (the Stutter gate is in the Shaper's preset list).
+    ...SHAPER_PRESETS.filter((p) => p.id !== 'stutter').map(
+      (p): Command => ({
+        id: `shaper-${p.id}`,
+        title: `Shaper: ${p.name} on this part`,
+        group: 'Make',
+        words: `shaper preset volume shape ${p.about.toLowerCase()}`,
+        enabled: hasStyle,
+        run: () => put(p.id),
+      }),
+    ),
+  ];
 }
 
 /** The multiband compressor and transient shaper: on a part (the one chosen) or the master, with their presets. */
@@ -696,6 +729,7 @@ export function appCommands(): Command[] {
       run: () => inMakeScreen('make:tab:mix'),
     },
     ...dynamicsCommands(),
+    ...shaperCommands(),
     {
       id: 'editor',
       title: 'Note and drum editor',

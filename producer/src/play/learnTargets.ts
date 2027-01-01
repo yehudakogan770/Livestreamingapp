@@ -8,6 +8,7 @@
 //   macro.<1–4>            the Sound Designer's macros (while it is open)
 //   grain.<position…|freeze>  the Sound Designer's granular knobs and Freeze (while it is open)
 //   knob.<part>.<punch…>   a part's One Knob effects (audio/oneKnob.ts)
+//   shaper.<part>.<depth|smooth|filter|cutoff|pan|split>   a part's Shaper knobs (audio/shaper)
 // Changes to the style go through the store, a run of moves as one undo step.
 
 import { LIVE_PARTS, LIVE_PART_NAMES, PARTS, PART_NAMES, SECTIONS, type LivePart, type PartId, type SectionId, liveSetupOf } from '../model';
@@ -18,6 +19,7 @@ import { available, fallback, perform, valueOf } from './actions';
 import { MidiMap, type Target } from './midiLearn';
 import { ONE_KNOBS, ONE_KNOB_INFO, knobsOf, setKnob, type OneKnob } from '../audio/oneKnob';
 import { sectionName } from '../ui/sectionNames';
+import { SHAPER_RANGES, shaperOf } from '../audio/shaper/settings';
 import './follow';
 
 // A section with no screen to choose it: queued on the transport (Play live provides its own).
@@ -41,6 +43,16 @@ const GRAIN_NAMES: Record<string, string> = {
   reverse: 'reverse',
   level: 'level',
   freeze: 'freeze',
+};
+
+/** The Shaper's knobs MIDI learn can take; Cutoff and Split turn on a log scale. */
+const SHAPER_KNOBS: Record<keyof typeof SHAPER_RANGES, { name: string; log?: boolean }> = {
+  depth: { name: 'depth' },
+  smooth: { name: 'smoothing' },
+  filter: { name: 'filter' },
+  cutoff: { name: 'cutoff', log: true },
+  pan: { name: 'left–right' },
+  split: { name: 'band split', log: true },
 };
 
 const MIX_KNOBS = { volume: 'volume', pan: 'left–right', reverb: 'reverb' } as const;
@@ -146,6 +158,25 @@ export function learnTarget(id: string): Target | null {
         set: (v) => {
           const t = trackOf(a);
           if (t) setTrack(t.id, { fx: setKnob(t.fx, id, v) }, `midi-knob-${t.id}-${id}`);
+        },
+      };
+    }
+    case 'shaper': {
+      if (!a || !(PARTS as readonly string[]).includes(a) || !b || !(b in SHAPER_KNOBS)) return null;
+      const key = b as keyof typeof SHAPER_KNOBS;
+      const [lo, hi] = SHAPER_RANGES[key];
+      const log = SHAPER_KNOBS[key].log;
+      const to01 = (v: number) => (log ? Math.log(v / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo));
+      const from01 = (v: number) => (log ? lo * (hi / lo) ** v : lo + (hi - lo) * v);
+      return {
+        kind: 'knob',
+        name: `${PART_NAMES[a as PartId]} Shaper ${SHAPER_KNOBS[key].name}`,
+        get: () => Math.max(0, Math.min(1, to01(shaperOf(trackOf(a)?.fx?.shaper)[key]))),
+        set: (v) => {
+          const t = trackOf(a);
+          if (!t) return;
+          const shaper = { ...shaperOf(t.fx?.shaper), on: true, [key]: Math.round(from01(Math.max(0, Math.min(1, v))) * 1000) / 1000 };
+          setTrack(t.id, { fx: { ...t.fx, shaper } }, `midi-shaper-${t.id}-${key}`);
         },
       };
     }

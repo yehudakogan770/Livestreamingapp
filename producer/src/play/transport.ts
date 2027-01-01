@@ -10,6 +10,7 @@
 // Notes are scheduled a little ahead on the audio clock (never with timers
 // alone, which drift), so playback stays exact even while the screen is busy.
 
+import { shaperListens } from '../audio/shaper/settings';
 import { playedFx, trackMix } from '../audio/oneKnob';
 import { orderNotes, playedNotes, reorders } from '../app/stepOrder';
 import type { Chord, Note, SectionId, SongPart, Style, Track } from '../model';
@@ -516,7 +517,7 @@ export class Transport {
    * engine all the same, so the parts ducking from it keep pumping.
    */
   private cue(engine: SoundEngine, track: Track, pitch: number, when: number) {
-    if (!engine.cue || !this.style?.tracks.some((t) => playedFx(t)?.duck?.on)) return;
+    if (!engine.cue || !this.style?.tracks.some((t) => playedFx(t)?.duck?.on || shaperListens(playedFx(t)))) return;
     const sound = soundAt(track, pitch);
     this.cues.push({ handle: engine.cue(track.id, sound.voice, sound.pitch, when), at: when });
     if (this.cues.length > 64) this.cues = this.cues.filter((c) => c.at > (this.ctx?.currentTime ?? 0));
@@ -641,6 +642,7 @@ export class Transport {
     this.sounding = this.sounding.filter((s) => s.end > now);
     const map = this.songTempos;
     const until = now + AHEAD;
+    this.markShapers(this.songStyle ?? style, engine, now, until);
     const len = this.songLen;
     const lenSec = tempoSeconds(map, len);
     if (len <= 0) {
@@ -1077,6 +1079,36 @@ export class Transport {
       if (this.state === 'stopped') return;
     }
     this.scheduleClicks(style, now, until);
+    this.markShapers(style, engine, now, until);
+  }
+
+  /** Beats told to the Shapers so far (audio-clock time), and for which run. */
+  private shapersTo = -Infinity;
+  private shapersRun = -1;
+
+  /** Tell the engine the song's place on every beat in [now, until) (the Shapers keep in time with it). */
+  private markShapers(style: Style, engine: SoundEngine, now: number, until: number) {
+    if (!engine.beat || !this.ctx || !style.tracks.some((t) => playedFx(t)?.shaper?.on)) return;
+    if (this.shapersRun !== this.run) {
+      this.shapersRun = this.run;
+      this.shapersTo = -Infinity;
+    }
+    const from = Math.max(now, this.shapersTo);
+    if (until <= from) return;
+    const barQn = (style.beatsPerBar * 4) / style.beatUnit;
+    const song = this.mode === 'song';
+    const tickSec = tickSeconds(style.tempo);
+    // The run's tick at a time, and the time of a tick (section mode: from Play, through every pass; song mode: the song's).
+    const tickAt = (t: number) => (song ? tempoTick(this.songTempos, t - this.songStart) : this.runTicks + (t - this.passStart) / tickSec);
+    const timeOf = (tick: number) => (song ? this.songStart + tempoSeconds(this.songTempos, tick) : this.passStart + (tick - this.runTicks) * tickSec);
+    for (let qn = Math.ceil(tickAt(from) / PPQ - 1e-9), guard = 0; guard < 64; qn++, guard++) {
+      const when = timeOf(qn * PPQ);
+      if (when >= until) break;
+      if (when < from - 1e-9) continue;
+      const bpm = song ? tempoAt(this.songTempos, Math.max(0, qn * PPQ)) : style.tempo;
+      engine.beat(when, qn, bpm, barQn);
+    }
+    this.shapersTo = until;
   }
 
   /** Jump to what comes next at `atTick` of the current pass. */
@@ -1146,7 +1178,7 @@ export class Transport {
     for (const track of style.tracks) {
       if (track.mute || (solo && !track.solo)) {
         // Not heard, but the parts ducking from it still duck.
-        if (engine.cue && style.tracks.some((t) => playedFx(t)?.duck?.on)) {
+        if (engine.cue && style.tracks.some((t) => playedFx(t)?.duck?.on || shaperListens(playedFx(t)))) {
           const g = grooveFor(style, track);
           for (const w of playedNotes(style, track, sec.notes[track.id] ?? [])) {
             const n = g ? grooveNote(w, g, bar, track.voice) : w;
@@ -1491,6 +1523,11 @@ export class Transport {
       return { origin: now - heard * tickSec, tickSec };
     }
     return { origin: this.passStart, tickSec: tickSeconds(style.tempo) };
+  }
+
+  /** Where a track's Shaper is in its curve now (null: not playing through one). */
+  shaperPhase(track: string): { phase: number; value: number } | null {
+    return this.engine?.shaperPhase?.(track) ?? null;
   }
 
   /** Seconds a tick lasts at the style's tempo. */

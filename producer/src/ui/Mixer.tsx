@@ -44,6 +44,8 @@ import {
   transientOf,
 } from '../audio/mixFx';
 import { MultibandPanel, TransientPanel } from './DynamicsPanels';
+import { ShaperPanel } from './ShaperPanel';
+import { shaperOf } from '../audio/shaper/settings';
 import { knobsActive, playedFx } from '../audio/oneKnob';
 import { OneKnobPanel } from './OneKnobs';
 import { openDialog } from './dialogs';
@@ -53,7 +55,7 @@ import { Resample } from './Resample';
 import { useRequest } from '../app/requests';
 import './mixer.css';
 
-type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck' | 'knobs';
+type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck' | 'shaper' | 'knobs';
 type MasterTab = 'eq' | 'glue' | 'multiband' | 'delay' | 'mastering' | 'reference';
 type Open = { kind: 'track'; id: string; tab: TrackTab } | { kind: 'master'; tab: MasterTab } | null;
 
@@ -64,6 +66,7 @@ const TRACK_TABS: { id: TrackTab; label: string }[] = [
   { id: 'comp', label: 'Comp' },
   { id: 'multiband', label: 'Multiband' },
   { id: 'duck', label: 'Pump' },
+  { id: 'shaper', label: 'Shaper' },
   { id: 'knobs', label: 'One Knob' },
 ];
 const MASTER_TABS: { id: MasterTab; label: string }[] = [
@@ -93,6 +96,7 @@ function tidy(fx: TrackFx): TrackFx | undefined {
   if (fx.comp) out.comp = fx.comp;
   if (fx.multiband) out.multiband = fx.multiband;
   if (fx.duck) out.duck = fx.duck;
+  if (fx.shaper) out.shaper = fx.shaper;
   if ((fx.delay ?? 0) > 0) out.delay = fx.delay;
   return Object.keys(out).length ? out : undefined;
 }
@@ -135,6 +139,7 @@ export function Mixer({ style }: { style: Style }) {
   useRequest('mixer:multiband', () => openPart('multiband'));
   useRequest('mixer:transient', () => openPart('transient'));
   useRequest('mixer:duck', () => openPart('duck'));
+  useRequest('mixer:shaper', () => openPart('shaper'));
   useRequest('mixer:eq', () => openPart('eq'));
   useRequest('mixer:knobs', () => openPart('knobs'));
   const openTrack = open?.kind === 'track' ? style.tracks.find((t) => t.id === open.id) : undefined;
@@ -263,7 +268,7 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
   const sound = useSoundName(track.voice);
   const fx = track.fx ?? {};
   const pan = Math.round(track.pan * 50);
-  const toggle = <K extends 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck'>(key: K, fallback: NonNullable<TrackFx[K]>) =>
+  const toggle = <K extends 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck' | 'shaper'>(key: K, fallback: NonNullable<TrackFx[K]>) =>
     setFx(track, (f) => {
       const cur = (f[key] ?? { ...fallback, on: false }) as { on: boolean };
       return { ...f, [key]: { ...cur, on: !cur.on } };
@@ -340,6 +345,14 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
           used={!!fx.duck?.on}
           onToggle={() => toggle('duck', DEFAULT_DUCK)}
           onOpen={() => onOpen('duck')}
+        />
+        <Slot
+          label="Shaper"
+          title="Shaper"
+          on={!!fx.shaper?.on}
+          used={!!fx.shaper?.on}
+          onToggle={() => toggle('shaper', shaperOf(undefined))}
+          onOpen={() => onOpen('shaper')}
         />
         <Slot
           label="One Knob"
@@ -658,6 +671,15 @@ function TrackEditor({
         <CompPanel comp={compOf(fx.comp)} color={color} label="Compressor" onChange={(comp, k) => setFx(track, (f) => ({ ...f, comp }), k && merge(k))} />
       )}
       {tab === 'knobs' && <OneKnobPanel track={track} color={color} />}
+      {tab === 'shaper' && (
+        <ShaperPanel
+          style={style}
+          track={track}
+          fx={shaperOf(fx.shaper)}
+          color={color}
+          onChange={(shaper, k) => setFx(track, (f) => ({ ...f, shaper }), k && merge(k))}
+        />
+      )}
       {tab === 'duck' && (
         <DuckPanel
           style={style}

@@ -342,6 +342,47 @@ export interface TransientFx extends TransientSettings {
   on: boolean;
 }
 
+/** The Shaper's curve lengths (bars) and its editor's grid (note values; t: triplets). */
+export type ShaperLength = '1/4' | '1/2' | '1' | '2' | '4';
+export type ShaperGrid = '1/4' | '1/8' | '1/16' | '1/32' | '1/4t' | '1/8t' | '1/16t' | '1/32t';
+/** When the curve starts again: never (it runs with the song), each beat, each bar, or each note of a part. */
+export type ShaperRetrigger = 'song' | 'beat' | 'bar' | 'note';
+/** The part of the sound shaped: all of it, the lows only, the highs only. */
+export type ShaperBand = 'full' | 'low' | 'high';
+
+/** A point of the Shaper's curve: x and y 0–1, and the tension (−1…1) of the line after it. */
+export interface ShaperPoint {
+  x: number;
+  y: number;
+  c: number;
+}
+
+/**
+ * The Shaper (like LFOTool or ShaperBox): a drawn curve in time with the song
+ * that shapes the part's volume, and if asked its filter cutoff and
+ * left-right place.
+ */
+export interface ShaperFx {
+  on: boolean;
+  points: ShaperPoint[];
+  length: ShaperLength;
+  grid: ShaperGrid;
+  retrigger: ShaperRetrigger;
+  /** Retrigger 'note': 'kick' (the kick keys of every drum part) or a track's id. */
+  source: string;
+  /** Anti-click smoothing, 0–10 ms. */
+  smooth: number;
+  /** 0–1 each: volume, filter cutoff and left-right follow the curve this much. */
+  depth: number;
+  filter: number;
+  /** The filter's cutoff at the curve's bottom, Hz. */
+  cutoff: number;
+  pan: number;
+  band: ShaperBand;
+  /** The band split, Hz. */
+  split: number;
+}
+
 export interface TrackFx {
   /** First in the chain (shapes the hits as they come). */
   transient?: TransientFx;
@@ -351,6 +392,8 @@ export interface TrackFx {
   /** After the compressor. */
   multiband?: MultibandFx;
   duck?: DuckFx;
+  /** Last in the chain: the drawn, tempo-synced volume shape (audio/shaper). */
+  shaper?: ShaperFx;
   /** 0–1: how much goes to the shared tempo delay. */
   delay?: number;
   /**
