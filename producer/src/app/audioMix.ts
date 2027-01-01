@@ -64,14 +64,23 @@ export function bufferKey(p: Pick<ClipPlay, 'audio' | 'render'>): string {
 /**
  * Draw audio tracks `ids` (all heard tracks when left out) into a stereo
  * buffer of `frames` frames at `rate`, song second 0 at `lead` seconds in.
+ * `pre`: before each track's fader and pan (what a vocoder listening to it hears).
  */
-export async function renderAudioTracks(style: Style, audio: SongAudio, frames: number, rate: number, lead: number, ids?: readonly string[]): Promise<AudioBuffer> {
+export async function renderAudioTracks(
+  style: Style,
+  audio: SongAudio,
+  frames: number,
+  rate: number,
+  lead: number,
+  ids?: readonly string[],
+  pre = false,
+): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, Math.max(1, frames), rate);
   const tracks = audio.tracks.filter((t) => !ids || ids.includes(t.id));
   for (const track of tracks) {
     const gain = ctx.createGain();
-    gain.gain.value = faderGain(track.volume);
-    const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+    gain.gain.value = pre ? 1 : faderGain(track.volume);
+    const pan = !pre && typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
     if (pan) {
       pan.pan.value = Math.max(-1, Math.min(1, track.pan));
       gain.connect(pan).connect(ctx.destination);

@@ -1,7 +1,7 @@
 // The Mix page: a channel strip for every part (its sound, mute and solo,
 // volume, left-right, reverb and delay sends, and its insert effects:
-// transient shaper, EQ, drive, compressor, multiband compressor and the
-// sidechain pump), and the master strip (level meter, master EQ, glue and
+// transient shaper, EQ, drive, compressor, multiband compressor, vocoder
+// and the sidechain pump), and the master strip (level meter, master EQ, glue and
 // multiband compressors, the shared tempo delay). Open a strip
 // (or one of its effects) to edit it beside the strips.
 //
@@ -9,7 +9,7 @@
 // stems and kept in project files, and left out of the .sty for the keyboard.
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MasterFx, MixerFx, MultibandFx, Style, Track, TrackFx, TransientFx } from '../model';
+import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MasterFx, MixerFx, MultibandFx, Style, Track, TrackFx, TransientFx, VocoderFx } from '../model';
 import { PART_COLOR, PART_NAMES } from '../model';
 import { change, getState, setTrack } from '../store/state';
 import { transport } from '../play/transport';
@@ -42,7 +42,10 @@ import {
   eqResponse,
   multibandOf,
   transientOf,
+  vocoderOf,
 } from '../audio/mixFx';
+import { VocoderPanel } from './VocoderPanel';
+import { DEFAULT_VOCODER } from '../audio/vocoder/settings';
 import { MultibandPanel, TransientPanel } from './DynamicsPanels';
 import { knobsActive, playedFx } from '../audio/oneKnob';
 import { OneKnobPanel } from './OneKnobs';
@@ -53,7 +56,7 @@ import { Resample } from './Resample';
 import { useRequest } from '../app/requests';
 import './mixer.css';
 
-type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck' | 'knobs';
+type TrackTab = 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'vocoder' | 'duck' | 'knobs';
 type MasterTab = 'eq' | 'glue' | 'multiband' | 'delay' | 'mastering' | 'reference';
 type Open = { kind: 'track'; id: string; tab: TrackTab } | { kind: 'master'; tab: MasterTab } | null;
 
@@ -63,6 +66,7 @@ const TRACK_TABS: { id: TrackTab; label: string }[] = [
   { id: 'drive', label: 'Drive' },
   { id: 'comp', label: 'Comp' },
   { id: 'multiband', label: 'Multiband' },
+  { id: 'vocoder', label: 'Vocoder' },
   { id: 'duck', label: 'Pump' },
   { id: 'knobs', label: 'One Knob' },
 ];
@@ -92,6 +96,7 @@ function tidy(fx: TrackFx): TrackFx | undefined {
   if (fx.drive) out.drive = fx.drive;
   if (fx.comp) out.comp = fx.comp;
   if (fx.multiband) out.multiband = fx.multiband;
+  if (fx.vocoder) out.vocoder = fx.vocoder;
   if (fx.duck) out.duck = fx.duck;
   if ((fx.delay ?? 0) > 0) out.delay = fx.delay;
   return Object.keys(out).length ? out : undefined;
@@ -134,6 +139,7 @@ export function Mixer({ style }: { style: Style }) {
   };
   useRequest('mixer:multiband', () => openPart('multiband'));
   useRequest('mixer:transient', () => openPart('transient'));
+  useRequest('mixer:vocoder', () => openPart('vocoder'));
   useRequest('mixer:duck', () => openPart('duck'));
   useRequest('mixer:eq', () => openPart('eq'));
   useRequest('mixer:knobs', () => openPart('knobs'));
@@ -263,7 +269,7 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
   const sound = useSoundName(track.voice);
   const fx = track.fx ?? {};
   const pan = Math.round(track.pan * 50);
-  const toggle = <K extends 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'duck'>(key: K, fallback: NonNullable<TrackFx[K]>) =>
+  const toggle = <K extends 'transient' | 'eq' | 'drive' | 'comp' | 'multiband' | 'vocoder' | 'duck'>(key: K, fallback: NonNullable<TrackFx[K]>) =>
     setFx(track, (f) => {
       const cur = (f[key] ?? { ...fallback, on: false }) as { on: boolean };
       return { ...f, [key]: { ...cur, on: !cur.on } };
@@ -334,6 +340,14 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
           onOpen={() => onOpen('multiband')}
         />
         <Slot
+          label="Vocoder"
+          title="Vocoder"
+          on={!!fx.vocoder?.on}
+          used={!!fx.vocoder?.on}
+          onToggle={() => toggle('vocoder', { ...DEFAULT_VOCODER, on: true, source: '', heard: false })}
+          onOpen={() => onOpen('vocoder')}
+        />
+        <Slot
           label="Pump"
           title="Sidechain pump"
           on={!!fx.duck?.on}
@@ -344,7 +358,6 @@ function ChannelStrip({ track, selected, onPick, onOpen }: { track: Track; selec
         <Slot
           label="One Knob"
           title="One Knob effects"
-          wide
           on={knobsActive(fx)}
           used={knobsActive(fx)}
           onToggle={() => onOpen('knobs')}
@@ -658,6 +671,15 @@ function TrackEditor({
         <CompPanel comp={compOf(fx.comp)} color={color} label="Compressor" onChange={(comp, k) => setFx(track, (f) => ({ ...f, comp }), k && merge(k))} />
       )}
       {tab === 'knobs' && <OneKnobPanel track={track} color={color} />}
+      {tab === 'vocoder' && (
+        <VocoderPanel
+          style={style}
+          track={track}
+          fx={vocoderOf(fx.vocoder)}
+          color={color}
+          onChange={(vocoder: VocoderFx, k?: string) => setFx(track, (f) => ({ ...f, vocoder }), k && merge(k))}
+        />
+      )}
       {tab === 'duck' && (
         <DuckPanel
           style={style}

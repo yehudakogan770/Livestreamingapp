@@ -10,11 +10,15 @@ import { automateClip, clipPlays, faderGain, songTime, type ClipPlay } from '../
 import { clipBuffer, loadClipBuffer } from './warpBuffers';
 import { transport, type SongTiming } from './transport';
 import { masterBus } from './masterBus';
+import { sidechainBus } from '../audio/vocoder/bus';
+import { vocoderHiddenAudio } from '../app/vocoderRoutes';
 
 /** Seconds ahead a clip is started (the audio clock needs a moment). */
 const LEAD = 0.03;
 
 interface Strip {
+  /** Before the fader: the clips go in here, and a vocoder listening to this track hears it. */
+  pre: GainNode;
   gain: GainNode;
   pan: StereoPannerNode | null;
 }
@@ -40,13 +44,16 @@ class AudioPlayback {
   private strip(ctx: AudioContext, track: AudioTrack): Strip {
     let s = this.strips.get(track.id);
     if (!s || s.gain.context !== ctx) {
+      const pre = ctx.createGain();
       const gain = ctx.createGain();
+      pre.connect(gain);
+      pre.connect(sidechainBus(ctx, `audio:${track.id}`));
       const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
       // Into the master bus with the parts: mastered and measured together.
       const out = masterBus.input(ctx);
       if (pan) gain.connect(pan).connect(out);
       else gain.connect(out);
-      s = { gain, pan };
+      s = { pre, gain, pan };
       this.strips.set(track.id, s);
     }
     return s;
@@ -55,9 +62,11 @@ class AudioPlayback {
   /** Each track's volume and pan, set smoothly (a fader moved while playing). */
   private mix(t: SongTiming) {
     const now = t.ctx.currentTime;
+    // A track heard only through a vocoder still plays into it, with its fader closed.
+    const hidden = vocoderHiddenAudio(t.style);
     for (const track of t.style.audioTracks ?? []) {
       const s = this.strip(t.ctx, track);
-      s.gain.gain.setTargetAtTime(faderGain(track.volume), now, 0.015);
+      s.gain.gain.setTargetAtTime(hidden.has(track.id) ? 0 : faderGain(track.volume), now, 0.015);
       s.pan?.pan.setTargetAtTime(Math.max(-1, Math.min(1, track.pan)), now, 0.015);
     }
   }
@@ -126,7 +135,7 @@ class AudioPlayback {
         src.buffer = buffer;
         const gain = ctx.createGain();
         automateClip(gain.gain, { ...p, length, skipped }, when);
-        src.connect(gain).connect(this.strip(ctx, track).gain);
+        src.connect(gain).connect(this.strip(ctx, track).pre);
         src.start(when, offset, Math.min(length, buffer.duration - offset));
         const item = { src, gain };
         this.playing.push(item);

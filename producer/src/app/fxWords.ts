@@ -8,6 +8,8 @@
 import type { MasterFx, PartId, Style, Track, TrackFx } from '../model';
 import { PART_NAMES } from '../model';
 import { TRAITS, masterCannot, masterWithTraits, withTraits, type Trait, type Traits } from '../audio/oneKnob';
+import { VOCODER_PRESETS } from '../audio/vocoder/settings';
+import { vocoderOf } from '../audio/mixFx';
 
 type Weights = Partial<Record<Trait, number>>;
 
@@ -414,6 +416,53 @@ function lookup(w: string): string | null {
   return best;
 }
 
+// ---- The vocoder ----------------------------------------------------------------------
+
+/** Words that ask for the vocoder. */
+const VOCODER_TRIGGERS = new Set(['vocoder', 'vocoders', 'vocoded', 'vocode', 'vocoding', 'robot', 'robotic', 'robots', 'talkbox', 'talkboxes', 'daft']);
+/** Words that pick one of its presets once it is asked for (first found wins, in this order). */
+const VOCODER_KINDS: [string[], string][] = [
+  [['robot', 'robotic', 'robots'], 'robot-voice'],
+  [['funk', 'funky'], 'talkbox-funk'],
+  [['talkbox', 'talkboxes'], 'talkbox'],
+  [['daft', 'french', 'house'], 'house-chords'],
+  [['choir', 'choral', 'choirs'], 'choir'],
+  [['whisper', 'whispers', 'whispery', 'breathy'], 'whisper-pad'],
+  [['monster', 'demon', 'deep'], 'dark-monster'],
+  [['tiny', 'chipmunk', 'small', 'little'], 'tiny-voice'],
+  [['chop', 'chops', 'chopped', 'gated', 'stutter'], 'gated-chop'],
+  [['lead', 'formant'], 'formant-lead'],
+  [['chord', 'chords'], 'house-chords'],
+  [['hd', 'clear', 'clean', 'crisp'], 'hi-def'],
+];
+
+/** The vocoder preset the words ask for ("robot voice", "talk box chords"), and the words it took. */
+function readVocoder(words: readonly string[]): { preset: string; used: Set<number> } | null {
+  // "talk box" is one word here.
+  const joined: { w: string; at: number[] }[] = [];
+  for (let i = 0; i < words.length; i++) {
+    if (words[i] === 'talk' && words[i + 1] === 'box') {
+      joined.push({ w: 'talkbox', at: [i, i + 1] });
+      i++;
+    } else joined.push({ w: words[i]!, at: [i] });
+  }
+  if (!joined.some((j) => VOCODER_TRIGGERS.has(j.w))) return null;
+  const used = new Set<number>();
+  for (const j of joined) if (VOCODER_TRIGGERS.has(j.w) || j.w === 'voice') j.at.forEach((i) => used.add(i));
+  const talkbox = joined.some((j) => j.w === 'talkbox' || j.w === 'talkboxes');
+  let preset = talkbox ? 'talkbox' : 'classic-16';
+  for (const [kind, id] of VOCODER_KINDS) {
+    const hit = joined.find((j) => kind.includes(j.w));
+    if (!hit) continue;
+    // A talk box stays one: chords or funk pick its own versions.
+    if (talkbox && id !== 'talkbox-funk' && id !== 'house-chords') continue;
+    preset = talkbox && id === 'house-chords' ? 'talkbox-chords' : id;
+    hit.at.forEach((i) => used.add(i));
+    break;
+  }
+  return { preset, used };
+}
+
 export type FxTarget = { kind: 'part'; parts: PartId[] } | { kind: 'master' } | null;
 
 export interface FxReading {
@@ -424,6 +473,8 @@ export interface FxReading {
   unknown: string[];
   /** The part or master the words named, if any ("on the bass", "master"). */
   target: FxTarget;
+  /** The vocoder preset the words asked for ("robot voice", "talk box"), if any. */
+  vocoder?: string;
 }
 
 /** Read a description into traits. */
@@ -436,6 +487,7 @@ export function readFx(text: string): FxReading {
   let amount = 1;
   let sign = 1;
   let i = 0;
+  const voc = readVocoder(words);
   const addTraits = (w: Weights) => {
     for (const k of TRAITS) {
       const v = w[k];
@@ -448,6 +500,11 @@ export function readFx(text: string): FxReading {
   };
   while (i < words.length) {
     const w = words[i]!;
+    if (voc?.used.has(i)) {
+      understood.push(w);
+      i++;
+      continue;
+    }
     // Phrases first ("in your face", "ping pong", "lo fi").
     const phrase = PHRASES.find((p) => {
       const ps = p.split(' ');
@@ -506,7 +563,7 @@ export function readFx(text: string): FxReading {
     if (Math.abs(r) < 0.01) delete traits[k];
     else traits[k] = r;
   }
-  return { traits, understood, unknown, target };
+  return { traits, understood, unknown, target, ...(voc ? { vocoder: voc.preset } : {}) };
 }
 
 /** The track a target names in `style` (the first of its parts that the style has). */
@@ -553,6 +610,11 @@ export function chainLines(before: { fx: TrackFx | undefined; reverb: number }, 
   if (!same(b.drive, a.drive)) out.push(a.drive?.on ? `Drive: ${pct(a.drive.amount)}, mix ${pct(a.drive.mix)}` : 'Drive off');
   if (!same(b.comp, a.comp)) out.push(a.comp?.on ? `Compressor: ${a.comp.ratio}:1 at ${db(a.comp.threshold)}, attack ${a.comp.attack} ms` : 'Compressor off');
   if (!same(b.multiband, a.multiband)) out.push(a.multiband?.on ? `Multiband (OTT): depth ${pct(a.multiband.depth)}` : 'Multiband off');
+  if (!same(b.vocoder, a.vocoder)) {
+    const v = a.vocoder;
+    const p = v ? VOCODER_PRESETS.find((x) => JSON.stringify({ ...v, ...x.settings }) === JSON.stringify(v)) : undefined;
+    out.push(v?.on ? `Vocoder: ${p ? p.name : `${Math.round(v.bands)} bands`}${v.source ? '' : ' (choose its modulator in the Mix page)'}` : 'Vocoder off');
+  }
   if (!same(b.duck, a.duck)) out.push(a.duck?.on ? `Sidechain pump from the kick: ${pct(a.duck.amount)}` : 'Sidechain pump off');
   if ((b.delay ?? 0) !== (a.delay ?? 0)) out.push(`Delay send ${pct(a.delay ?? 0)}`);
   if (before.reverb !== after.reverb) out.push(`Reverb send ${pct(after.reverb)}`);
@@ -601,6 +663,12 @@ export function planForPart(text: string, before: Pick<Track, 'fx' | 'reverb'>):
   const reading = readFx(text);
   const own = before.fx ? stripKnobs(before.fx) : undefined;
   const made = withTraits(own, before.reverb, reading.traits);
+  // The vocoder asked for: its preset, keeping the modulator already chosen.
+  const preset = VOCODER_PRESETS.find((p) => p.id === reading.vocoder);
+  if (preset) {
+    const was = vocoderOf(before.fx?.vocoder);
+    made.fx = { ...(made.fx ?? {}), vocoder: { ...was, ...preset.settings, on: true } };
+  }
   // The part's One Knob settings stay as they were.
   const fx = before.fx?.knobs ? { ...(made.fx ?? {}), knobs: before.fx.knobs } : made.fx;
   return { reading, fx, reverb: made.reverb, lines: chainLines({ fx: own, reverb: before.reverb }, made) };

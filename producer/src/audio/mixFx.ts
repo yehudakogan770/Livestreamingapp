@@ -23,10 +23,12 @@ import type {
   OneKnob,
   TrackFx,
   TransientFx,
+  VocoderFx,
 } from '../model';
 import { ONE_KNOBS } from '../model';
 import { DEFAULT_MULTIBAND, DEFAULT_TRANSIENT, multibandSettings, transientSettings } from './dynamics/settings';
 import { repairMastering } from './mastering/mastering';
+import { DEFAULT_VOCODER, vocoderSettings, vocoderSource } from './vocoder/settings';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -100,6 +102,7 @@ export const duckOf = (x: DuckFx | undefined): DuckFx => x ?? { ...DEFAULT_DUCK,
 export const delayBusOf = (m: MixerFx | undefined): DelayBusFx => m?.delay ?? DEFAULT_DELAY_BUS;
 export const multibandOf = (x: MultibandFx | undefined): MultibandFx => x ?? { ...DEFAULT_MULTIBAND, on: false };
 export const transientOf = (x: TransientFx | undefined): TransientFx => x ?? { ...DEFAULT_TRANSIENT, on: false };
+export const vocoderOf = (x: VocoderFx | undefined): VocoderFx => x ?? { ...DEFAULT_VOCODER, on: false, source: '', heard: false };
 
 /** True when an EQ changes anything (on, with a cut or a band not at 0 dB). */
 export function eqActive(eq: EqFx | undefined): boolean {
@@ -116,6 +119,7 @@ export function fxActive(fx: TrackFx | undefined): boolean {
       !!fx.duck?.on ||
       !!fx.multiband?.on ||
       !!fx.transient?.on ||
+      !!fx.vocoder?.on ||
       (fx.delay ?? 0) > 0 ||
       (!!fx.knobs && Object.values(fx.knobs).some((v) => (v ?? 0) >= 0.01)))
   );
@@ -433,6 +437,11 @@ function repairTransient(x: unknown): TransientFx | undefined {
   return { on: x.on !== false, ...transientSettings(x) };
 }
 
+function repairVocoder(x: unknown): VocoderFx | undefined {
+  if (!isObject(x)) return undefined;
+  return { on: x.on !== false, source: vocoderSource(x.source), heard: x.heard === true, ...vocoderSettings(x) };
+}
+
 /** A track's effects from anything (undefined when it has none worth keeping). */
 export function repairTrackFx(x: unknown): TrackFx | undefined {
   if (!isObject(x)) return undefined;
@@ -447,6 +456,8 @@ export function repairTrackFx(x: unknown): TrackFx | undefined {
   if (comp) out.comp = comp;
   const multiband = repairMultiband(x.multiband);
   if (multiband) out.multiband = multiband;
+  const vocoder = repairVocoder(x.vocoder);
+  if (vocoder) out.vocoder = vocoder;
   const duck = repairDuck(x.duck);
   if (duck) out.duck = duck;
   const delay = num(x.delay, 0, [0, 1]);
@@ -499,6 +510,12 @@ export function repairMixer(x: unknown): MixerFx | undefined {
 
 /** A sidechain source naming a track whose id changed (a file's ids repaired): follow it to the new id. */
 export function renameDuckSource(fx: TrackFx | undefined, ids: ReadonlyMap<string, string>): TrackFx | undefined {
+  // The vocoder's modulator part follows too.
+  const vs = fx?.vocoder?.source;
+  if (fx?.vocoder && vs?.startsWith('part:')) {
+    const to = ids.get(vs.slice(5));
+    if (to !== undefined && to !== vs.slice(5)) fx = { ...fx, vocoder: { ...fx.vocoder, source: `part:${to}` } };
+  }
   const src = fx?.duck?.source;
   if (!fx?.duck || !src || src === KICK_SOURCE) return fx;
   const to = ids.get(src);

@@ -587,6 +587,21 @@ export const HELP: readonly HelpEntry[] = [
     command: 'multiband',
   },
   {
+    id: 'vocoder',
+    title: 'Vocoder and talk box (robot voice, singing synths)',
+    ask: ['how do i make a robot voice', 'make my synth sing the words', 'vocoder on a vocal', 'talk box sound', 'vocode my voice'],
+    words: 'vocoder vocoded robot robotic voice talk box talkbox carrier modulator formant sing words vocal mic choir daft',
+    steps: [
+      'Choose the part that plays the notes (a pad, chords or a synth) and open its Vocoder in the Mixer.',
+      'Modulator: the voice. An audio track (a recorded vocal), the live mic, or another part.',
+      'Carrier: the part itself, or a built-in Saw, Noise or Chord that plays the part’s notes.',
+      'Start from a preset (Robot voice, French house chords, Talk box…), then set Bands, Formant and Dry/wet.',
+      'Modulator heard off keeps only the vocoder in the mix. The mic is heard while playing; record it to an audio track to keep it in files.',
+    ],
+    command: 'vocoder',
+    doLabel: 'Vocoder on this part',
+  },
+  {
     id: 'eq',
     title: 'EQ: cut the lows, brighten, remove mud',
     ask: ['cut the low end', 'remove mud', 'eq the bass', 'make it brighter', 'high pass filter'],

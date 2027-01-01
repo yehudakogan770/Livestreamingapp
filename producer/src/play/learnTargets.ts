@@ -8,6 +8,7 @@
 //   macro.<1–4>            the Sound Designer's macros (while it is open)
 //   grain.<position…|freeze>  the Sound Designer's granular knobs and Freeze (while it is open)
 //   knob.<part>.<punch…>   a part's One Knob effects (audio/oneKnob.ts)
+//   vocoder.<part>.<bands…>  a part's vocoder knobs (audio/vocoder)
 // Changes to the style go through the store, a run of moves as one undo step.
 
 import { LIVE_PARTS, LIVE_PART_NAMES, PARTS, PART_NAMES, SECTIONS, type LivePart, type PartId, type SectionId, liveSetupOf } from '../model';
@@ -18,6 +19,8 @@ import { available, fallback, perform, valueOf } from './actions';
 import { MidiMap, type Target } from './midiLearn';
 import { ONE_KNOBS, ONE_KNOB_INFO, knobsOf, setKnob, type OneKnob } from '../audio/oneKnob';
 import { sectionName } from '../ui/sectionNames';
+import { VOCODER_RANGES } from '../audio/vocoder/settings';
+import { vocoderOf } from '../audio/mixFx';
 import './follow';
 
 // A section with no screen to choose it: queued on the transport (Play live provides its own).
@@ -146,6 +149,29 @@ export function learnTarget(id: string): Target | null {
         set: (v) => {
           const t = trackOf(a);
           if (t) setTrack(t.id, { fx: setKnob(t.fx, id, v) }, `midi-knob-${t.id}-${id}`);
+        },
+      };
+    }
+    case 'vocoder': {
+      const r = VOCODER_RANGES.find((x) => x.key === b);
+      if (!a || !(PARTS as readonly string[]).includes(a) || !r) return null;
+      // The knob's travel as the panel's knob has it (log ones by ratio).
+      const toK = (v: number) => (r.log ? Math.log(v / r.min) / Math.log(r.max / r.min) : (v - r.min) / (r.max - r.min));
+      const fromK = (k: number) => (r.log ? r.min * (r.max / r.min) ** k : r.min + (r.max - r.min) * k);
+      return {
+        kind: 'knob',
+        name: `${PART_NAMES[a as PartId]} vocoder ${r.label.toLowerCase()}`,
+        get: () => {
+          const t = trackOf(a);
+          return t?.fx?.vocoder ? Math.max(0, Math.min(1, toK(t.fx.vocoder[r.key]))) : 0;
+        },
+        set: (v) => {
+          const t = trackOf(a);
+          if (!t) return;
+          const cur = vocoderOf(t.fx?.vocoder);
+          const x = fromK(Math.max(0, Math.min(1, v)));
+          const value = r.step ? Math.round(x) : Math.round(x * 1000) / 1000;
+          setTrack(t.id, { fx: { ...t.fx, vocoder: { ...cur, [r.key]: value } } }, `midi-vocoder-${t.id}-${r.key}`);
         },
       };
     }

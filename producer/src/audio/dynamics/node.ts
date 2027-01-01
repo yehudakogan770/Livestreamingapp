@@ -3,12 +3,14 @@
 // (the one that plays, and each OfflineAudioContext that draws a file, so the
 // exported sound is the very same code as the one heard). The retrospective
 // recorder's ring runs here too (play/retro.ts), and so do the granular
-// engine's notes (synth/grainWorklet.ts).
+// engine's notes (synth/grainWorklet.ts), and so does the vocoder
+// (vocoder/worklet.ts).
 //
 // Where a browser has no AudioWorklet the effects are left out (the sound
 // passes through as it is) and the recorder uses a ScriptProcessor.
 
 import { GRAIN_WORKLET } from '../synth/grainWorklet';
+import { VOCODER_WORKLET } from '../vocoder/worklet';
 import { dynamicsDsp, type MultibandSettings, type TransientSettings } from './dsp';
 
 const WORKLET = `
@@ -66,7 +68,8 @@ class LumoraRing extends AudioWorkletProcessor {
   }
 }
 registerProcessor('lumora-ring', LumoraRing);
-${GRAIN_WORKLET}`;
+${GRAIN_WORKLET}
+${VOCODER_WORKLET}`;
 
 /** The worklet's text (exported for the test that runs it). */
 export const DYNAMICS_WORKLET = WORKLET;

@@ -1366,6 +1366,56 @@ waveform, notes held, the preset browser, a keyboard sample pack with sound
 in every file and no clicks; no overlap or overflow at 1440 × 900 and
 1024 × 768).
 
+## Vocoder and talk box (2027-01-01)
+
+A channel vocoder on any part, in the Mix page's effect tabs (Vocoder, between
+Multiband and Pump) and on each strip's slots. The part is the **carrier**
+(the sound that sings); the **modulator** (the voice) is another part, an
+audio track, or the live mic.
+
+- **Modulator:** a part (its sound still plays unless **Modulator heard** is
+  off, then it only drives the vocoder), an audio track (pre-fader, so the
+  track's own fader and "Modulator heard" only change what is heard), or
+  **Live mic** (asks for the microphone once; echo cancel, noise suppression
+  and auto gain are off so the voice stays whole). The mic is heard while
+  playing; to keep it in files, record it to an audio track and choose that
+  track.
+- **Carrier:** Part (the part's own sound), Saw or Noise (built in, following
+  the part's notes), or Chord (a saw for each note the part plays, up to 8).
+  **Between notes** holds a note (C2–C4) so the voice always sings,
+  or stays silent.
+- **Knobs:** Bands (8–40), Low and High (60 Hz–1 kHz, 2–16 kHz), Width,
+  Formant (±12 semitones: moves the carrier's bands against the voice's, for
+  a smaller or bigger voice), Attack and Release (how fast bands follow the
+  voice), Unvoiced (S and T sounds passed above 4.5 kHz), S as noise (those
+  sounds as noise or as the voice's own highs), Enhance (evens the carrier's
+  bands so a dark pad still speaks clearly), Spread (bands alternate left and
+  right), Dry/wet and Output. Every knob is MIDI-learnable (right-click,
+  "MIDI learn"), named "<Part> vocoder <knob>".
+- **Presets:** Robot voice, French house chords, Whisper pad, Choir, Formant
+  lead, Classic 16-band, Hi-def 40, Dark monster, Tiny voice, Gated chop;
+  talk box set: Talk box, Talk box funk, Talk box chords (narrow bands,
+  formant up, a saw carrier, like a tube in the mouth).
+- **Commands:** "Vocoder on this part", "Vocoder: Robot voice on this part",
+  "Talk box on this part" (when a drum part is chosen, they go on the first
+  part that plays notes). Describe an effect understands vocoder, robot voice,
+  talk box, choir vocoder and similar words.
+- **Files:** the same code runs in the live AudioWorklet and in every render
+  (WAV, MP3, stems, scope), so exports sound as heard. In stems, a part used
+  as a modulator is kept playing (silent if "Modulator heard" is off) so the
+  vocoded stem still has its voice.
+
+**Measured** (`producer/src/audio/vocoder/vocoder.test.ts`, speech-like test
+voices made of vowel formants and hiss): band-envelope correlation between
+the voice and the vocoded sound 0.81 (default), 0.81 (chord carrier), 0.82
+(Robot voice, French house chords, Talk box), 0.87 (Gated chop), 0.80 (a
+second voice); every preset within 6 dB of the voice's level; silent without
+a voice; no clicks at note starts, knob moves or band-count changes (click
+score 6.3, below the voice's own onsets; a plain click scores 13.6); 40 bands
+about 28–35 times faster than real time in Node; the worklet equals the plain
+code sample for sample in an OfflineAudioContext. Screen checks at 1440×900
+and 1024×768 (the effect tabs tighten below 1140 px wide so all 8 fit).
+
 ## Not yet checked on real hardware
 
 - The .sty file on the PSR-SX720 (the format follows the published SFF1

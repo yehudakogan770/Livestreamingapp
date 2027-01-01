@@ -23,6 +23,8 @@ import { Voice, clamp, impulseBuffer } from './voice';
 import { createAutoNodes, pitchCents, type AutoNodes } from './automation';
 import { DelayBus, FxChain, Meter } from './channelFx';
 import { loadDynamics } from './dynamics/node';
+import { openMic, sidechainBus } from './vocoder/bus';
+import { VOCODER_SLOTS } from './vocoder/node';
 import { delayBusOf, duckShape, KICK_KEYS, KICK_SOURCE } from './mixFx';
 import { onSynthTempo, synthTempo } from './synth/patch';
 import type { DelayBusFx, MixerFx, TrackFx } from '../model';
@@ -69,6 +71,8 @@ export interface LumoraEngine extends SoundEngine {
 }
 
 interface Strip {
+  /** The track's id. */
+  id: string;
   input: GainNode;
   fader: GainNode;
   pan: StereoPannerNode | null;
@@ -86,6 +90,10 @@ interface Strip {
   muted: boolean;
   /** The send to the shared delay (made on first use). */
   delaySend: GainNode | null;
+  /** The mix as last set (its fader is set again when the part starts or stops being a hidden modulator). */
+  mix: TrackMix;
+  /** The vocoder's built-in carrier: which note holds each slot, and until when. */
+  slots: { owner: number; until: number }[];
 }
 
 interface Live {
@@ -262,8 +270,13 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     }
   }
 
+  /** Parts heard only through a vocoder (their own sound left out of the mix), and the parts already feeding a vocoder's bus. */
+  let hidden = new Set<string>();
+  const tapped = new Set<string>();
+
   function applyMix(s: Strip, m: TrackMix, fresh: boolean) {
-    setParam(s.fader.gain, m.mute ? 0 : faderGain(m.volume), fresh);
+    s.mix = m;
+    setParam(s.fader.gain, m.mute || hidden.has(s.id) ? 0 : faderGain(m.volume), fresh);
     if (s.pan) setParam(s.pan.pan, clamp(m.pan, -1, 1), fresh);
     setParam(s.send.gain, clamp(m.reverb, 0, 1), fresh);
     applyFx(s, m.fx, m.mute, fresh);
@@ -280,6 +293,7 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       for (const x of strips.values()) if (x !== s) x.chain.set(x.settings, align, false);
     }
     s.chain.set(fx, align, fresh);
+    vocoderLinks(fx, fresh);
     const delay = clamp(fx?.delay ?? 0, 0, 1);
     if (delay > 0 && !s.delaySend) {
       s.delaySend = ctx.createGain();
@@ -289,6 +303,55 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     }
     if (s.delaySend) setParam(s.delaySend.gain, delay, fresh);
   }
+
+  /**
+   * A vocoder's modulator: a part feeds its bus (its sound before its effects
+   * and fader), the live mic is opened. Then the parts heard only through a
+   * vocoder have their faders closed (and opened again when no longer).
+   */
+  function vocoderLinks(fx: TrackFx | undefined, fresh: boolean) {
+    const src = fx?.vocoder?.on ? fx.vocoder.source : '';
+    if (src.startsWith('part:') && !tapped.has(src)) {
+      tapped.add(src);
+      strip(src.slice(5)).input.connect(sidechainBus(ctx, src));
+    } else if (src === 'mic') void openMic(ctx);
+    const next = new Set<string>();
+    for (const x of strips.values()) {
+      const v = x.settings?.vocoder;
+      if (v?.on && !v.heard && v.source.startsWith('part:')) next.add(v.source.slice(5));
+    }
+    const was = hidden;
+    hidden = next;
+    for (const x of strips.values())
+      if (was.has(x.id) !== next.has(x.id)) setParam(x.fader.gain, x.mix.mute || next.has(x.id) ? 0 : faderGain(x.mix.volume), fresh);
+  }
+
+  /** A note of `s` starts at `t`: the vocoder's built-in carrier plays it too (a slot of its own); returns its slot, or -1. */
+  function vocoderNoteOn(s: Strip, key: number, t: number): { slot: number; owner: number } | null {
+    const v = s.chain.vocoder;
+    const c = s.settings?.vocoder?.carrier ?? 0;
+    if (!v || (c !== 1 && c !== 3)) return null;
+    let i = s.slots.findIndex((x) => x.until <= t);
+    if (i < 0) {
+      // All eight busy: the one that started first gives way.
+      i = s.slots.reduce((best, x, k) => (x.owner < s.slots[best]!.owner ? k : best), 0);
+      v.slot(i).cancelScheduledValues(t);
+    }
+    const owner = ++noteCount;
+    s.slots[i] = { owner, until: Infinity };
+    v.slot(i).setValueAtTime(440 * 2 ** ((key - 69) / 12), t);
+    return { slot: i, owner };
+  }
+
+  function vocoderNoteOff(s: Strip, held: { slot: number; owner: number } | null, at: number) {
+    const v = s.chain.vocoder;
+    const x = held ? s.slots[held.slot] : undefined;
+    if (!v || !held || !x || x.owner !== held.owner || x.until !== Infinity) return;
+    const t = Math.max(at, ctx.currentTime);
+    x.until = t;
+    v.slot(held.slot).setValueAtTime(0, t);
+  }
+  let noteCount = 0;
 
   /**
    * Start the ducks of the tracks that duck from a note of `track` at `t`
@@ -337,7 +400,21 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
     post.connect(masterGain);
     post.connect(send);
     send.connect(reverbIn);
-    s = { input, fader, pan, post, send, fx: new Map(), chain, settings: undefined, muted: false, delaySend: null };
+    s = {
+      id: track,
+      input,
+      fader,
+      pan,
+      post,
+      send,
+      fx: new Map(),
+      chain,
+      settings: undefined,
+      muted: false,
+      delaySend: null,
+      mix: m ?? DEFAULT_MIX,
+      slots: Array.from({ length: VOCODER_SLOTS }, () => ({ owner: 0, until: 0 })),
+    };
     strips.set(track, s);
     applyMix(s, m ?? DEFAULT_MIX, true);
     return s;
@@ -554,8 +631,10 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       if (i >= 0) live.splice(i, 1);
     });
 
+    const carried = extra?.layer ? null : vocoderNoteOn(s, key, t);
     return {
       stop(at: number) {
+        vocoderNoteOff(s, carried, Number.isFinite(at) ? Math.max(at, t) : ctx.currentTime);
         if (l.oneShot) {
           shaped?.keyOff(Math.max(Number.isFinite(at) ? at : 0, ctx.currentTime));
           return;
@@ -626,6 +705,17 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
       // Ducks not started yet are taken back (those under way finish by themselves).
       for (const d of ducksAhead) if (d.at > now) d.src.stop(now);
       ducksAhead = [];
+      // The vocoder's built-in carriers stop with the notes.
+      for (const x of strips.values()) {
+        const v = x.chain.vocoder;
+        if (!v) continue;
+        x.slots.forEach((sl, i) => {
+          if (sl.until <= now) return;
+          v.slot(i).cancelScheduledValues(now);
+          v.slot(i).setValueAtTime(0, now);
+          sl.until = now;
+        });
+      }
     },
     preload(ids) {
       for (const id of ids) {

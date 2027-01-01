@@ -12,6 +12,7 @@ import type { ScaleId, ScaleLock } from './theory/scales';
 import type { BeatBrief } from './app/describe';
 import type { PlayerSettings } from './app/players';
 import type { MultibandSettings, TransientSettings } from './audio/dynamics/dsp';
+import type { VocoderSettings } from './audio/vocoder/dsp';
 import type { StepOrder } from './app/stepOrder';
 
 /** Ticks a quarter note (Yamaha styles use 1920; 480 converts exactly to it). */
@@ -342,6 +343,18 @@ export interface TransientFx extends TransientSettings {
   on: boolean;
 }
 
+/**
+ * The vocoder (audio/vocoder): this part is the carrier; the modulator (a
+ * voice) comes from another part, an audio track or the live mic.
+ */
+export interface VocoderFx extends VocoderSettings {
+  on: boolean;
+  /** 'part:<track id>', 'audio:<audio track id>', 'mic', or '' (none chosen yet). */
+  source: string;
+  /** The modulator's own sound stays in the mix too (off: only the vocoder is heard). */
+  heard: boolean;
+}
+
 export interface TrackFx {
   /** First in the chain (shapes the hits as they come). */
   transient?: TransientFx;
@@ -350,6 +363,8 @@ export interface TrackFx {
   comp?: CompFx;
   /** After the compressor. */
   multiband?: MultibandFx;
+  /** After the multiband, before the duck. */
+  vocoder?: VocoderFx;
   duck?: DuckFx;
   /** 0–1: how much goes to the shared tempo delay. */
   delay?: number;

@@ -27,7 +27,8 @@ import { transport } from '../play/transport';
 import { padRepeat, repeatSettings, setRepeat } from '../play/noteRepeat';
 import { MASTERING_PRESETS } from '../audio/mastering/mastering';
 import { DEFAULT_MULTIBAND, DEFAULT_TRANSIENT, MULTIBAND_PRESETS, TRANSIENT_PRESETS } from '../audio/dynamics/settings';
-import { DEFAULT_DUCK, FLAT_EQ } from '../audio/mixFx';
+import { DEFAULT_DUCK, FLAT_EQ, vocoderOf } from '../audio/mixFx';
+import { VOCODER_PRESETS } from '../audio/vocoder/settings';
 import { request } from '../app/requests';
 import { blankStyle, openFile, sectionsOf } from '../app/files';
 import { isDesktop } from '../app/platform';
@@ -128,6 +129,31 @@ function dynamicsCommands(): Command[] {
       enabled: hasStyle,
       run: () => part('transient', null),
     },
+    ...(['', 'robot-voice', 'talkbox'] as const).map(
+      (preset): Command => ({
+        id: preset ? `vocoder-${preset}` : 'vocoder',
+        title: preset === 'robot-voice' ? 'Vocoder: Robot voice on this part' : preset === 'talkbox' ? 'Talk box on this part' : 'Vocoder on this part',
+        group: 'Make',
+        words:
+          preset === 'robot-voice'
+            ? 'vocoder robot robotic voice daft talk synth voice mixer effect'
+            : preset === 'talkbox'
+              ? 'talk box talkbox vocoder mouth tube funk voice mixer effect'
+              : 'vocoder voice carrier modulator robot choir sing synth words mic vocal mixer effect',
+        enabled: hasStyle,
+        run: () => {
+          // Drums chosen: the first part that plays notes (a vocoder needs a synth, a pad or chords to sing with).
+          const chosen = chosenPart();
+          const t = chosen && isDrums(chosen) ? (getState().style?.tracks.find((x) => !isDrums(x)) ?? chosen) : chosen;
+          if (!t) return;
+          if (t !== chosen) setUi({ track: t.id });
+          const p = VOCODER_PRESETS.find((x) => x.id === preset);
+          const cur = vocoderOf(t.fx?.vocoder);
+          if (p || !cur.on) setTrack(t.id, { fx: { ...t.fx, vocoder: { ...cur, ...(p?.settings ?? {}), on: true } } });
+          inMixer('mixer:vocoder');
+        },
+      }),
+    ),
     {
       id: 'master-multiband',
       title: 'Master multiband compressor',

@@ -70,8 +70,9 @@ export function DescribeFx({ target: asked, onClose }: { target?: string; onClos
     const t = before.tracks.find((x) => x.id === target);
     return t ? { ...planForPart(text, t), master: false as const } : null;
   }, [before, target, text]);
-  const traitsFound = Object.keys(reading.traits).length > 0;
-  const leavesOut = target === MASTER ? masterLeavesOut(reading.traits) : [];
+  // A vocoder asked for counts too (a part's insert: the master has none).
+  const traitsFound = Object.keys(reading.traits).length > 0 || (!!reading.vocoder && target !== MASTER);
+  const leavesOut = target === MASTER ? [...masterLeavesOut(reading.traits), ...(reading.vocoder ? ['vocoder'] : [])] : [];
 
   /** Take the listened chain off again (undo, if nothing changed the style since). */
   const stopListening = () => {

@@ -435,6 +435,14 @@
   white-space: nowrap;
 }
 
+/* A narrow editor beside the strips: its effect tabs a little tighter, so all of them fit on one row. */
+@media (max-width: 1140px) {
+  .mxr-ed__tab {
+    gap: 4px;
+    padding: 0 5px;
+  }
+}
+
 /* Tablets and narrow windows: the editor takes the page while open. */
 @media (max-width: 1000px) {
   .mxr[data-open='true'] {
@@ -487,4 +495,46 @@
 .mxr-strip__tools .btn {
   height: 24px;
   font-size: 11px;
+}
+
+/* ---- The vocoder ----------------------------------------------------------------------- */
+
+.mxr-voc__route {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.mxr-voc__route .mxr-field[data-off] {
+  opacity: 0.55;
+}
+.mxr-voc__note {
+  max-width: 200px;
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.mxr-voc__note[data-bad] {
+  color: var(--warn);
+}
+.mxr-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.mxr-graph--voc {
+  flex: 1 1 140px;
+  max-width: 260px;
+  height: 72px;
+}
+.mxr-fx--voc .mxr-fx__preset {
+  max-width: 180px;
+}
+.mxr-learn {
+  display: flex;
+  border-radius: 4px;
 }

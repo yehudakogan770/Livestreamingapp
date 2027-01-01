@@ -5,8 +5,11 @@
 // the clock or the order notes arrive in, so a file drawn offline (in pieces,
 // app/files.ts) sounds exactly as the song played live.
 
-import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MultibandFx, TransientFx } from '../model';
+import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MultibandFx, TransientFx, VocoderFx } from '../model';
 import { dynamicsLoaded, loadDynamics, makeDynNode, type DynNode } from './dynamics/node';
+import { makeVocoderNode, type VocoderNode } from './vocoder/node';
+import { sidechainBus } from './vocoder/bus';
+import { vocoderSettings } from './vocoder/settings';
 import { COMP_KNEE, COMP_LATENCY, CUT_Q_DB, compressorAutoMakeup, delaySeconds, driveCurve, duckSamples, eqActive, MAX_DELAY, type DuckShape } from './mixFx';
 
 /** Set a parameter: at once (`fresh`, nothing playing yet) or smoothly. */
@@ -19,6 +22,7 @@ export interface InsertFx {
   drive?: DriveFx;
   comp?: CompFx;
   multiband?: MultibandFx;
+  vocoder?: VocoderFx;
   duck?: DuckFx;
 }
 
@@ -68,6 +72,9 @@ export class FxChain {
   private duckUnit: { gain: GainNode; shaper: WaveShaperNode; amount: GainNode } | null = null;
   private transient: DynNode<'transient'> | null = null;
   private multiband: DynNode<'multiband'> | null = null;
+  private voc: VocoderNode | null = null;
+  /** The modulator's bus the vocoder listens to now ('' none). */
+  private modKey = '';
   /** The last settings, to put the multiband and transient effects in once their audio thread is ready. */
   private last: { fx: InsertFx | undefined; align: boolean } | null = null;
   private waiting = false;
@@ -175,6 +182,15 @@ export class FxChain {
         segs.push({ id: 'multiband', input: n.node, output: n.node });
       } else this.later();
     }
+    const voc = fx?.vocoder?.on ? fx.vocoder : null;
+    if (voc) {
+      const n = (this.voc ??= makeVocoderNode(this.ctx, vocoderSettings(voc)));
+      if (n) {
+        n.set(vocoderSettings(voc));
+        this.listen(voc.source);
+        segs.push({ id: 'vocoder', input: n.node, output: n.node });
+      } else this.later();
+    } else this.listen('');
     this.latency = comp || align ? COMP_LATENCY : 0;
     this.duck = fx?.duck?.on && fx.duck.amount > 0 ? fx.duck : null;
     if (this.duck) {
@@ -197,6 +213,25 @@ export class FxChain {
       last.disconnect();
     }
     last.connect(this.output);
+  }
+
+  /** The vocoder in the path now (null: off, or its audio thread still loading), for the built-in carrier's notes. */
+  get vocoder(): VocoderNode | null {
+    return this.wiring.split(' ').includes('vocoder') ? this.voc : null;
+  }
+
+  /** The vocoder listens to modulator `key`'s bus ('' none: let go of the one it had). */
+  private listen(key: string) {
+    if (key === this.modKey || !this.voc) return;
+    if (this.modKey) {
+      try {
+        sidechainBus(this.ctx, this.modKey).disconnect(this.voc.node);
+      } catch {
+        // Not connected.
+      }
+    }
+    this.modKey = key;
+    if (key) sidechainBus(this.ctx, key).connect(this.voc.node, 0, 1);
   }
 
   /** The multiband or transient effect is on but its audio thread is still loading: put it in once it is ready. */

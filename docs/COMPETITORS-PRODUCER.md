@@ -40,7 +40,7 @@ checks); anything not good enough yet is hidden in the app and marked ❌ here.
 
 |                          | Count |
 | ------------------------ | ----- |
-| ✅ Lumora has it         | 69    |
+| ✅ Lumora has it         | 70    |
 | ◐ Partly, or another way | 4     |
 | ❌ Not yet               | 3     |
 
@@ -104,6 +104,7 @@ moved to ◐ (Ketron `.KST` opens; Korg Pa does not yet).
 | **Mixing and finishing**                                                     |     |      |       |         |        |       |          |     |        |      |         |          |            |
 | Effects per part (EQ, compressor, delay), sidechain pump                     | ✅  |  ✅  |  ✅   |   ✅    |   ❌   |  ✅   |    ✅    | ✅  |   ◐    |  ◐   |   ❌    |    ◐     |     ✅     |
 | Multiband upward and downward compressor (OTT style), transient shaper        | ✅  |  ✅  |  ✅   |   ❌    |   ❌   |  ❌   |    ◐     | ✅  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
+| Vocoder and talk box on a part (voice from a part, an audio track or the mic) | ✅  |  ✅  |  ✅   |    ◐    |   ❌   |   ◐   |    ❌    | ❌  |   ◐    |  ❌  |   ❌    |    ❌    |     ✅     |
 | Describe an effect in words and get an effect chain                          | ❌  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | One-knob effects (one control moves several settings), MIDI-learnable        |  ◐  |  ✅  |   ◐   |   ❌    |   ❌   |   ◐   |    ◐     |  ◐  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
 | Capture audio (keep the last minute of sound without pressing record)       |  ◐  |  ❌  |  ❌   |   ❌    |   ❌   |  ❌   |    ❌    | ❌  |   ❌   |  ❌  |   ❌    |    ❌    |     ✅     |
@@ -218,6 +219,21 @@ Marks explained where they are not obvious:
   song" does the same from audio.
 - **Lumora, registrations:** Registration Memory 1–8 and One Touch Settings
   work inside Play live; they are not saved as a keyboard `.rgt` file.
+- **Vocoder (added 2027-01-01):** FL Studio has Vocodex, Live its Vocoder,
+  Logic EVOC 20. BandLab has it only as the Robot preset in AutoPitch (◐);
+  Koala has a vowel talk box effect, not a vocoder (◐); MPC and Maschine
+  have no built-in vocoder that their effect lists show. Yamaha's Vocal
+  Harmony has Vocoder modes and Synth Vocoder types on the keyboard's mic
+  input (◐: on the keyboard, not in a style or a file). Lumora's vocoder
+  runs on any part: the voice comes from another part, an audio track or
+  the live mic; 8–40 bands, range, band width, formant ±12 semitones,
+  attack and release, S and T sounds passed as noise or the voice's own
+  highs, the part, a saw, noise or a saw chord of the part's notes as the
+  carrier (with a held note between notes), enhance, dry/wet and stereo
+  spread, 10 presets and 3 talk box presets, MIDI learn, the same sound in
+  files. It has no per-band level editing or band freeze (Vocodex and EVOC
+  have both), and the live mic is heard while playing but not kept in
+  files until it is recorded to an audio track.
 - **Granular (added 2027-01-01):** FL Studio has Fruity Granulizer, Live
   Suite Granulator III, Logic Alchemy's granular mode; Maschine and MPC
   only through their bundled instruments and plugins (◐). Lumora's engine

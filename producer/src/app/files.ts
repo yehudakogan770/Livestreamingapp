@@ -31,6 +31,8 @@ import { automationTimeline, expressionEvents, scheduleAutomation, sectionSpans,
 import { layoutSections } from '../formats/midi';
 import { audioIds, partsWithAudioSolo } from './audioTracks';
 import { addBuffers, audioStemName, loadSongAudio, renderAudioTracks, type SongAudio } from './audioMix';
+import { vocoderAudioSources, vocoderHiddenAudio } from './vocoderRoutes';
+import { sidechainBus } from '../audio/vocoder/bus';
 import { encodeMp3, type Mp3Bitrate } from './mp3';
 import { adoptAudio, packAudio } from '../store/audioStore';
 import { bendsOf, glideTimed, keyboardGlides, plainTimed, type GlideStep } from './glide';
@@ -172,6 +174,8 @@ export interface RenderOptions {
 /** How the sound is drawn: with the master limiter (as always), or without it, for mastering after (or measuring before) it. */
 interface DrawOptions extends RenderOptions {
   limiter?: boolean;
+  /** Vocoder modulators drawn beforehand (an audio track's clips, by bus key 'audio:<id>'), from the file's first frame. */
+  sidechains?: ReadonlyMap<string, AudioBuffer>;
 }
 
 /** The style's mastering when it is on (none: the file is made as before, through the master limiter). */
@@ -428,7 +432,8 @@ async function renderNotes(
     const audio = song ? await loadSongAudio(style, song) : null;
     // Mastering on: drawn without the master limiter (the mastering's own true-peak limiter takes its place).
     const mastering = masteringOn(style);
-    let buf = await renderBuffer(style, notes, length, { onProgress, signal, limiter: !mastering }, clock, timeline);
+    const sidechains = audio ? await vocoderSidechains(style, audio) : undefined;
+    let buf = await renderBuffer(style, notes, length, { onProgress, signal, limiter: !mastering, sidechains }, clock, timeline);
     if (audio) buf = await withAudio(style, buf, audio);
     if (signal.aborted) throw abortError();
     if (mastering) buf = await masterBuffer(buf, mastering, onProgress, signal);
@@ -455,11 +460,12 @@ export async function drawScope(
     const style = partsWithAudioSolo(withSongTracks(style0));
     const song = songOf(style);
     const audio = await loadSongAudio(style, song);
+    const sidechains = audio ? await vocoderSidechains(style, audio) : undefined;
     let buf = await renderBuffer(
       style,
       grooveTimed(style, songNotes(style, song)),
       songTicks(style, song),
-      { onProgress: report, signal, limiter },
+      { onProgress: report, signal, limiter, sidechains },
       songClock(style, song),
       automationTimeline(style, songSpans(style, song)),
     );
@@ -486,10 +492,32 @@ function framesWith(frames: number, audio: SongAudio | null): number {
   return audio ? Math.max(frames, Math.ceil((LEAD + audio.end + 0.05) * RENDER_RATE)) : frames;
 }
 
-/** The parts' sound with the song's audio tracks added (longer, when a clip goes on past the song). */
+/**
+ * The audio tracks a vocoder listens to, drawn as they go into it (before
+ * their fader and pan, as when playing), by bus key; none: undefined.
+ */
+async function vocoderSidechains(style: Style, audio: SongAudio): Promise<Map<string, AudioBuffer> | undefined> {
+  const used = vocoderAudioSources(style);
+  const tracks = audio.tracks.filter((t) => used.has(t.id));
+  if (!tracks.length) return undefined;
+  const frames = Math.ceil((LEAD + audio.end + 0.05) * RENDER_RATE);
+  const out = new Map<string, AudioBuffer>();
+  for (const t of tracks) out.set(`audio:${t.id}`, await renderAudioTracks(style, audio, frames, RENDER_RATE, LEAD, [t.id], true));
+  return out;
+}
+
+/** The parts' sound with the song's audio tracks added (longer, when a clip goes on past the song); those heard only through a vocoder are left out. */
 async function withAudio(style: Style, buf: AudioBuffer, audio: SongAudio): Promise<AudioBuffer> {
   const frames = framesWith(buf.length, audio);
-  const tracks = await renderAudioTracks(style, audio, frames, RENDER_RATE, LEAD);
+  const hidden = vocoderHiddenAudio(style);
+  const tracks = await renderAudioTracks(
+    style,
+    audio,
+    frames,
+    RENDER_RATE,
+    LEAD,
+    hidden.size ? audio.tracks.filter((t) => !hidden.has(t.id)).map((t) => t.id) : undefined,
+  );
   return addBuffers(buf, tracks, frames, true);
 }
 
@@ -504,9 +532,22 @@ async function soundFile(buf: AudioBuffer, format: SoundFormat, report: (p: Rend
   return new Blob([bytes as BlobPart], { type: 'audio/mpeg' });
 }
 
-/** `style` with only track `id` heard (the others muted, nothing soloed): one part's own file. */
+/**
+ * `style` with only track `id` heard (the others muted, nothing soloed): one
+ * part's own file. A part its vocoder listens to still plays, into the
+ * vocoder only (its own sound left out).
+ */
 export function stemStyle(style: Style, id: string): Style {
-  return { ...style, tracks: style.tracks.map((t) => ({ ...t, mute: t.id !== id, solo: false })) };
+  const own = style.tracks.find((t) => t.id === id);
+  const voc = own?.fx?.vocoder?.on ? own.fx.vocoder : undefined;
+  const feeds = voc?.source.startsWith('part:') ? voc.source.slice(5) : null;
+  return {
+    ...style,
+    tracks: style.tracks.map((t) => {
+      if (t.id === id && voc && feeds) return { ...t, solo: false, mute: false, fx: { ...t.fx, vocoder: { ...voc, heard: false } } };
+      return { ...t, mute: t.id !== id && t.id !== feeds, solo: false };
+    }),
+  };
 }
 
 /** Below this peak a part's file counts as silent and is left out (about −100 dBFS). */
@@ -543,9 +584,11 @@ async function renderStemsZip(
   return asJob(label, opts, async (report, signal) => {
     // The song's audio tracks: added to the full mix, and each its own file after the parts'.
     const audio = song ? await loadSongAudio(style, song) : null;
+    const sidechains = audio ? await vocoderSidechains(style, audio) : undefined;
     // With a part ducking from another, each part is drawn with every note in
     // place and the other parts muted: muted parts still make it duck (playNotes).
-    const ducking = style.tracks.some((t) => playedFx(t)?.duck?.on);
+    // The same for a vocoder listening to another part.
+    const ducking = style.tracks.some((t) => playedFx(t)?.duck?.on || (t.fx?.vocoder?.on && t.fx.vocoder.source.startsWith('part:')));
     const runs: { name: string; notes: readonly TimedNote[]; style: Style }[] = [
       { name: 'Full mix', notes, style },
       ...stems.map((s) => (ducking ? { name: s.name, notes, style: stemStyle(style, s.track) } : { name: s.name, notes: s.notes, style })),
@@ -561,6 +604,7 @@ async function renderStemsZip(
         length,
         {
           signal,
+          sidechains,
           // Loading (only the first time: the sounds are in after that), then the share of each file.
           onProgress: (p) => report(p.phase === 'loading' && i === 0 ? p : { phase: 'rendering', done: (i + (p.phase === 'loading' ? 0 : p.done)) / count }),
         },
@@ -683,7 +727,7 @@ export async function renderBuffer(
   clock: TickClock = styleClock(style),
   timeline: AutoTimeline = new Map(),
 ): Promise<AudioBuffer> {
-  const { onProgress, signal, limiter = true } = opts;
+  const { onProgress, signal, limiter = true, sidechains } = opts;
   // A gliding part's slides become one note with bends (app/glide.ts).
   notes = glideTimed(style, notes);
   const rate = RENDER_RATE;
@@ -746,6 +790,7 @@ export async function renderBuffer(
         },
         clock,
         timeline,
+        sidechains,
       );
     }),
   );
@@ -772,6 +817,7 @@ async function renderPiece(
   onDone: (d: number) => void,
   clock: TickClock,
   timeline: AutoTimeline,
+  sidechains?: ReadonlyMap<string, AudioBuffer>,
 ): Promise<AudioBuffer> {
   const rate = RENDER_RATE;
   const offset = piece.from / rate;
@@ -781,6 +827,14 @@ async function renderPiece(
   // The multiband compressor and transient shaper: the same audio-thread code as when playing.
   await loadDynamics(ctx);
   const engine = createEngine(ctx, undefined, { origin: offset, limiter });
+  // The audio tracks a vocoder listens to, from this piece's first frame.
+  for (const [key, buf] of sidechains ?? []) {
+    if (piece.from >= buf.length) continue;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(sidechainBus(ctx, key));
+    src.start(0, offset);
+  }
   // Automation from the piece's first frame on (what came before it sets where each lane starts).
   if (timeline.size) {
     // The mix (and its inserts' alignment delay, which the automation follows) first.
