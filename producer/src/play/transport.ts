@@ -44,7 +44,7 @@ import { bendsOf, glideChains, glideTimed, glides, type GlideStep } from '../app
 import type { NoteExtra } from '../audio/types';
 import { withSongTracks } from '../app/songTracks';
 import { captureMemory } from './capture';
-import { nextBarLine, type ClipGrid } from './clipGrid';
+import { followContext, nextBarLine, type ClipGrid } from './clipGrid';
 import { chordName } from '../theory/chords';
 
 /**
@@ -943,6 +943,8 @@ export class Transport {
       const tickSec = tickSeconds(style.tempo);
       const len = sectionTicks(style, sec);
       const fromTick = this.scheduledTo;
+      // The clip grid's follow actions due in this window are launched at their bar lines first.
+      if (this.grid?.on) this.grid.follow(this.runTicks + (until - this.passStart) / tickSec, this.runTicks + fromTick, followContext(style, barTicks(style)));
       // The clip grid: a scene launched takes the section over at its bar line (the clips are the grid's).
       const sceneAt = this.grid?.on ? this.grid.sceneAt() : null;
       const limit = sceneAt !== null ? Math.max(fromTick, Math.min(len, sceneAt - this.runTicks)) : len;

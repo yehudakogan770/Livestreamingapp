@@ -16,8 +16,16 @@
 // While "Record to song" is on, the state of every column at each bar line
 // and the chord heard there are kept (BarSnap), and app/clipRecord.ts turns
 // them into song parts with their lanes for the Song and Clips views.
+//
+// Follow actions (as in Ableton Live): a clip or a scene can say what comes
+// after it has played its time (a number of bars, or its section's length),
+// counted from the bar line it was launched on: stop, play again, the next,
+// previous, first or last clip of its column (scene of the grid), any, or
+// another picked at random, with a chance between two actions (A and B).
+// The transport asks the grid for them (follow) as it schedules, so they are
+// launched at their bar line exactly as a tap would be, and recorded the same.
 
-import type { SectionId } from '../model';
+import { FOLLOW_KINDS, SECTIONS, type FollowAction, type FollowKind, type SectionId, type Style, type Track } from '../model';
 
 /** A playing clip: section `section`'s notes of its column, its first bar at run tick `start`. */
 export interface GridClip {
@@ -27,6 +35,8 @@ export interface GridClip {
 
 interface Lane {
   cur: GridClip | null;
+  /** Run tick the clip playing was launched on (its follow action counts from here). */
+  since: number;
   /** A launch (or a stop: null) waiting for its bar line, at run tick `at`. */
   next?: { at: number; clip: GridClip | null };
 }
@@ -55,6 +65,10 @@ export class ClipGrid {
   /** The scene launched last, and one waiting for its bar line (the transport's section follows it). */
   scene: SectionId | null = null;
   private sceneNext: { section: SectionId; at: number } | null = null;
+  /** Run tick the scene playing was launched on (null: its follow action has stopped everything). */
+  private sceneSince: number | null = 0;
+  /** Picks the random follow actions (tests give a seeded one). */
+  rand: () => number = Math.random;
   /** Recording into the song: the bars so far (null: not recording). */
   private rec: BarSnap[] | null = null;
   private listeners = new Set<() => void>();
@@ -76,7 +90,7 @@ export class ClipGrid {
   private lane(id: string): Lane {
     let l = this.lanes.get(id);
     if (!l) {
-      l = { cur: null };
+      l = { cur: null, since: 0 };
       this.lanes.set(id, l);
     }
     return l;
@@ -114,22 +128,25 @@ export class ClipGrid {
     const l = this.lane(id);
     if (at === null) {
       l.cur = section ? { section, start: 0 } : null;
+      l.since = 0;
       delete l.next;
     } else l.next = { at, clip: section ? { section, start: at } : null };
     this.emit();
   }
 
   /** Launch a whole row: `section` in every column of `clips` (null: that column stops), the transport following it. At once (`at` null), its clips count from run tick `start`. */
-  launchScene(section: SectionId, clips: Record<string, SectionId | null>, at: number | null, start = 0) {
+  launchScene(section: SectionId, clips: Record<string, SectionId | null>, at: number | null, start = 0, legato = false) {
     for (const [id, s] of Object.entries(clips)) {
       const l = this.lane(id);
       if (at === null) {
         l.cur = s ? { section: s, start } : null;
+        l.since = start;
         delete l.next;
-      } else l.next = { at, clip: s ? { section: s, start: at } : null };
+      } else l.next = { at, clip: s ? { section: s, start: legato && l.cur ? l.cur.start : at } : null };
     }
     if (at === null) {
       this.scene = section;
+      this.sceneSince = start;
       this.sceneNext = null;
     } else this.sceneNext = { section, at };
     this.emit();
@@ -144,6 +161,7 @@ export class ClipGrid {
   takeScene(upTo: number): SectionId | null {
     if (!this.sceneNext || this.sceneNext.at > upTo) return null;
     const s = this.sceneNext.section;
+    this.sceneSince = this.sceneNext.at;
     this.sceneNext = null;
     this.scene = s;
     this.emit();
@@ -161,6 +179,7 @@ export class ClipGrid {
     for (const [id, l] of this.lanes) {
       if (l.next && l.next.at <= upTo) {
         l.cur = l.next.clip;
+        l.since = l.next.at;
         delete l.next;
         out.push(id);
       }
@@ -187,9 +206,11 @@ export class ClipGrid {
       if (l.next) l.cur = l.next.clip;
       delete l.next;
       if (l.cur) l.cur = { ...l.cur, start: at };
+      l.since = at;
     }
     if (this.sceneNext) this.scene = this.sceneNext.section;
     this.sceneNext = null;
+    this.sceneSince = at;
     this.emit();
   }
 
@@ -198,8 +219,64 @@ export class ClipGrid {
     this.lanes.clear();
     this.scene = null;
     this.sceneNext = null;
+    this.sceneSince = 0;
     this.rec = null;
     this.emit();
+  }
+
+  // ---- Follow actions -----------------------------------------------------------------------
+
+  /** Run tick column `id`'s follow action is due at (null: none, or a launch is already waiting). */
+  followAt(id: string, ctx: FollowContext): number | null {
+    const l = this.lanes.get(id);
+    if (!l?.cur || l.next) return null;
+    const f = ctx.clipFollow(id, l.cur.section);
+    return f ? dueAt(f, l.since, ctx.bars(l.cur.section), ctx.barT) : null;
+  }
+
+  /** Run tick the playing scene's follow action is due at (null: none, or a scene is already waiting). */
+  sceneFollowAt(ctx: FollowContext): number | null {
+    if (!this.scene || this.sceneNext || this.sceneSince === null) return null;
+    const f = ctx.sceneFollow(this.scene);
+    return f ? dueAt(f, this.sceneSince, ctx.bars(this.scene), ctx.barT) : null;
+  }
+
+  /**
+   * Launch the follow actions due before run tick `upTo` at their bar lines
+   * (none before the first bar line from `floor`, the first run tick not yet
+   * scheduled). A launch already waiting in a column (a tap) wins over its
+   * clip's follow action, and a scene's follow action over its clips'.
+   */
+  follow(upTo: number, floor: number, ctx: FollowContext) {
+    const first = nextBarLine(floor, ctx.barT);
+    const when = (due: number | null) => (due === null ? null : Math.max(due, first) < upTo ? Math.max(due, first) : null);
+    let changed = false;
+    for (const [id, l] of this.lanes) {
+      const at = when(this.followAt(id, ctx));
+      if (at === null || !l.cur) continue;
+      const f = ctx.clipFollow(id, l.cur.section)!;
+      const to = followTarget(
+        pickKind(f, this.rand),
+        ctx.scenes.filter((s) => ctx.filled(id, s)),
+        l.cur.section,
+        this.rand,
+      );
+      l.next = { at, clip: to ? { section: to, start: f.legato ? l.cur.start : at } : null };
+      changed = true;
+    }
+    const at = when(this.sceneFollowAt(ctx));
+    if (at !== null && this.scene) {
+      const f = ctx.sceneFollow(this.scene)!;
+      const to = followTarget(pickKind(f, this.rand), ctx.scenes, this.scene, this.rand);
+      if (to) {
+        this.launchScene(to, ctx.sceneClips(to), at, 0, !!f.legato);
+        return;
+      }
+      for (const l of this.lanes.values()) l.next = { at, clip: null };
+      this.sceneSince = null;
+      changed = true;
+    }
+    if (changed) this.emit();
   }
 
   // ---- Recording into the song ------------------------------------------------------------
@@ -253,4 +330,119 @@ export const clipGrid = new ClipGrid();
 /** The bar line a launch waits for: the first one not yet scheduled (`scheduled`: run ticks scheduled so far). */
 export function nextBarLine(scheduled: number, barT: number): number {
   return Math.max(0, Math.ceil(scheduled / barT - 1e-9)) * barT;
+}
+
+// ---- Follow actions ---------------------------------------------------------------------------
+
+/** What the grid needs to know of the style for follow actions (followContext makes it). */
+export interface FollowContext {
+  /** A bar's ticks. */
+  barT: number;
+  /** The rows of the grid, top to bottom. */
+  scenes: readonly SectionId[];
+  /** A section's length in bars. */
+  bars(section: SectionId): number;
+  /** Whether column `id` has a clip in `section`. */
+  filled(id: string, section: SectionId): boolean;
+  clipFollow(id: string, section: SectionId): FollowAction | undefined;
+  sceneFollow(section: SectionId): FollowAction | undefined;
+  /** Every column's clip of scene `section` (null: an empty slot, which stops it). */
+  sceneClips(section: SectionId): Record<string, SectionId | null>;
+}
+
+/** The scenes of `style`: its sections that have bars, in the keyboard's order. */
+export function gridScenes(style: Style): SectionId[] {
+  return SECTIONS.filter((s) => style.sections[s]);
+}
+
+/** Whether part `track` has notes in `section` (a clip in that slot). */
+export function hasClip(style: Style, section: SectionId, track: Pick<Track, 'id'>): boolean {
+  return (style.sections[section]?.notes[track.id]?.length ?? 0) > 0;
+}
+
+/** Every column's clip in scene `section` (null: an empty slot, which stops the column). */
+export function sceneClips(style: Style, section: SectionId): Record<string, SectionId | null> {
+  return Object.fromEntries(style.tracks.map((t) => [t.id, hasClip(style, section, t) ? section : null]));
+}
+
+/** The grid's view of `style`, with `barT` ticks to a bar. */
+export function followContext(style: Style, barT: number): FollowContext {
+  const scenes = gridScenes(style);
+  return {
+    barT,
+    scenes,
+    bars: (s) => style.sections[s]?.bars ?? 1,
+    filled: (id, s) => hasClip(style, s, { id }),
+    clipFollow: (id, s) => style.sections[s]?.clipFollow?.[id],
+    sceneFollow: (s) => style.sections[s]?.follow,
+    sceneClips: (s) => sceneClips(style, s),
+  };
+}
+
+/** Run tick a follow action launched at `since` is due at (`sectionBars`: its section's length). */
+export function dueAt(f: FollowAction, since: number, sectionBars: number, barT: number): number {
+  return since + Math.max(1, f.bars > 0 ? f.bars : sectionBars) * barT;
+}
+
+/** Action A or B, by the chance. */
+export function pickKind(f: FollowAction, rand: () => number): FollowKind {
+  if (f.chance >= 100) return f.a;
+  if (f.chance <= 0) return f.b;
+  return rand() * 100 < f.chance ? f.a : f.b;
+}
+
+/** The clip (section) action `kind` launches from `cur`, among `list` (the column's clips, or the scenes); null: stop. */
+export function followTarget(kind: FollowKind, list: readonly SectionId[], cur: SectionId, rand: () => number): SectionId | null {
+  const n = list.length;
+  if (kind === 'stop') return null;
+  if (kind === 'again' || n === 0) return cur;
+  const i = list.indexOf(cur);
+  switch (kind) {
+    case 'next':
+      return list[(i + 1) % n]!;
+    case 'previous':
+      return list[i <= 0 ? n - 1 : i - 1]!;
+    case 'first':
+      return list[0]!;
+    case 'last':
+      return list[n - 1]!;
+    case 'any':
+      return list[Math.min(n - 1, Math.floor(rand() * n))]!;
+    case 'other': {
+      const others = list.filter((s) => s !== cur);
+      return others.length ? others[Math.min(others.length - 1, Math.floor(rand() * others.length))]! : cur;
+    }
+  }
+}
+
+/** A follow action read from a file (null: none, or nothing usable). */
+export function cleanFollow(x: unknown): FollowAction | null {
+  if (typeof x !== 'object' || x === null) return null;
+  const o = x as Record<string, unknown>;
+  const kind = (k: unknown): FollowKind | null => (typeof k === 'string' && (FOLLOW_KINDS as readonly string[]).includes(k) ? (k as FollowKind) : null);
+  const a = kind(o.a);
+  if (!a) return null;
+  const bars = typeof o.bars === 'number' && Number.isFinite(o.bars) ? Math.max(0, Math.min(256, Math.round(o.bars))) : 0;
+  const chance = typeof o.chance === 'number' && Number.isFinite(o.chance) ? Math.max(0, Math.min(100, Math.round(o.chance))) : 100;
+  const out: FollowAction = { bars, a, b: kind(o.b) ?? 'again', chance };
+  if (o.legato === true) out.legato = true;
+  return out;
+}
+
+/** `style` with the follow action of scene `section` (`trackId` null) or of that part's clip in it set (null: taken away). */
+export function withFollow(style: Style, section: SectionId, trackId: string | null, f: FollowAction | null): Style {
+  const sec = style.sections[section];
+  if (!sec) return style;
+  const next = { ...sec };
+  if (trackId === null) {
+    if (f) next.follow = f;
+    else delete next.follow;
+  } else {
+    const clipFollow = { ...sec.clipFollow };
+    if (f) clipFollow[trackId] = f;
+    else delete clipFollow[trackId];
+    if (Object.keys(clipFollow).length) next.clipFollow = clipFollow;
+    else delete next.clipFollow;
+  }
+  return { ...style, sections: { ...style.sections, [section]: next } };
 }

@@ -451,6 +451,21 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   part playing another section, coming in partway through its loop, or
   resting), shown and edited in Song and Clips. `play/clipGrid.ts`,
   `app/clipRecord.ts`, `ui/ClipGrid.tsx`.
+- **Follow actions** (clip grid, Follow actions, or right-click a clip or a
+  scene; command search "Follow actions"): what plays after a clip or a
+  scene, as in Ableton Live: after its length or 1–32 bars, counted from the
+  bar line it was launched on, Stop, Play again, Next, Previous, First, Last
+  (of the column's clips, or of the scenes), Any (random, it too) or Other
+  (random, not it), with a chance between two actions (A and B, as Live's
+  A/B chance) and Legato (the clip launched carries on from the same place in
+  the bar count). They launch at their bar line exactly as a tap would, a tap
+  waiting in the column wins, and a scene's action wins over its clips'.
+  Record to song keeps the clips that actually played. Clips and scenes with
+  one show an arrow, and the one playing counts down the bars left. Saved
+  with the style (`Section.follow`, `Section.clipFollow`; older projects load
+  without them), undoable. `play/clipGrid.ts` (follow, followTarget),
+  `ui/ClipGrid.tsx` (FollowBar), `play/clipFollow.test.ts`,
+  `e2e/producer-follow.mjs` (desktop 1440 × 900 and iPad 1024 × 768).
 - **Vocal pitch correction** (Song, an audio clip's Tune; command search
   "Tune", "Hard-tune"): pulls every sung note to the nearest note of a key
   and scale (the style's Scale lock key at first). Speed runs from Hard
@@ -462,8 +477,8 @@ keyboard pack (WAVs with `smpl`/`inst` chunks) and the edited WAV.
   transpose lands in), and is heard in playback and every export.
   `audio/tune/`, `app/tune.ts`, `ui/TuneControls.tsx`.
 - Tests: `app/guitarPlayer.test.ts`, `audio/megaGuitar.test.ts`,
-  `play/clipGrid.test.ts`, `audio/tune/tune.test.ts`, `app/tune.test.ts`
-  (31 tests, a few seconds).
+  `play/clipGrid.test.ts`, `play/clipFollow.test.ts`,
+  `audio/tune/tune.test.ts`, `app/tune.test.ts` (45 tests, a few seconds).
 
 ## Stem splitter (2026-12-18)
 
@@ -804,8 +819,9 @@ S about a day, M a few days, L a week or more.
     Done.
 12. **Clip launching grid** (M): a grid of section and part clips to launch
     live, with follow actions, as in Live, Logic Live Loops, Maschine and MPC
-    3.6. Done (bar-quantized clips and scenes, recorded into the song;
-    follow actions not yet).
+    3.6. Done (bar-quantized clips and scenes, recorded into the song, and
+    follow actions for clips and scenes with A/B chance and Legato; see "Mega
+    Voice guitars, clip grid and vocal tuning").
 13. **Song starter: keep and reroll** (S): Describe a beat and templates
     already start a whole idea; add locking a part and rerolling the others,
     as Splice Stacks and BandLab SongStarter do. Done.

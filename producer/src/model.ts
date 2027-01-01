@@ -482,6 +482,33 @@ export interface Section {
    * the keyboard as any part's do.
    */
   players?: Record<string, PlayerSettings>;
+  /** Play live's clip grid: this scene's follow action (play/clipGrid.ts). Lumora only. */
+  follow?: FollowAction;
+  /** The clip grid: each part's clip's follow action in this section, by track id. Lumora only. */
+  clipFollow?: Record<string, FollowAction>;
+}
+
+// ---- Follow actions (the clip grid) ----------------------------------------------
+
+/**
+ * What a clip (or a scene) of the clip grid does once it has played its
+ * time, as in Ableton Live: stop, play again, launch the next, previous,
+ * first or last clip of its column (scene of the grid), any clip (it too)
+ * or another one, picked at random.
+ */
+export const FOLLOW_KINDS = ['stop', 'again', 'next', 'previous', 'first', 'last', 'any', 'other'] as const;
+export type FollowKind = (typeof FOLLOW_KINDS)[number];
+
+export interface FollowAction {
+  /** Bars it plays before the action (0: its section's length). */
+  bars: number;
+  /** Action A, and B for the rest of the chance. */
+  a: FollowKind;
+  b: FollowKind;
+  /** The chance of A in percent (0–100); B gets the rest. */
+  chance: number;
+  /** The clip launched carries on from the same place in the bar count (Legato), rather than from its first bar. */
+  legato?: boolean;
 }
 
 // ---- Automation ------------------------------------------------------------------

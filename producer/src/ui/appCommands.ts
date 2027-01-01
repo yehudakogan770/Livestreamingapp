@@ -284,6 +284,18 @@ export function appCommands(): Command[] {
       },
     },
     {
+      id: 'clip-grid-follow',
+      title: 'Follow actions: what plays after a clip or scene',
+      group: 'Play',
+      words: 'follow action clip grid scene next previous random chance legato then after bars ableton launcher',
+      enabled: hasStyle,
+      run: () => {
+        goView('live');
+        request('live:grid');
+        request('live:grid:follow');
+      },
+    },
+    {
       id: 'clip-grid-stop',
       title: 'Stop all clips',
       group: 'Play',

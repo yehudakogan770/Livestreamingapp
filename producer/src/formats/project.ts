@@ -37,12 +37,14 @@ import { repairDrumSetup } from '../audio/drumParams';
 import { renameDuckSource, repairMixer, repairTrackFx } from '../audio/mixFx';
 import { cleanLayer, MAX_LAYERS } from '../app/layers';
 import { glideMs } from '../app/glide';
+import { cleanFollow } from '../play/clipGrid';
 import type {
   AutoPoint,
   Chord,
   ChordType,
   Fingering,
   Follow,
+  FollowAction,
   KeyLayer,
   KeySound,
   KeyboardId,
@@ -402,6 +404,18 @@ export function repairStyle(x: unknown): Style | null {
           if (p) players[t.id] = p;
         }
         if (Object.keys(players).length) sections[id]!.players = players;
+      }
+      // The clip grid's follow actions (none in projects made before them).
+      const follow = cleanFollow(s.follow);
+      if (follow) sections[id]!.follow = follow;
+      if (isObject(s.clipFollow)) {
+        const clipFollow: Record<string, FollowAction> = {};
+        for (const t of tracks) {
+          const key = noteKey.get(t.id);
+          const f = key !== undefined && Object.prototype.hasOwnProperty.call(s.clipFollow, key) ? cleanFollow(s.clipFollow[key]) : null;
+          if (f) clipFollow[t.id] = f;
+        }
+        if (Object.keys(clipFollow).length) sections[id]!.clipFollow = clipFollow;
       }
     }
   }

@@ -1,7 +1,7 @@
 /* Play live's clip grid: a column per part, a row (scene) per section. */
 .cg {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   gap: 8px;
   min-height: 0;
   min-width: 0;
@@ -196,6 +196,102 @@
 }
 .cg__song {
   margin-left: auto;
+}
+
+/* Follow actions: the arrow on a clip or scene that has one, the bars left on the one playing. */
+.cg__fol {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.cg__fol svg {
+  width: 11px;
+  height: 11px;
+}
+.cg__clip .cg__fol {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.cg__clip[data-on='true'] .cg__fol,
+.cg__scene[aria-current='true'] .cg__fol {
+  color: var(--ink);
+}
+.cg__left {
+  min-width: 1ch;
+  font-weight: 600;
+}
+.cg__clip[data-pick='true'],
+.cg__scene[data-pick='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cg__slot:disabled {
+  cursor: default;
+}
+.cg__follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cg__follow svg {
+  width: 12px;
+  height: 12px;
+}
+.cg__follow[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+/* The bar that sets the picked clip's or scene's follow action. */
+.cg__fbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.cg__fname {
+  min-width: 0;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.cg__ff {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.cg__ff select {
+  min-width: 0;
+}
+.cg__fchance input {
+  width: 96px;
+}
+.cg__fpct {
+  min-width: 8ch;
+  font-variant-numeric: tabular-nums;
+}
+.cg__fdone {
+  margin-left: auto;
+}
+
+/* Narrower screens (a tablet): the grid's buttons keep one line. */
+@media (max-width: 1180px) {
+  .cg__hint {
+    display: none;
+  }
 }
 
 /* Short screens (a phone on its side): short names, smaller rows. */
