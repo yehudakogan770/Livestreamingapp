@@ -244,6 +244,28 @@ export function macroParam(ctx: BaseAudioContext, id: string, i: number, value: 
   return undefined;
 }
 
+const grainOffsets = new WeakMap<BaseAudioContext, Map<string, Map<string, ConstantSourceNode>>>();
+
+/**
+ * A granular sound's knob `key` (a GrainParamName) on `ctx` as a value to
+ * move over time (automation): a signal every note of preset `id` adds to
+ * its own value (0: the knob as it is). Undefined when it isn't made yet and
+ * `create` is false.
+ */
+export function grainParam(ctx: BaseAudioContext, id: string, key: string, create = true): AudioParam | undefined {
+  let m = grainOffsets.get(ctx);
+  let s = m?.get(id)?.get(key);
+  if (s || !create) return s?.offset;
+  if (!m) grainOffsets.set(ctx, (m = new Map()));
+  let byKey = m.get(id);
+  if (!byKey) m.set(id, (byKey = new Map()));
+  s = ctx.createConstantSource();
+  s.offset.value = 0;
+  s.start(ctx.currentTime);
+  byKey.set(key, s);
+  return s.offset;
+}
+
 // ---- One note ------------------------------------------------------------------------
 
 const OSC_TYPE: Record<string, OscillatorType> = { sine: 'sine' };
@@ -839,7 +861,18 @@ export function playSynth(h: SynthHost, id: string, patch: Patch, pitch: number,
         det.linearRampToValueAtTime(values.detune, t + glideTime);
       }
       for (const d of detuneInputs) d.connect(det);
-      for (const k of ['position', 'scan', 'spray', 'size', 'density', 'pitchSpray', 'spread', 'reverse', 'level'] as const) mx.connect(`grain.${k}`, note.param(k));
+      const lanes = grainOffsets.get(ctx)?.get(id);
+      for (const k of ['position', 'scan', 'spray', 'size', 'density', 'pitchSpray', 'spread', 'reverse', 'level'] as const) {
+        mx.connect(`grain.${k}`, note.param(k));
+        // The sound's automation lanes (grainParam), for every note of it.
+        const lane = lanes?.get(k);
+        if (lane) {
+          // Through a gain of the note's own, let go of with the note.
+          const link = h.node(ctx.createGain());
+          lane.connect(link);
+          link.connect(note.param(k));
+        }
+      }
       mx.connect('grain.semi', det);
       note.node.connect(sum);
       live.grain = { note, fixed: { ...fixed, detune: fixed.detune } };

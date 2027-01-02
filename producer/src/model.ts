@@ -611,10 +611,47 @@ export interface FollowAction {
  * What a lane moves on a track: its volume (on top of the fader, as
  * Expression is on the keyboard), pan, a low-pass and a high-pass filter and
  * their resonance, an extra reverb send, the pitch of drum hits (each hit
- * at the pitch the lane has where it starts), and a Sound Designer sound's
- * four macros.
+ * at the pitch the lane has where it starts), a Sound Designer sound's
+ * four macros, the knobs of the part's Shaper, Vocoder, Multiband and
+ * Transient effects, and a granular sound's engine.
  */
-export const AUTO_PARAMS = ['volume', 'pan', 'lowpass', 'highpass', 'resonance', 'reverb', 'pitch', 'macro1', 'macro2', 'macro3', 'macro4'] as const;
+export const AUTO_PARAMS = [
+  'volume',
+  'pan',
+  'lowpass',
+  'highpass',
+  'resonance',
+  'reverb',
+  'pitch',
+  'macro1',
+  'macro2',
+  'macro3',
+  'macro4',
+  // The part's effects (audio/fxAutomation.ts): each moves its knob while the effect is on.
+  'shaperDepth',
+  'shaperSmooth',
+  'shaperFilter',
+  'shaperCutoff',
+  'shaperPan',
+  'shaperSplit',
+  'vocoderMix',
+  'vocoderFormant',
+  'vocoderWidth',
+  'vocoderAttack',
+  'vocoderRelease',
+  'vocoderOut',
+  'multibandDepth',
+  'transientAttack',
+  'transientSustain',
+  // A granular sound's engine (on the sound itself, as the macros are).
+  'grainPosition',
+  'grainSpray',
+  'grainSize',
+  'grainDensity',
+  'grainPitchSpray',
+  'grainSpread',
+  'grainReverse',
+] as const;
 export type AutoParam = (typeof AUTO_PARAMS)[number];
 
 /** A point of a lane: where (ticks from the section's start) and the value there (0–1). */

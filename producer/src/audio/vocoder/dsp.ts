@@ -17,6 +17,10 @@
 // whole level) and lets them through, as the modulator's own highs or as
 // noise shaped by them. Spread pans the bands alternately left and right.
 //
+// Automation (audio/fxAutomation.ts) overrides some knobs block by block:
+// dry/wet and output glide to each new value over a few milliseconds,
+// formant and band width move the bands a little each block.
+//
 // Built-in carriers play the part's notes: up to eight at once, each a
 // band-limited saw (PolyBLEP) whose pitch comes in as a number per slot
 // (0: silent), faded in and out over a few milliseconds so notes never click.
@@ -55,6 +59,13 @@ export interface VocoderSettings {
 
 export interface VocoderProcessor {
   set(s: VocoderSettings): void;
+  /**
+   * An automation lane's value for knob `key` (mix, formant, width, attack,
+   * release, out) from the next block on; at or below −50000 (AUTO_OFF): the
+   * knob's own. Dry/wet and output glide sample by sample, formant and band
+   * width a block at a time, so a jump never clicks.
+   */
+  auto(key: string, value: number): void;
   /**
    * Process `n` frames: the carrier (cL, cR: the part's sound), the
    * modulator (mono), the pitch of each of the built-in carrier's slots in Hz
@@ -108,6 +119,16 @@ export function vocoderDsp() {
     let outGain = 1;
     let wetGain = 1;
     let dryGain = 0;
+    // Automation: the lanes' values by knob; the gains heard (gliding to wetGain, dryGain, outGain); formant and width as laid out.
+    const ov: Record<string, number> = {};
+    const eff = (k: 'mix' | 'formant' | 'width' | 'attack' | 'release' | 'out') => (ov[k] !== undefined ? ov[k]! : s[k]);
+    const glideK = 1 - Math.exp(-1 / (0.004 * sr));
+    let hWet = -1;
+    let hDry = -1;
+    let hOut = -1;
+    let curFormant = s0.formant;
+    let curWidth = s0.width;
+    let autoKey = '';
     // The carrier's overall level (for the gain that keeps its level out of the result).
     let gEnv = 0;
     // The unvoiced part: a high-pass on the modulator (two stages) and the levels of it and of the whole.
@@ -193,16 +214,43 @@ export function vocoderDsp() {
 
     function apply(x: VocoderSettings) {
       s = x;
-      layout(x, false);
-      aK = follow(clamp(x.attack, 0.1, 500), sr);
-      rK = follow(clamp(x.release, 1, 5000), sr);
-      outGain = Math.pow(10, clamp(x.out, -60, 24) / 20);
-      const mix = clamp(x.mix, 0, 1);
+      if (ov.formant === undefined) curFormant = x.formant;
+      if (ov.width === undefined) curWidth = x.width;
+      layout({ ...x, formant: curFormant, width: curWidth }, false);
+      retarget();
+    }
+
+    /** The knobs as the lanes (or the knobs) have them now. */
+    function retarget() {
+      aK = follow(clamp(eff('attack'), 0.1, 500), sr);
+      rK = follow(clamp(eff('release'), 1, 5000), sr);
+      outGain = Math.pow(10, clamp(eff('out'), -60, 24) / 20);
+      const mix = clamp(eff('mix'), 0, 1);
       wetGain = mix;
       dryGain = 1 - mix;
     }
 
+    /** Once a block: the lanes' formant and width a step nearer (a block's glide), the rest at once. */
+    function automate(n: number) {
+      const key = `${ov.mix} ${ov.formant} ${ov.width} ${ov.attack} ${ov.release} ${ov.out}`;
+      const f = eff('formant');
+      const w = eff('width');
+      const moving = Math.abs(f - curFormant) > 1e-4 || Math.abs(w - curWidth) > 1e-5;
+      if (key === autoKey && !moving) return;
+      autoKey = key;
+      if (moving && pending === null) {
+        const k = Math.min(1, glideK * n);
+        curFormant = Math.abs(f - curFormant) < 0.01 ? f : curFormant + (f - curFormant) * k;
+        curWidth = Math.abs(w - curWidth) < 0.001 ? w : curWidth + (w - curWidth) * k;
+        layout({ ...s, formant: curFormant, width: curWidth }, false);
+      }
+      retarget();
+    }
+
     apply(s0);
+    hWet = wetGain;
+    hDry = dryGain;
+    hOut = outGain;
 
     function grow(n: number) {
       if (cm.length >= n) return;
@@ -273,6 +321,7 @@ export function vocoderDsp() {
 
     function process(cL: Float32Array, cR: Float32Array, mod: Float32Array, notes: ArrayLike<number>, oL: Float32Array, oR: Float32Array, n: number) {
       grow(n);
+      automate(n);
       const kind = Math.round(s.carrier);
       // The modulator, and whether anything is coming in.
       let peak = 0;
@@ -294,8 +343,11 @@ export function vocoderDsp() {
       const idle = silentFor > Math.max(sr * 0.05, (s.release / 1000) * sr * 6) && pending === null;
       if (idle) {
         for (let i = 0; i < n; i++) {
-          oL[i] = cL[i]! * dryGain * outGain;
-          oR[i] = cR[i]! * dryGain * outGain;
+          hWet += (wetGain - hWet) * glideK;
+          hDry += (dryGain - hDry) * glideK;
+          hOut += (outGain - hOut) * glideK;
+          oL[i] = cL[i]! * hDry * hOut;
+          oR[i] = cR[i]! * hDry * hOut;
         }
         menv.fill(0);
         meter.fill(0);
@@ -456,8 +508,10 @@ export function vocoderDsp() {
         norm[b] = nk;
         meter[b] = Math.max(meter[b]! * 0.8, Math.min(1, peakEnv * 4));
       }
-      const wet = wetGain * makeup;
       for (let i = 0; i < n; i++) {
+        hWet += (wetGain - hWet) * glideK;
+        hDry += (dryGain - hDry) * glideK;
+        hOut += (outGain - hOut) * glideK;
         if (fadeDir !== 0) {
           fade += fadeDir * fadeStep;
           if (fade <= 0) {
@@ -474,10 +528,10 @@ export function vocoderDsp() {
             fadeDir = 0;
           }
         }
-        const w = wet * fade;
-        const uvv = u > 0 ? uv[i]! * wetGain * fade : 0;
-        oL[i] = (cL[i]! * dryGain + aL[i]! * w + uvv) * outGain;
-        oR[i] = (cR[i]! * dryGain + aR[i]! * w + uvv) * outGain;
+        const w = hWet * makeup * fade;
+        const uvv = u > 0 ? uv[i]! * hWet * fade : 0;
+        oL[i] = (cL[i]! * hDry + aL[i]! * w + uvv) * hOut;
+        oR[i] = (cR[i]! * hDry + aR[i]! * w + uvv) * hOut;
       }
     }
 
@@ -498,6 +552,10 @@ export function vocoderDsp() {
         }
         if (pending) pending = x;
         else apply(x);
+      },
+      auto(key: string, value: number) {
+        if (!(value > -50000) || !Number.isFinite(value)) delete ov[key];
+        else ov[key] = value;
       },
       process,
       levels: () => meter,

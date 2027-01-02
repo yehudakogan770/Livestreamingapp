@@ -186,7 +186,8 @@ describe('the vocoder', () => {
       0,
     );
     const P = made['lumora-vocoder']!;
-    expect(P.parameterDescriptors.map((d) => d.name)).toEqual(VOCODER_SLOT_NAMES);
+    // The note slots, then the automation lanes' knobs (fxAutomation.ts).
+    expect(P.parameterDescriptors.map((d) => d.name)).toEqual([...VOCODER_SLOT_NAMES, 'aMix', 'aFormant', 'aWidth', 'aAttack', 'aRelease', 'aOut']);
     const s = { ...DEFAULT_VOCODER, carrier: 3 };
     const node = new P({ processorOptions: { settings: s } });
     const params = Object.fromEntries(VOCODER_SLOT_NAMES.map((k, i) => [k, new Float32Array([CHORD[i]!])]));

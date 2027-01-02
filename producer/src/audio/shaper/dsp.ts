@@ -22,6 +22,10 @@
 // known ahead). A jump the table can't see (a retrigger, a cut) is ramped
 // over the same time, so nothing clicks.
 //
+// Automation (audio/fxAutomation.ts) overrides the knobs block by block;
+// depth, filter, pan and cutoff glide to each new value sample by sample
+// (a few milliseconds), the split a block at a time.
+//
 // Band: the whole sound, or only its lows or only its highs (split by a
 // 24 dB/octave Linkwitz-Riley crossover), the other band left as it is; the
 // two add back up to the input's level at every frequency.
@@ -55,6 +59,13 @@ export interface ShaperDspSettings {
 
 export interface ShaperProcessor {
   set(s: ShaperDspSettings): void;
+  /**
+   * An automation lane's value for knob `key` (depth, smooth, filter, cutoff,
+   * pan, split) from the next block on; at or below −50000 (AUTO_OFF): the
+   * knob's own. Depth, filter, pan, cutoff and split glide there over a few
+   * milliseconds, so a jump never clicks.
+   */
+  auto(key: string, value: number): void;
   /**
    * Process `n` frames of L and R in place; `frame` is the clock frame of the
    * first. The params are AudioParam blocks (length 1: the same all block).
@@ -136,6 +147,16 @@ export function shaperDsp(): ShaperDsp {
       fyR1 = 0,
       fyR2 = 0;
     let filterOn = false;
+    // Automation: the lanes' values by knob, and the glides toward them (-1: not started).
+    const ov: Record<string, number> = {};
+    const eff = (k: 'depth' | 'smooth' | 'filter' | 'cutoff' | 'pan' | 'split') => (ov[k] !== undefined ? ov[k]! : s[k]);
+    const glideK = 1 - Math.exp(-1 / (0.004 * sampleRate));
+    let gDepth = -1;
+    let gFilter = -1;
+    let gPan = -1;
+    let gLogCut = NaN;
+    let curSplit = s0.split;
+    let tableSmooth = s0.smooth;
     // The band split: two Butterworth low-passes in a row, per side.
     let sb0 = 1,
       sb1 = 0,
@@ -157,7 +178,7 @@ export function shaperDsp(): ShaperDsp {
     }
 
     function splitCoefs() {
-      const w = (2 * Math.PI * Math.min(sampleRate * 0.45, Math.max(20, s.split))) / sampleRate;
+      const w = (2 * Math.PI * Math.min(sampleRate * 0.45, Math.max(20, curSplit))) / sampleRate;
       const cs = Math.cos(w);
       const al = Math.sin(w) / (2 * Math.SQRT1_2);
       const a0 = 1 + al;
@@ -189,7 +210,8 @@ export function shaperDsp(): ShaperDsp {
       const N = Math.max(1024, Math.min(262144, Math.ceil((lenSec * sampleRate) / 4)));
       const raw = new Float64Array(N + 1);
       for (let i = 0; i <= N; i++) raw[i] = curveAt(s.points, i / N);
-      const w = Math.round(((s.smooth / 1000) * N) / lenSec);
+      tableSmooth = eff('smooth');
+      const w = Math.round(((tableSmooth / 1000) * N) / lenSec);
       const out = new Float32Array(N + 1);
       if (w < 2) {
         for (let i = 0; i <= N; i++) out[i] = raw[i]!;
@@ -215,9 +237,16 @@ export function shaperDsp(): ShaperDsp {
       const splitChanged = n.split !== s.split || n.band !== s.band;
       s = n;
       dirty = true;
-      if (splitChanged) st.fill(0);
+      if (splitChanged && ov.split === undefined) {
+        st.fill(0);
+        curSplit = s.split;
+      }
       splitCoefs();
-      if (s.filter <= 0) filterOn = false;
+    }
+
+    function auto(key: string, value: number) {
+      if (!(value > -50000) || !Number.isFinite(value)) delete ov[key];
+      else ov[key] = value;
     }
     splitCoefs();
 
@@ -245,15 +274,28 @@ export function shaperDsp(): ShaperDsp {
       const offK = off.length === 1;
       const tempoK = tempoP.length === 1;
       const trigK = trig.length === 1;
-      const slew = s.smooth > 0 ? (1.05 * 1000) / (s.smooth * sampleRate) : 2;
+      // Automation: smooth redraws the table (in steps of a tenth of a millisecond), the split moves a block at a time.
+      const smoothNow = Math.max(0, Math.min(10, eff('smooth')));
+      if (Math.abs(smoothNow - tableSmooth) >= 0.1) dirty = true;
+      const splitT = Math.max(20, eff('split'));
+      if (Math.abs(splitT - curSplit) > 0.01) {
+        curSplit = Math.abs(splitT - curSplit) < 0.5 ? splitT : curSplit + (splitT - curSplit) * Math.min(1, glideK * n);
+        splitCoefs();
+      }
+      const slew = smoothNow > 0 ? (1.05 * 1000) / (smoothNow * sampleRate) : 2;
       const len = Math.max(1e-6, s.length);
       const period = s.period > 0 ? s.period : len;
       const wrap = s.wrap > 0 ? s.wrap : 16;
       const band = s.band;
-      const depth = s.depth;
-      const fAmt = s.filter;
-      const panAmt = s.pan;
-      const logTop = Math.log(20000 / Math.max(20, s.cutoff));
+      const depthT = Math.max(0, Math.min(1, eff('depth')));
+      const filterT = Math.max(0, Math.min(1, eff('filter')));
+      const panT = Math.max(0, Math.min(1, eff('pan')));
+      const logCutT = Math.log(Math.max(20, eff('cutoff')));
+      if (gDepth < 0) gDepth = depthT;
+      if (gFilter < 0) gFilter = filterT;
+      if (gPan < 0) gPan = panT;
+      if (!Number.isFinite(gLogCut)) gLogCut = logCutT;
+      const logHi = Math.log(20000);
       for (let i = 0; i < n; i++) {
         const f = frame + i;
         const tp = tempoK ? tempoP[0]! : tempoP[i]!;
@@ -318,12 +360,26 @@ export function shaperDsp(): ShaperDsp {
             restR = lowR;
           }
         }
-        if (fAmt > 0) {
+        // The knobs glide toward the lanes' values (or the knobs') sample by sample.
+        gDepth += (depthT - gDepth) * glideK;
+        gFilter += (filterT - gFilter) * glideK;
+        gPan += (panT - gPan) * glideK;
+        gLogCut += (logCutT - gLogCut) * glideK;
+        if (Math.abs(depthT - gDepth) < 1e-6) gDepth = depthT;
+        if (Math.abs(filterT - gFilter) < 1e-6) gFilter = filterT;
+        if (Math.abs(panT - gPan) < 1e-6) gPan = panT;
+        const depth = gDepth;
+        const fAmt = gFilter;
+        const panAmt = gPan;
+        if (fAmt <= 0) filterOn = false;
+        else {
           if (!filterOn || (i & 15) === 0) {
             const k = 1 - fAmt * (1 - c);
-            filterCoefs(Math.max(20, s.cutoff) * Math.exp(logTop * k));
+            filterCoefs(Math.exp(gLogCut + (logHi - gLogCut) * k));
             if (!filterOn) {
-              fxL1 = fxL2 = fyL1 = fyL2 = fxR1 = fxR2 = fyR1 = fyR2 = 0;
+              // Started as if it had been running on this sound (a filter at rest on it): no jump.
+              fxL1 = fxL2 = fyL1 = fyL2 = aL;
+              fxR1 = fxR2 = fyR1 = fyR2 = aR;
               filterOn = true;
             }
           }
@@ -357,6 +413,7 @@ export function shaperDsp(): ShaperDsp {
 
     return {
       set,
+      auto,
       process,
       phase: () => x,
       value: () => (c < 0 ? 1 : c),

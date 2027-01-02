@@ -736,6 +736,20 @@ export const HELP: readonly HelpEntry[] = [
     doLabel: 'Open the note editor',
   },
   {
+    id: 'automate-fx',
+    title: 'Automate an effect: Shaper, Vocoder, Multiband, Transient, Granular',
+    ask: ['automate the shaper depth', 'change the vocoder formant over time', 'automate grain position'],
+    words:
+      'automate automation effect fx shaper depth smooth cutoff split vocoder formant dry wet band width attack release output multiband ott transient sustain granular grain position spray size density reverse lane knob over time',
+    steps: [
+      'Turn the effect on for the part in the Mixer (a granular sound needs nothing more).',
+      'In the note editor, open the automation lane: the effect’s knobs are listed under its name.',
+      'Draw the lane; it plays live and in every sound file, gliding so nothing clicks.',
+    ],
+    command: 'editor',
+    doLabel: 'Open the note editor',
+  },
+  {
     id: 'mute-solo',
     title: 'Mute or solo a part',
     ask: ['mute the drums', 'solo the bass', 'hear only one part'],

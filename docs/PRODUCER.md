@@ -165,6 +165,29 @@ velocity, pitch and volume, a riser (the kit's, or any sound by
 `riserSoundId`), silence on the last beat and an impact with a crash on the
 1 of the drop section.
 
+**Effect automation (2027-01-02).** The automation lane also moves the
+part's effects, listed under each effect's name while it is on: the
+Shaper's depth, smooth, filter amount, cutoff, pan and split; the Vocoder's
+dry/wet, formant, band width, attack, release and output; the Multiband's
+depth; the Transient shaper's attack and sustain; and, for a granular sound,
+its position, spray, size, density, pitch spray, spread and reverse (on the
+sound itself, as its macros are: every note adds the lane's change from the
+knob). A lane covers the knob's own range (straight, or in octaves for
+frequencies and times), and a section without one plays the knob. Each
+knob is an AudioParam of its effect's worklet (`audio/fxAutomation.ts`;
+AUTO_OFF while no lane moves it, so the knob rules), scheduled by the same
+code live and in files; the effects glide to each new value over about
+4 ms (the split, formant and band width a block at a time, smooth redraws
+the curve in 0.1 ms steps), so a jump in a lane never clicks. A Shaper
+whose depth starts at 0 stays in the path when it has lanes. "Build-up…"
+makes a swept part's Shaper pump harder into the drop (its depth rises
+from the knob to full; a switch in the dialog). Tests:
+`audio/fxAutomation.test.ts` (no clicks, live against a file in pieces, the
+worklet against the plain code, old projects unchanged) and
+`e2e/producer-automation-fx.mjs` (1440 × 900 and 1024 × 768). The Pump's
+"Ducks from" list now says "Part removed (no pumping)" when its part is
+gone, as the Shaper's does.
+
 **Sampler (2026-12-11).** Sample your own sounds and slice recordings, like an
 MPC, Simpler or Slicex (`ui/Sampler.tsx`, `audio/sampling/`,
 `app/samplerSounds.ts`; in the top bar, the More sheet, Voice Selection's

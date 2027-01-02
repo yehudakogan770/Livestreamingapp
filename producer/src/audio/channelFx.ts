@@ -5,7 +5,9 @@
 // the clock or the order notes arrive in, so a file drawn offline (in pieces,
 // app/files.ts) sounds exactly as the song played live.
 
-import type { CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MultibandFx, ShaperFx, TransientFx, VocoderFx } from '../model';
+import type { AutoParam, CompFx, DelayBusFx, DriveFx, DuckFx, EqFx, MultibandFx, ShaperFx, TransientFx, VocoderFx } from '../model';
+import { applyEvents, eventsFrom, type AutoEvent } from './automation';
+import { AUTO_OFF, FX_AUTO_DEFS, isFxParam, workletParamName, type FxGroup } from './fxAutomation';
 import { makeShaperNode, type ShaperNode } from './shaper/node';
 import { shaperActive, shaperDspSettings } from './shaper/settings';
 import { synthTempo } from './synth/patch';
@@ -94,6 +96,8 @@ export class FxChain {
   private barQn = 4;
   /** Seconds this chain delays the sound by (a compressor's look-ahead, or the delay matching one). */
   latency = 0;
+  /** The effects' automation lanes as events (fxAutomation.ts), put on an effect's node once it is made. */
+  private lanes = new Map<AutoParam, readonly AutoEvent[]>();
 
   constructor(
     private readonly ctx: BaseAudioContext,
@@ -122,7 +126,9 @@ export class FxChain {
     const segs: Segment[] = [];
     const tr = fx?.transient?.on ? fx.transient : null;
     if (tr) {
+      const had = !!this.transient;
       const n = (this.transient ??= makeDynNode(this.ctx, 'transient', tr));
+      if (n && !had) this.catchUp('transient');
       if (n) {
         n.set(tr);
         segs.push({ id: 'transient', input: n.node, output: n.node });
@@ -185,7 +191,9 @@ export class FxChain {
     }
     const mb = fx?.multiband?.on ? fx.multiband : null;
     if (mb) {
+      const had = !!this.multiband;
       const n = (this.multiband ??= makeDynNode(this.ctx, 'multiband', mb));
+      if (n && !had) this.catchUp('multiband');
       if (n) {
         n.set(mb);
         segs.push({ id: 'multiband', input: n.node, output: n.node });
@@ -193,7 +201,9 @@ export class FxChain {
     }
     const voc = fx?.vocoder?.on ? fx.vocoder : null;
     if (voc) {
+      const had = !!this.voc;
       const n = (this.voc ??= makeVocoderNode(this.ctx, vocoderSettings(voc)));
+      if (n && !had) this.catchUp('vocoder');
       if (n) {
         n.set(vocoderSettings(voc));
         this.listen(voc.source);
@@ -207,10 +217,13 @@ export class FxChain {
       this.setParam(u.amount.gain, this.duck.amount, fresh);
       segs.push({ id: 'duck', input: u.gain, output: u.gain });
     }
-    this.shaper = shaperActive(fx?.shaper) ? fx.shaper : null;
+    // On, and changing the sound now or moved by a lane (a depth rising from 0).
+    this.shaper = fx?.shaper?.on && (shaperActive(fx.shaper) || this.hasLanes('shaper')) ? fx.shaper : null;
     if (this.shaper) {
       const settings = shaperDspSettings(this.shaper, this.barQn);
+      const had = !!this.shaperNode;
       const n = (this.shaperNode ??= makeShaperNode(this.ctx, settings, synthTempo()));
+      if (n && !had) this.catchUp('shaper');
       if (n) {
         n.set(settings);
         segs.push({ id: 'shaper', input: n.node, output: n.node });
@@ -231,6 +244,55 @@ export class FxChain {
       last.disconnect();
     }
     last.connect(this.output);
+  }
+
+  /**
+   * An effect lane's events from `from` on (null: none, the effect follows
+   * its knob). Kept, and put on the effect's node when it is made later.
+   */
+  automate(param: AutoParam, events: readonly AutoEvent[] | null, from: number) {
+    if (!isFxParam(param)) return;
+    const group = FX_AUTO_DEFS[param].group;
+    const before = this.hasLanes('shaper');
+    if (events?.length) this.lanes.set(param, events);
+    else this.lanes.delete(param);
+    const p = this.fxParam(param);
+    if (p) applyEvents(p, events?.length ? events : [{ kind: 'set', time: Math.max(from, this.ctx.currentTime), value: AUTO_OFF }]);
+    // A Shaper kept in the path only for its lanes comes or goes.
+    if (group === 'shaper' && before !== this.hasLanes('shaper') && this.last) this.set(this.last.fx, this.last.align, false);
+  }
+
+  /** True when an effect of `group` has a lane. */
+  private hasLanes(group: FxGroup): boolean {
+    for (const p of this.lanes.keys()) if (isFxParam(p) && FX_AUTO_DEFS[p].group === group) return true;
+    return false;
+  }
+
+  /** The audio-thread param lane `param` moves (undefined: its effect's node isn't made). */
+  private fxParam(param: AutoParam): AudioParam | undefined {
+    if (!isFxParam(param)) return undefined;
+    const g = FX_AUTO_DEFS[param].group;
+    const node =
+      g === 'shaper'
+        ? this.shaperNode?.node
+        : g === 'vocoder'
+          ? this.voc?.node
+          : g === 'multiband'
+            ? this.multiband?.node
+            : g === 'transient'
+              ? this.transient?.node
+              : undefined;
+    return node?.parameters?.get(workletParamName(param));
+  }
+
+  /** An effect's node was just made: its lanes from now on. */
+  private catchUp(group: FxGroup) {
+    const now = this.ctx.currentTime;
+    for (const [param, events] of this.lanes) {
+      if (!isFxParam(param) || FX_AUTO_DEFS[param].group !== group) continue;
+      const p = this.fxParam(param);
+      if (p) applyEvents(p, eventsFrom(events, now));
+    }
   }
 
   /** The vocoder in the path now (null: off, or its audio thread still loading), for the built-in carrier's notes. */

@@ -4,6 +4,7 @@ import { PPQ } from '../model';
 import { blankStyle } from './files';
 import { CRASH_KEY, IMPACT_KEY, RISER_KEY, SNARE_KEY, defaultBuildUp, makeBuildUp, type BuildUpOptions } from './buildup';
 import { freqValue, pitchValue, valueAt } from '../audio/automation';
+import { DEFAULT_SHAPER } from '../audio/shaper/settings';
 
 const BAR = PPQ * 4;
 
@@ -123,5 +124,19 @@ describe('make a build-up', () => {
     const out = makeBuildUp(s, { ...defaultBuildUp(s, 'mainC'), bars: 16 });
     expect(out.sections.mainC!.notes[id(s, 'rhythm2')]!.filter((n) => n.pitch === SNARE_KEY)[0]!.start).toBe(0);
     expect(makeBuildUp(s, { ...defaultBuildUp(s, 'mainB'), section: 'mainD' })).toBe(s);
+  });
+
+  it('makes a swept part’s Shaper pump harder into the drop, and leaves parts without one alone', () => {
+    const s = style();
+    const pad = s.tracks.find((t) => t.part === 'pad')!;
+    pad.fx = { shaper: { ...DEFAULT_SHAPER, on: true, depth: 0.5 } };
+    const out = makeBuildUp(s, defaultBuildUp(s, 'mainB'));
+    const lane = out.sections.mainB!.automation![pad.id]!.shaperDepth!;
+    expect(valueAt(lane, 4 * BAR, 0)).toBeCloseTo(0.5);
+    expect(valueAt(lane, 8 * BAR, 0)).toBe(1);
+    expect(out.sections.mainB!.automation![id(s, 'bass')]!.shaperDepth).toBeUndefined();
+    // Turned off: no Shaper lane.
+    const plain = makeBuildUp(s, { ...defaultBuildUp(s, 'mainB'), pump: false });
+    expect(plain.sections.mainB!.automation![pad.id]!.shaperDepth).toBeUndefined();
   });
 });

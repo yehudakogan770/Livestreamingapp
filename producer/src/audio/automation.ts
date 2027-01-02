@@ -12,6 +12,7 @@
 // automation plays through exactly the same graph as before.
 
 import type { AutoParam, AutoPoint } from '../model';
+import { FX_AUTO_DEFS } from './fxAutomation';
 
 /** One scheduled change of a parameter, in the parameter's own units, at a time on the audio clock. */
 export interface AutoEvent {
@@ -97,6 +98,8 @@ export const AUTO_DEFS: Record<AutoParam, AutoParamDef> = {
   macro2: MACRO,
   macro3: MACRO,
   macro4: MACRO,
+  // The part's effects and a granular sound's engine (fxAutomation.ts).
+  ...FX_AUTO_DEFS,
 };
 
 export function clamp01(v: number): number {
@@ -212,6 +215,11 @@ export interface AutoNodes {
   pitch: AutoEvent[] | null;
   /** Seconds the track's sound is delayed before these nodes (the mixer's alignment); the events move by it. */
   latency?: () => number;
+  /**
+   * An effect lane's events (fxAutomation.ts) for the track's insert chain,
+   * in the knob's units; null: no lane, the effect follows its knob from `from` on.
+   */
+  fx?: (param: AutoParam, events: readonly AutoEvent[] | null, from: number) => void;
 }
 
 /**
