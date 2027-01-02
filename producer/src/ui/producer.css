@@ -2521,8 +2521,9 @@ select.keysize {
   flex: 1 1 0;
   min-width: 0;
 }
-/* The last step: tighter spacing (an iPad held upright). */
-.bar[data-fit='8'] {
+/* The last steps: tighter spacing (an iPad held upright). */
+.bar[data-fit='8'],
+.bar[data-fit='9'] {
   gap: 4px;
   padding: 0 6px;
 }

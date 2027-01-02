@@ -1,7 +1,7 @@
 // A whole-app quality sweep of Lumora Producer, on the built app (docs/ is
 // served, as on the website). Run `npm run producer:build` first.
 //
-// At each screen size (1440 × 900 desktop, 1024 × 768 iPad, 768 × 1024 iPad
+// At each screen size (1440 × 900 desktop with a mouse; with touch: 1024 × 768 iPad, 768 × 1024 iPad
 // upright, 844 × 390 phone sideways, and a quick 390 × 844 phone upright pass
 // of the main pages) it opens the library, a beat from a template, every
 // page and tab (Make and its editor tabs, Keyboard, Song, Play live) and
@@ -21,6 +21,7 @@
 //   SIZES=desktop,ipad  only those sizes      SHOTS=dir  screenshots of problems
 //   VERBOSE=1           every finding, not only the first of each kind
 //   ONLY=regex          only the commands whose names match
+//   PRESS=all           press the main pages' buttons at every size (not only desktop)
 // Needs Playwright with Chromium (PLAYWRIGHT_MODULE and CHROMIUM_PATH can
 // point at them). Exits 1 when anything was found.
 
@@ -465,7 +466,7 @@ async function sweepSize(size, browser) {
   const desktop = size === 'desktop';
   console.log(`\n== ${size} (${viewport.width} × ${viewport.height}) ==`);
   const fresh = async () => {
-    const context = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: size.startsWith('phone'), acceptDownloads: true });
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: size !== 'desktop', acceptDownloads: true });
     const page = await context.newPage();
     const s = new Sweep(size, page);
     await page.goto(APP);
@@ -699,7 +700,7 @@ async function sweepSize(size, browser) {
 
   phase(desktop ? 'commands (and the buttons in their dialogs)' : 'commands');
   // ---- Every button of the main pages does something (desktop) ----
-  if (desktop) {
+  if (desktop || process.env.PRESS === 'all') {
     await pressButtons(s);
     phase('buttons of the main pages');
   }

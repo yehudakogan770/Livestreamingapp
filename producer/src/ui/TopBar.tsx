@@ -118,7 +118,8 @@ function Views({ short = false }: { short?: boolean }) {
 }
 
 /** Play / stop, record and where it is. */
-function PlayButtons({ showPos = true }: { showPos?: boolean }) {
+/** `captures`: the Capture buttons (left out when the bar is short of room: they are also on Play live and in the search). */
+function PlayButtons({ showPos = true, captures = true }: { showPos?: boolean; captures?: boolean }) {
   const { style, ui } = useApp();
   const pos = usePosition();
   if (!style) return null;
@@ -157,8 +158,8 @@ function PlayButtons({ showPos = true }: { showPos?: boolean }) {
           <I.Rec />
         </button>
       )}
-      {(ui.view === 'create' || ui.view === 'keyboard') && <CaptureButton />}
-      {(ui.view === 'create' || ui.view === 'keyboard') && <CaptureAudioButton />}
+      {captures && (ui.view === 'create' || ui.view === 'keyboard') && <CaptureButton />}
+      {captures && (ui.view === 'create' || ui.view === 'keyboard') && <CaptureAudioButton />}
       {showPos && (
         <span className="pos hide-phone" aria-label="Bar and beat">
           {playing ? where : '1.1'}
@@ -392,7 +393,7 @@ function UndoRedo() {
  * How much of the wide bar goes under "More" so the rest fits (0: nothing).
  * Each step moves one more thing; the bar measures itself after each change.
  */
-const FIT_STEPS = 8;
+const FIT_STEPS = 9;
 
 /** The bar's own width, kept up to date. */
 function useWidth(ref: RefObject<HTMLElement | null>): number {
@@ -606,7 +607,7 @@ export function TopBar() {
       {name}
       <Views short={shortViews} />
       {showPos && <span className="bar__sep" />}
-      <PlayButtons showPos={showPos} />
+      <PlayButtons showPos={showPos} captures={step < 9} />
       {showPos && <span className="bar__sep" />}
       {tempoInBar && <Tempo />}
       {tapInBar && <TapTempo />}
