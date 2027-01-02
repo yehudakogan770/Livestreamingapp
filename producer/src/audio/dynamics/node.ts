@@ -13,10 +13,16 @@ import { GRAIN_WORKLET } from '../synth/grainWorklet';
 import { VOCODER_WORKLET } from '../vocoder/worklet';
 import { SHAPER_WORKLET } from '../shaper/worklet';
 import { dynamicsDsp, type MultibandSettings, type TransientSettings } from './dsp';
+import { AUTO_OFF, AUTO_WORKLET_PARAMS } from '../fxAutomation';
 
 const WORKLET = `
 const DSP = (${dynamicsDsp.toString()})();
+const DAUTO = ${JSON.stringify(AUTO_WORKLET_PARAMS.dyn)};
 class LumoraDyn extends AudioWorkletProcessor {
+  static get parameterDescriptors() {
+    // Automation (fxAutomation.ts): a lane's value for a knob, or AUTO_OFF.
+    return DAUTO.map((name) => ({ name, defaultValue: ${AUTO_OFF}, minValue: -1e6, maxValue: 1e6, automationRate: 'k-rate' }));
+  }
   constructor(options) {
     super();
     const o = (options && options.processorOptions) || {};
@@ -24,11 +30,12 @@ class LumoraDyn extends AudioWorkletProcessor {
     this.idle = 0;
     this.port.onmessage = (e) => this.p.set(e.data);
   }
-  process(inputs, outputs) {
+  process(inputs, outputs, params) {
     const out = outputs[0];
     if (!out || !out.length) return true;
     const L = out[0];
     const R = out[1] || out[0];
+    if (params) for (const a of DAUTO) this.p.auto(a[1].toLowerCase() + a.slice(2), params[a] ? params[a][0] : -1e5);
     const inp = inputs[0];
     let sound = false;
     if (inp && inp.length) {

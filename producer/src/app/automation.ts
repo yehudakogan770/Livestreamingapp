@@ -8,7 +8,8 @@ import type { AutoParam, AutoPoint, Section, SectionId, SongPart, Style, Track, 
 import { AUTO_PARAMS, barTicks, sectionTicks } from '../model';
 import type { SoundEngine } from '../audio/types';
 import { AUTO_DEFS, applyEvents, autoParams, clamp01, eventsFrom, laneEvents, valueAt, type AutoEvent, type AutoParamDef } from '../audio/automation';
-import { macroParam } from '../audio/synth/play';
+import { grainParam, macroParam } from '../audio/synth/play';
+import { FX_AUTO_DEFS, FX_GROUP_NAMES, fxKnobValue, fxLaneLive, isFxParam, type FxAutoParam } from '../audio/fxAutomation';
 import { synthPreset } from '../audio/synth/presets';
 import { playablePatch } from '../audio/synth/userPatches';
 import { CC, controllerEvent, type MidiEvent } from '../formats/midi';
@@ -31,17 +32,49 @@ export function trackMacros(voice: string): { param: AutoParam; name: string; va
   return out;
 }
 
-/** The lanes a track offers: the mix and filter for every part, pitch for drums, and its sound's macros. */
-export function trackParams(track: Pick<Track, 'part' | 'voice'>): { param: AutoParam; label: string }[] {
+/** A granular sound's engine settings (none: the sound has no grains heard). */
+function grainOf(voice: string) {
+  const g = (playablePatch(voice)?.patch ?? synthPreset(voice)?.patch)?.grain;
+  return g && g.level > 0 ? g : undefined;
+}
+
+/** A lane a track offers, and the group it is listed under (an effect's lanes; none: the part's own). */
+export interface TrackParam {
+  param: AutoParam;
+  label: string;
+  group?: string;
+}
+
+/**
+ * The lanes a track offers: the mix and filter for every part, pitch for
+ * drums, its sound's macros, the knobs of its effects that are on (Shaper,
+ * Vocoder, Multiband, Transient) and a granular sound's engine.
+ */
+export function trackParams(track: Pick<Track, 'part' | 'voice'> & Partial<Pick<Track, 'fx'>>): TrackParam[] {
   const drums = track.part.startsWith('rhythm');
   const base: AutoParam[] = ['volume', 'pan', 'lowpass', 'highpass', 'resonance', 'reverb'];
   if (drums) base.push('pitch');
-  return [...base.map((param) => ({ param, label: AUTO_DEFS[param].label })), ...trackMacros(track.voice).map((m) => ({ param: m.param, label: m.name }))];
+  const out: TrackParam[] = [
+    ...base.map((param) => ({ param, label: AUTO_DEFS[param].label })),
+    ...trackMacros(track.voice).map((m) => ({ param: m.param, label: m.name })),
+  ];
+  const grain = !!grainOf(track.voice);
+  for (const p of Object.keys(FX_AUTO_DEFS) as FxAutoParam[]) {
+    const d = FX_AUTO_DEFS[p];
+    if (d.group === 'grain' ? grain : fxLaneLive(track.fx, p)) out.push({ param: p, label: d.label, group: FX_GROUP_NAMES[d.group] });
+  }
+  return out;
 }
 
-/** The value (0–1) of `param` on `track` that leaves the sound as it is (a macro: where its knob is). */
-export function neutralOf(track: Pick<Track, 'voice'>, param: AutoParam): number {
+/** The value (0–1) of `param` on `track` that leaves the sound as it is (a macro or an effect: where its knob is). */
+export function neutralOf(track: Pick<Track, 'voice'> & Partial<Pick<Track, 'fx'>>, param: AutoParam): number {
   if (isMacro(param)) return trackMacros(track.voice).find((m) => m.param === param)?.value ?? 0;
+  if (isFxParam(param)) {
+    const d = FX_AUTO_DEFS[param];
+    if (d.group !== 'grain') return fxKnobValue(track.fx, param);
+    const g = grainOf(track.voice) as unknown as Record<string, number> | undefined;
+    return g ? d.fromUnits(g[d.key] ?? 0) : 0;
+  }
   return AUTO_DEFS[param].neutral;
 }
 
@@ -256,8 +289,10 @@ export function scheduleAutomation(engine: SoundEngine, style: Style, timeline: 
     for (const param of AUTO_PARAMS) {
       const line = lanes?.get(param);
       const def = AUTO_DEFS[param];
-      // Pitch is read as a hit starts; the rest moves with the delay before the nodes (the mixer's alignment).
-      const late = param === 'pitch' ? 0 : (nodes.latency?.() ?? 0);
+      // Pitch is read as a hit starts, a granular sound's engine with its notes, and the transient shaper is first
+      // in the inserts; the rest moves with the delay before them (the mixer's alignment).
+      const early = param === 'pitch' || param.startsWith('grain') || param.startsWith('transient');
+      const late = early ? 0 : (nodes.latency?.() ?? 0);
       const events: AutoEvent[] = line
         ? eventsFrom(
             laneEvents(line, def, (tick) => clock(tick) + late),
@@ -266,6 +301,20 @@ export function scheduleAutomation(engine: SoundEngine, style: Style, timeline: 
         : [{ kind: 'set', time: t0, value: def.toUnits(neutralOf(track, param)) }];
       if (param === 'pitch') {
         nodes.pitch = line ? events : null;
+        continue;
+      }
+      if (isFxParam(param)) {
+        const d = FX_AUTO_DEFS[param];
+        if (d.group === 'grain') {
+          // On the sound itself: each note adds this to its own value (0: the knob as it is).
+          const p = grainParam(engine.ctx, track.voice, d.key, !!line);
+          const knob = d.toUnits(neutralOf(track, param));
+          if (p)
+            applyEvents(
+              p,
+              line ? events.map((e) => ({ ...e, kind: e.kind === 'exp' ? 'lin' : e.kind, value: e.value - knob })) : [{ kind: 'set', time: t0, value: 0 }],
+            );
+        } else nodes.fx?.(param, line ? events : null, t0);
         continue;
       }
       if (isMacro(param)) {

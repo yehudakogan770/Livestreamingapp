@@ -56,6 +56,8 @@ export interface TransientSettings {
 
 export interface MultibandProcessor {
   set(s: MultibandSettings): void;
+  /** An automation lane's value for `depth` from the next block on (at or below −50000: the knob's); it glides there over a few ms. */
+  auto(key: string, value: number): void;
   /** Process `n` frames of the two channels in place. */
   process(L: Float32Array, R: Float32Array, n: number): void;
   /** Each band's gain change lately (dB, low, mid, high), for meters. */
@@ -64,6 +66,8 @@ export interface MultibandProcessor {
 
 export interface TransientProcessor {
   set(s: TransientSettings): void;
+  /** An automation lane's value for `attack` or `sustain` from the next block on (at or below −50000: the knob's); each glides there over a few ms. */
+  auto(key: string, value: number): void;
   process(L: Float32Array, R: Float32Array, n: number): void;
 }
 
@@ -86,7 +90,7 @@ export interface DynamicsDsp {
   /** The two LR4 halves and the all-pass, for the tests: the coefficients of a low/high pass or all-pass biquad. */
   coefficients(type: 'lp' | 'hp' | 'ap', f: number, rate: number): number[];
   /** The gain change (dB) of one band at a steady level (dB), as the detector sees it. */
-  bandCurve(band: number, level: number, s: MultibandSettings): number;
+  bandCurve(band: number, level: number, s: MultibandSettings, depthNow?: number): number;
 }
 
 export function dynamicsDsp(): DynamicsDsp {
@@ -142,8 +146,8 @@ export function dynamicsDsp(): DynamicsDsp {
   /** How far (dB) a sudden hit may go over the slow detector before the fast one takes over. */
   const GUARD = 6;
 
-  function bandCurve(band: number, level: number, s: MultibandSettings): number {
-    const depth = clamp(num(s.depth, 1), 0, 1);
+  function bandCurve(band: number, level: number, s: MultibandSettings, depthNow?: number): number {
+    const depth = clamp(num(depthNow ?? s.depth, 1), 0, 1);
     let g = 0;
     // Downward, with a soft knee.
     const over = level - DOWN_T[band]!;
@@ -221,12 +225,22 @@ export function dynamicsDsp(): DynamicsDsp {
     const seen = [0, 0, 0];
     const up = coef(0.01, rate);
     let count = 0;
+    // Automation of the depth: the lane's value (NaN: the knob's), and the depth heard, gliding to it.
+    let depthLane = NaN;
+    let depthNow = -1;
+    const glide = coef(0.004, rate);
     const bl = [0, 0, 0];
     const br = [0, 0, 0];
     function process(L: Float32Array, R: Float32Array, n: number) {
       const a = st[0]!;
       const b = st[1]!;
+      const depthT = clamp(num(Number.isNaN(depthLane) ? s.depth : depthLane, 1), 0, 1);
+      if (depthNow < 0) depthNow = depthT;
       for (let i = 0; i < n; i++) {
+        if (depthNow !== depthT) {
+          depthNow += (depthT - depthNow) * glide;
+          if (Math.abs(depthT - depthNow) < 1e-5) depthNow = depthT;
+        }
         const xl = L[i]! * inG;
         const xr = R[i]! * inG;
         // Low band, and the rest, at the low crossover (LR4: each half twice).
@@ -255,7 +269,7 @@ export function dynamicsDsp(): DynamicsDsp {
           // Worked out every few frames, and at once when a band suddenly gets louder (a hit).
           if (count === 0 || fast[k]! > seen[k]! * 1.25) {
             seen[k] = fast[k]!;
-            const g = bandCurve(k, Math.max(toDb(env[k]!), toDb(fast[k]!) - GUARD), s);
+            const g = bandCurve(k, Math.max(toDb(env[k]!), toDb(fast[k]!) - GUARD), s, depthNow);
             gr[k] = g;
             tgt[k] = fromDb(g) * bandGain[k]!;
           }
@@ -270,7 +284,10 @@ export function dynamicsDsp(): DynamicsDsp {
       }
       for (let k = 0; k < 3; k++) shown[k] = gr[k]!;
     }
-    return { set, process, gains: () => [shown[0]!, shown[1]!, shown[2]!] };
+    function auto(key: string, value: number) {
+      if (key === 'depth') depthLane = value > -50000 && Number.isFinite(value) ? value : NaN;
+    }
+    return { set, auto, process, gains: () => [shown[0]!, shown[1]!, shown[2]!] };
   }
 
   // ---- Transient shaper --------------------------------------------------------------
@@ -293,14 +310,35 @@ export function dynamicsDsp(): DynamicsDsp {
     let eSR = 0;
     let eFR = 0;
     let g = 0;
+    // The knobs (or the automation lanes' values, NaN: none), and attack and sustain as heard, gliding to them.
+    let attackKnob = 0;
+    let sustainKnob = 0;
+    let attackLane = NaN;
+    let sustainLane = NaN;
+    let started = false;
+    const glide = coef(0.004, rate);
     function set(x: TransientSettings) {
-      attack = clamp(num(x.attack, 0), -1, 1);
-      sustain = clamp(num(x.sustain, 0), -1, 1);
+      attackKnob = clamp(num(x.attack, 0), -1, 1);
+      sustainKnob = clamp(num(x.sustain, 0), -1, 1);
       out = fromDb(clamp(num(x.out, 0), -24, 24));
     }
     set(s0);
+    function auto(key: string, value: number) {
+      const v = value > -50000 && Number.isFinite(value) ? clamp(value, -1, 1) : NaN;
+      if (key === 'attack') attackLane = v;
+      else if (key === 'sustain') sustainLane = v;
+    }
     function process(L: Float32Array, R: Float32Array, n: number) {
+      const aT = Number.isNaN(attackLane) ? attackKnob : attackLane;
+      const sT = Number.isNaN(sustainLane) ? sustainKnob : sustainLane;
+      if (!started) {
+        attack = aT;
+        sustain = sT;
+        started = true;
+      }
       for (let i = 0; i < n; i++) {
+        if (attack !== aT) attack = Math.abs(aT - attack) < 1e-5 ? aT : attack + (aT - attack) * glide;
+        if (sustain !== sT) sustain = Math.abs(sT - sustain) < 1e-5 ? sT : sustain + (sT - sustain) * glide;
         const l = L[i]!;
         const r = R[i]!;
         const v = Math.max(Math.abs(l), Math.abs(r));
@@ -326,7 +364,7 @@ export function dynamicsDsp(): DynamicsDsp {
         R[i] = r * k;
       }
     }
-    return { set, process };
+    return { set, auto, process };
   }
 
   // ---- The recorder's ring -----------------------------------------------------------

@@ -1383,7 +1383,7 @@ export function PianoRoll({ track }: { track: Track }) {
               className="btn rbar__btn"
               aria-pressed={autoOpen}
               aria-label="Automation lane"
-              title={autoOpen ? 'Hide the automation lane' : 'Show the automation lane (volume, pan, filters, reverb, macros)'}
+              title={autoOpen ? 'Hide the automation lane' : 'Show the automation lane (volume, pan, filters, reverb, macros, effects)'}
               onClick={() => setAutoOpen(!autoOpen)}
             >
               <E.Automation />

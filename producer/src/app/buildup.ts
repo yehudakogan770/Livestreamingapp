@@ -1,6 +1,6 @@
 // "Make a build-up" and the drop: one click writes an EDM build-up into the
 // last bars of a section — a high-pass sweep (and a reverb wash) on the
-// chosen parts, a snare roll that speeds up from quarters to 32nds with its
+// chosen parts (a Shaper on them pumping harder), a snare roll that speeds up from quarters to 32nds with its
 // velocity, pitch and volume rising, a riser — then the drop's helpers:
 // silence for the last beat, and an impact with a crash on the 1 of the
 // section the drop lands on. Everything it writes is ordinary notes and
@@ -31,6 +31,11 @@ export interface BuildUpOptions {
   sweepTo: number;
   /** The reverb send rises on the swept parts too. */
   wash: boolean;
+  /**
+   * Swept parts with a Shaper on pump harder into the drop: its depth rises
+   * from its knob to full (optional: none, as before, leaves it as it is).
+   */
+  pump?: boolean;
   /** The snare roll: on which drum part and key; `replace` clears that part's notes in the bars first. */
   roll: { track: string; key: number; replace: boolean } | null;
   /** How far the roll's pitch climbs (semitones, 0: it doesn't). */
@@ -65,6 +70,7 @@ export function defaultBuildUp(style: Style, section: SectionId): BuildUpOptions
     sweep: style.tracks.filter((t) => !t.part.startsWith('rhythm')).map((t) => t.id),
     sweepTo: 1200,
     wash: true,
+    pump: true,
     roll: rollTrack ? { track: rollTrack.id, key: SNARE_KEY, replace: true } : null,
     pitchRise: 7,
     swell: true,
@@ -128,6 +134,28 @@ export function makeBuildUp(style: Style, o: BuildUpOptions): Style {
         ),
       );
   }
+
+  // The Shaper pumping harder and harder (the drop's sections play its knob again).
+  if (o.pump)
+    for (const id of o.sweep) {
+      const t = tracks.get(id);
+      if (!t?.fx?.shaper?.on) continue;
+      const from = neutralOf(t, 'shaperDepth');
+      if (from >= 1) continue;
+      setLaneHere(
+        id,
+        'shaperDepth',
+        putRange(
+          lane(id, 'shaperDepth'),
+          [
+            { tick: start, value: from, curve: 0.4 },
+            { tick: end, value: 1 },
+          ],
+          start,
+          end,
+        ),
+      );
+    }
 
   // The snare roll: quarters, eighths, 16ths, 32nds, louder all the way.
   const roll = o.roll && tracks.has(o.roll.track) ? o.roll : null;

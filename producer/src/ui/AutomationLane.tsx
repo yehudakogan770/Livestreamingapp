@@ -1,6 +1,8 @@
 // The automation lane under the note editor: one parameter of the part at a
 // time (volume, pan, the filters, reverb send, a drum part's pitch, a
-// Sound Designer sound's macros), drawn over the same bars as the notes.
+// Sound Designer sound's macros, the knobs of the part's Shaper, Vocoder,
+// Multiband and Transient and a granular sound's engine), drawn over the
+// same bars as the notes.
 //
 // Pencil: click to add a point, drag to draw (a point each grid step); drag
 // a point to move it; double-click or right-click a point to remove it.
@@ -38,6 +40,17 @@ export function AutomationLane({ track, keysW, from, span }: { track: Track; key
   const pos = usePosition();
   const touch = useTouch();
   const params = useMemo(() => trackParams(track), [track]);
+  // The part's own lanes first, then each effect's under its name.
+  const groups = useMemo(() => {
+    const out: [string, typeof params][] = [];
+    for (const p of params) {
+      const g = p.group ?? '';
+      const last = out[out.length - 1];
+      if (last && last[0] === g) last[1].push(p);
+      else out.push([g, [p]]);
+    }
+    return out;
+  }, [params]);
   const [param, setParamState] = useState<AutoParam>(() => {
     const p = lastParam.get(track.id);
     return p && params.some((x) => x.param === p) ? p : 'volume';
@@ -264,11 +277,20 @@ export function AutomationLane({ track, keysW, from, span }: { track: Track; key
     <div className="roll__auto">
       <div className="auto__bar" role="toolbar" aria-label="Automation">
         <select className="input auto__param" aria-label="Automation lane" value={param} onChange={(e) => setParam(e.target.value as AutoParam)}>
-          {params.map((p) => (
-            <option key={p.param} value={p.param}>
-              {lanes?.[p.param]?.length ? `${p.label} (${lanes[p.param]!.length} points)` : p.label}
-            </option>
-          ))}
+          {groups.map(([group, list]) => {
+            const options = list.map((p) => (
+              <option key={p.param} value={p.param}>
+                {lanes?.[p.param]?.length ? `${p.label} (${lanes[p.param]!.length} points)` : p.label}
+              </option>
+            ));
+            return group ? (
+              <optgroup key={group} label={group}>
+                {options}
+              </optgroup>
+            ) : (
+              options
+            );
+          })}
         </select>
         {toolBtn('pencil', 'Pencil', 'click to add a point, drag to draw, drag a point to move it', <E.Pencil />)}
         {toolBtn('line', 'Line', 'drag for a straight line', <E.Line />)}

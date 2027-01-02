@@ -58,11 +58,25 @@ function fakeApi(status: LinkStatus) {
 
 const NOT = 'Your seat can’t do this';
 
+/**
+ * Opens the seat window and lets its first answers (status and document)
+ * land inside act, so React has finished rendering them and run their
+ * effects before the test types or clicks. Rendered outside act, a busy
+ * machine can leave those effects pending: the title editor's "follow the
+ * show" effect then runs after the test has typed and puts the old words
+ * back, and the status line can still say "Connecting…".
+ */
+async function openSeat(api: SeatApi, onLeave: () => void = () => {}) {
+  await act(async () => {
+    render(<SeatView api={api} onLeave={onLeave} />);
+  });
+}
+
 describe('the seat window', () => {
   it('says which show and seat, with the delay, and Leave leaves', async () => {
     const { api } = fakeApi(connected({ kind: 'graphics' }));
     const leave = vi.fn();
-    render(<SeatView api={api} onLeave={leave} />);
+    await openSeat(api, leave);
     expect(await screen.findByTestId('seat-line')).toHaveTextContent('Connected to Spring Gala (FOH-PC) as Graphics');
     expect(screen.getByText('9 ms')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Leave/ }));
@@ -71,7 +85,7 @@ describe('the seat window', () => {
 
   it('Graphics: overlays work; cuts, going live and the mixer are greyed out with the reason', async () => {
     const { api } = fakeApi(connected({ kind: 'graphics' }));
-    render(<SeatView api={api} onLeave={() => {}} />);
+    await openSeat(api);
     const take = await screen.findByRole('button', { name: 'TAKE' });
     expect(take).toBeDisabled();
     expect(take.closest('fieldset')).toHaveAttribute('title', NOT);
@@ -97,7 +111,7 @@ describe('the seat window', () => {
 
   it('Audio: opens on the mixer and asks for the levels', async () => {
     const { api } = fakeApi(connected({ kind: 'audio' }));
-    render(<SeatView api={api} onLeave={() => {}} />);
+    await openSeat(api);
     const fader = await screen.findByRole('slider', { name: 'Pulpit mic volume' });
     expect(fader).toBeEnabled();
     fireEvent.change(fader, { target: { value: '0.5' } });
@@ -110,7 +124,7 @@ describe('the seat window', () => {
 
   it('Director: TAKE, REC and replay go to the show computer', async () => {
     const { api } = fakeApi(connected({ kind: 'director' }));
-    render(<SeatView api={api} onLeave={() => {}} />);
+    await openSeat(api);
     fireEvent.click(await screen.findByRole('button', { name: 'TAKE' }));
     expect(api.action).toHaveBeenCalledWith({ type: 'take', screen: 'live' });
     fireEvent.click(screen.getByRole('button', { name: /REC/ }));
@@ -121,7 +135,7 @@ describe('the seat window', () => {
 
   it('Cameras: PTZ and lining up Next only', async () => {
     const { api } = fakeApi(connected({ kind: 'cameras' }));
-    render(<SeatView api={api} onLeave={() => {}} />);
+    await openSeat(api);
     fireEvent.click(await screen.findByRole('button', { name: 'Wide: home' }));
     expect(api.ptz).toHaveBeenCalledWith('cam1', { type: 'home' });
     fireEvent.click(screen.getByRole('button', { name: /Pulpit mic/ }));
@@ -131,7 +145,7 @@ describe('the seat window', () => {
 
   it('a locked or reconnecting seat changes nothing, and says why', async () => {
     const { api, setStatus } = fakeApi(connected({ kind: 'director' }, true));
-    render(<SeatView api={api} onLeave={() => {}} />);
+    await openSeat(api);
     const take = await screen.findByRole('button', { name: 'TAKE' });
     expect(take).toBeDisabled();
     expect(take.closest('fieldset')).toHaveAttribute('title', 'The show operator has locked your seat for now');

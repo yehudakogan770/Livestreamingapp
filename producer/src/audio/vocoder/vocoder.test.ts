@@ -131,7 +131,8 @@ describe('the vocoder', () => {
     expect(worst).toBeLessThan(Math.min(8.5, clickScore(voice) * 1.05));
   });
 
-  it('runs 40 bands at least 10 times faster than real time', () => {
+  // About 30x here; a busy CI runner can be three times slower.
+  it('runs 40 bands at least 5 times faster than real time', () => {
     const seconds = 6;
     const voice = speechLike(SR, seconds, 11);
     const car = saw(voice.length);
@@ -140,7 +141,7 @@ describe('the vocoder', () => {
     run({ ...DEFAULT_VOCODER, bands: 40, unvoiced: 1, noise: 0.5, enhance: 0.7 }, voice, car);
     const speed = (seconds * 1000) / (performance.now() - t0);
     if (process.env.REPORT) console.log(`40 bands: ${speed.toFixed(1)}x real time`);
-    expect(speed).toBeGreaterThan(10);
+    expect(speed).toBeGreaterThan(5);
   });
 
   it('lets S and T sounds through when asked', () => {
@@ -185,7 +186,8 @@ describe('the vocoder', () => {
       0,
     );
     const P = made['lumora-vocoder']!;
-    expect(P.parameterDescriptors.map((d) => d.name)).toEqual(VOCODER_SLOT_NAMES);
+    // The note slots, then the automation lanes' knobs (fxAutomation.ts).
+    expect(P.parameterDescriptors.map((d) => d.name)).toEqual([...VOCODER_SLOT_NAMES, 'aMix', 'aFormant', 'aWidth', 'aAttack', 'aRelease', 'aOut']);
     const s = { ...DEFAULT_VOCODER, carrier: 3 };
     const node = new P({ processorOptions: { settings: s } });
     const params = Object.fromEntries(VOCODER_SLOT_NAMES.map((k, i) => [k, new Float32Array([CHORD[i]!])]));

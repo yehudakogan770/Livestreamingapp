@@ -3,6 +3,7 @@
 // module can include it without importing back.
 
 import { vocoderDsp } from './dsp';
+import { AUTO_OFF, AUTO_WORKLET_PARAMS } from '../fxAutomation';
 
 export const VOCODER_SLOTS = 8;
 const NAMES = Array.from({ length: VOCODER_SLOTS }, (_, i) => `n${i}`);
@@ -10,9 +11,14 @@ const NAMES = Array.from({ length: VOCODER_SLOTS }, (_, i) => `n${i}`);
 export const VOCODER_WORKLET = `
 const VDSP = (${vocoderDsp.toString()})();
 const VNAMES = ${JSON.stringify(NAMES)};
+const VAUTO = ${JSON.stringify(AUTO_WORKLET_PARAMS.vocoder)};
 class LumoraVocoder extends AudioWorkletProcessor {
   static get parameterDescriptors() {
-    return VNAMES.map((name) => ({ name, defaultValue: 0, minValue: 0, maxValue: 20000, automationRate: 'k-rate' }));
+    return [
+      ...VNAMES.map((name) => ({ name, defaultValue: 0, minValue: 0, maxValue: 20000, automationRate: 'k-rate' })),
+      // Automation (fxAutomation.ts): a lane's value for a knob, or AUTO_OFF.
+      ...VAUTO.map((name) => ({ name, defaultValue: ${AUTO_OFF}, minValue: -1e6, maxValue: 1e6, automationRate: 'k-rate' })),
+    ];
   }
   constructor(options) {
     super();
@@ -41,6 +47,7 @@ class LumoraVocoder extends AudioWorkletProcessor {
       for (let i = 0; i < n; i++) mod[i] = (a[i] + b[i]) * 0.5;
     } else mod.fill(0);
     for (let k = 0; k < VNAMES.length; k++) this.notes[k] = params[VNAMES[k]][0];
+    for (const a of VAUTO) this.v.auto(a[1].toLowerCase() + a.slice(2), params[a] ? params[a][0] : -1e5);
     this.v.process(cL, cR, mod, this.notes, L, R, n);
     return true;
   }

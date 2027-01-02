@@ -99,6 +99,8 @@ export const QUESTIONS: [string, string][] = [
   ['freeze a part into audio', 'resample'],
   ['automate a filter sweep', 'automation'],
   ['fade in the pad', 'automation'],
+  ['make the shaper pump harder over the build', 'automate-fx'],
+  ['sweep the vocoder formant', 'automate-fx'],
   ['solo the bass', 'mute-solo'],
   ['back up all my work', 'backup'],
   ['open a sty file from my keyboard', 'open-file'],

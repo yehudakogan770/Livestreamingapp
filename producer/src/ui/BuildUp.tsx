@@ -98,6 +98,8 @@ export function BuildUp({ section, onClose }: { section: SectionId; onClose: () 
           ))}
         </div>
         {check(o.wash, 'Reverb wash on the swept parts', (wash) => set({ wash }))}
+        {style.tracks.some((t) => o.sweep.includes(t.id) && t.fx?.shaper?.on) &&
+          check(!!o.pump, 'Shaper pumps harder into the drop', (pump) => set({ pump }))}
       </fieldset>
 
       <fieldset className="buildup__set">

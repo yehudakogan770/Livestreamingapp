@@ -778,7 +778,12 @@ export function createEngine(ctx: BaseAudioContext, destination?: AudioNode, opt
         chain.reroute(pre);
         pre.connect(s.fader);
         // After the inserts: the alignment delay (6 ms with a compressor on) moves the events with the sound.
-        s.auto = { ...createAutoNodes(ctx, pre, s.fader, s.post, reverbIn), latency: () => chain.latency };
+        s.auto = {
+          ...createAutoNodes(ctx, pre, s.fader, s.post, reverbIn),
+          latency: () => chain.latency,
+          // The effects' lanes go to the inserts' own nodes (fxAutomation.ts).
+          fx: (param, events, from) => chain.automate(param, events, from),
+        };
       }
       return s?.auto;
     },

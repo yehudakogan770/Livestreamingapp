@@ -951,7 +951,7 @@ const PUMP_PRESETS: { id: string; name: string; duck: Partial<DuckFx> }[] = [
   { id: 'eighths', name: 'Eighths', duck: { amount: 0.7, attack: 3, hold: 10, curve: 'linear', sync: '1/8' } },
 ];
 
-function DuckPanel({ style, track, duck, color, onChange }: { style: Style; track: Track; duck: DuckFx; color: string; onChange: OnFx<DuckFx> }) {
+export function DuckPanel({ style, track, duck, color, onChange }: { style: Style; track: Track; duck: DuckFx; color: string; onChange: OnFx<DuckFx> }) {
   const synced = duck.sync !== 'off';
   const shape = duckShape(duck, style.tempo);
   const sources = style.tracks.filter((t) => t.id !== track.id);
@@ -962,7 +962,9 @@ function DuckPanel({ style, track, duck, color, onChange }: { style: Style; trac
         <Power on={duck.on} label="Pump" onChange={(on) => onChange({ ...duck, on })} />
         <label className="mxr-field">
           <span>Ducks from</span>
-          <select className="input" value={sourceKnown ? duck.source : KICK_SOURCE} onChange={(e) => onChange({ ...duck, on: true, source: e.target.value })}>
+          <select className="input" value={duck.source} onChange={(e) => onChange({ ...duck, on: true, source: e.target.value })}>
+            {/* Its part was removed: it ducks from nothing until another is chosen. */}
+            {!sourceKnown && <option value={duck.source}>Part removed (no pumping)</option>}
             <option value={KICK_SOURCE}>The kick (drum parts)</option>
             {sources.map((t) => (
               <option key={t.id} value={t.id}>
