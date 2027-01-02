@@ -133,7 +133,7 @@ export function DrumKit({ track }: { track: Track }) {
 
   return (
     <div className="kit">
-      <svg ref={svg} viewBox="0 0 800 470" preserveAspectRatio="xMidYMid meet" aria-label={`Drum kit: ${track.name}`}>
+      <svg ref={svg} viewBox="0 0 800 480" preserveAspectRatio="xMidYMid meet" aria-label={`Drum kit: ${track.name}`}>
         {/* Stands, drawn first so the kit sits in front of them. */}
         <g stroke={STAND} strokeWidth="4" strokeLinecap="round" fill="none">
           <path d="M170 96 L170 300 M170 300 L130 360 M170 300 L210 360" />

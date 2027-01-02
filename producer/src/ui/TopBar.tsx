@@ -392,7 +392,7 @@ function UndoRedo() {
  * How much of the wide bar goes under "More" so the rest fits (0: nothing).
  * Each step moves one more thing; the bar measures itself after each change.
  */
-const FIT_STEPS = 7;
+const FIT_STEPS = 8;
 
 /** The bar's own width, kept up to date. */
 function useWidth(ref: RefObject<HTMLElement | null>): number {

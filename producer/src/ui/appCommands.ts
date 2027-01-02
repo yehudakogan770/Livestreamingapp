@@ -669,7 +669,12 @@ export function appCommands(): Command[] {
       title: getState().ui.metronome ? 'Metronome while recording: turn off' : 'Metronome while recording: turn on',
       group: 'Play',
       words: 'click',
-      run: () => setUi({ metronome: !getState().ui.metronome }),
+      run: () => {
+        const on = !getState().ui.metronome;
+        setUi({ metronome: on });
+        // Said, as the button may not be on this screen.
+        toast(on ? 'Metronome while recording: on.' : 'Metronome while recording: off.');
+      },
     },
     {
       id: 'tempo-up',

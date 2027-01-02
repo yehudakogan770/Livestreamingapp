@@ -654,8 +654,10 @@ select.input {
   inset: 8px;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  grid-auto-rows: 1fr;
+  /* Rows share the room; when it is short (a phone held sideways) they keep a size you can tap and scroll. */
+  grid-auto-rows: minmax(36px, 1fr);
   gap: 6px;
+  overflow-y: auto;
 }
 .chordpad {
   border: 1px solid var(--line-2);
@@ -2518,6 +2520,11 @@ select.keysize {
 .bar > .bar__grow {
   flex: 1 1 0;
   min-width: 0;
+}
+/* The last step: tighter spacing (an iPad held upright). */
+.bar[data-fit='8'] {
+  gap: 4px;
+  padding: 0 6px;
 }
 .bar__tap {
   min-width: 40px;

@@ -212,3 +212,16 @@ describe('reference keys', () => {
     b();
   });
 });
+
+describe('the metronome command', () => {
+  it('turns the metronome on or off and says so (its button is not on every screen)', async () => {
+    const { appCommands } = await import('../ui/appCommands');
+    const { getState } = await import('../store/state');
+    const was = getState().ui.metronome;
+    appCommands()
+      .find((c) => c.id === 'metronome')!
+      .run!();
+    expect(getState().ui.metronome).toBe(!was);
+    expect(getState().ui.toast).toBe(was ? 'Metronome while recording: off.' : 'Metronome while recording: on.');
+  });
+});

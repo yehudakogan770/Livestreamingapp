@@ -1357,6 +1357,7 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
           <div className="sd-macro" key={i} data-learn={`macro.${i + 1}`}>
             <Knob
               label=""
+              name={m.name || `Macro ${i + 1}`}
               path={`macros.${i}.value`}
               value={m.value}
               range={{ min: 0, max: 1, default: 0, unit: '%' }}
@@ -1510,6 +1511,7 @@ export function SoundDesigner({ start, onClose, onSaved }: SoundDesignerProps) {
         </button>
         <Knob
           label=""
+          name="Randomize amount"
           size="small"
           value={randAmt}
           range={{ min: 0.02, max: 1, default: 0.3, unit: '%' }}

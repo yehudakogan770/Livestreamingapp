@@ -50,9 +50,11 @@ export interface KnobProps {
   disabled?: boolean;
   /** MIDI learn's id for this knob (right-click it, or pick it in Learn). */
   learn?: string;
+  /** The name read out for a knob shown without a label (a macro, Randomize's amount). */
+  name?: string;
 }
 
-export function Knob({ label, value, range, onChange, ring, target, path, size = 'normal', title, disabled, learn }: KnobProps) {
+export function Knob({ label, value, range, onChange, ring, target, path, size = 'normal', title, disabled, learn, name }: KnobProps) {
   const [typing, setTyping] = useState<string | null>(null);
   const drag = useRef<{ y: number; k: number; moved: boolean } | null>(null);
   const k = toKnob(range, value);
@@ -107,7 +109,7 @@ export function Knob({ label, value, range, onChange, ring, target, path, size =
         className="sd-knob__dial"
         role="slider"
         tabIndex={disabled ? -1 : 0}
-        aria-label={label}
+        aria-label={label || name}
         aria-valuemin={range.min}
         aria-valuemax={range.max}
         aria-valuenow={Number(value.toFixed(4))}

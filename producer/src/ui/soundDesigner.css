@@ -63,6 +63,7 @@
 }
 .sd-ab {
   display: inline-flex;
+  flex: none;
   overflow: hidden;
   border: 1px solid var(--line-2);
   border-radius: var(--radius);
@@ -823,6 +824,21 @@
   .sd-top {
     min-height: 36px;
     padding: 2px 6px;
+  }
+}
+
+/* An iPad held sideways (1024 wide): the top row keeps every button on the screen. */
+@media (max-width: 1100px) {
+  .sd-top {
+    gap: 4px;
+  }
+  .sd-top__name {
+    width: 110px;
+  }
+}
+@media (max-width: 1000px) {
+  .sd-top {
+    flex-wrap: wrap;
   }
 }
 
