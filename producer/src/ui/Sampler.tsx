@@ -896,7 +896,7 @@ export function Sampler({ onClose, start, kit: startKit, onSaved, recording: han
           </dd>
         </dl>
       ) : (
-        <p className="sp-hint">Record or open a sound to start.</p>
+        <p className="sp-hint sp-source__hint">Record or open a sound to start.</p>
       )}
     </Panel>
   );

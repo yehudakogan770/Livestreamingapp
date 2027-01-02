@@ -123,10 +123,27 @@ export function Clips({ style }: { style: Style }) {
   }, [loop]);
 
   const HEAD = compact ? 76 : 128;
-  const LANE = compact ? 26 : 32;
   const songTracks = songTracksOf(style);
   const played = usedSongTracks(songTracks, song);
   const shownSongTracks = songTracks.filter((t) => played.includes(t) || song.length === 0);
+  // The lanes grow to fill a tall window (no empty space under them), up to a limit.
+  const rows = style.tracks.length + shownSongTracks.length;
+  const [fitLane, setFitLane] = useState(0);
+  useEffect(() => {
+    const el = scroller.current;
+    const g = grid.current;
+    if (!el || !g || !rows) return;
+    const measure = () => {
+      let other = 9; // the grid's padding and the lanes' border
+      for (const c of g.children) if (c.classList.contains('clips__row')) other += (c as HTMLElement).offsetHeight;
+      setFitLane(Math.floor((el.clientHeight - other) / rows));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rows]);
+  const LANE = Math.max(compact ? 26 : 32, Math.min(64, fitLane));
   const width = (Math.max(laneBars, total) + 8) * barW;
   const playing = pos.state !== 'stopped' && pos.songBar !== undefined;
   const headX = playing ? (pos.songBar ?? 0) * barW : null;

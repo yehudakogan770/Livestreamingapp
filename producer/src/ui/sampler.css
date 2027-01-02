@@ -482,6 +482,13 @@
   .sp-wave__foot .sp-hint {
     display: none;
   }
+  /* The empty state just below says it already: Sound in is just its buttons. */
+  .sp-source:has(.sp-source__hint) {
+    min-height: 0;
+  }
+  .sp-source:has(.sp-source__hint) .sd-panel__body {
+    display: none;
+  }
 }
 
 /* Fit to bars, at the foot of the Sample panel. */

@@ -46,7 +46,7 @@ export function ArrangeTemplate({ style, onClose, onDone }: { style: Style; onCl
 
   return (
     <Dialog label="Song template" onClose={onClose} className="dialog atpl">
-      <h2>Lay out a song</h2>
+      <h2>Song template</h2>
       <p>
         Intro, build, drop, break, build, drop and outro, made from your own sections: the quietest Main for the intro and break, the busiest for the drops.
       </p>
