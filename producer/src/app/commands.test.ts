@@ -218,9 +218,7 @@ describe('the metronome command', () => {
     const { appCommands } = await import('../ui/appCommands');
     const { getState } = await import('../store/state');
     const was = getState().ui.metronome;
-    appCommands()
-      .find((c) => c.id === 'metronome')!
-      .run!();
+    appCommands().find((c) => c.id === 'metronome')!.run!();
     expect(getState().ui.metronome).toBe(!was);
     expect(getState().ui.toast).toBe(was ? 'Metronome while recording: off.' : 'Metronome while recording: on.');
   });
