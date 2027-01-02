@@ -34,7 +34,8 @@ import { DescribeFx } from './DescribeFx';
 export function DialogHost() {
   const d = useAppDialog();
   if (!d) return null;
-  const close = closeDialog;
+  // Closes this dialog only (not one opened after it, when it closes itself after a render).
+  const close = () => closeDialog(d);
   switch (d.kind) {
     case 'commands':
       return <CommandSearch key={d.ask ? 'ask' : 'search'} ask={d.ask} />;

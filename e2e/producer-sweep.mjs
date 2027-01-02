@@ -20,6 +20,7 @@
 //   npm run producer:build && node e2e/producer-sweep.mjs
 //   SIZES=desktop,ipad  only those sizes      SHOTS=dir  screenshots of problems
 //   VERBOSE=1           every finding, not only the first of each kind
+//   ONLY=regex          only the commands whose names match
 // Needs Playwright with Chromium (PLAYWRIGHT_MODULE and CHROMIUM_PATH can
 // point at them). Exits 1 when anything was found.
 
@@ -37,6 +38,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const shots = process.env.SHOTS ?? mkdtempSync(join(tmpdir(), 'producer-sweep-'));
 mkdirSync(shots, { recursive: true });
 const VERBOSE = !!process.env.VERBOSE;
+/** ONLY=regex: only the commands whose names match (to look into one). */
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null;
 const started = Date.now();
 
 if (!existsSync(join(root, 'producer', 'index.html'))) {
@@ -169,7 +172,9 @@ function auditInPage() {
     return { left: l, top: t, right: rt, bottom: b, w: rt - l, h: b - t };
   };
   const controls = [
-    ...scope.querySelectorAll('button, input:not([type=hidden]), select, textarea, a[href], [role=button], [role=tab], [role=slider], [role=checkbox], [role=switch], [role=option]'),
+    ...scope.querySelectorAll(
+      'button, input:not([type=hidden]), select, textarea, a[href], [role=button], [role=tab], [role=slider], [role=checkbox], [role=switch], [role=option]',
+    ),
   ].filter(shown);
   // Cut: a control partly hidden by a box that can't be scrolled (overflow: hidden). Inside a
   // box that scrolls it can be scrolled to, so the search stops there.
@@ -250,7 +255,10 @@ function auditInPage() {
       (el.tagName === 'SELECT' && el.closest('label')?.innerText.trim()) ||
       (el.tagName === 'INPUT' && el.closest('label')?.innerText.trim()) ||
       el.getAttribute('placeholder');
-    if (!label) out.unnamed.push(`${el.tagName.toLowerCase()}.${el.className?.toString().split(' ')[0] ?? ''} in ${el.parentElement?.className?.toString().split(' ')[0] || '?'}`);
+    if (!label)
+      out.unnamed.push(
+        `${el.tagName.toLowerCase()}.${el.className?.toString().split(' ')[0] ?? ''} in ${el.parentElement?.className?.toString().split(' ')[0] || '?'}`,
+      );
   }
   for (const k of ['offscreen', 'covered', 'clipped', 'unnamed']) out[k] = [...new Set(out[k])];
   return out;
@@ -339,7 +347,10 @@ class Sweep {
     const { page } = this;
     if (await page.locator('.bar').count()) return;
     await this.closeAll();
-    const first = page.locator('button').filter({ hasText: / · \d+\/\d+/ }).first();
+    const first = page
+      .locator('button')
+      .filter({ hasText: / · \d+\/\d+/ })
+      .first();
     if (await first.count()) await first.click();
     await page.waitForSelector('.bar', { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(300);
@@ -372,7 +383,17 @@ class Sweep {
     await page.keyboard.press('Control+K');
     const input = page.locator('.cmdk__input');
     await input.waitFor({ timeout: 3000 });
-    await input.fill(title);
+    await input.fill(title, { timeout: 3000 }).catch(async (e) => {
+      if (process.env.DEBUG)
+        console.log(
+          await page.evaluate(() =>
+            [...document.querySelectorAll('.cmdk__input, [role=dialog]')].map(
+              (x) => `${x.className} ${x.getAttribute('aria-label')} ${JSON.stringify(x.getBoundingClientRect())} ${getComputedStyle(x).visibility}`,
+            ),
+          ),
+        );
+      throw e;
+    });
     const hit = await page.evaluate((title) => {
       const it = [...document.querySelectorAll('.cmdk__item')].find(
         (e) => e.querySelector('.cmdk__title')?.textContent === title && e.getAttribute('aria-disabled') !== 'true',
@@ -405,8 +426,11 @@ async function topDialog(page) {
 /** What the screen shows (text, pressed and chosen states, the focus), to tell whether something happened. */
 async function screenKey(page) {
   return page.evaluate(() => {
-    const states = [...document.querySelectorAll('[aria-pressed], [aria-selected], [aria-checked], input, select')]
-      .map((e) => `${e.getAttribute('aria-pressed')}${e.getAttribute('aria-selected')}${e.getAttribute('aria-checked')}${e.checked ?? ''}${e.value ?? ''}`)
+    const states = [...document.querySelectorAll('[aria-pressed], [aria-selected], [aria-checked], input, select, button')]
+      .map(
+        (e) =>
+          `${e.disabled ?? ''}${e.getAttribute('aria-pressed')}${e.getAttribute('aria-selected')}${e.getAttribute('aria-checked')}${e.checked ?? ''}${e.value ?? ''}`,
+      )
       .join(',');
     const data = [...document.querySelectorAll('button')].map((b) => Object.values(b.dataset).join('')).join(',');
     const f = document.activeElement;
@@ -457,7 +481,15 @@ async function sweepSize(size, browser) {
     page.evaluate(() =>
       [...document.querySelectorAll('button')]
         .filter((b) => / \d+ · \d+\/\d+$/.test(b.innerText.replace(/\s+/g, ' ').trim()))
-        .map((b, i) => (b.setAttribute('data-sweep-tpl', String(i)), b.innerText.replace(/\s+/g, ' ').trim().replace(/ \d+ · \d+\/\d+$/, ''))),
+        .map(
+          (b, i) => (
+            b.setAttribute('data-sweep-tpl', String(i)),
+            b.innerText
+              .replace(/\s+/g, ' ')
+              .trim()
+              .replace(/ \d+ · \d+\/\d+$/, '')
+          ),
+        ),
     );
   const names = await templateButtons();
   if (!names.length) report(size, 'Library', 'missing', 'no templates listed');
@@ -469,7 +501,10 @@ async function sweepSize(size, browser) {
       continue;
     }
     await btn.click();
-    const opened = await page.waitForSelector('.bar', { timeout: 5000 }).then(() => true, () => false);
+    const opened = await page.waitForSelector('.bar', { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
     if (!opened) {
       report(size, `Template ${name}`, 'dead', 'opening it showed no beat');
       continue;
@@ -543,6 +578,7 @@ async function sweepSize(size, browser) {
   let current = desktop ? (await s.settled(), await s.project()) : '';
   for (const c of commands) {
     if (!c.enabled || !c.title) continue;
+    if (ONLY && !ONLY.test(c.title)) continue;
     if (SKIP.some((r) => r.test(c.title))) {
       if (desktop) counts.skipped++;
       continue;
@@ -557,83 +593,106 @@ async function sweepSize(size, browser) {
     if (desktop) current = (await s.settled(), await s.project());
     const before = current;
     const t0 = Date.now();
-    const screenBefore = await screenKey(page);
-    const ran = await s.run(c.title);
-    if (!ran) continue; // Not available here now (a screen's own commands).
-    counts.commands++;
-    const where = `Command “${c.title}”`;
-    await page.waitForTimeout(150);
-    await s.audit(where);
-    const dlg = await topDialog(page);
-    if (dlg && (await s.dialogOpen())) {
-      counts.dialogs++;
-      // Escape closes it.
-      await page.keyboard.press('Escape');
+    try {
+      const screenBefore = await screenKey(page);
+      const ran = await s.run(c.title);
+      if (!ran) continue; // Not available here now (a screen's own commands).
+      counts.commands++;
+      const where = `Command “${c.title}”`;
       await page.waitForTimeout(150);
-      if (await s.dialogOpen()) {
-        const still = await topDialog(page);
-        if (still === dlg) report(size, where, 'no-escape', `Escape doesn't close “${dlg}”`);
-        await s.closeAll();
-      }
-      // Every button in it does something (desktop).
-      if (desktop) await pressInDialog(s, c.title, where);
-      // Its Close button closes it (desktop). The command search closes with Escape or a tap outside.
-      if (desktop && !/^(Search commands|Ask how)/.test(c.title) && (await s.run(c.title)) && (await s.dialogOpen())) {
-        const close = page
-          .locator('[role="dialog"]')
-          .last()
-          .locator('button')
-          .filter({ hasText: /^(Close|Done|Cancel)$/ })
-          .or(page.locator('[role="dialog"]').last().getByRole('button', { name: /^Close/ }));
-        if (await close.count()) {
-          await close.first().click();
-          await page.waitForTimeout(150);
-          if ((await topDialog(page)) === dlg) report(size, where, 'no-close', `its Close button doesn't close “${dlg}”`);
-        } else report(size, where, 'no-close', `“${dlg}” has no Close button`);
-        await s.closeAll();
-      }
-    } else if (desktop && !PLAYS.test(c.title) && !IDLE.test(c.title) && c.group !== 'Screens') {
-      let after = await screenKey(page);
-      if (after === screenBefore) after = (await page.waitForTimeout(400), await screenKey(page));
-      if (after === screenBefore) {
-        await s.settled();
-        if ((await s.project()) === before) {
-          // Maybe a toast or a panel changed; the element count is in the key, so nothing visible happened.
-          report(size, where, 'no-effect', 'nothing changed on the screen or in the beat');
+      await s.audit(where);
+      const dlg = await topDialog(page);
+      if (dlg && (await s.dialogOpen())) {
+        counts.dialogs++;
+        // Escape closes it.
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(150);
+        if (await s.dialogOpen()) {
+          const still = await topDialog(page);
+          if (still === dlg) report(size, where, 'no-escape', `Escape doesn't close “${dlg}”`);
+          await s.closeAll();
         }
-      }
-    }
-    if (PLAYS.test(c.title)) await s.stopSound();
-    await s.closeAll();
-    // Undo brings the beat back.
-    if (desktop) {
-      await s.settled();
-      const after = await s.project();
-      current = after;
-      if (after !== before && !/^(Undo|Redo)$/.test(c.title) && (await page.locator('.bar').count())) {
-        const beforeIds = JSON.parse(before || '[]').map((x) => x.id);
-        const afterIds = JSON.parse(after || '[]').map((x) => x.id);
-        // A new beat (a copy, a new style) is not undone; an edit is.
-        if (afterIds.length === beforeIds.length) {
-          counts.undoChecked++;
-          await page.evaluate(() => document.activeElement?.blur());
-          await page.keyboard.press('Control+z');
+        // Every button in it does something (desktop).
+        if (desktop)
+          await pressInDialog(s, c.title, where).catch(async (e) => {
+            report(size, where, 'crash', `pressing the buttons in its dialog: ${String(e).split('\n')[0]}`);
+            await page.screenshot({ path: join(shots, `${size}-crash-${c.title.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}.png`) }).catch(() => {});
+            for (let i = 0; i < 4; i++) await page.keyboard.press('Escape');
+          });
+        // Its Close button closes it (desktop). The command search closes with Escape or a tap outside.
+        if (desktop && !/^(Search commands|Ask how)/.test(c.title) && (await s.run(c.title)) && (await s.dialogOpen())) {
+          const close = page
+            .locator('[role="dialog"]')
+            .last()
+            .locator('button')
+            .filter({ hasText: /^(Close|Done|Cancel)$/ })
+            .or(
+              page
+                .locator('[role="dialog"]')
+                .last()
+                .getByRole('button', { name: /^Close/ }),
+            );
+          if (await close.count()) {
+            const pressed = await close
+              .first()
+              .click({ timeout: 3000 })
+              .then(
+                () => true,
+                () => false,
+              );
+            await page.waitForTimeout(150);
+            if (!pressed) report(size, where, 'no-close', `the Close button of “${dlg}” can't be pressed (covered or off)`);
+            else if ((await topDialog(page)) === dlg) report(size, where, 'no-close', `its Close button doesn't close “${dlg}”`);
+          } else report(size, where, 'no-close', `“${dlg}” has no Close button`);
+          await s.closeAll();
+        }
+      } else if (desktop && !PLAYS.test(c.title) && !IDLE.test(c.title) && c.group !== 'Screens') {
+        let after = await screenKey(page);
+        if (after === screenBefore) after = (await page.waitForTimeout(400), await screenKey(page));
+        if (after === screenBefore) {
           await s.settled();
-          await page.waitForTimeout(300);
-          await s.settled();
-          const undone = await s.project();
-          current = undone;
-          if (undone !== before) {
-            const a = JSON.parse(before);
-            const b = JSON.parse(undone);
-            const diff = [];
-            for (let i = 0; i < Math.max(a.length, b.length); i++)
-              for (const k of new Set([...Object.keys(a[i] ?? {}), ...Object.keys(b[i] ?? {})]))
-                if (JSON.stringify(a[i]?.[k]) !== JSON.stringify(b[i]?.[k])) diff.push(k);
-            report(size, where, 'undo', `Undo didn't bring the beat back (differs in: ${[...new Set(diff)].join(', ')})`);
+          if ((await s.project()) === before) {
+            // Maybe a toast or a panel changed; the element count is in the key, so nothing visible happened.
+            report(size, where, 'no-effect', 'nothing changed on the screen or in the beat');
           }
         }
       }
+      if (PLAYS.test(c.title)) await s.stopSound();
+      await s.closeAll();
+      // Undo brings the beat back.
+      if (desktop) {
+        await s.settled();
+        const after = await s.project();
+        current = after;
+        if (after !== before && !/^(Undo|Redo)$/.test(c.title) && (await page.locator('.bar').count())) {
+          const beforeIds = JSON.parse(before || '[]').map((x) => x.id);
+          const afterIds = JSON.parse(after || '[]').map((x) => x.id);
+          // A new beat (a copy, a new style) is not undone; an edit is.
+          if (afterIds.length === beforeIds.length) {
+            counts.undoChecked++;
+            await page.evaluate(() => document.activeElement?.blur());
+            await page.keyboard.press('Control+z');
+            await s.settled();
+            await page.waitForTimeout(300);
+            await s.settled();
+            const undone = await s.project();
+            current = undone;
+            if (undone !== before) {
+              const a = JSON.parse(before);
+              const b = JSON.parse(undone);
+              const diff = [];
+              for (let i = 0; i < Math.max(a.length, b.length); i++)
+                for (const k of new Set([...Object.keys(a[i] ?? {}), ...Object.keys(b[i] ?? {})]))
+                  if (JSON.stringify(a[i]?.[k]) !== JSON.stringify(b[i]?.[k])) diff.push(k);
+              report(size, where, 'undo', `Undo didn't bring the beat back (differs in: ${[...new Set(diff)].join(', ')})`);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      report(size, `Command “${c.title}”`, 'crash', `the sweep got stuck: ${String(e).split('\n')[0]}`);
+      await page.screenshot({ path: join(shots, `${size}-stuck-${c.title.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}.png`) }).catch(() => {});
+      for (let i = 0; i < 4; i++) await page.keyboard.press('Escape');
     }
     if (process.env.TIMING) console.log(`    ${Date.now() - t0} ms  ${c.title}`);
   }
@@ -648,7 +707,8 @@ async function sweepSize(size, browser) {
 }
 
 /** Buttons that are not pressed: they leave the beat, open files, record, or delete. */
-const DONT_PRESS = /^(undo|redo)$|delete|remove|sign in|save as|import|open a file|record|export|download|choose a file|open sound file|^back|library|print|keep for offline|clear|reset|new empty|learn|^rec$/i;
+const DONT_PRESS =
+  /^(undo|redo)$|delete|remove|sign in|save as|import|open a file|record|export|download|choose a file|open sound file|^back|library|print|keep for offline|clear|reset|new empty|learn|^rec$/i;
 
 /** Buttons that only make sound, start playing, or close: not pressed in dialogs. */
 const SOUND_OR_CLOSE = /play|start|preview|listen|hear|audition|stop|^(close|done|cancel|ok|later|not now)$|^close /i;
@@ -660,6 +720,7 @@ async function pressInDialog(s, title, where) {
   if (!(await s.run(title)) || !(await s.dialogOpen())) return;
   await s.settled();
   const before = await s.project();
+  let last = before;
   const pressed = new Set();
   let presses = 0;
   for (let n = 0; n < 20 && presses < 8; n++) {
@@ -696,10 +757,21 @@ async function pressInDialog(s, title, where) {
     presses++;
     const screenBefore = await screenKey(page);
     const pages = page.context().pages().length;
-    await page.locator('[data-sweep="1"]').first().click({ timeout: 1500 }).catch(() => {});
+    await page
+      .locator('[data-sweep="1"]')
+      .first()
+      .click({ timeout: 1500 })
+      .catch(() => {});
     await page.waitForTimeout(200);
     let did = (await screenKey(page)) !== screenBefore || page.context().pages().length !== pages;
     if (!did) did = (await page.waitForTimeout(400), await screenKey(page)) !== screenBefore;
+    // A change drawn only on a canvas (notes) shows in the beat itself.
+    if (!did) {
+      await s.settled();
+      const now = await s.project();
+      did = now !== last;
+      last = now;
+    }
     if (!did) report(s.size, where, 'no-effect', `button “${next.name}” in “${next.dialog}” does nothing`);
     for (const e of s.errors.splice(0)) report(s.size, `${where}, button “${next.name}”`, 'error', e);
   }
@@ -742,7 +814,12 @@ async function pressButtons(s) {
           for (const b of document.querySelectorAll('.pr__main button, .bar button')) {
             if (!b.getClientRects().length || b.disabled || b.getAttribute('aria-disabled') === 'true' || b.closest('[role="dialog"]')) continue;
             // The tab already showing, and pads that only sound while held.
-            if (b.getAttribute('aria-selected') === 'true' || (b.getAttribute('role') === 'radio' && b.getAttribute('aria-checked') === 'true') || /\(hold\)/.test(b.title)) continue;
+            if (
+              b.getAttribute('aria-selected') === 'true' ||
+              (b.getAttribute('role') === 'radio' && b.getAttribute('aria-checked') === 'true') ||
+              /\(hold\)/.test(b.title)
+            )
+              continue;
             const name = (b.getAttribute('aria-label') || b.innerText || b.title || '').replace(/\s+/g, ' ').trim();
             if (re.test(name) || re.test(b.title || '')) continue;
             // Buttons with the same name (a row of M and S buttons) are told apart by their place.
@@ -767,7 +844,11 @@ async function pressButtons(s) {
       const before = current;
       const screenBefore = await screenKey(page);
       const pages = page.context().pages().length;
-      await page.locator('[data-sweep="1"]').first().click({ timeout: 1500 }).catch(() => {});
+      await page
+        .locator('[data-sweep="1"]')
+        .first()
+        .click({ timeout: 1500 })
+        .catch(() => {});
       await page.waitForTimeout(200);
       const did = (await screenKey(page)) !== screenBefore || page.context().pages().length !== pages;
       for (const e of s.errors.splice(0)) report(s.size, `Page ${view}, button “${next.name}”`, 'error', e);

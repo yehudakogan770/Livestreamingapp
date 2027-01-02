@@ -44,8 +44,13 @@ export function openDialog(d: AppDialog): void {
   for (const l of listeners) l();
 }
 
-export function closeDialog(): void {
-  if (!current) return;
+/**
+ * Close the dialog shown. With `which`: only if that one is still the one
+ * shown (a dialog that finishes something in the background and then closes
+ * itself must not close another opened since).
+ */
+export function closeDialog(which?: AppDialog): void {
+  if (!current || (which && current !== which)) return;
   current = null;
   for (const l of listeners) l();
 }

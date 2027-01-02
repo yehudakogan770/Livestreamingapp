@@ -108,7 +108,7 @@ export function CommandSearch({ ask = false }: { ask?: boolean }) {
 
   let lastGroup = '';
   return (
-    <Dialog label="Search commands" onClose={closeDialog} className="dialog cmdk">
+    <Dialog label="Search commands" onClose={() => closeDialog()} className="dialog cmdk">
       <div className="cmdk__field">
         <I.Search />
         <input
@@ -270,10 +270,10 @@ export function ShortcutsSheet() {
     return [...by].sort((a, b) => order(a[0]) - order(b[0]));
   }, [list]);
   return (
-    <Dialog label="Keyboard shortcuts" onClose={closeDialog} className="dialog keysheet">
+    <Dialog label="Keyboard shortcuts" onClose={() => closeDialog()} className="dialog keysheet">
       <div className="hist__head">
         <h2>Keyboard shortcuts</h2>
-        <button className="voices__close" aria-label="Close" title="Close" onClick={closeDialog}>
+        <button className="voices__close" aria-label="Close" title="Close" onClick={() => closeDialog()}>
           <I.Close />
         </button>
       </div>
