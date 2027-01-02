@@ -3,7 +3,7 @@ import { styleFromGenre } from '../../app/starter';
 import type { Style } from '../../model';
 import { chances, gridOf, isDrumTrack, ROLES, stepsPerBar } from './beatModel';
 import { baseBeatModel, myBeatModel } from './models';
-import { hasDrums, varyDrums } from './vary';
+import { hasDrums, sameDrums, varyDrums } from './vary';
 
 const style = styleFromGenre('house');
 const drumNotes = (s: Style) => s.tracks.filter(isDrumTrack).flatMap((t) => s.sections.mainA!.notes[t.id] ?? []);
@@ -75,5 +75,14 @@ describe('varying a section', () => {
     const hats = drumNotes(varied).filter((n) => n.pitch === 42 || n.pitch === 44);
     expect(hats.length).toBeGreaterThan(0);
     expect(hats.filter((n) => Math.round(n.start / 120) % 2 === 1).length / hats.length).toBeGreaterThan(0.8);
+  });
+});
+
+describe('telling whether a variation changed anything', () => {
+  it('sees the same drums with new note ids as the same, and harder hits as a change', () => {
+    const copy: Style = structuredClone(style);
+    for (const notes of Object.values(copy.sections.mainA!.notes)) for (const n of notes ?? []) n.id = `x${n.id}`;
+    expect(sameDrums(style, copy, 'mainA')).toBe(true);
+    expect(sameDrums(style, varyDrums(style, 'mainA', 'harder', models), 'mainA')).toBe(false);
   });
 });

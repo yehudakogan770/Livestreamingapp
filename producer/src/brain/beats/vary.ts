@@ -220,3 +220,18 @@ export function varyDrums(style: Style, section: SectionId, how: Vary, models: M
   }
   return { ...style, sections: { ...style.sections, [section]: { ...sec, notes } } };
 }
+
+/** Whether two versions of a style have the same drums in a section (the notes' ids aside). */
+export function sameDrums(a: Style, b: Style, section: SectionId): boolean {
+  const key = (s: Style) =>
+    s.tracks
+      .filter(isDrumTrack)
+      .map((t) =>
+        (s.sections[section]?.notes[t.id] ?? [])
+          .map((n) => `${n.pitch}:${n.start}:${n.length}:${n.velocity}`)
+          .sort()
+          .join(','),
+      )
+      .join('|');
+  return key(a) === key(b);
+}

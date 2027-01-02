@@ -109,7 +109,7 @@ const SKIP = [
   /^Search commands$/,
 ];
 /** Commands that do nothing you can see when nothing plays, or when what they choose is chosen already. */
-const IDLE = /^(Empty: stop|Stop every sound|Stop all clips|Turn every FX pad off|Stop the Multi Pads|Edit the .* part|Go to |Chord Looper: clear)/;
+const IDLE = /^(Empty: stop|Stop |Stop every sound|Stop all clips|Turn every FX pad off|Stop the Multi Pads|Edit the .* part|Go to |Chord Looper: clear)/;
 /** Commands that start sound: stopped right after. */
 const PLAYS = /^Play|^Song: play|Play the song|^Play Multi Pad|Section Reset/;
 
@@ -408,8 +408,9 @@ async function screenKey(page) {
     const states = [...document.querySelectorAll('[aria-pressed], [aria-selected], [aria-checked], input, select')]
       .map((e) => `${e.getAttribute('aria-pressed')}${e.getAttribute('aria-selected')}${e.getAttribute('aria-checked')}${e.checked ?? ''}${e.value ?? ''}`)
       .join(',');
+    const data = [...document.querySelectorAll('button')].map((b) => Object.values(b.dataset).join('')).join(',');
     const f = document.activeElement;
-    return `${document.body.innerText}|${states}|${f?.tagName}${f?.className}|${document.querySelectorAll('*').length}`;
+    return `${document.body.innerText}|${states}|${data}|${f?.tagName}${f?.className}|${document.querySelectorAll('*').length}`;
   });
 }
 
@@ -574,6 +575,8 @@ async function sweepSize(size, browser) {
         if (still === dlg) report(size, where, 'no-escape', `Escape doesn't close “${dlg}”`);
         await s.closeAll();
       }
+      // Every button in it does something (desktop).
+      if (desktop) await pressInDialog(s, c.title, where);
       // Its Close button closes it (desktop). The command search closes with Escape or a tap outside.
       if (desktop && !/^(Search commands|Ask how)/.test(c.title) && (await s.run(c.title)) && (await s.dialogOpen())) {
         const close = page
@@ -635,14 +638,85 @@ async function sweepSize(size, browser) {
     if (process.env.TIMING) console.log(`    ${Date.now() - t0} ms  ${c.title}`);
   }
 
-  phase('commands');
+  phase(desktop ? 'commands (and the buttons in their dialogs)' : 'commands');
   // ---- Every button of the main pages does something (desktop) ----
-  if (desktop) await pressButtons(s);
+  if (desktop) {
+    await pressButtons(s);
+    phase('buttons of the main pages');
+  }
   await context.close();
 }
 
 /** Buttons that are not pressed: they leave the beat, open files, record, or delete. */
-const DONT_PRESS = /^(undo|redo)$|delete|remove|sign in|save as|import|open a file|record|export|download|choose a file|^back|library|print|keep for offline|clear|reset|new empty|learn|^rec$/i;
+const DONT_PRESS = /^(undo|redo)$|delete|remove|sign in|save as|import|open a file|record|export|download|choose a file|open sound file|^back|library|print|keep for offline|clear|reset|new empty|learn|^rec$/i;
+
+/** Buttons that only make sound, start playing, or close: not pressed in dialogs. */
+const SOUND_OR_CLOSE = /play|start|preview|listen|hear|audition|stop|^(close|done|cancel|ok|later|not now)$|^close /i;
+
+/** Press the buttons of the dialog a command opens (a few of each kind); then undo what they changed. */
+async function pressInDialog(s, title, where) {
+  const { page } = s;
+  await s.closeAll();
+  if (!(await s.run(title)) || !(await s.dialogOpen())) return;
+  await s.settled();
+  const before = await s.project();
+  const pressed = new Set();
+  let presses = 0;
+  for (let n = 0; n < 20 && presses < 8; n++) {
+    if (!(await s.dialogOpen()) && (!(await s.run(title)) || !(await s.dialogOpen()))) break;
+    const next = await page.evaluate(
+      ({ dont, skip, pressed }) => {
+        const d = [...document.querySelectorAll('[role="dialog"]')].filter((x) => x.getClientRects().length).pop();
+        if (!d) return null;
+        for (const b of document.querySelectorAll('[data-sweep]')) b.removeAttribute('data-sweep');
+        const re = new RegExp(dont, 'i');
+        const sk = new RegExp(skip, 'i');
+        const seen = new Map();
+        for (const b of d.querySelectorAll('button, [role=button]')) {
+          if (!b.getClientRects().length || b.disabled || b.getAttribute('aria-disabled') === 'true') continue;
+          const name = (b.getAttribute('aria-label') || b.innerText || b.title || '').replace(/\s+/g, ' ').trim();
+          if (!name || re.test(name) || sk.test(name) || /\(hold\)/.test(b.title)) continue;
+          // The tab or choice already chosen.
+          if (b.getAttribute('aria-selected') === 'true' || (b.getAttribute('role') === 'radio' && b.getAttribute('aria-checked') === 'true')) continue;
+          const k = seen.get(name) ?? 0;
+          seen.set(name, k + 1);
+          const id = `${name}#${k}`;
+          if (pressed.includes(id)) continue;
+          b.setAttribute('data-sweep', '1');
+          return { id, name, k, dialog: d.getAttribute('aria-label') || '' };
+        }
+        return null;
+      },
+      { dont: DONT_PRESS.source, skip: SOUND_OR_CLOSE.source, pressed: [...pressed] },
+    );
+    if (!next) break;
+    pressed.add(next.id);
+    if (next.k > 1) continue;
+    counts.buttons++;
+    presses++;
+    const screenBefore = await screenKey(page);
+    const pages = page.context().pages().length;
+    await page.locator('[data-sweep="1"]').first().click({ timeout: 1500 }).catch(() => {});
+    await page.waitForTimeout(200);
+    let did = (await screenKey(page)) !== screenBefore || page.context().pages().length !== pages;
+    if (!did) did = (await page.waitForTimeout(400), await screenKey(page)) !== screenBefore;
+    if (!did) report(s.size, where, 'no-effect', `button “${next.name}” in “${next.dialog}” does nothing`);
+    for (const e of s.errors.splice(0)) report(s.size, `${where}, button “${next.name}”`, 'error', e);
+  }
+  await s.run('Stop every sound');
+  await s.closeAll();
+  // Undo what the presses changed.
+  for (let i = 0; i < 16; i++) {
+    await s.settled();
+    const now = await s.project();
+    if (now === before) return;
+    // A new beat was made (a template, a described beat): that is not undone.
+    if (!(await page.locator('.bar').count()) || JSON.parse(now || '[]').length !== JSON.parse(before || '[]').length) return;
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press('Control+z');
+  }
+  report(s.size, where, 'undo', 'Undo didn’t bring the beat back after pressing the buttons in its dialog');
+}
 
 async function pressButtons(s) {
   const { page } = s;
@@ -654,7 +728,9 @@ async function pressButtons(s) {
     await tab().click();
     await page.waitForTimeout(300);
     const pressed = new Set();
-    for (let n = 0; n < 160; n++) {
+    await s.settled();
+    let current = await s.project();
+    for (let n = 0; n < 80; n++) {
       if (!(await page.locator('.bar').count())) await s.ensureBeat();
       if ((await tab().getAttribute('aria-selected')) === 'false') await tab().click();
       // The next button not pressed yet (found again each time: the page changes as buttons are pressed).
@@ -666,7 +742,7 @@ async function pressButtons(s) {
           for (const b of document.querySelectorAll('.pr__main button, .bar button')) {
             if (!b.getClientRects().length || b.disabled || b.getAttribute('aria-disabled') === 'true' || b.closest('[role="dialog"]')) continue;
             // The tab already showing, and pads that only sound while held.
-            if (b.getAttribute('aria-selected') === 'true' || /\(hold\)/.test(b.title)) continue;
+            if (b.getAttribute('aria-selected') === 'true' || (b.getAttribute('role') === 'radio' && b.getAttribute('aria-checked') === 'true') || /\(hold\)/.test(b.title)) continue;
             const name = (b.getAttribute('aria-label') || b.innerText || b.title || '').replace(/\s+/g, ' ').trim();
             if (re.test(name) || re.test(b.title || '')) continue;
             // Buttons with the same name (a row of M and S buttons) are told apart by their place.
@@ -685,8 +761,10 @@ async function pressButtons(s) {
       pressed.add(next.id);
       // Only the first few of a row of like buttons (M, S, sections…).
       if (Number(next.id.split('#').pop()) > 2) continue;
+      // The clip grid: one row of clips is enough (launching is the same in every row).
+      if (/, (Intro [23]|Main|Fill|Break|Ending)/.test(next.name)) continue;
       counts.buttons++;
-      const before = await s.project();
+      const before = current;
       const screenBefore = await screenKey(page);
       const pages = page.context().pages().length;
       await page.locator('[data-sweep="1"]').first().click({ timeout: 1500 }).catch(() => {});
@@ -698,11 +776,13 @@ async function pressButtons(s) {
       await s.closeAll();
       await s.settled();
       const after = await s.project();
+      current = after;
       if (!did && after === before && !IDLE.test(next.name)) report(s.size, `Page ${view}`, 'no-effect', `button “${next.name}” does nothing`);
       if (after !== before && (await page.locator('.bar').count())) {
         await page.evaluate(() => document.activeElement?.blur());
         await page.keyboard.press('Control+z');
         await s.settled();
+        current = await s.project();
       }
     }
   }

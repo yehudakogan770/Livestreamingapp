@@ -6,8 +6,8 @@
 import { useEffect, useState } from 'react';
 import type { SectionId } from '../model';
 import { beatModels } from '../brain/beats/models';
-import { VARY, varyDrums, type Models, type Vary } from '../brain/beats/vary';
-import { change, toast, undo } from '../store/state';
+import { sameDrums, VARY, varyDrums, type Models, type Vary } from '../brain/beats/vary';
+import { change, getState, toast, undo } from '../store/state';
 import { Dialog } from './Dialog';
 import { sectionName } from './sectionNames';
 import './varyDrums.css';
@@ -25,8 +25,15 @@ export function VaryDrums({ section, onClose }: { section: SectionId; onClose: (
     };
   }, []);
   const apply = (how: Vary) => {
-    if (!models) return;
-    change((s) => varyDrums(s, section, how, models));
+    const s = getState().style;
+    if (!models || !s) return;
+    const next = varyDrums(s, section, how, models);
+    // Nothing to change (already as busy as this kind of beat gets): said, and no undo step.
+    if (sameDrums(s, next, section)) {
+      toast(`No change: the drums of ${sectionName(section)} are already like that.`);
+      return;
+    }
+    change(() => next);
     setDone((d) => [...d, how]);
   };
   const back = () => {
